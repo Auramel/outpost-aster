@@ -10,6 +10,8 @@ var _passenger: AsterBug
 var _drop_site := Vector3.ZERO
 var _scan_left := 0.0
 var _grips: Array[Node3D] = []
+var _grips_disabled := false
+var _sac_glow: MeshInstance3D
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	super.setup(game, enemy_kind, formation_offset)
@@ -22,66 +24,98 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 		_speed = _balance.transporter_speed
 	hp = max_hp
 
-func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP) -> void:
-	var factor := 1.0 - _balance.transporter_armor if kind == Kind.TRANSPORTER else 1.0
-	super.damage(amount * factor, hit, normal)
-
 func _build_hitbox() -> void:
-	var body := CollisionShape3D.new()
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.29 if kind == Kind.KAMIKAZE else 0.64
-	shape.height = 1.66 if kind == Kind.KAMIKAZE else 2.58
-	body.position = Vector3(0, 0.64, 0.26 if kind == Kind.KAMIKAZE else -0.05)
-	body.rotation.x = PI * 0.5
-	body.shape = shape
-	add_child(body)
+	if kind == Kind.KAMIKAZE:
+		_build_flight_body(0.29, 1.66, 0.26)
+	else:
+		_build_flight_body(0.64, 2.58, -0.05)
 
 func _build_shell() -> void:
 	var small := kind == Kind.KAMIKAZE
 	_shell = AsterModels.attach(_look, &"kamikaze_shell" if small else &"transporter_shell")
 	_tail.position = Vector3(0, 0.60, 0.36) if small else Vector3(0, 0.64, 0.91)
 	_look.add_child(_tail)
-	AsterModels.attach(_tail, &"kamikaze_sac" if small else &"transporter_tail")
+	var abdomen := AsterModels.attach(_tail, &"kamikaze_sac" if small else &"transporter_tail")
+	if small:
+		_register_organ(Zone.SAC, _balance.sac_hp, [abdomen])
+		_sac_glow = AsterArt.primitive(_tail, "orb", Vector3(0.32, 0.29, 0.46), Vector3(0, -0.08, 0.12), Color("#ff9653"), true)
 	for side: float in [-1.0, 1.0]:
 		var wing := Node3D.new()
 		wing.position = Vector3(side * (0.20 if small else 0.39), 0.76 if small else 0.95, -0.14)
 		_look.add_child(wing)
 		_wings.append(wing)
 		var size := 0.76 if small else 1.64
-		AsterModels.attach(wing, &"flyer_wing", Vector3.ZERO, Vector3(side * size, size, size), false)
-		AsterModels.attach(wing, &"flyer_wing", Vector3(0.0, -0.065, 0.33),
-			Vector3(side * size * 0.77, size * 0.86, size * 0.79), false).rotation.y = -side * 0.48
+		var forewing := AsterModels.attach(wing, &"flyer_wing", Vector3.ZERO, Vector3(side * size, size, size), false)
+		var hindwing := AsterModels.attach(wing, &"flyer_wing", Vector3(0.0, -0.065, 0.33),
+			Vector3(side * size * 0.77, size * 0.86, size * 0.79), false)
+		hindwing.rotation.y = -side * 0.48
+		var strength := _balance.kamikaze_wing_hp if small else _balance.transporter_wing_hp
+		_register_organ(Zone.WING, strength, [forewing, hindwing])
 		if not small:
 			for depth: float in [-0.56, 0.34]:
 				var grip := Node3D.new()
 				grip.position = Vector3(side * 0.43, 0.51, depth)
 				_look.add_child(grip)
 				_grips.append(grip)
-				AsterModels.attach(grip, &"transporter_grip", Vector3.ZERO, Vector3(side, 1, 1))
+				var claw := AsterModels.attach(grip, &"transporter_grip", Vector3.ZERO, Vector3(side, 1, 1))
+				_register_organ(Zone.GRIP, _balance.grip_hp, [claw])
+
+func _organ_hit(organ: Organ) -> void:
+	super._organ_hit(organ)
+	if kind != Kind.TRANSPORTER or organ.hp > 0.0:
+		return
+	if organ.zone == Zone.GRIP:
+		_grips_disabled = true
+	if _grips_disabled or _flight_disabled:
+		_release(1.2)
+
+func ground_in_storm(damage_fraction: float) -> void:
+	super.ground_in_storm(damage_fraction)
+	if kind == Kind.TRANSPORTER and _flight_disabled:
+		_release(1.2)
 
 func _move(delta: float) -> void:
-	if kind == Kind.KAMIKAZE or state == &"launch":
+	if _flight_disabled or kind == Kind.KAMIKAZE or state == &"launch":
 		super._move(delta)
 		return
-	if is_instance_valid(_passenger) and _passenger.hp <= 0.0:
-		_passenger.transport = null
-		_passenger = null
+	if is_instance_valid(_passenger):
+		if _passenger.hp <= 0.0 or (_passenger.state != &"carried" and not _eligible_passenger(_passenger)):
+			_passenger.transport = null
+			_passenger = null
+		elif _passenger.state == &"carried":
+			_deliver(delta)
+			return
+	if _grips_disabled:
+		super._move(delta)
+		return
 	if not is_instance_valid(_passenger):
 		_scan_left -= delta
 		if _scan_left <= 0.0:
-			_scan_left = 0.6
+			_scan_left = 0.55
 			_select_passenger()
-	if not is_instance_valid(_passenger):
-		state = &"transport_search"
-		var ahead := Vector3(global_position.x, 7.0, AsterTerrain.FRONT_APPROACH_Z + 18.0)
-		_cruise(ahead, delta)
-		return
-	if _passenger.state == &"carried":
-		_deliver(delta)
-	else:
+	if is_instance_valid(_passenger):
 		_pick_up(delta)
+	else:
+		super._move(delta)
+
+func _choose_victim() -> Node3D:
+	if kind != Kind.KAMIKAZE or _player_visible or global_position.z < AsterTerrain.FRONT_Z:
+		return super._choose_victim()
+	var nearest := INF
+	var selected: AsterStructure
+	for wall: AsterStructure in _game.walls:
+		if wall.hp <= 0.0 or not wall.blocking:
+			continue
+		var distance := global_position.distance_squared_to(wall.global_position)
+		if distance < nearest:
+			nearest = distance
+			selected = wall
+	return selected if selected != null else super._choose_victim()
 
 func _dive(victim: Node3D, point: Vector3, delta: float) -> void:
+	if kind != Kind.KAMIKAZE:
+		super._dive(victim, point, delta)
+		return
 	var offset := point - hit_point()
 	var contact := offset.length_squared() < (0.67 if victim is AsterPlayer else 0.78) ** 2
 	if not contact:
@@ -95,17 +129,29 @@ func _dive(victim: Node3D, point: Vector3, delta: float) -> void:
 				contact = true
 				break
 	if contact:
-		awards_kill = false
-		damage(hp)
+		_detonate_on_contact()
+
+func _hit(target_node: Node) -> void:
+	if kind == Kind.KAMIKAZE and not is_airborne():
+		_detonate_on_contact()
+	else:
+		super._hit(target_node)
+
+func _detonate_on_contact() -> void:
+	awards_kill = false
+	hp = 0.0
+	_finish_death()
+
+func _eligible_passenger(bug: AsterBug) -> bool:
+	return bug.kind == Kind.GROUND and bug.hp > 0.0 and bug.state in [&"incoming", &"front", &"approach"] \
+		and bug.global_position.z > AsterTerrain.FRONT_Z + 1.3 and bug.global_position.z < 119.0
 
 func _select_passenger() -> void:
-	var nearest := INF
+	var nearest := _balance.transporter_pickup_range ** 2
 	for bug: AsterBug in _game.assault.enemies:
-		if bug.kind != Kind.GROUND or bug.hp <= 0.0 or is_instance_valid(bug.transport):
+		if not _eligible_passenger(bug) or is_instance_valid(bug.transport):
 			continue
-		if bug.state not in [&"front", &"approach"] or bug.global_position.z < AsterTerrain.FRONT_Z + 1.3:
-			continue
-		var distance := global_position.distance_squared_to(bug.global_position)
+		var distance := AsterArt.horizontal(global_position - bug.global_position).length_squared()
 		if distance < nearest:
 			nearest = distance
 			_passenger = bug
@@ -116,14 +162,15 @@ func _pick_up(delta: float) -> void:
 	state = &"transport_pickup"
 	var passenger_point := _passenger.global_position + Vector3.UP * 1.40
 	var offset := passenger_point - global_position
-	if offset.length_squared() < 0.55 and _clear_to(_passenger.hit_point()):
+	var clear := _clear_to(passenger_point)
+	if offset.length_squared() < 0.90 and clear:
 		_passenger.begin_carry()
 		_drop_site = _choose_drop_site()
 		return
-	if AsterArt.horizontal(offset).length_squared() > 10.0 or not _clear_to(passenger_point):
-		_cruise(passenger_point + Vector3.UP * 2.4, delta)
+	if AsterArt.horizontal(offset).length_squared() > 13.0 or not clear:
+		_cruise(passenger_point + Vector3.UP * 2.2, delta)
 	else:
-		_fly_toward(passenger_point, _speed * 0.84, delta)
+		_fly_toward(passenger_point + _passenger.velocity * 0.15, _speed * 0.88, delta)
 
 func _choose_drop_site() -> Vector3:
 	var first := randi_range(0, LANDING_SITES.size() - 1)
@@ -146,10 +193,14 @@ func _deliver(delta: float) -> void:
 		_fly_toward(Vector3(global_position.x, wall_clearance + 0.45, global_position.z), _speed * 0.6, delta)
 	else:
 		_cruise(goal, delta)
-	_passenger.global_position = global_position + Vector3.DOWN * 1.43 + global_basis.z * 0.05
-	_passenger.rotation.y = rotation.y
+	_hold_passenger()
 	if AsterArt.horizontal(goal - global_position).length_squared() < 0.44 and absf(goal.y - global_position.y) < 0.72:
 		_release(0.10)
+
+func _hold_passenger() -> void:
+	if is_instance_valid(_passenger) and _passenger.state == &"carried":
+		_passenger.global_position = global_position + Vector3.DOWN * 1.43 + global_basis.z * 0.05
+		_passenger.rotation.y = rotation.y
 
 func _release(stun: float) -> void:
 	if not is_instance_valid(_passenger):
@@ -166,7 +217,7 @@ func _on_death() -> void:
 		var point := hit_point()
 		_game.effects.kamikaze_impact(point, _balance.kamikaze_radius)
 		_game.sound.artillery(point, 1.22)
-		_game.bug_blast(point, _balance.kamikaze_damage, _balance.kamikaze_radius, false)
+		_game.bug_blast(point, _balance.kamikaze_damage, _balance.kamikaze_radius, false, _balance.kamikaze_penetration)
 		_look.hide()
 	else:
 		_release(randf_range(1.0, 2.0))
@@ -176,6 +227,7 @@ func _update_pose(delta: float) -> void:
 	if kind == Kind.KAMIKAZE:
 		var pulse := 1.0 + sin(_phase * 2.8) * 0.055 + (0.07 if state == &"dive" else 0.0)
 		_tail.scale = Vector3.ONE * pulse
+		_sac_glow.scale = Vector3(0.32, 0.29, 0.46) * (1.0 + (0.32 if state == &"dive" else 0.0))
 	else:
 		for index in range(_grips.size()):
 			var side := -1.0 if index < 2 else 1.0

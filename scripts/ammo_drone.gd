@@ -1,7 +1,7 @@
 class_name AsterAmmoDrone
 extends Node3D
 
-enum Flight { PARKED, OUTBOUND, LOADING, INBOUND, UNLOADING }
+enum Flight { PARKED, OUTBOUND, LOADING, INBOUND, RETURNING }
 
 const CRATE_SCALE := Vector3(0.60, 0.64, 0.68)
 
@@ -10,8 +10,10 @@ var payload := 0
 var flights_completed := 0
 var _turret: AsterTurret
 var _supply: Node3D
-var _tuning: AsterTurretTuning
-var _altitude := 7.5
+var upgrades: AsterDroneTuning
+var _warehouse: AsterSupply
+var _altitude: float
+var _home: Vector3
 var _pickup_offset := Vector3.ZERO
 var _route := PackedVector3Array()
 var _waypoint := 0
@@ -19,12 +21,16 @@ var _loading := 0.0
 var _rotors: Array[Node3D] = []
 var _crate: MeshInstance3D
 
-func setup(turret: AsterTurret, supply: Node3D, index: int) -> void:
+func setup(turret: AsterTurret, supply: Node3D, index: int, warehouse: AsterSupply, tuning: AsterDroneTuning) -> void:
 	_turret = turret
 	_supply = supply
-	_tuning = turret.tuning
-	_altitude = maxf(_altitude + float(index % 6) * 0.48, turret.global_position.y + 4.2)
-	_pickup_offset = Vector3((float(index % 6) - 2.5) * 0.74, 1.85, -0.14 + float((index / 6) % 3) * 0.72)
+	upgrades = tuning
+	_warehouse = warehouse
+	_altitude = AsterTerrain.DRONE_STRIP.y + 3.35 + float(index % 6) * 0.36
+	var column := float(index % 6) - 2.5
+	var row := floorf(index / 6.0) - 1.0
+	_home = AsterTerrain.DRONE_STRIP + Vector3(column * 0.90, .065, row * 0.91) * AsterTerrain.AMMO_PAD_SCALE
+	_pickup_offset = Vector3(column * 0.70, 1.92, -0.95 + row * 0.42)
 	AsterModels.attach(self, &"drone", Vector3.ZERO, Vector3.ONE, false)
 	for x: float in [-1, 1]:
 		for z: float in [-1, 1]:
@@ -38,9 +44,29 @@ func setup(turret: AsterTurret, supply: Node3D, index: int) -> void:
 	_crate = AsterModels.attach(self, &"turret_cartridge", Vector3.DOWN * 0.16, CRATE_SCALE, false)
 	_crate.hide()
 	global_position = _dock()
+	rotation.y = PI
+	upgrades.visual_rank_changed.connect(_show_upgrade)
+	for path in range(upgrades.path_count()):
+		_show_upgrade(path, upgrades.visual_rank(path))
+
+func _show_upgrade(path: int, rank: float) -> void:
+	var ratio := rank / AsterTuning.MAX_LEVEL
+	match path:
+		AsterDroneTuning.Path.PAYLOAD:
+			_crate.scale = CRATE_SCALE * lerpf(1.0, 1.58, ratio)
+		AsterDroneTuning.Path.SPEED:
+			for rotor in _rotors:
+				rotor.scale.x = lerpf(1.0, 1.23, ratio)
+				rotor.scale.z = rotor.scale.x
+		AsterDroneTuning.Path.RELOAD:
+			if _turret._kit != null:
+				_turret._kit.update_rank(AsterTurretKit.DRONE_DOCK, rank, AsterTuning.MAX_LEVEL)
 
 func _dock() -> Vector3:
-	var pad := AsterTurretKit.DRONE_PAD if _tuning.type == AsterTurretTuning.Type.THRESHER else Vector3(1.33, 0.15, -0.96)
+	return _home
+
+func _turret_dock() -> Vector3:
+	var pad := AsterTurretKit.DRONE_PAD if upgrades.type == AsterTurretTuning.Type.THRESHER else Vector3(1.33, 0.15, -0.96)
 	return _turret.global_position + pad + Vector3.UP * 0.24
 
 func _pickup() -> Vector3:
@@ -62,19 +88,23 @@ func _advance(delta: float) -> bool:
 	if horizontal.length_squared() > 0.045:
 		var yaw := atan2(-horizontal.x, -horizontal.z)
 		rotation.y = rotate_toward(rotation.y, yaw, delta * 7.0)
-	global_position = global_position.move_toward(point, _tuning.drone_speed() * delta)
+	global_position = global_position.move_toward(point, upgrades.stat(AsterDroneTuning.Path.SPEED) * delta)
 	if global_position.distance_squared_to(point) < 0.0001:
 		_waypoint += 1
 	return _waypoint >= _route.size()
 
+func stand_down() -> void:
+	payload = 0
+	_crate.hide()
+	flight = Flight.PARKED
+	global_position = _dock()
+	rotation.y = PI
+
+func _load_limit() -> int:
+	return mini(_turret.capacity(), roundi(upgrades.stat(AsterDroneTuning.Path.PAYLOAD)))
+
 func tick(delta: float) -> void:
 	if _turret.rebuilding:
-		if visible:
-			hide()
-			payload = 0
-			_crate.hide()
-			flight = Flight.PARKED
-			global_position = _dock()
 		return
 	show()
 	if flight != Flight.PARKED:
@@ -82,25 +112,30 @@ func tick(delta: float) -> void:
 			_rotors[index].rotate_y(delta * (17.0 if index % 2 == 0 else -17.0))
 	match flight:
 		Flight.PARKED:
-			if _turret.needs_drone_ammo():
+			var available := mini(_load_limit(), _warehouse.stock(upgrades.type))
+			if _turret.needs_drone_ammo(available):
 				_depart(_pickup(), Flight.OUTBOUND)
 		Flight.OUTBOUND:
 			if _advance(delta):
 				flight = Flight.LOADING
-				_loading = lerpf(0.65, 0.22, float(_tuning.upgrade_level(AsterTurretTuning.Path.DRONE)) / AsterTurretTuning.MAX_LEVEL)
+				_loading = _warehouse.stat(AsterSupply.Path.LOADING)
 		Flight.LOADING:
 			_loading -= delta
 			if _loading <= 0.0:
-				payload = roundi(_tuning.stat(AsterTurretTuning.Path.DRONE))
-				_crate.scale = CRATE_SCALE * lerpf(1.0, 1.58, float(_tuning.upgrade_level(AsterTurretTuning.Path.DRONE)) / AsterTurretTuning.MAX_LEVEL)
-				_crate.show()
-				_depart(_dock(), Flight.INBOUND)
+				var requested := mini(_load_limit(), _turret.capacity() - _turret.rounds)
+				payload = _warehouse.take(upgrades.type, requested)
+				if payload > 0:
+					_crate.show()
+					_depart(_turret_dock(), Flight.INBOUND)
+				else:
+					_depart(_dock(), Flight.RETURNING)
 		Flight.INBOUND:
 			if _advance(delta):
-				flight = Flight.UNLOADING
-		Flight.UNLOADING:
-			if _turret.receive_drone_ammo(payload) > 0:
-				flights_completed += 1
-			payload = 0
-			_crate.hide()
-			flight = Flight.PARKED
+				_turret.start_drone_reload(payload)
+				payload = 0
+				_crate.hide()
+				_depart(_dock(), Flight.RETURNING)
+		Flight.RETURNING:
+			if _advance(delta):
+				flight = Flight.PARKED
+				rotation.y = PI

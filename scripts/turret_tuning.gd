@@ -1,64 +1,86 @@
 class_name AsterTurretTuning
-extends RefCounted
-
-signal upgraded(path: int, level: int)
+extends AsterTuning
 
 enum Type { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT }
-enum Path { RATE, DAMAGE, RANGE, CAPACITY, DRONE, STABILITY }
-enum SupportPath { SALVO_RATE, DAMAGE, RANGE, BLAST_RADIUS }
+enum Path { RATE, DAMAGE, RANGE, CAPACITY, STABILITY, SPECIAL_AMMO }
+enum StingerPath { PENETRATION, DAMAGE, RANGE, CAPACITY, ACCURACY }
+enum BulbaPath { SALVO_PAUSE, DAMAGE, RANGE, CAPACITY, BLAST_RADIUS, SPECIAL_AMMO, SALVO_SIZE }
+enum SupportPath { SALVOS, DAMAGE, RANGE, BLAST_RADIUS }
+enum Payload { STANDARD, INCENDIARY, PIERCING, FRAGMENTATION, CLUSTER }
 
 const TITLES := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут"]
-const MAX_LEVEL := 5
-const BASE_PRICES := [45, 55, 44, 52, 80, 54]
-const STINGER := [Vector2(0.64, 0.52), Vector2(83, 115), Vector2(72, 43), Vector2(64, 96), Vector2(18, 68)]
-const DRAGONFLY := [Vector2(12, 16), Vector2(7, 15), Vector2(64, 50), Vector2(1350, 2150), Vector2(220, 1390)]
-const BULBA := [Vector2(0.21, 0.22), Vector2(67, 68), Vector2(83, 64), Vector2(12, 24), Vector2(5, 24)]
-const SUPPORT := [Vector2(1.0 / 2.1, 0.29), Vector2(440, 550), Vector2(138, 60), Vector2(5.6, 3.4)]
+const PAYLOAD_COLORS := [Color.WHITE, Color("#ff973d"), Color("#67d7ff"), Color("#e5ff96"), Color("#ffb78e")]
+const SPECIAL_PAYLOADS := [Payload.INCENDIARY, Payload.PIERCING, Payload.FRAGMENTATION, Payload.CLUSTER]
 
 var type: Type
-var _levels: Array[int] = [0, 0, 0, 0, 0, 0]
-var _balance: AsterBalance
 
 func _init(balance: AsterBalance, model := Type.THRESHER) -> void:
-	_balance = balance
 	type = model
-
-func path_count() -> int:
-	return SUPPORT.size() if type == Type.DREADNOUGHT else BASE_PRICES.size()
-
-func upgrade_level(path: int) -> int:
-	return _levels[path] if path >= 0 and path < path_count() else -1
+	var count := Path.size()
+	if type == Type.DREADNOUGHT:
+		count = SupportPath.size()
+	elif type == Type.BULBA:
+		count = BulbaPath.size()
+	configure(balance, count)
 
 func upgrade_price(path: int) -> int:
-	var level := upgrade_level(path)
-	return _balance.tuning_price(BASE_PRICES[path], level) if level >= 0 and level < MAX_LEVEL else 0
+	if path == Path.SPECIAL_AMMO:
+		return _balance.special_ammo_price if upgrade_level(path) == 0 else 0
+	if type == Type.BULBA and path == BulbaPath.SALVO_SIZE:
+		var rank := upgrade_level(path)
+		return _balance.bulba_salvo_prices[rank] if rank < level_cap(path) else 0
+	return roundi(super.upgrade_price(path) * _balance.turret_price_factors[type])
 
-func apply_upgrade(path: int) -> bool:
-	if upgrade_price(path) == 0:
-		return false
-	_levels[path] += 1
-	upgraded.emit(path, _levels[path])
-	return true
+func level_cap(path: int) -> int:
+	if type == Type.BULBA and path == BulbaPath.SALVO_SIZE:
+		return _balance.bulba_salvo_prices.size()
+	return 1 if path == Path.SPECIAL_AMMO else super.level_cap(path)
 
-static func _gain(level: int) -> float:
-	var ratio := clampf(float(level) / MAX_LEVEL, 0.0, 1.0)
-	return ratio * (1.35 - 0.35 * ratio)
+func upgrade_time(path: int) -> float:
+	if path == Path.SPECIAL_AMMO:
+		return maxf(0.01, _balance.special_ammo_time) if upgrade_level(path) == 0 else 0.0
+	return super.upgrade_time(path)
+
+func payload() -> Payload:
+	return SPECIAL_PAYLOADS[type] if upgrade_level(Path.SPECIAL_AMMO) == 1 else Payload.STANDARD
+
+func firing_rate() -> float:
+	return _balance.stinger_rate if type == Type.STINGER else stat(Path.RATE)
+
+func penetration() -> float:
+	var base := stat(StingerPath.PENETRATION) if type == Type.STINGER else _balance.turret_penetration[type]
+	match payload():
+		Payload.INCENDIARY: return base + _balance.incendiary_penetration_bonus
+		Payload.PIERCING: return base + _balance.piercing_penetration_bonus
+		Payload.FRAGMENTATION: return base + _balance.fragmentation_penetration_bonus
+	return base
+
+func rocket_radius(preview_level: int = -1) -> float:
+	return stat(BulbaPath.BLAST_RADIUS, preview_level) * (_balance.cluster_radius_factor if payload() == Payload.CLUSTER else 1.0)
 
 func stat(path: int, preview_level: int = -1) -> float:
-	if path < 0 or path >= path_count():
+	if path < 0 or path >= path_count() or path == Path.SPECIAL_AMMO:
 		return 0.0
 	var level := upgrade_level(path) if preview_level < 0 else preview_level
-	var gain := _gain(level)
-	if path == Path.STABILITY:
-		return _balance.stability_gain * gain
+	var gain := _balance.tuning_gain(level)
 	if type == Type.DREADNOUGHT:
-		return SUPPORT[path].x + gain * SUPPORT[path].y
+		var profile := _balance.dreadnought_stats[path]
+		if path == SupportPath.SALVOS:
+			return profile.x + level * profile.y / MAX_LEVEL
+		return profile.x + gain * profile.y
 	if type == Type.STINGER:
-		return STINGER[path].x + gain * STINGER[path].y
-	if type == Type.DRAGONFLY:
-		return DRAGONFLY[path].x + gain * DRAGONFLY[path].y
+		var profile := _balance.stinger_stats[path]
+		var base := _balance.turret_penetration[type] if path == StingerPath.PENETRATION else profile.x
+		return base + gain * profile.y
 	if type == Type.BULBA:
-		return BULBA[path].x + gain * BULBA[path].y
+		if path == BulbaPath.SALVO_SIZE:
+			return _balance.bulba_stock_salvo + mini(level, level_cap(path))
+		var profile := _balance.bulba_stats[path]
+		return profile.x + gain * profile.y
+	if path == Path.STABILITY:
+		return (_balance.thresher_stability_gain if type == Type.THRESHER else _balance.stability_gain) * gain
+	if type == Type.DRAGONFLY:
+		return _balance.dragonfly_stats[path].x + gain * _balance.dragonfly_stats[path].y
 	match path:
 		Path.RATE:
 			return _balance.turret_rate + gain * _balance.rate_gain
@@ -68,10 +90,4 @@ func stat(path: int, preview_level: int = -1) -> float:
 			return _balance.turret_range + gain * _balance.range_gain
 		Path.CAPACITY:
 			return _balance.turret_capacity + gain * _balance.capacity_gain
-		Path.DRONE:
-			return _balance.drone_first_payload + gain * _balance.drone_payload_gain
 	return 0.0
-
-func drone_speed(preview_level: int = -1) -> float:
-	var level := upgrade_level(Path.DRONE) if preview_level < 0 else preview_level
-	return _balance.drone_first_speed + _gain(level) * _balance.drone_speed_gain

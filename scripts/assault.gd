@@ -1,30 +1,46 @@
 class_name AsterAssault
 extends Node
 
-signal bug_defeated(position: Vector3)
+signal bug_defeated(position: Vector3, kind: AsterBug.Kind)
 
 const GROUND_CAP := 80
 const MIN_SPAWN_DISTANCE := 13.0
 const SPACING := 1.68
+const AIR_SPACING := 2.6
+const PLAYER_DIVE_LIMIT := 3
 const CELL_SIZE := 2.0
 const ENTRY_STEP := 1.0
 const ENTRY_FLOOR_NORMAL := 0.74
+# The first points guide bugs around the bends before the open desert.
+const OPEN_ROUTE_POINTS := 2
+const ROUTE_BRANCHES: Array[Vector2] = [
+	Vector2(-8.2, -2.5), Vector2(-5.7, 5.2), Vector2(-3.4, -6.6),
+	Vector2(3.8, 6.2), Vector2(5.9, -4.1), Vector2(8.6, 2.8),
+]
 const GROUND_SCREEN_OFFSETS: Array[Vector3] = [
 	Vector3.ZERO, Vector3(-0.66, 1.16, 0), Vector3(0.66, 1.16, 0), Vector3(0, 1.16, -0.78),
 ]
-
 var elapsed := 0.0
 var enemies: Array[AsterBug] = []
 var flyer_count := 0
 var _timer := 0.65
 var _grid_timer := 0.0
 var _cells: Dictionary = {}
+var _airborne: Array[AsterFlyingBug] = []
+var _cluster_frame := -1
+var _cluster_radius_squared := 0.0
+var _ground_clusters: Dictionary[AsterBug, int] = {}
 var _game: Node
 var _balance: AsterBalance
 var _rng := RandomNumberGenerator.new()
 var _flyer_rng := RandomNumberGenerator.new()
 var _special_rng := RandomNumberGenerator.new()
+var _cave_cursor := 0
 var _cave_routes: Array[PackedVector3Array] = []
+var _cave_branches: Dictionary[int, Array] = {}
+var _super_tank_routes: Array[PackedVector3Array] = []
+var _next_super_tank := 0.0
+var _super_tank_routes_ready := false
 
 func setup(game: Node) -> void:
 	_game = game
@@ -32,6 +48,7 @@ func setup(game: Node) -> void:
 	_rng.randomize()
 	_flyer_rng.randomize()
 	_special_rng.randomize()
+	_next_super_tank = _special_rng.randf_range(_balance.super_tank_first.x, _balance.super_tank_first.y)
 
 func ground_cap() -> int:
 	return clampi(_balance.active_limit, 1, GROUND_CAP)
@@ -45,8 +62,10 @@ func active_cap() -> int:
 func pressure() -> float:
 	return clampf(elapsed / maxf(1.0, _balance.assault_ramp_time), 0.0, 1.0)
 
-func target_population(cap: int) -> int:
-	return mini(cap, roundi(lerpf(_balance.assault_opening_population, cap, pressure())))
+func target_population(cap: int, flying := false) -> int:
+	var opening := _balance.assault_opening_flyer_population if flying else _balance.assault_opening_population
+	var growth := pow(pressure(), 1.55)
+	return mini(cap, roundi(lerpf(opening, cap, growth)))
 
 func spawn_interval() -> float:
 	return lerpf(_balance.assault_opening_interval, _balance.assault_peak_interval, pressure())
@@ -55,6 +74,8 @@ func _physics_process(delta: float) -> void:
 	if _game.lost:
 		return
 	elapsed += delta
+	if _cave_cursor < AsterTerrain.CAVE_SITES.size():
+		_prepare_cave(_game.get_world_3d())
 	_grid_timer -= delta
 	if _grid_timer <= 0.0:
 		_grid_timer = 0.085
@@ -67,9 +88,11 @@ func _physics_process(delta: float) -> void:
 	_timer = spawn_interval() if ground_spawned or flyers_spawned else 0.23
 
 func _spawn_wave(flying: bool) -> bool:
+	if flying and _game.daylight.storm_active():
+		return false
 	var cap := flyer_cap() if flying else ground_cap()
 	var count := flyer_count if flying else enemies.size() - flyer_count
-	var slots := target_population(cap) - count
+	var slots := target_population(cap, flying) - count
 	if slots <= 0:
 		return false
 	var rng := _flyer_rng if flying else _rng
@@ -78,34 +101,71 @@ func _spawn_wave(flying: bool) -> bool:
 	return _spawn_flyers(wave) if flying else _spawn_ground(wave)
 
 func _spawn_ground(count: int) -> bool:
-	var routes := _scatter(count)
+	var giant_spawned := _try_super_tank()
+	var routes := _scatter(count - int(giant_spawned))
 	for path in routes:
-		var offset := Vector2(_rng.randf_range(-1.12, 1.12), _rng.randf_range(0.0, 0.77))
+		var offset := Vector2(_rng.randf_range(-1.7, 1.7), _rng.randf_range(0.0, 1.50))
 		var bug := spawn_enemy(path[0], _wave_kind(false), offset)
 		if bug != null:
-			bug.set_entry_path(path.slice(1))
-			bug.speed_factor = _rng.randf_range(0.91, 1.12)
-	return not routes.is_empty()
+			bug.set_entry_path(path.slice(1), path.size() - OPEN_ROUTE_POINTS - 1)
+	return giant_spawned or not routes.is_empty()
+
+func _try_super_tank() -> bool:
+	if elapsed < _next_super_tank or _game.daylight.dark:
+		return false
+	for bug in enemies:
+		if bug.kind == AsterBug.Kind.SUPER_TANK:
+			return false
+	var world: World3D = _game.get_world_3d()
+	if not _super_tank_routes_ready:
+		_build_super_tank_routes(world)
+	var eye: Vector3 = _game.player.eye.global_position
+	const SCREENS: Array[Vector3] = [Vector3(0, 1.6, 0), Vector3(-1.3, 2.5, 0), Vector3(1.3, 2.5, 0)]
+	for route in _super_tank_routes:
+		if not _clear_of_swarm(route[0], []) or not _is_screened(world, eye, route[0], SCREENS):
+			continue
+		var giant := spawn_enemy(route[0], AsterBug.Kind.SUPER_TANK)
+		if giant == null:
+			return false
+		giant.set_entry_path(route.slice(1))
+		_next_super_tank = elapsed + _special_rng.randf_range(_balance.super_tank_interval.x, _balance.super_tank_interval.y)
+		_game.notify("В долине замечен сверхтанк")
+		return true
+	return false
+
+func _build_super_tank_routes(world: World3D) -> void:
+	_super_tank_routes_ready = true
+	for lane: float in AsterTerrain.CAVE_LANES:
+		for depth: float in [143.0, 129.0, 109.0]:
+			var point := Vector3(lane, AsterTerrain.surface_height(lane, depth) + 0.06, depth)
+			var route := PackedVector3Array([point, Vector3(lane, 0, 73.0), Vector3(lane, 0, AsterTerrain.SCREEN_Z - 13.5)])
+			if _entry_is_clear(world, route, 1.82, 1.22):
+				_super_tank_routes.append(route)
+				break
 
 func _wave_kind(flying: bool) -> AsterBug.Kind:
-	var progress := smoothstep(_balance.special_start, maxf(_balance.special_start + 1.0, _balance.special_ramp_time), elapsed)
-	if progress <= 0.0 or _special_rng.randf() >= _balance.special_peak_chance * progress:
+	var ramp := _balance.air_special_ramp_time if flying else _balance.special_ramp_time
+	var progress := smoothstep(_balance.special_start, maxf(_balance.special_start + 1.0, ramp), elapsed)
+	if progress <= 0.0:
 		return AsterBug.Kind.FLYER if flying else AsterBug.Kind.GROUND
 	if flying:
-		return AsterBug.Kind.KAMIKAZE if _special_rng.randf() < 0.57 else AsterBug.Kind.TRANSPORTER
-	var tank_weight := smoothstep(_balance.tank_start, _balance.tank_start + 105.0, elapsed) * 0.62
-	var roll := _special_rng.randf() * (3.0 + tank_weight)
-	if roll < 1.0:
-		return AsterBug.Kind.SHOOTER
-	if roll < 2.0:
-		return AsterBug.Kind.RAM
-	return AsterBug.Kind.CATAPULT if roll < 3.0 else AsterBug.Kind.TANK
+		if _game.daylight.dark or _special_rng.randf() >= _balance.air_special_chance * progress:
+			return AsterBug.Kind.FLYER
+		return AsterBug.Kind.KAMIKAZE if _special_rng.randf() < _balance.kamikaze_share else AsterBug.Kind.TRANSPORTER
+	var tank_weight := smoothstep(_balance.tank_start, _balance.tank_start + 105.0, elapsed) * 0.85
+	var other_weight := 2.0 + tank_weight
+	if not _game.daylight.dark and _special_rng.randf() < _balance.special_peak_chance * progress * other_weight / (1.0 + other_weight):
+		var roll := _special_rng.randf() * other_weight
+		if roll < 1.0:
+			return AsterBug.Kind.RAM
+		return AsterBug.Kind.CATAPULT if roll < 2.0 else AsterBug.Kind.TANK
+	return AsterBug.Kind.SHOOTER if _special_rng.randf() < _balance.shooter_share else AsterBug.Kind.GROUND
 
 func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, formation_offset := Vector2.ZERO) -> AsterBug:
 	var flying := kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER]
 	var count := flyer_count if flying else enemies.size() - flyer_count
 	var cap := flyer_cap() if flying else ground_cap()
-	if count >= cap:
+	if count >= cap or (flying and _game.daylight.storm_active()):
 		return null
 	var bug: AsterBug
 	match kind:
@@ -123,9 +183,15 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 	bug.setup(_game, kind, formation_offset)
 	bug.died.connect(_remove_enemy)
 	enemies.append(bug)
+	_cluster_frame = -1
 	if flying:
 		flyer_count += 1
 	return bug
+
+func ground_flyers_in_storm() -> void:
+	for bug in enemies.duplicate():
+		if bug is AsterFlyingBug:
+			bug.ground_in_storm(_balance.storm_flyer_damage_fraction)
 
 func _spawn_flyers(count: int) -> bool:
 	var nests: PackedVector3Array = _game.nests
@@ -139,7 +205,6 @@ func _spawn_flyers(count: int) -> bool:
 		if flyer == null:
 			break
 		flyer.launch_from_nest()
-		flyer.speed_factor = _flyer_rng.randf_range(0.91, 1.12)
 		spawned += 1
 		if spawned == count:
 			break
@@ -148,33 +213,52 @@ func _spawn_flyers(count: int) -> bool:
 func _remove_enemy(bug: AsterBug) -> void:
 	if enemies.has(bug):
 		enemies.erase(bug)
+		_cluster_frame = -1
 		if bug is AsterFlyingBug:
 			flyer_count -= 1
 		if enemies.is_empty():
 			_timer = maxf(_timer, _balance.assault_clear_delay)
 		if bug.awards_kill:
-			bug_defeated.emit(bug.global_position)
+			bug_defeated.emit(bug.global_position, bug.kind)
 
 func _scatter(count: int) -> Array[PackedVector3Array]:
 	var routes: Array[PackedVector3Array] = []
 	var eye: Vector3 = _game.player.eye.global_position
 	var world: World3D = _game.get_world_3d()
-	if _cave_routes.is_empty():
-		for index in range(AsterTerrain.CAVE_SITES.size()):
-			var route := _cave_route(index)
-			if _entry_is_clear(world, route):
-				_cave_routes.append(route)
-	if _cave_routes.is_empty() or count <= 0:
+	if count <= 0:
 		return routes
-	var first := _rng.randi_range(0, _cave_routes.size() - 1)
-	for attempt in range(_cave_routes.size()):
-		var route := _cave_routes[(first + attempt) % _cave_routes.size()]
-		var point := route[0]
+	while _cave_cursor < AsterTerrain.CAVE_SITES.size():
+		_prepare_cave(world)
+	var caves := range(_cave_routes.size())
+	for remaining in range(caves.size(), 0, -1):
+		var slot := _rng.randi_range(0, remaining - 1)
+		var index: int = caves[slot]
+		caves[slot] = caves[remaining - 1]
+		var point := _cave_routes[index][0]
 		if _clear_of_swarm(point, routes) and _is_screened(world, eye, point):
-			routes.append(route)
+			var branches: Array[PackedVector3Array] = _cave_branches[index]
+			routes.append(branches[_rng.randi_range(0, branches.size() - 1)])
 			if routes.size() == count:
 				break
 	return routes
+
+func _prepare_cave(world: World3D) -> void:
+	var route := _cave_route(_cave_cursor)
+	_cave_cursor += 1
+	if _entry_is_clear(world, route, 0.72):
+		_cave_branches[_cave_routes.size()] = _branch_cave_route(world, route)
+		_cave_routes.append(route)
+
+func _branch_cave_route(world: World3D, original: PackedVector3Array) -> Array[PackedVector3Array]:
+	var variants: Array[PackedVector3Array] = [original]
+	var branch_index := original.size() - OPEN_ROUTE_POINTS
+	for offset in ROUTE_BRANCHES:
+		var candidate := original.duplicate()
+		candidate[branch_index] += Vector3(offset.x, 0, offset.y)
+		candidate[branch_index + 1] += Vector3(-offset.y * 0.72, 0, offset.x * 0.16)
+		if _entry_is_clear(world, candidate.slice(branch_index - 1), 0.98, 0.89):
+			variants.append(candidate)
+	return variants
 
 func _cave_route(index: int) -> PackedVector3Array:
 	var passage := AsterTerrain.CAVE_PASSAGE
@@ -185,14 +269,16 @@ func _cave_route(index: int) -> PackedVector3Array:
 		var point := pose * Vector3(turn.x, 0, turn.y)
 		point.y = AsterTerrain.surface_height(point.x, point.z) + 0.060
 		route.append(point)
-	var far_exit := pose * Vector3(0, 0, -8.7)
+	var far_exit := pose * Vector3(0, 0, -2.8 if index == 8 else -8.7)
 	var lane: float = AsterTerrain.CAVE_LANES[index]
 	route.append(far_exit)
+	if AsterTerrain.CAVE_CROSSOVERS.has(index):
+		route.append(far_exit + Vector3(AsterTerrain.CAVE_CROSSOVERS[index], 0, -8.0))
 	route.append(Vector3(lane, 0, 73.0))
 	route.append(Vector3(lane, 0, AsterTerrain.SCREEN_Z - 13.5))
 	return route
 
-func _entry_is_clear(world: World3D, route: PackedVector3Array) -> bool:
+func _entry_is_clear(world: World3D, route: PackedVector3Array, clearance := 0.55, ray_height := 0.57, obstacle_mask := AsterArt.SPAWN_SCREEN) -> bool:
 	var previous := route[0]
 	var step := _entry_floor(world, previous, Vector3.ZERO)
 	if step == Vector3.INF:
@@ -201,20 +287,49 @@ func _entry_is_clear(world: World3D, route: PackedVector3Array) -> bool:
 		var goal := route[index] if index < route.size() else previous + Vector3.FORWARD * 5.0
 		var travel := AsterArt.horizontal(goal - previous)
 		var direction := travel.normalized()
-		var width := direction.cross(Vector3.UP) * 0.55
+		var width := direction.cross(Vector3.UP) * clearance
 		var intervals := maxi(1, ceili(travel.length() / ENTRY_STEP))
 		for sample in range(1, intervals + 1):
 			var next := _entry_floor(world, previous.lerp(goal, float(sample) / intervals), direction)
 			if next == Vector3.INF:
 				return false
-			var lift := Vector3.UP * 0.57
+			var lift := Vector3.UP * ray_height
 			for side: float in [-1.0, 0.0, 1.0]:
 				var offset := lift + width * side
-				if not AsterArt.ray(world, step + offset, next + offset, AsterArt.SPAWN_SCREEN).is_empty():
+				if not AsterArt.ray(world, step + offset, next + offset, obstacle_mask).is_empty():
 					return false
 			step = next
 		previous = goal
 	return true
+
+func rock_detour(at: Vector3, goal: Vector3, normal: Vector3, clearance: float) -> PackedVector3Array:
+	var world: World3D = _game.get_world_3d()
+	var forward := AsterArt.horizontal(goal - at).normalized()
+	var tangent := normal.cross(Vector3.UP).normalized()
+	if tangent.dot(forward) < 0.0:
+		tangent = -tangent
+	var lift := maxf(0.57, clearance * 0.78)
+	for distance: float in [3.6, 6.8, 11.0]:
+		for side: float in [1.0, -1.0]:
+			var corner := at + normal * (clearance + 0.52) + tangent * (distance * side)
+			var beyond := corner + forward * (distance + 1.9)
+			var route := PackedVector3Array([at, corner, beyond])
+			if _entry_is_clear(world, route, clearance, lift, AsterArt.SOLID):
+				return route.slice(1)
+	# A side probe can start inside a rock when the beetle is already touching it.
+	for away: Vector3 in [-forward, normal]:
+		var retreat := at + away * (clearance + 1.45)
+		retreat.y = AsterTerrain.surface_height(retreat.x, retreat.z)
+		if not AsterArt.ray(world, at + Vector3.UP * lift, retreat + Vector3.UP * lift, AsterArt.SOLID).is_empty():
+			continue
+		var side_step := forward.cross(Vector3.UP)
+		for distance: float in [3.6, 6.8, 11.0]:
+			for side: float in [1.0, -1.0]:
+				var corner := retreat + side_step * (distance * side)
+				var beyond := corner + forward * (distance + 2.3)
+				if _entry_is_clear(world, PackedVector3Array([retreat, corner, beyond]), clearance, lift, AsterArt.SOLID):
+					return PackedVector3Array([retreat, corner, beyond])
+	return PackedVector3Array()
 
 func _entry_floor(world: World3D, point: Vector3, direction: Vector3) -> Vector3:
 	point.y = AsterTerrain.surface_height(point.x, point.z)
@@ -229,13 +344,67 @@ func _entry_floor(world: World3D, point: Vector3, direction: Vector3) -> Vector3
 func _cell(point: Vector3) -> Vector2i:
 	return Vector2i(floori(point.x / CELL_SIZE), floori(point.z / CELL_SIZE))
 
+func ground_clusters(candidates: Array, radius_squared: float) -> Dictionary[AsterBug, int]:
+	var live_roster := is_same(candidates, enemies)
+	var frame := Engine.get_physics_frames()
+	if live_roster and _cluster_frame == frame and _cluster_radius_squared == radius_squared:
+		return _ground_clusters
+	var ground: Array[AsterBug] = []
+	var positions := PackedVector3Array()
+	var counts := PackedInt32Array()
+	for bug: AsterBug in candidates:
+		if is_instance_valid(bug) and bug.hp > 0.0 and not bug.is_airborne():
+			ground.append(bug)
+			positions.append(bug.global_position)
+			counts.append(1)
+	for index in range(ground.size()):
+		var point := positions[index]
+		for neighbor in range(index + 1, ground.size()):
+			if point.distance_squared_to(positions[neighbor]) < radius_squared:
+				counts[index] += 1
+				counts[neighbor] += 1
+	var result: Dictionary[AsterBug, int] = {}
+	for index in range(ground.size()):
+		result[ground[index]] = counts[index]
+	if live_roster:
+		_cluster_frame = frame
+		_cluster_radius_squared = radius_squared
+		_ground_clusters = result
+	return result
+
 func _rebuild_grid() -> void:
 	_cells.clear()
+	_airborne.clear()
 	for bug in enemies:
+		if bug is AsterFlyingBug and bug.is_airborne() and bug.state not in [&"launch", &"falling"]:
+			bug.air_drift = Vector3.ZERO
+			_airborne.append(bug)
 		var cell := _cell(bug.global_position)
 		if not _cells.has(cell):
 			_cells[cell] = []
 		_cells[cell].append(bug)
+	for index in range(_airborne.size()):
+		var first := _airborne[index]
+		for neighbor in range(index + 1, _airborne.size()):
+			var second := _airborne[neighbor]
+			var offset := second.global_position - first.global_position
+			var distance_sq := offset.length_squared()
+			if distance_sq >= AIR_SPACING * AIR_SPACING:
+				continue
+			var distance := sqrt(distance_sq)
+			var away := -offset / distance if distance > 0.01 else Vector3.RIGHT
+			var separation := away * (2.7 * (1.0 - distance / AIR_SPACING))
+			first.air_drift += separation
+			second.air_drift -= separation
+
+func can_dive_at_player() -> bool:
+	var diving := 0
+	for bug in _airborne:
+		if is_instance_valid(bug) and bug.state == &"dive" and bug._victim == _game.player:
+			diving += 1
+			if diving >= PLAYER_DIVE_LIMIT:
+				return false
+	return true
 
 func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 	var at := bug.global_position
@@ -258,7 +427,7 @@ func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 				if absf(offset.y) > 0.8:
 					continue
 				offset.y = 0.0
-				var clearance := 3.0 if bug.kind == AsterBug.Kind.TANK or other.kind == AsterBug.Kind.TANK else SPACING
+				var clearance := 3.0 if bug.is_tank() or other.is_tank() else SPACING
 				var distance_sq := offset.length_squared()
 				if distance_sq >= clearance * clearance:
 					continue
@@ -278,12 +447,10 @@ func _is_screened(world: World3D, eye: Vector3, point: Vector3, offsets: Array[V
 		return true
 	if eye.distance_squared_to(point) < MIN_SPAWN_DISTANCE * MIN_SPAWN_DISTANCE:
 		return false
-	var screen: CollisionObject3D
+	var windows: Array[RID] = _game.command_lift.window_bodies
 	for offset in offsets:
-		var hit := AsterArt.ray(world, eye, point + offset, AsterArt.SPAWN_SCREEN)
-		if hit.is_empty() or (screen != null and screen != hit.collider):
+		if AsterArt.ray(world, eye, point + offset, AsterArt.SOLID | AsterArt.SPAWN_SCREEN, false, windows).is_empty():
 			return false
-		screen = hit.collider
 	return true
 
 func _clear_of_swarm(point: Vector3, routes: Array[PackedVector3Array]) -> bool:

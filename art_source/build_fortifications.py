@@ -10,14 +10,17 @@ MATERIALS.update({
     "ShellTip": ("9e5846", .56, .53),
     "HospitalEnamel": ("bdc8c3", .36, .61),
     "HospitalRed": ("9e5148", .21, .70),
+    "SteelSkirt": ("556473", .67, .69),
 })
 
 
 def facade():
     m = Model("fortification_facade", .44)
-    m.profile("BunkerConcrete", [(0, .28), (1.05, .48), (5.68, .10),
+    m.profile("SteelSkirt", [(0, .28), (1.05, .48), (2.43, .367), (2.43, -4.78), (0, -4.78)],
+              6.64, .072)
+    m.profile("BunkerConcrete", [(2.43, .367), (5.68, .10),
                                  (9.81, -.66), (11.39, -1.14), (11.61, -4.78),
-                                 (0, -4.78)], 6.64, .11)
+                                 (2.43, -4.78)], 6.64, .11)
     m.block("BunkerRim", (0, 10.77, -.94), (6.70, .25, .62), .053, axis=1)
     m.block("BunkerArmor", (0, 9.45, -.43), (6.70, .48, .51), .069, axis=1)
     m.block("Graphite", (0, 9.12, -.24), (6.56, .16, .29), .022, axis=1)
@@ -30,12 +33,6 @@ def facade():
             for side in (-1, 1):
                 rivet(m, (x + side * .165, height, z + .035), (0, 0, 1), .033)
     for x in (-1.54, 1.54):
-        m.block("Graphite", (x, 2.13, .397), (2.34, 2.77, .13), .11, axis=2)
-        m.block("BunkerArmor", (x, 2.08, .478), (2.15, 2.55, .115), .09, axis=2)
-        for side in (-1, 1):
-            m.block("BunkerRim", (x + side * .91, 2.10, .55), (.105, 2.18, .055), .013, axis=2)
-            for y in (1.26, 2.09, 3.04):
-                rivet(m, (x + side * .89, y, .59), (0, 0, 1), .026)
         m.block("Graphite", (x, 7.54, -.103), (2.15, .81, .18), .057, axis=2)
         for row in range(5):
             m.block("BunkerRim", (x, 7.29 + row * .108, .013), (1.89, .053, .083), .010, axis=2)
@@ -77,28 +74,27 @@ def turret_platform():
 
 
 def hospital():
-    m = Model("field_hospital", 1.13)
-    m.profile("HospitalEnamel", [(.06, -.98), (1.99, -.98), (2.42, -.62), (2.42, .38),
-                                 (2.15, .61), (.19, .63)], 3.22, .086, center=(0, 0, 0))
-    m.block("Graphite", (0, .15, -.22), (3.34, .26, 1.72), .043, axis=1)
-    m.block("BunkerArmor", (0, 2.25, .16), (3.41, .19, 1.06), .046, axis=1)
-    m.block("Graphite", (0, 1.13, .65), (1.52, 1.55, .12), .051, axis=2)
-    m.block("Black", (0, 1.14, .726), (1.31, 1.34, .065), .033, axis=2)
+    mesh = Model("field_hospital", .73)
+    mesh.block("BunkerArmor", (0, 2.42, 0), (3.88, .34, 2.88), .095, axis=1)
+    mesh.block("HospitalEnamel", (0, 1.19, -1.20), (3.60, 2.41, .30), .060, axis=2)
     for side in (-1, 1):
-        x = side * 1.07
-        m.block("HospitalRed", (x, 1.22, .66), (.58, 1.51, .16), .033, axis=2)
-        m.block("HospitalEnamel", (x, 1.54, .756), (.37, .133, .021), .011, axis=2)
-        m.block("HospitalEnamel", (x, 1.54, .756), (.133, .37, .021), .011, axis=2)
-        m.block("Graphite", (x, .85, .758), (.35, .18, .031), .013, axis=2)
-        for y in (.67, 1.06, 1.84):
-            rivet(m, (x + side * .203, y, .739), (0, 0, 1), .025)
-        m.tube("Steel", (x, 2.35, -.18), (x, 2.49, -.18), .16, .146, sides=16)
-        m.tube("Black", (x, 2.47, -.18), (x, 2.53, -.18), .123, .114, sides=16)
-        m.block("IceLamp", (x, 2.19, .68), (.37, .055, .051), .013, axis=2)
-    m.block("TurretCast", (0, .90, .776), (.77, .30, .14), .030, axis=2)
-    for x in (-.28, -.14, 0, .14, .28):
-        m.block("IceLamp", (x, 1.39, .772), (.075, .077, .033), .008, axis=2)
-    return m
+        x = side * 1.53
+        mesh.block("HospitalEnamel", (x, 1.17, -.015), (.70, 2.37, 2.59), .098, axis=0)
+        mesh.block("HospitalRed", (x, 1.23, 1.302), (.59, 1.80, .105), .027, axis=2)
+        mesh.block("HospitalEnamel", (x, 1.47, 1.365), (.357, .123, .032), .011, axis=2)
+        mesh.block("HospitalEnamel", (x, 1.47, 1.366), (.124, .35, .032), .011, axis=2)
+        mesh.block("BunkerRim", (side * 1.118, 1.13, 1.18), (.15, 2.17, .26), .027, axis=2)
+        mesh.block("IceLamp", (side * .94, 2.18, .02), (.09, .05, 1.89), .014, axis=1)
+        mesh.block("HospitalRed", (side * .90, 1.36, -.995), (.47, .67, .107), .022, axis=2)
+        mesh.block("Graphite", (side * .99, .72, -.32), (.41, .21, 1.20), .047, axis=1)
+        mesh.tube("Steel", (x, 2.52, -.60), (x, 2.68, -.60), .18, .15, sides=16)
+        for y in (.46, 1.06, 1.92):
+            rivet(mesh, (x + side * .21, y, 1.365), (0, 0, 1), .031)
+    mesh.block("Graphite", (0, 1.37, -.992), (1.07, .68, .08), .045, axis=2)
+    mesh.block("IceLamp", (0, 1.40, -.94), (.86, .48, .04), .022, axis=2)
+    for x in (-.85, 0, .85):
+        mesh.block("HospitalRed", (x, 2.42, 1.45), (.39, .108, .055), .012, axis=2)
+    return mesh
 
 
 def ammunition_layer():

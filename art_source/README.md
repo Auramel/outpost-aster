@@ -45,3 +45,22 @@
 ## Фотограмметрия
 
 Модель [Rock Face 02](https://polyhaven.com/a/rock_face_02) от Dario Barresi и Rico Cilliers взята из Poly Haven под [CC0](https://polyhaven.com/license). В `assets/art/models/rock_face_02.glb` упакованы исходный меш и карты цвета, нормалей, шероховатости и AO в разрешении 1K. Godot импортирует текстуры в Basis Universal и генерирует LOD.
+
+## Шаги игрока
+
+Шаги по стали и песку взяты из полевых записей под CC0. Записи разделены на отдельные шаги, сведены в моно и выровнены по громкости.
+
+- [Steps boots on metal surface, RFCaldas](https://freesound.org/people/RFCaldas/sounds/749711/)
+- [Footsteps wearing sneakers walking on sand gravel pathway in the desert, Félix Blume](https://freesound.org/people/felix.blume/sounds/705745/)
+
+## Перезарядка автомата
+
+Щелчок фиксатора, снятие и посадка магазина и движение затвора собраны из коротких фрагментов записей металлических механизмов под CC0. Фрагменты сведены в моно, подрезаны и смешаны с изменением высоты тона.
+
+- [Closing the metal drawer 006, AudioPapkin](https://freesound.org/people/AudioPapkin/sounds/816652/)
+- [Metal Latching_1-2.aif, lucaslara](https://freesound.org/people/lucaslara/sounds/154447/)
+- [Metal_Hatch_Small_Fumble_Close_01, Rudmer_Rotteveel](https://freesound.org/people/Rudmer_Rotteveel/sounds/718442/)
+
+## Орбитальная доставка
+
+`build_cruiser.py` собирает оригинальную модель крейсера с ангаром для доставки. Выполните `python3 art_source/build_cruiser.py`, чтобы пересобрать `aster_orbital_cruiser.glb`.

@@ -1,19 +1,21 @@
 class_name AsterTurretKit
 extends RefCounted
 
+const DRONE_DOCK := -1
 const DRONE_PAD := Vector3(0.74, 0.46, -1.04)
 const PART_COLOR := Color("#69746d")
 const INSERT_COLOR := Color("#303943")
 const TRIM_COLOR := Color("#738088")
 const MODULE_LIGHT := Color("#59bbc4")
 const FINISH := [Color("#bcb99b"), Color("#df9f65"), Color("#86c4d2"), Color("#ffe1a1")]
+const PAYLOAD_MARKS := ["", "INC", "AP", "FRAG", "CLST"]
 
 var _parts: Dictionary = {}
 var _trim: Dictionary = {}
 var _steps: Dictionary = {}
 var _mounted_box: MeshInstance3D
 var _ammo_boxes: Array[Node3D] = []
-var _capacity_rank := 0
+var _capacity_rank := 0.0
 var _round_layers: Array[Node3D] = []
 
 func setup(head: Node3D, carriage: Node3D, mount: Node3D) -> void:
@@ -61,12 +63,12 @@ func setup(head: Node3D, carriage: Node3D, mount: Node3D) -> void:
 	for rank in range(AsterTurretTuning.MAX_LEVEL):
 		_rank_piece(AsterTurretTuning.Path.CAPACITY, feed, Vector3(0.043, 0.018, 0.017), Vector3(-0.116 + rank * 0.058, -0.154, 0.163), TRIM_COLOR)
 
-	var dock := _part(AsterTurretTuning.Path.DRONE, mount, DRONE_PAD)
+	var dock := _part(DRONE_DOCK, mount, DRONE_PAD)
 	AsterArt.box(dock, Vector3(0.52, 0.085, 0.42), Vector3.ZERO, PART_COLOR)
 	AsterArt.box(dock, Vector3(0.15, 0.38, 0.15), Vector3(0, -0.18, 0), INSERT_COLOR)
-	_badge(dock, AsterTurretTuning.Path.DRONE, Vector3(0, 0.061, 0.14))
+	_badge(dock, DRONE_DOCK, Vector3(0, 0.061, 0.14))
 	for rank in range(AsterTurretTuning.MAX_LEVEL):
-		_rank_piece(AsterTurretTuning.Path.DRONE, dock, Vector3(0.019, 0.016, 0.239), Vector3(-0.19 + rank * 0.093, 0.049, 0), MODULE_LIGHT, true)
+		_rank_piece(DRONE_DOCK, dock, Vector3(0.019, 0.016, 0.239), Vector3(-0.19 + rank * 0.093, 0.049, 0), MODULE_LIGHT, true)
 
 	var brace := _part(AsterTurretTuning.Path.STABILITY, mount, Vector3(0, 0.22, 0.28))
 	for side in [-1.0, 1.0]:
@@ -99,24 +101,42 @@ func _add_round_layers(crate: Node3D) -> void:
 	for level in range(5):
 		AsterModels.attach(layers, &"turret_ammo_layer", Vector3(0, -0.090 + 0.044 * level, 0), Vector3.ONE, false)
 
+func mark_special_ammo(payload: AsterTurretTuning.Payload, progress: float) -> void:
+	for layers in _round_layers:
+		mark_cartridge(layers.get_parent(), payload, progress)
+
+static func mark_cartridge(crate: Node3D, payload: AsterTurretTuning.Payload, progress: float) -> void:
+	var label := crate.get_node_or_null(^"AmmoMark") as Label3D
+	if label == null:
+		label = AsterArt.lettering(crate, PAYLOAD_MARKS[payload], Vector3(0, 0.072, 0.235), 32, AsterTurretTuning.PAYLOAD_COLORS[payload])
+		label.name = "AmmoMark"
+		label.pixel_size = 0.0019
+		label.outline_size = 3
+		label.outline_modulate = Color("#15171a")
+	label.modulate.a = clampf(progress, 0.0, 1.0)
+
 func set_loaded(loaded: bool, fraction: float) -> void:
 	_mounted_box.visible = loaded
-	_ammo_boxes[0].visible = loaded and _capacity_rank > 0
-	_ammo_boxes[1].visible = loaded and _capacity_rank >= 3
+	for index in range(_ammo_boxes.size()):
+		var progress := clampf(_capacity_rank - index * 2.0, 0.0, 1.0) if loaded else 0.0
+		AsterTuning.reveal_piece(_ammo_boxes[index], progress)
 	var level := ceili(fraction * 5.0)
 	for layers in _round_layers:
 		for index in range(layers.get_child_count()):
 			layers.get_child(index).visible = index < level
 
-func update_rank(path: int, rank: int, limit: int) -> void:
+func update_rank(path: int, rank: float, limit: int) -> void:
 	var module: Node3D = _parts[path]
 	var trim: MeshInstance3D = _trim[path]
-	module.show()
-	if path == AsterTurretTuning.Path.RATE or path == AsterTurretTuning.Path.RANGE:
-		module.scale = Vector3.ONE * lerpf(0.94, 1.06, float(rank) / limit)
+	var unfolding := smoothstep(0.0, 1.0, rank)
+	module.visible = rank > 0.0 or path == DRONE_DOCK
+	var final_scale := lerpf(0.94, 1.06, rank / limit) if path in [AsterTurretTuning.Path.RATE, AsterTurretTuning.Path.RANGE] else 1.0
+	module.scale = Vector3(1.0, lerpf(0.22, 1.0, unfolding), 1.0) * final_scale if path != DRONE_DOCK else Vector3.ONE
 	for index in range(_steps[path].size()):
-		_steps[path][index].visible = index < rank
+		AsterTuning.reveal_piece(_steps[path][index], clampf(rank - index, 0.0, 1.0))
 	if path == AsterTurretTuning.Path.CAPACITY:
 		_capacity_rank = rank
-	var finish := mini(FINISH.size() - 1, floori(float(rank) / (limit / float(FINISH.size()))))
-	trim.material_override = AsterArt.material(FINISH[finish], true)
+	var finish := mini(FINISH.size() - 1, floori(rank / (limit / float(FINISH.size()))))
+	var material := AsterArt.material(FINISH[finish], true)
+	if trim.material_override != material:
+		trim.material_override = material

@@ -19,10 +19,12 @@ var _volume: HSlider
 var _mouse: HSlider
 var _view_distance: HSlider
 var _fullscreen: CheckButton
+var _graphics_options: VBoxContainer
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AsterSettings.load_from_disk()
+	_apply_graphics()
 	if not OS.get_cmdline_user_args().has("--automated"):
 		AsterSettings.apply_display(get_window())
 	_make_backdrop()
@@ -111,6 +113,8 @@ func _make_settings() -> void:
 		AsterSettings.view_distance = roundi(value)
 		distance_caption.text = "Дальность прорисовки   %d м" % AsterSettings.view_distance
 	)
+	_graphics_options = AsterSettings.graphics_controls(_settings, _apply_graphics)
+	AsterSettings.barrage_controls(_settings)
 	_fullscreen = CheckButton.new()
 	_fullscreen.text = "Полноэкранный режим"
 	_fullscreen.button_pressed = AsterSettings.fullscreen
@@ -125,6 +129,9 @@ func _make_settings() -> void:
 	_spacer(_settings, 12.0)
 	_back = _button(_settings, "Назад", true)
 	_back.pressed.connect(_back_to_home)
+
+func _apply_graphics() -> void:
+	AsterGraphics.apply_viewport(get_viewport(), AsterGraphics.effective_quality(AsterSettings.graphics_quality))
 
 func _start_game() -> void:
 	AsterSettings.save()

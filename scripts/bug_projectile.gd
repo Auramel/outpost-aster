@@ -2,12 +2,13 @@ class_name AsterBugProjectile
 extends Node3D
 
 const GRAVITY := 16.0
-const QUILL_SPEED := 34.0
+const QUILL_SPEED := 48.0
 const COVER := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.TARGET
 
 var _game: Node
 var _velocity := Vector3.ZERO
 var _damage := 0.0
+var _penetration := 0.0
 var _radius := 0.0
 var _left := 0.0
 var _source: RID
@@ -24,6 +25,7 @@ func launch_rock(game: Node, source: AsterBug, origin: Vector3, target: Vector3)
 	global_position = origin
 	var settings: AsterBalance = game.balance
 	_damage = settings.catapult_damage
+	_penetration = settings.rock_penetration
 	_radius = settings.catapult_radius
 	var duration := flight_time(origin, target)
 	_left = duration + 2.0
@@ -36,10 +38,12 @@ func launch_quill(game: Node, source: AsterBug, origin: Vector3, target: Vector3
 	global_position = origin
 	var settings: AsterBalance = game.balance
 	_damage = settings.shooter_damage
+	_penetration = settings.quill_penetration
 	_left = (settings.shooter_range + 2.0) / QUILL_SPEED
 	_velocity = (target - origin).normalized() * QUILL_SPEED
 	look_at(origin + _velocity, Vector3.RIGHT if absf(_velocity.normalized().y) > 0.95 else Vector3.UP)
-	AsterModels.attach(self, &"bug_quill", Vector3.ZERO, Vector3.ONE, false)
+	AsterModels.attach(self, &"bug_quill", Vector3.ZERO, Vector3.ONE * 1.30, false)
+	AsterArt.box(self, Vector3(0.028, 0.028, 0.74), Vector3.BACK * 0.45, Color("#cfff8e"), true)
 
 func _physics_process(delta: float) -> void:
 	if _game.lost:
@@ -77,11 +81,11 @@ func _physics_process(delta: float) -> void:
 		_game.effects.artillery_impact(point, normal)
 		_game.dust.artillery(point)
 		_game.sound.artillery(point, 0.77)
-		_game.bug_blast(point, _damage, _radius, true)
+		_game.bug_blast(point, _damage, _radius, true, _penetration)
 	else:
 		var obstacle: CollisionObject3D = hit.collider
 		var victim: Node = obstacle if obstacle is AsterPlayer else AsterArt.hit_target(obstacle)
-		if victim is AsterPlayer or victim is AsterStructure or victim is AsterTurret:
-			victim.damage(_damage)
+		if victim is AsterPlayer or victim is AsterStructure or victim is AsterTurret or victim is AsterTurretSite or victim is AsterEngineer:
+			victim.damage(_damage, _penetration)
 		_game.projectile_impact(point, normal)
 	queue_free()

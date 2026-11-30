@@ -3,10 +3,21 @@ extends CharacterBody3D
 
 signal died(bug: AsterBug)
 
-enum Kind { GROUND, CLIMBER, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER }
+enum Kind { GROUND, CLIMBER, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER, SUPER_TANK }
+
+const Zone = AsterDamage.Zone
+
+class Organ:
+	var zone: int
+	var hp: float
+	var max_hp: float
+	var visuals: Array[MeshInstance3D]
+	var hitboxes: Array[Area3D] = []
+
+static var _organ_shapes: Dictionary[Vector3, BoxShape3D] = {}
 
 const ATTACK_REACH := 1.25
-const PLAYER_NOTICE_RANGE := 4.2
+const ENGINEER_NOTICE_RANGE := 4.2
 const WINDUP_TIME := 0.21
 const STRIKE_TIME := 0.25
 const FALL_TIME := 0.42
@@ -16,15 +27,25 @@ var max_hp: float
 var kind: Kind
 var transport: AsterFlyingBug
 var awards_kill := true
-var speed_factor := 1.0
+var _burn_left := 0.0
+var _burn_tick_left := 0.0
 var climber: bool
 var state: StringName = &"front"
 var wall: AsterStructure
 var _power: float
+var _zone_armor: PackedFloat32Array
+var _organs: Array[Organ] = []
+var _leg_damage := 0.0
+var _tail_disabled := false
 var _speed: float
 var _formation_offset := Vector2.ZERO
 var _entry := PackedVector3Array()
 var _entry_index := 0
+var _confined_entry_points := 0
+var _rock_block_time := 0.0
+var _detour := PackedVector3Array()
+var _detour_index := 0
+var _detour_goal := Vector3.INF
 var _game: Node
 var _balance: AsterBalance
 var _look := Node3D.new()
@@ -53,14 +74,20 @@ var _chassis_lift := 0.0
 var _attack := 0.25
 var _updated := 0.0
 var _ramp_turret: AsterTurret
+var _past_outwork := false
 var _landing_stun := 0.0
 var _airborne_corpse := false
+var _sight_left := 0.0
+var _player_visible := false
+var _last_seen_player := Vector3.INF
+var _player_search_left := 0.0
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	_game = game
 	_balance = game.balance
 	kind = enemy_kind
 	climber = kind == Kind.CLIMBER
+	_zone_armor = _balance.bug_armor(kind)
 	_formation_offset = formation_offset
 	max_hp = _balance.climber_hp if climber else _balance.ground_hp
 	hp = max_hp
@@ -76,6 +103,7 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	_phase = float(get_instance_id() % 37)
 	_step_travel = randf_range(0.0, 0.58)
 	_voice_left = randf_range(1.9, 12.8)
+	_sight_left = fmod(_phase, 7.0) * 0.018
 
 func _build_hitbox() -> void:
 	var hitbox := CollisionShape3D.new()
@@ -91,11 +119,14 @@ func _build_shell() -> void:
 	_shell.lod_bias = 0.76
 	_tail.position = Vector3(0.0, 0.67, 0.57)
 	_look.add_child(_tail)
-	AsterModels.attach(_tail, &"bug_tail", Vector3.ZERO, Vector3.ONE, false).lod_bias = 0.78
+	var tail_model := AsterModels.attach(_tail, &"bug_tail", Vector3.ZERO, Vector3.ONE, false)
+	tail_model.lod_bias = 0.78
 	_sting = Node3D.new()
 	_sting.position = Vector3(0.0, 0.48, 0.51)
 	_tail.add_child(_sting)
-	AsterModels.attach(_sting, &"bug_sting", Vector3.ZERO, Vector3.ONE, false).lod_bias = 0.78
+	var sting_model := AsterModels.attach(_sting, &"bug_sting", Vector3.ZERO, Vector3.ONE, false)
+	sting_model.lod_bias = 0.78
+	_register_organ(Zone.TAIL, _balance.tail_hp, [tail_model, sting_model])
 	for side: float in [-1.0, 1.0]:
 		var foot_mesh: StringName = &"leg_left" if side < 0.0 else &"leg_right"
 		var claw_mesh: StringName = &"claw_left" if side < 0.0 else &"claw_right"
@@ -110,28 +141,137 @@ func _build_shell() -> void:
 			_look.add_child(joint)
 			_legs.append(joint)
 			var part := claw_mesh if index == 0 else foot_mesh
-			AsterModels.attach(joint, part, Vector3.ZERO, Vector3.ONE, false).lod_bias = 0.72
+			var limb := AsterModels.attach(joint, part, Vector3.ZERO, Vector3.ONE, false)
+			limb.lod_bias = 0.72
+			_register_organ(Zone.LEG, _balance.leg_hp, [limb])
 
-func set_entry_path(points: PackedVector3Array) -> void:
+
+func set_entry_path(points: PackedVector3Array, confined_points := 0) -> void:
 	if not points.is_empty():
 		_entry = points
 		_entry_index = 0
+		_confined_entry_points = confined_points
 		state = &"incoming"
 
 func hit_point() -> Vector3:
 	return global_position + Vector3.UP * 0.64
 
-func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP) -> void:
+func _register_organ(zone: int, strength: float, visuals: Array[MeshInstance3D]) -> void:
+	var organ := Organ.new()
+	organ.zone = zone
+	organ.hp = strength
+	organ.max_hp = strength
+	organ.visuals = visuals
+	for visual in visuals:
+		var bounds := visual.get_aabb()
+		var extents := (bounds.size * visual.scale.abs() * Vector3(0.86, 0.86, 0.86)).max(Vector3.ONE * 0.10)
+		if not _organ_shapes.has(extents):
+			var box := BoxShape3D.new()
+			box.size = extents
+			_organ_shapes[extents] = box
+		var area := Area3D.new()
+		area.collision_layer = AsterArt.BUG_ORGAN
+		area.collision_mask = 0
+		area.monitoring = false
+		area.monitorable = false
+		area.position = visual.transform * bounds.get_center()
+		area.rotation = visual.rotation
+		area.set_meta(&"target", self)
+		area.set_meta(&"organ", _organs.size())
+		var shape := CollisionShape3D.new()
+		shape.shape = _organ_shapes[extents]
+		area.add_child(shape)
+		visual.get_parent().add_child(area)
+		organ.hitboxes.append(area)
+	_organs.append(organ)
+
+func is_tank() -> bool:
+	return kind == Kind.TANK or kind == Kind.SUPER_TANK
+
+func hit_zone(hit: Vector3, normal: Vector3) -> int:
+	var local := _look.to_local(hit)
+	var facing := (_look.global_basis.inverse() * normal).normalized()
+	if facing.y < -0.45:
+		return Zone.BELLY
+	if facing.y > 0.50:
+		return Zone.BACK
+	var head_line := -0.62 if is_tank() else -0.32
+	if local.z < head_line and facing.z < -0.36:
+		return Zone.HEAD
+	if absf(facing.x) > 0.46 and local.y < (0.53 if is_tank() else 0.37):
+		return Zone.JOINT
+	return Zone.SIDE
+
+func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP, penetration := 0.0, organ_index := -1, area_damage := false) -> bool:
 	if hp <= 0.0 or amount <= 0.0:
-		return
-	hp = maxf(0.0, hp - amount)
-	_flash = 0.16
+		return false
+	var organ: Organ = _organs[organ_index] if organ_index >= 0 and organ_index < _organs.size() else null
+	var zone := Zone.BODY
+	if organ != null:
+		zone = organ.zone
+	elif hit.is_finite() and not area_damage:
+		zone = hit_zone(hit, normal)
+	var dealt := AsterDamage.after_armor(amount, _zone_armor[zone], penetration)
+	var glanced := hit.is_finite() and not area_damage and dealt <= amount * AsterDamage.MIN_FRACTION
+	hp = maxf(0.0, hp - dealt)
 	if hit.is_finite():
-		_add_wound(hit)
-		_game.bug_fx.spray(hit + normal * 0.036, normal, hp == 0.0)
+		if glanced:
+			var contact := _shell_contact(hit, normal) if organ == null else hit
+			_game.effects.ricochet(contact, normal)
+			_game.sound.bug_cue(AsterSound.BugCue.ARMOR_HIT, contact)
+		else:
+			_flash = 0.16
+			if organ == null:
+				_add_wound(hit)
+			_game.bug_fx.spray(hit + normal * 0.036, normal, hp == 0.0)
+	if hp > 0.0 and organ != null and organ.hp > 0.0:
+		_damage_organ(organ, dealt)
 	if hp > 0.0:
-		_game.sound.bug_cue(AsterSound.BugCue.HURT, hit_point())
+		if not glanced:
+			_game.sound.bug_cue(AsterSound.BugCue.HURT, hit_point())
+	else:
+		_finish_death()
+	return glanced
+
+func _shell_contact(hit: Vector3, normal: Vector3) -> Vector3:
+	# Movement capsules can sit underneath the visible carapace.
+	var bounds := _shell.get_aabb()
+	var radii := (bounds.size * 0.5).max(Vector3.ONE * 0.001)
+	var center := bounds.get_center()
+	var offset := (_shell.to_local(hit) - center) / radii
+	if offset.length_squared() >= 1.0:
+		return hit
+	var local_normal := _shell.global_basis.inverse() * normal
+	var axis := local_normal.abs().max_axis_index()
+	offset[axis] = 0.0
+	offset[axis] = signf(local_normal[axis]) * sqrt(maxf(0.0, 1.0 - offset.length_squared()))
+	var surface := _shell.to_global(center + offset * radii)
+	return hit + (surface - hit).limit_length(0.70) if (surface - hit).dot(normal) > 0.0 else hit
+
+func _damage_organ(organ: Organ, amount: float) -> void:
+	var previous := organ.hp
+	organ.hp = maxf(0.0, previous - amount)
+	if organ.zone == Zone.LEG:
+		_leg_damage += (previous - organ.hp) / organ.max_hp / _legs.size()
+	_organ_hit(organ)
+	if organ.hp > 0.0:
 		return
+	for visual in organ.visuals:
+		visual.hide()
+	for hitbox in organ.hitboxes:
+		hitbox.set_deferred(&"collision_layer", 0)
+	if organ.zone == Zone.TAIL:
+		_tail_disabled = true
+	elif organ.zone == Zone.SAC:
+		hp = 0.0
+
+func _organ_hit(_organ: Organ) -> void:
+	pass
+
+func _finish_death() -> void:
+	for organ in _organs:
+		for hitbox in organ.hitboxes:
+			hitbox.set_deferred(&"collision_layer", 0)
 	remove_from_group(&"wall_occupants")
 	set_deferred(&"collision_layer", 0)
 	_airborne_corpse = state == &"carried" or state == &"transport_fall"
@@ -193,6 +333,26 @@ func _bleed(delta: float) -> void:
 		_drip_timer = 0.14
 		_game.bug_fx.drip(_wounds[_next_wound - 1].global_position, velocity)
 
+func ignite() -> void:
+	if hp <= 0.0:
+		return
+	if _burn_left <= 0.0:
+		_burn_tick_left = maxf(0.01, _balance.incendiary_tick_period)
+	_burn_left = _balance.incendiary_duration
+
+func _tick_burn(delta: float) -> void:
+	if _burn_left <= 0.0:
+		return
+	_burn_tick_left -= minf(delta, _burn_left)
+	_burn_left = maxf(0.0, _burn_left - delta)
+	if _burn_tick_left > 0.00001:
+		return
+	var period := maxf(0.01, _balance.incendiary_tick_period)
+	var ticks := 1 + floori(maxf(0.0, -_burn_tick_left) / period)
+	_burn_tick_left += period * ticks
+	_game.effects.burning_chitin(hit_point(), velocity)
+	damage(_balance.incendiary_tick_damage * ticks, Vector3.INF, Vector3.UP, INF)
+
 func _physics_process(delta: float) -> void:
 	if hp <= 0.0:
 		_death_left -= delta
@@ -204,6 +364,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if _game.lost:
 		return
+	_tick_burn(delta)
+	if hp <= 0.0:
+		return
 	_attack = maxf(0.0, _attack - delta)
 	_windup_left = maxf(0.0, _windup_left - delta)
 	_strike_left = maxf(0.0, _strike_left - delta)
@@ -214,11 +377,45 @@ func _physics_process(delta: float) -> void:
 		_voice_left = randf_range(6.3, 15.6)
 		_game.sound.bug_cue(AsterSound.BugCue.CALL, hit_point())
 	_bleed(delta)
+	_update_player_sight(delta)
 	_move(delta)
 	if not _attack_contact:
 		_attack_target = null
 		_windup_left = 0.0
 	_update_pose(delta)
+
+func is_airborne() -> bool:
+	return false
+
+func player_sight_range() -> float:
+	return _balance.air_sight_range if is_airborne() else _balance.ground_sight_range
+
+func _update_player_sight(delta: float) -> void:
+	var player: AsterPlayer = _game.player
+	if not player.alive or state in [&"carried", &"launch", &"falling"]:
+		_player_visible = false
+		_player_search_left = 0.0
+		return
+	_player_search_left = maxf(0.0, _player_search_left - delta)
+	_sight_left -= delta
+	if _sight_left > 0.0:
+		return
+	_sight_left = 0.13
+	var range_limit := player_sight_range()
+	if _player_visible:
+		range_limit *= _balance.sight_tracking_multiplier
+	_player_visible = _can_see_player(range_limit)
+	if _player_visible:
+		_last_seen_player = player.global_position
+		_player_search_left = _balance.player_search_time
+
+func _can_see_player(reach: float) -> bool:
+	var player: AsterPlayer = _game.player
+	var from := hit_point()
+	var point := player.global_position + Vector3.UP * (0.56 if player.crouching else 0.92)
+	if not player.alive or from.distance_squared_to(point) > reach * reach:
+		return false
+	return AsterArt.ray(get_world_3d(), from, point, AsterArt.SOLID | AsterArt.ACCESS).is_empty()
 
 func _update_fall(delta: float) -> void:
 	if _airborne_corpse:
@@ -239,7 +436,7 @@ func _move(delta: float) -> void:
 	var step_origin := global_position
 	if state == &"ledge":
 		_climb_pitch = move_toward(_climb_pitch, 0.0, delta * 7.0)
-	if not _engage_player(delta):
+	if not _engage_player(delta) and not (state == &"inside" and _engage_engineer(delta)):
 		match state:
 			&"incoming":
 				_follow_entry(delta)
@@ -273,6 +470,9 @@ func _land_from_transport(delta: float) -> void:
 	_landing_stun = maxf(0.0, _landing_stun - delta)
 	if _landing_stun > 0.0:
 		return
+	_resume_ground_assault()
+
+func _resume_ground_assault() -> void:
 	state = &"front" if global_position.z >= AsterTerrain.FRONT_Z else &"inside"
 	if global_position.y > AsterTerrain.surface_height(global_position.x, global_position.z) + 0.6:
 		var floor_hit := AsterArt.ray(get_world_3d(), global_position + Vector3.UP * 0.25, global_position + Vector3.DOWN * 0.28, AsterArt.SOLID)
@@ -310,11 +510,20 @@ func _follow_entry(delta: float) -> void:
 		return
 	_walk(goal, delta)
 
-func _choose_wall() -> AsterStructure:
+func _choose_wall(inner_only := false) -> AsterStructure:
+	if global_position.z <= AsterTerrain.OUTWORK_BREACH_Z:
+		_past_outwork = true
+	elif global_position.z >= AsterTerrain.OUTWORK_APPROACH_Z + .5:
+		_past_outwork = false
 	var best := INF
 	var chosen: AsterStructure
+	var outside_outworks := not inner_only and not _past_outwork
 	for section: AsterStructure in _game.walls:
+		if section.is_outwork != outside_outworks and not (outside_outworks and section.is_gate):
+			continue
 		var cost := absf(section.global_position.x - global_position.x)
+		if kind == Kind.SUPER_TANK and section.is_gate and section.gate_open and section.hp > 0.0:
+			cost += 70.0
 		if section.blocking:
 			if climber:
 				var mount: AsterTurret = section.support
@@ -332,18 +541,29 @@ func _seek_front(delta: float) -> void:
 		_updated = 0.44
 		wall = _choose_wall()
 	var point := AsterArt.horizontal(global_position)
-	var ready_line := Vector3(wall.global_position.x + _formation_offset.x, 0, AsterTerrain.FRONT_APPROACH_Z + _formation_offset.y)
+	var depth := maxf(AsterTerrain.FRONT_APPROACH_Z - AsterTerrain.FRONT_Z, _wall_standoff())
+	var ready_line := _wall_point(depth + _formation_offset.y)
 	if point.distance_to(ready_line) < 0.38:
 		state = &"approach"
 		return
-	if point.z < AsterTerrain.FRONT_APPROACH_Z - 0.04:
-		# Keep lateral travel in the open desert, ahead of the cliff corners.
-		_walk(Vector3(point.x, 0.0, AsterTerrain.FRONT_APPROACH_Z), delta)
-	else:
-		_walk(ready_line, delta)
+	_walk(_wall_waypoint(ready_line), delta)
+
+func _wall_waypoint(goal: Vector3) -> Vector3:
+	var at := global_position
+	var forward_line := AsterTerrain.OUTWORK_APPROACH_Z + _formation_offset.y
+	if wall.is_gate and at.z >= AsterTerrain.OUTWORK_BACK and absf(at.x) > 1.14:
+		if at.z < forward_line - .24 and at.z >= AsterTerrain.OUTWORK_Z - .2:
+			return Vector3(at.x, at.y, forward_line)
+		return Vector3(clampf(goal.x, -.85, .85), at.y, at.z)
+	if wall.is_outwork:
+		return AsterTerrain.front_waypoint(at, goal, _formation_offset.y, maxf(AsterTerrain.FLANK_PASS_Z, AsterTerrain.OUTWORK_APPROACH_Z))
+	return AsterTerrain.front_waypoint(at, goal, _formation_offset.y)
 
 func _wall_point(depth: float) -> Vector3:
-	return wall.global_position + wall.outward * depth + Vector3.RIGHT * _formation_offset.x
+	var point := wall.global_position + wall.outward * depth + Vector3.RIGHT * _formation_offset.x
+	var edge := 1.13 if wall.is_gate else AsterTerrain.FLANK_PASS_X
+	point.x = clampf(point.x, -edge, edge)
+	return point
 
 func _approach_wall(delta: float) -> void:
 	if not climber and wall.blocking:
@@ -358,7 +578,7 @@ func _approach_wall(delta: float) -> void:
 	var outside := _wall_point(_wall_standoff() + _formation_offset.y)
 	var distance := AsterArt.horizontal(global_position - outside).length()
 	if distance > 0.20:
-		_walk(outside, delta)
+		_walk(_wall_waypoint(outside), delta)
 		return
 	if not wall.blocking:
 		if wall.hp > 0.0 and not climber and not wall.gate_open:
@@ -373,11 +593,17 @@ func _approach_wall(delta: float) -> void:
 
 func _cross_wall(delta: float) -> void:
 	var inside := _wall_point(-AsterStructure.INSIDE_CLEARANCE)
+	if wall.is_outwork:
+		inside.z = AsterTerrain.MAIN_WALL_APPROACH
 	if wall.blocking and (global_position - wall.global_position).dot(wall.outward) > -0.45:
 		state = &"approach"
 		return
 	if AsterArt.horizontal(global_position - inside).length() <= 0.22:
-		state = &"inside"
+		_past_outwork = true
+		state = &"approach" if wall.is_outwork else &"inside"
+		if wall.is_outwork:
+			wall = _choose_wall(true)
+		_updated = 0.0
 		return
 	if not climber and wall.hp > 0.0 and not wall.gate_open and not wall.blocking and global_position.distance_to(wall.global_position) < 1.2:
 		_hit(wall)
@@ -388,8 +614,8 @@ func _climb(delta: float) -> void:
 		state = &"drop" if global_position.y > 0.2 else &"cross"
 		return
 	var face := _wall_point(0.89)
-	var top := face + Vector3.UP * (AsterStructure.WALL_HEIGHT + 0.035)
-	global_position = global_position.move_toward(top, _balance.climb_speed * delta)
+	var top := face + Vector3.UP * (wall.ceiling + 0.035)
+	global_position = global_position.move_toward(top, _balance.climb_speed * _leg_speed_factor() * delta)
 	_turn(-wall.outward, delta)
 	_climb_pitch = lerpf(_climb_pitch, PI * 0.46, delta * 9.0)
 	if global_position.distance_to(top) < 0.07:
@@ -402,15 +628,28 @@ func _ledge(delta: float) -> void:
 		_hit(turret)
 		return
 	var inside := _wall_point(-AsterStructure.INSIDE_CLEARANCE) + Vector3.UP * global_position.y
-	global_position = global_position.move_toward(inside, _speed * delta)
+	if wall.is_outwork:
+		inside.z = AsterTerrain.MAIN_WALL_APPROACH
+	global_position = global_position.move_toward(inside, _speed * _leg_speed_factor() * delta)
 	if global_position.distance_to(inside) < 0.10:
+		if wall.is_outwork:
+			var inner := _choose_wall(true)
+			_past_outwork = true
+			if inner.blocking:
+				wall = inner
+				state = &"climb"
+				return
 		state = &"drop"
 
 func _drop(delta: float) -> void:
 	global_position.y = move_toward(global_position.y, 0.035, delta * 6.2)
 	_climb_pitch = move_toward(_climb_pitch, 0.0, delta * 6.0)
 	if global_position.y <= 0.04:
-		state = &"inside" if (global_position - wall.global_position).dot(wall.outward) < 0.0 else &"approach"
+		if (global_position - wall.global_position).dot(wall.outward) < 0.0:
+			state = &"front" if wall.is_outwork else &"inside"
+			_updated = 0.0
+		else:
+			state = &"approach"
 
 func _attack_core(delta: float) -> void:
 	if not climber and _find_nearby_platform():
@@ -423,25 +662,28 @@ func _attack_core(delta: float) -> void:
 		_stop(delta)
 		_hit(core)
 	else:
-		_walk(face + Vector3.BACK * 0.73, delta)
+		_walk(_game.path_past_warehouse(global_position, face + Vector3.BACK * 0.73), delta)
 
 func _find_nearby_platform() -> bool:
+	var found: AsterTurret
+	var closest := 10.24
 	for turret: AsterTurret in _game.turrets:
 		if not turret.direct_ramp or not is_instance_valid(turret.wall) or turret.hp <= 0.0 or turret.rebuilding:
 			continue
 		var foot := AsterTerrain.ramp_point(turret.wall, AsterTerrain.RAMP_START)
-		if global_position.distance_squared_to(foot) > 10.24:
-			continue
-		if AsterArt.ray(get_world_3d(), hit_point(), foot + Vector3.UP * 0.55, AsterArt.SOLID).is_empty():
-			_ramp_turret = turret
-			state = &"ramp"
-			return true
-	return false
+		var distance := global_position.distance_squared_to(foot)
+		if distance < closest and AsterArt.ray(get_world_3d(), hit_point(), foot + Vector3.UP * .55, AsterArt.SOLID).is_empty():
+			found = turret
+			closest = distance
+	if found == null:
+		return false
+	_ramp_turret = found
+	state = &"ramp"
+	return true
 
 func _attack_platform(delta: float) -> void:
 	var mount := _ramp_turret.wall
-	var offset := global_position - mount.global_position
-	var depth := -offset.dot(mount.outward)
+	var depth := AsterTerrain.ramp_depth(mount, global_position)
 	var foot := AsterTerrain.ramp_point(mount, AsterTerrain.RAMP_START)
 	if _ramp_turret.hp <= 0.0 or _ramp_turret.rebuilding:
 		if global_position.y < 0.08:
@@ -462,37 +704,51 @@ func _attack_platform(delta: float) -> void:
 			_hit(_ramp_turret)
 
 func _move_on_platform(mount: AsterStructure, depth: float, destination: float, delta: float) -> void:
-	var point := AsterTerrain.ramp_point(mount, move_toward(depth, destination, _speed * delta * 0.72))
+	var point := AsterTerrain.ramp_point(mount, move_toward(depth, destination, _speed * _leg_speed_factor() * delta * 0.72))
 	_turn(point - global_position, delta)
 	global_position = point + Vector3.UP * 0.035
 	velocity = Vector3.ZERO
 
 func _engage_player(delta: float) -> bool:
-	var player: AsterPlayer = _game.player
-	if not player.alive or state == &"climb" or state == &"drop":
+	if _player_search_left <= 0.0:
 		return false
-	var point := player.global_position
+	var player: AsterPlayer = _game.player
+	var point := player.global_position if _player_visible else _last_seen_player
 	var offset := point - global_position
-	if absf(offset.y) > 1.20:
+	if absf(offset.y) > 1.55:
 		return false
 	offset.y = 0.0
 	var distance := offset.length_squared()
-	var on_platform := state == &"ramp" or state == &"ledge"
+	var on_platform := state in [&"ramp", &"ledge", &"climb", &"drop"]
 	var reach := _melee_reach()
-	var notice_range := reach if on_platform else PLAYER_NOTICE_RANGE
-	if distance > notice_range * notice_range:
-		return false
-	if not AsterArt.ray(get_world_3d(), hit_point(), point + Vector3.UP * 0.9, AsterArt.SOLID | AsterArt.ACCESS).is_empty():
-		return false
-	if distance <= reach * reach:
+	if _player_visible and distance <= reach * reach and _can_see_player(reach + 1.1):
 		_turn(offset, delta)
 		if on_platform:
 			velocity = Vector3.ZERO
 		else:
 			_stop(delta)
 		_hit(player)
+	elif on_platform or (not _player_visible and distance < 0.30):
+		return false
 	else:
 		_walk(point, delta)
+	return true
+
+func _engage_engineer(delta: float) -> bool:
+	if kind != Kind.GROUND and kind != Kind.CLIMBER:
+		return false
+	var robot: AsterEngineer = _game.closest_engineer(global_position, ENGINEER_NOTICE_RANGE)
+	if robot == null or absf(robot.global_position.y - global_position.y) > 1.2:
+		return false
+	if not AsterArt.ray(get_world_3d(), hit_point(), robot.attack_position(), AsterArt.SOLID | AsterArt.ACCESS).is_empty():
+		return false
+	var reach := _melee_reach()
+	if global_position.distance_squared_to(robot.global_position) <= reach * reach:
+		_turn(robot.global_position - global_position, delta)
+		_stop(delta)
+		_hit(robot)
+	else:
+		_walk(robot.global_position, delta)
 	return true
 
 func _melee_reach() -> float:
@@ -508,7 +764,8 @@ func _hit(target_node: Node) -> void:
 			return
 		_attack_target = null
 		_strike_left = STRIKE_TIME
-		target_node.damage(_power)
+		var power := _power * _balance.claw_damage_factor if _tail_disabled else _power
+		target_node.damage(power, _balance.melee_penetration)
 		var contact := hit_point() - global_basis.z * 0.67
 		var section := target_node as AsterStructure
 		if section != null and not section.is_core:
@@ -539,12 +796,22 @@ func _stop(delta: float) -> void:
 	_walk(global_position, delta)
 
 func _walk(point: Vector3, delta: float) -> void:
-	var offset := AsterArt.horizontal(point - global_position)
+	var at := global_position
+	var offset := AsterArt.horizontal(point - at)
+	var confined := state == &"incoming" and _entry_index < _confined_entry_points
+	var can_detour := at.z > AsterTerrain.FRONT_APPROACH_Z and not confined and offset.length_squared() > 0.8
+	if _detour_index < _detour.size() and (not can_detour or AsterArt.horizontal(point - _detour_goal).length_squared() > 16.0):
+		_detour_index = _detour.size()
+	if _detour_index < _detour.size():
+		offset = AsterArt.horizontal(_detour[_detour_index] - at)
+		if offset.length_squared() < 0.20:
+			_detour_index += 1
+			offset = AsterArt.horizontal((_detour[_detour_index] if _detour_index < _detour.size() else point) - at)
 	var direction := offset.normalized()
-	var speed_now := minf(_speed * speed_factor, offset.length() / delta)
+	var speed_now := minf(_speed * _leg_speed_factor(), offset.length() / delta)
 	var stagger := smoothstep(0.48, 1.85, offset.length())
 	var gait := direction
-	if stagger > 0.0 and state in [&"incoming", &"front", &"approach", &"inside"]:
+	if not confined and _detour_index >= _detour.size() and stagger > 0.0 and state in [&"incoming", &"front", &"approach", &"inside"]:
 		gait = direction.lerp(_game.assault.spacing_velocity(self, direction), stagger)
 	velocity.x = gait.x * speed_now
 	velocity.z = gait.z * speed_now
@@ -552,6 +819,40 @@ func _walk(point: Vector3, delta: float) -> void:
 		velocity.y -= 18.0 * delta
 	_turn(gait, delta)
 	move_and_slide()
+	if can_detour and (global_position - at).dot(direction) < speed_now * delta * 0.38:
+		_rock_block_time += delta
+		if _rock_block_time >= 0.40:
+			_rock_block_time = -0.72
+			_replan_around_rock(point, direction)
+	else:
+		_rock_block_time = 0.0
+
+func _replan_around_rock(goal: Vector3, direction: Vector3) -> void:
+	for index in range(get_slide_collision_count()):
+		var contact := get_slide_collision(index)
+		var body := contact.get_collider() as StaticBody3D
+		if body == null:
+			continue
+		var normal := contact.get_normal()
+		var is_rock := (body.collision_layer & AsterArt.SPAWN_SCREEN) != 0 or body.has_meta(&"assault_rock")
+		var steep_slope := body.name == &"CanyonWalkableSurface" and normal.y < 0.71
+		if not is_rock and not steep_slope:
+			continue
+		normal = AsterArt.horizontal(normal).normalized()
+		if normal.dot(direction) >= -0.12:
+			continue
+		var path: PackedVector3Array = _game.assault.rock_detour(global_position, goal, normal, _rock_clearance())
+		if not path.is_empty():
+			_detour = path
+			_detour_index = 0
+			_detour_goal = goal
+			return
+
+func _rock_clearance() -> float:
+	return 0.63
+
+func _leg_speed_factor() -> float:
+	return 1.0 - _leg_damage * _balance.leg_speed_loss
 
 func _turn(direction: Vector3, delta: float) -> void:
 	if direction.length_squared() > 0.0001:

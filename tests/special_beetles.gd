@@ -2,6 +2,7 @@ extends SceneTree
 
 const GAME := preload("res://scenes/outpost.tscn")
 const Kinds := AsterBug.Kind
+const Zones := AsterDamage.Zone
 
 var game: Node
 var failures := 0
@@ -13,9 +14,17 @@ func _run() -> void:
 	await _fresh()
 	_check_waves()
 	await _fresh()
+	await _armor_and_wings()
+	await _fresh()
+	await _wingless_on_slopes()
+	await _fresh()
+	_check_organs()
+	await _fresh()
 	await _tank()
 	await _fresh()
 	await _tank_caves()
+	await _fresh()
+	await _super_tank()
 	await _fresh()
 	await _kamikaze()
 	await _fresh()
@@ -40,6 +49,8 @@ func _fresh() -> void:
 		game.free()
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
+	game.balance.initial_turrets = PackedInt32Array([6, 1, 2, 6])
+	game.balance.engineer_initial_count = 0
 	root.add_child(game)
 	game.assault.set_physics_process(false)
 	for turret: AsterTurret in game.turrets:
@@ -74,20 +85,154 @@ func _check_waves() -> void:
 			for flying in [false, true]:
 				var kind := assault._wave_kind(flying)
 				if kind not in [Kinds.FLYER, Kinds.GROUND]:
-					if time == 120.0:
+					if time == 120.0 and kind != Kinds.SHOOTER:
 						early += 1
-					if time == 730.0:
+					if time == 730.0 and kind != Kinds.SHOOTER:
 						late += 1
 					if not kinds.has(kind):
 						kinds[kind] = time
 	_expect(early > 0 and late > early * 3 and kinds.size() == 6 and kinds[Kinds.TANK] == 310.0,
 		"specials become more frequent and the Tank starts appearing near minute five")
+	assault.elapsed = 480.0
+	var dive_bombers := 0
+	var shooters := 0
+	var common := 0
+	for roll in range(2000):
+		dive_bombers += int(assault._wave_kind(true) == Kinds.KAMIKAZE)
+		var kind := assault._wave_kind(false)
+		shooters += int(kind == Kinds.SHOOTER)
+		common += int(kind == Kinds.GROUND)
+	_expect(absf(float(shooters) / maxi(1, common + shooters) - 0.40) < 0.035, "needle shooters are about 40% of common daytime ground reinforcements")
+	_expect(dive_bombers > 420 and dive_bombers < 630, "kamikazes form a visible minority of daytime air reinforcements")
 	game.balance.active_limit = 2
 	_spawn(Kinds.KAMIKAZE, Vector3(1, 8, 30))
 	_spawn(Kinds.TANK, Vector3(1, 0.04, 27))
 	_spawn(Kinds.RAM, Vector3(6, 0.04, 29))
 	_expect(assault.flyer_count == 1 and assault.enemies.size() == 3 and _spawn(Kinds.TRANSPORTER, Vector3(5, 8, 30)) == null
 		and _spawn(Kinds.SHOOTER, Vector3(7, 0.04, 28)) == null, "normal and special units use the same air and ground caps")
+
+func _armor_and_wings() -> void:
+	_expect(AsterDamage.after_armor(50.0, 30.0, 20.0) == 40.0 and AsterDamage.after_armor(0.0, 300.0, 0.0) == 0.0
+		and AsterDamage.after_armor(20.0, 300.0, 0.0) == 1.0 and AsterDamage.after_armor(20.0, 30.0, 40.0) == 20.0,
+		"flat armor subtracts penetration with a five percent damage floor")
+	var wall: AsterStructure = game.walls[0]
+	var mounted: AsterTurret = game.turrets[0]
+	var player: AsterPlayer = game.player
+	var hp := player.hp
+	player.damage(10.0, 1.0)
+	wall.damage(10.0, 1.0)
+	mounted.damage(10.0, 1.0)
+	_expect(player.hp == hp - 9.0 and wall.hp == wall.max_hp - 9.0 and mounted.hp == mounted.max_hp - 8.0,
+		"player, wall and turret use the common damage calculation")
+	var tank := _spawn(Kinds.TANK, Vector3(0, 10.0, 46.0))
+	tank.set_physics_process(false)
+	await _frames(3)
+	var center := tank.hit_point()
+	var dorsal := AsterBallistics.trace(tank.get_world_3d(), center + Vector3.UP * 3.0, center, AsterArt.ENEMY)
+	var belly := AsterBallistics.trace(tank.get_world_3d(), center + Vector3.DOWN * 3.0, center, AsterArt.ENEMY)
+	var front := AsterBallistics.trace(tank.get_world_3d(), center + Vector3.FORWARD * 3.0, center, AsterArt.ENEMY)
+	_expect(not dorsal.is_empty() and not belly.is_empty() and not front.is_empty()
+		and tank.hit_zone(dorsal.position, dorsal.normal) == Zones.BACK
+		and tank.hit_zone(belly.position, belly.normal) == Zones.BELLY
+		and tank.hit_zone(front.position, front.normal) == Zones.HEAD, "real body rays resolve back, belly and head separately")
+	if not dorsal.is_empty() and not belly.is_empty():
+		var drops: int = game.bug_fx._next_drop
+		var start := tank.hp
+		var glance := tank.damage(20.0, dorsal.position, dorsal.normal, 5.0)
+		_expect(glance and tank.hp == start - 1.0 and game.bug_fx._next_drop == drops, "a glancing shell hit sparks without bleeding")
+		var weak := tank.hp
+		tank.damage(20.0, belly.position, belly.normal, 5.0)
+		_expect(tank.hp == weak - 18.0 and game.bug_fx._next_drop != drops, "the same projectile penetrates the softer belly")
+		var heavy := tank.hp
+		tank.damage(20.0, dorsal.position, dorsal.normal, 65.0)
+		_expect(tank.hp == heavy - 20.0 and tank._zone_armor[Zones.BACK] == 55.0, "high penetration defeats armor without degrading its value")
+
+	var flyer := _spawn(Kinds.FLYER, Vector3(8.0, 12.0, 46.0)) as AsterFlyingBug
+	flyer.set_physics_process(false)
+	var wing := flyer._organs[1]
+	var organ_area := wing.hitboxes[0]
+	await _frames(2)
+	var point := organ_area.global_position
+	var ray := AsterBallistics.trace(flyer.get_world_3d(), point + Vector3.UP * 3.0, point, AsterArt.SOLID | AsterArt.ENEMY)
+	_expect(not ray.is_empty() and ray.collider == organ_area, "the moving wing mesh has a separate projectile hitbox")
+	var ballistics: AsterBallistics = game.ballistics
+	ballistics.fire(point + Vector3.UP * 3.0, Vector3.DOWN, 5.0, 12.0, true, Vector3.ZERO, Vector3.ZERO, 0.0, true, 5.0)
+	await _frames(3)
+	_expect(flyer.hp == flyer.max_hp - 12.0 and wing.hp == wing.max_hp - 12.0 and flyer._wing_speed_factor < 1.0
+		and not flyer._flight_disabled, "a projectile damages the wing and body once, slowing flight")
+	ballistics.fire(point + Vector3.UP * 3.0, Vector3.DOWN, 5.0, 22.0, true, Vector3.ZERO, Vector3.ZERO, 0.0, true, 5.0)
+	await _frames(3)
+	_expect(flyer.hp == flyer.max_hp - 34.0 and not wing.visuals[0].visible and flyer._flight_disabled and flyer.state == &"falling",
+		"a destroyed wing disappears and forces a living beetle to fall")
+	var height := flyer.global_position.y
+	flyer.set_physics_process(true)
+	await _frames(100)
+	var landed := flyer.global_position
+	var floor_height := AsterTerrain.surface_height(landed.x, landed.z)
+	_expect(flyer.hp > 0.0 and landed.y < height - 4.0 and landed.y >= floor_height - 0.03 and not flyer.is_airborne(),
+		"the disabled flyer lands alive without sinking into the sand")
+	await _frames(120)
+	var displacement := AsterArt.horizontal(flyer.global_position - landed).length()
+	_expect(displacement > 1.5 and displacement < 2.4 and flyer.global_position.z < landed.z,
+		"a wingless flyer crawls slowly toward the base after landing")
+	var body := AsterBallistics.trace(flyer.get_world_3d(), flyer.hit_point() + Vector3.UP, flyer.hit_point(), AsterArt.ENEMY)
+	_expect(not body.is_empty() and body.collider == flyer, "gunfire still hits the crawling flyer's body above ground")
+
+func _wingless_on_slopes() -> void:
+	game.player.alive = false
+	var locations := [Vector2(-59.23, 111.41), Vector2(31.78, 117.27), Vector2(47.65, 117.33)]
+	var crawlers: Array[AsterFlyingBug] = []
+	for site: Vector2 in locations:
+		var floor := AsterTerrain.surface_height(site.x, site.y)
+		var flyer := _spawn(Kinds.FLYER, Vector3(site.x, floor + 4.0, site.y)) as AsterFlyingBug
+		flyer._damage_organ(flyer._organs[0], flyer._organs[0].max_hp)
+		crawlers.append(flyer)
+	await _frames(85)
+	var landed: Array[Vector3] = []
+	var above_ground := true
+	for flyer in crawlers:
+		landed.append(flyer.global_position)
+		above_ground = above_ground and not flyer.is_airborne() and flyer.global_position.y >= AsterTerrain.surface_height(flyer.global_position.x, flyer.global_position.z) - 0.03
+	_expect(above_ground, "wingless flyers land above the canyon slopes where they previously sank")
+	await _frames(180)
+	var all_move := true
+	for index in range(crawlers.size()):
+		all_move = all_move and crawlers[index].global_position.distance_to(landed[index]) > 2.5
+	_expect(all_move, "wingless flyers keep crawling after landing on the canyon slopes")
+
+func _strike_organ(bug: AsterBug, zone: int) -> bool:
+	for index in range(bug._organs.size()):
+		var organ := bug._organs[index]
+		if organ.zone != zone:
+			continue
+		bug.damage(organ.max_hp, organ.hitboxes[0].global_position, Vector3.UP, INF, index)
+		return organ.hp == 0.0 and not organ.visuals[0].visible
+	return false
+
+func _check_organs() -> void:
+	var ground := _spawn(Kinds.GROUND, Vector3(0, 2, 46))
+	_expect(_strike_organ(ground, Zones.LEG) and ground._leg_speed_factor() < 1.0, "one destroyed leg slows ground movement")
+	_expect(_strike_organ(ground, Zones.TAIL) and ground._tail_disabled, "ground beetle loses its tail strike")
+	var catapult := _spawn(Kinds.CATAPULT, Vector3(3, 2, 46)) as AsterSpecialBug
+	catapult.state = &"catapult_dig"
+	catapult._rock.show()
+	_expect(_strike_organ(catapult, Zones.TAIL) and catapult.state == &"front" and not catapult._rock.visible,
+		"Catapult loses its ranged attack when the tail is destroyed")
+	var shooter := _spawn(Kinds.SHOOTER, Vector3(6, 2, 46)) as AsterSpecialBug
+	shooter.state = &"shooter_aim"
+	shooter._action_left = 0.16
+	_expect(_strike_organ(shooter, Zones.QUILL) and shooter._quills_disabled and shooter.state == &"front" and shooter._action_left == 0.0,
+		"Shooter loses its ranged attack without a duplicate damage event")
+	var carrier := _spawn(Kinds.TRANSPORTER, Vector3(9, 9, 46)) as AsterSpecialFlyer
+	carrier._passenger = ground
+	ground.transport = carrier
+	ground.begin_carry()
+	_expect(_strike_organ(carrier, Zones.GRIP) and carrier._grips_disabled and carrier._passenger == null and ground.state == &"transport_fall",
+		"destroying a Transporter grip drops its passenger")
+	var kamikaze := _spawn(Kinds.KAMIKAZE, Vector3(12, 7, 46))
+	var kills: int = game.kills
+	_expect(_strike_organ(kamikaze, Zones.SAC) and kamikaze not in game.assault.enemies and game.kills == kills + 1,
+		"destroying the sac detonates a Kamikaze once and awards the kill")
 
 func _tank() -> void:
 	var tank := _spawn(Kinds.TANK, Vector3(0, 0.055, 29))
@@ -120,7 +265,38 @@ func _tank_caves() -> void:
 	for tank in tanks:
 		if is_instance_valid(tank) and tank.global_position.z < 84.0 and not tank._tank_in_cave:
 			exited += 1
-	_expect(exited == 8, "Tanks use all eight cave exits and recover their full hitboxes outside")
+	_expect(exited == 12, "Tanks use all twelve cave exits and recover their full hitboxes outside")
+
+func _super_tank() -> void:
+	var assault: AsterAssault = game.assault
+	_expect(assault._next_super_tank >= game.balance.super_tank_first.x and not assault._try_super_tank(),
+		"the giant is absent at the start of an ordinary siege")
+	assault.elapsed = assault._next_super_tank
+	game.daylight.set_clock(470.0)
+	_expect(not assault._try_super_tank(), "the giant waits for daylight like other special beetles")
+	game.daylight.set_clock(150.0)
+	var spawned := assault._try_super_tank()
+	_expect(spawned, "the giant emerges from a screened route during daylight")
+	if not spawned:
+		return
+	var giant := assault.enemies.back() as AsterSpecialBug
+	_expect(giant.kind == Kinds.SUPER_TANK and giant._look.scale == Vector3.ONE * 2.0 and giant.max_hp > game.balance.tank_hp * 15.0
+		and assault._next_super_tank >= assault.elapsed + game.balance.super_tank_interval.x and not assault._try_super_tank(),
+		"the giant uses a double-sized tank model with heavy armor and a long spawn interval")
+	var start := giant.global_position
+	await _frames(720)
+	_expect(giant.global_position.z < start.z - 8.0, "the giant walks out of its full-width route without getting stuck")
+	for mount: AsterTurret in game.turrets:
+		for path in range(mount.tuning.path_count()):
+			for level in range(mount.tuning.level_cap(path)):
+				mount.tuning.apply_upgrade(path)
+		mount.rounds = mount.capacity()
+	game.player.alive = false
+	giant.global_position = Vector3(0, AsterTerrain.surface_height(0.0, 36.0) + 0.04, 36.0)
+	giant.set_physics_process(false)
+	await _frames(1200)
+	_expect(is_instance_valid(giant) and giant.hp > 0.0 and giant.hp < giant.max_hp,
+		"the giant survives 20 seconds under fully upgraded automatic defenses")
 
 func _kamikaze() -> void:
 	var section: AsterStructure = game.gate
@@ -169,9 +345,9 @@ func _transporter() -> void:
 	await _frames(130)
 	_expect(passenger.state not in [&"transport_stun", &"transport_fall", &"carried"], "the passenger resumes the assault after the stun")
 	await _fresh()
-	passenger = _spawn(Kinds.GROUND, Vector3(-1.0, 0.04, 20))
-	passenger.set_physics_process(false)
-	carrier = _spawn(Kinds.TRANSPORTER, Vector3(-1.0, 4.0, 22))
+	passenger = _spawn(Kinds.GROUND, Vector3(-1.0, 0.04, 36))
+	passenger.set_entry_path(PackedVector3Array([Vector3(-1.0, 0.0, 19.0)]))
+	carrier = _spawn(Kinds.TRANSPORTER, Vector3(-1.0, 5.0, 38))
 	for frame in range(600):
 		if passenger.state == &"transport_fall":
 			break
@@ -180,10 +356,12 @@ func _transporter() -> void:
 		"a successful delivery releases the same passenger over the courtyard")
 
 func _ram() -> void:
+	game.player.alive = false
 	var door: AsterStructure = game.gate
 	door.toggle_gate()
+	await _frames(72)
 	door.hp = 70.0
-	var next: AsterStructure = game.walls[4]
+	var next: AsterStructure = game.turrets[5].wall
 	var before := next.hp
 	var warrior := _spawn(Kinds.RAM, Vector3(0.85, 0.045, 16.5))
 	for frame in range(720):
@@ -200,8 +378,11 @@ func _shooter() -> void:
 		if game.player.hp < game.balance.player_hp:
 			break
 		await physics_frame
-	_expect(game.player.hp < game.balance.player_hp and game.player.global_position.distance_to(shooter.global_position) > 5.0,
-		"the Shooter launches an actual dorsal quill from range")
+	await _frames(28)
+	var total_damage: float = game.balance.player_hp - game.player.hp
+	_expect(total_damage >= game.balance.shooter_damage * 2.0
+		and game.player.global_position.distance_to(shooter.global_position) > 5.0,
+		"the Shooter launches several physical quills in a ranged burst")
 	shooter.global_position = game.player.global_position + Vector3.BACK * 0.95
 	shooter._cooldown = 100.0
 	var before: float = game.player.hp
@@ -209,13 +390,17 @@ func _shooter() -> void:
 	_expect(game.player.hp < before, "the Shooter still attacks at close range using the normal ground beetle behavior")
 
 func _catapult() -> void:
-	game.gate.support.hp = 0.0
+	for section: AsterStructure in game.walls:
+		if section.is_outwork:
+			section.damage(section.hp, INF)
+	game.gate.support.destroy()
+	await _frames(3)
 	var catapult := _spawn(Kinds.CATAPULT, Vector3(0.2, 0.05, 34))
 	var target: AsterStructure = game.gate
 	var starting := target.hp
-	var wound := _spawn(Kinds.GROUND, Vector3(0.6, 0.05, 13.35))
+	var wound := _spawn(Kinds.GROUND, Vector3(0.6, 0.05, 14.25))
 	wound.set_physics_process(false)
-	game.player.global_position = Vector3(0.7, 0.08, 9.1)
+	game.player.global_position = Vector3(-0.72, 0.08, 14.40)
 	for frame in range(930):
 		if target.hp < starting and wound.hp < wound.max_hp:
 			break
@@ -243,7 +428,7 @@ func _catapult_cover() -> void:
 
 func _catapult_player() -> void:
 	for structure: AsterStructure in game.walls:
-		structure.damage(structure.hp)
+		structure.damage(structure.hp, INF)
 	for turret: AsterTurret in game.turrets:
 		turret.destroy()
 	game.player.global_position = Vector3(0.2, 0.04, 28.0)

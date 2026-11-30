@@ -8,13 +8,20 @@ const DIVE_TIME := 2.2
 const RECOVERY_TIME := 1.2
 const COVER := AsterArt.SOLID | AsterArt.ACCESS
 
+var air_drift := Vector3.ZERO
+var _orbit_angle := 0.0
 var _wings: Array[Node3D] = []
 var _flight_left := 0.0
 var _recovery_point := Vector3.ZERO
 var _turn_side := 1.0
 var _victim: Node3D
+var _base_victim: Node3D
+var _base_scan_left := 0.0
 var _nest_top := Vector3.ZERO
 var _launch_wait := 0.0
+var _flight_disabled := false
+var _body_hitbox: CollisionShape3D
+var _wing_speed_factor := 1.0
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	super.setup(game, enemy_kind, formation_offset)
@@ -23,20 +30,27 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	_power = _balance.flyer_damage
 	_speed = _balance.flyer_speed
 	_fall_time = 1.65
+	_orbit_angle = randf() * TAU
 	_turn_side = -1.0 if get_instance_id() % 2 == 0 else 1.0
 	motion_mode = MOTION_MODE_FLOATING
 	collision_mask = COVER
 	state = &"cruise"
 
 func _build_hitbox() -> void:
-	var hitbox := CollisionShape3D.new()
+	_build_flight_body(0.35, 1.45, -0.08)
+
+func _build_flight_body(radius: float, height: float, depth: float) -> void:
+	_body_hitbox = CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.35
-	capsule.height = 1.45
-	hitbox.shape = capsule
-	hitbox.position = Vector3(0, 0.64, -0.08)
-	hitbox.rotation.x = PI * 0.5
-	add_child(hitbox)
+	capsule.radius = radius
+	capsule.height = height
+	_body_hitbox.shape = capsule
+	_body_hitbox.position = Vector3(0, 0.64, depth)
+	_body_hitbox.rotation.x = PI * 0.5
+	add_child(_body_hitbox)
+
+func is_airborne() -> bool:
+	return not _flight_disabled or state == &"falling"
 
 func _build_shell() -> void:
 	_shell = AsterModels.attach(_look, &"flyer")
@@ -48,18 +62,83 @@ func _build_shell() -> void:
 		wing.position = Vector3(side * 0.22, 0.80, -0.06)
 		_look.add_child(wing)
 		_wings.append(wing)
-		AsterModels.attach(wing, &"flyer_wing", Vector3.ZERO, Vector3(side, 1.0, 1.0), false)
+		var membrane := AsterModels.attach(wing, &"flyer_wing", Vector3.ZERO, Vector3(side, 1.0, 1.0), false)
+		_register_organ(Zone.WING, _balance.wing_hp, [membrane])
 
 func launch_from_nest() -> void:
 	state = &"launch"
 	_nest_top = global_position + Vector3.UP * 4.1 + Vector3.FORWARD * 2.45
 	_launch_wait = randf_range(0.18, 0.52)
 
+func _organ_hit(organ: Organ) -> void:
+	if organ.zone != Zone.WING:
+		return
+	var integrity := 0.0
+	for part in _organs:
+		if part.zone == Zone.WING:
+			integrity += part.hp / part.max_hp
+	_wing_speed_factor = 1.0 - _balance.wing_speed_loss * (1.0 - integrity * 0.5)
+	if organ.hp <= 0.0:
+		_lose_flight()
+
+func ground_in_storm(damage_fraction: float) -> void:
+	if hp <= 0.0 or _flight_disabled:
+		return
+	_lose_flight()
+	# Environmental losses do not grant combat points.
+	var credit := awards_kill
+	awards_kill = false
+	damage(max_hp * damage_fraction, Vector3.INF, Vector3.UP, INF)
+	if hp > 0.0:
+		awards_kill = credit
+
+func _lose_flight() -> void:
+	if _flight_disabled:
+		return
+	_flight_disabled = true
+	state = &"falling"
+	motion_mode = MOTION_MODE_GROUNDED
+	velocity.y = minf(0.0, velocity.y)
+	var capsule := _body_hitbox.shape as CapsuleShape3D
+	capsule.radius = minf(capsule.radius, 0.48)
+	capsule.height = 1.12
+	_body_hitbox.rotation = Vector3.ZERO
+	_body_hitbox.position = Vector3(0, 0.585, 0)
+
+func _fall_with_wing_damage(delta: float) -> void:
+	velocity.x = move_toward(velocity.x, 0.0, delta * 2.6)
+	velocity.z = move_toward(velocity.z, 0.0, delta * 2.6)
+	velocity.y = maxf(velocity.y - 18.0 * delta, -17.0)
+	move_and_slide()
+	if is_on_floor():
+		velocity = Vector3.ZERO
+		_speed = _balance.downed_flyer_speed
+		_resume_ground_assault()
+
 func _move(delta: float) -> void:
+	if _flight_disabled:
+		if state == &"falling":
+			_fall_with_wing_damage(delta)
+		else:
+			super._move(delta)
+		return
 	if state == &"launch":
 		_launch(delta)
 		return
-	var victim := _choose_victim()
+	if not _player_visible and _player_search_left > 0.0:
+		_victim = null
+		state = &"cruise"
+		_cruise(_last_seen_player + Vector3.UP * FLIGHT_HEIGHT, delta)
+		return
+	_base_scan_left -= delta
+	var victim: Node3D
+	if _player_visible and _game.player.alive:
+		victim = _game.player
+	else:
+		if _base_scan_left <= 0.0 or not is_instance_valid(_base_victim) or _base_victim.hp <= 0.0:
+			_base_victim = _choose_victim()
+			_base_scan_left = 0.41
+		victim = _base_victim
 	if not is_instance_valid(victim):
 		return
 	if victim != _victim:
@@ -77,6 +156,11 @@ func _move(delta: float) -> void:
 		_:
 			var offset := point - hit_point()
 			if AsterArt.horizontal(offset).length_squared() <= DIVE_RANGE * DIVE_RANGE and absf(offset.y) < 7.0 and _clear_to(point, victim):
+				if victim is AsterPlayer and not _game.assault.can_dive_at_player():
+					_orbit_angle += delta * 0.76
+					var orbit := Vector3(cos(_orbit_angle) * 5.4, FLIGHT_HEIGHT + 1.9, sin(_orbit_angle) * 5.4)
+					_cruise(point + orbit, delta)
+					return
 				state = &"dive"
 				_flight_left = DIVE_TIME
 				_dive(victim, point, delta)
@@ -91,13 +175,16 @@ func _launch(delta: float) -> void:
 			state = &"cruise"
 
 func _choose_victim() -> Node3D:
-	var player: AsterPlayer = _game.player
-	if player.alive:
-		return player
+	if _player_visible and _game.player.alive:
+		return _game.player
+	if global_position.z < AsterTerrain.FRONT_Z:
+		var robot: AsterEngineer = _game.closest_engineer(global_position, 5.0)
+		if is_instance_valid(robot) and _clear_to(robot.attack_position(), robot):
+			return robot
 	var selected: Node3D
 	var nearest := INF
-	for mount: AsterTurret in _game.turrets:
-		if mount.hp > 0.0 and not mount.rebuilding:
+	for mount: Node3D in _game.turrets + _game.active_sites:
+		if mount.hp > 0.0 and not (mount is AsterTurret and mount.rebuilding):
 			var distance := global_position.distance_squared_to(mount.global_position)
 			if distance < nearest:
 				selected = mount
@@ -115,7 +202,7 @@ func _choose_victim() -> Node3D:
 func _aim_position(victim: Node3D) -> Vector3:
 	if victim is AsterPlayer:
 		return victim.global_position + Vector3.UP * 0.90
-	if victim is AsterTurret:
+	if victim is AsterTurret or victim is AsterTurretSite or victim is AsterEngineer:
 		return victim.attack_position()
 	var structure := victim as AsterStructure
 	var local := structure.to_local(global_position)
@@ -168,20 +255,24 @@ func _clear_to(point: Vector3, victim: Node3D = null) -> bool:
 
 func _fly_toward(point: Vector3, speed: float, delta: float) -> void:
 	var offset := point - global_position
-	var desired := (AsterArt.horizontal(offset) * 3.2).limit_length(speed)
-	desired.y = clampf(offset.y * 3.6, -6.4, 7.0)
+	var desired := (AsterArt.horizontal(offset) * 3.2).limit_length(speed * _wing_speed_factor)
+	desired.y = clampf(offset.y * 3.6, -6.4, 7.0) * _wing_speed_factor
+	if state != &"launch":
+		desired += air_drift.limit_length(3.4) * (0.45 if state == &"dive" else 1.0)
 	velocity = velocity.move_toward(desired, delta * 33.0)
 	_turn(AsterArt.horizontal(velocity), delta)
 	move_and_slide()
 
 func _update_pose(delta: float) -> void:
-	_phase += delta * 5.2
-	var swing := sin(_phase * 7.5)
+	var crawling := not is_airborne()
+	var stride := clampf(AsterArt.horizontal(velocity).length() / _balance.downed_flyer_speed, 0.0, 1.0) if crawling else 1.0
+	_phase += delta * lerpf(1.4, 5.2, stride)
+	var swing := sin(_phase * 7.5) * _wing_speed_factor if not _flight_disabled else -0.60
 	if state == &"launch" and _launch_wait > 0.0:
 		swing = -0.65
 	var strike := smoothstep(0.0, 1.0, _strike_left / STRIKE_TIME)
-	_look.position.y = sin(_phase) * 0.064
-	_look.rotation.x = lerpf(_look.rotation.x, clampf(velocity.y * 0.054, -0.35, 0.29) - strike * 0.16, minf(delta * 10.0, 1.0))
+	_look.position.y = sin(_phase) * (0.025 if crawling else 0.064) * stride
+	_look.rotation.x = lerpf(_look.rotation.x, (0.12 if crawling else clampf(velocity.y * 0.054, -0.35, 0.29)) - strike * 0.16, minf(delta * 10.0, 1.0))
 	_look.rotation.z = lerpf(_look.rotation.z, clampf(global_basis.x.dot(velocity) * 0.042, -0.26, 0.26), minf(delta * 8.0, 1.0))
 	_tail.rotation.x = sin(_phase - 0.8) * 0.12 + strike * 0.48
 	_tail.rotation.y = sin(_phase * 0.68) * 0.08

@@ -8,6 +8,7 @@ const BLAST_COUNT := 12
 const BLAST_DURATION := 2.0
 const SCORCH_LIMIT := 32
 const ROCKET_BLAST := preload("res://assets/art/rocket_blast.gdshader")
+const BARRAGE_WAVE := preload("res://assets/art/barrage_wave.gdshader")
 const KAMIKAZE_RESIDUE := preload("res://assets/art/kamikaze_residue.gdshader")
 
 class Fume:
@@ -20,6 +21,8 @@ class Fume:
 class Blast:
 	var plate: MeshInstance3D
 	var light: OmniLight3D
+	var wave: MeshInstance3D
+	var energy := 4.5
 	var point := Vector3.ZERO
 	var normal := Vector3.UP
 	var age := 0.0
@@ -27,6 +30,7 @@ class Blast:
 
 var _blasts: Array[Blast] = []
 var _scorches: Array[MeshInstance3D] = []
+var _pending_scorches: Array[Vector4] = []
 var _next_blast := 0
 var _fumes: Array[Fume] = []
 var _next_fume := 0
@@ -66,6 +70,10 @@ func _ready() -> void:
 	var flame := ShaderMaterial.new()
 	flame.shader = ROCKET_BLAST
 	fireball.material = flame
+	var shock := QuadMesh.new()
+	var ring := ShaderMaterial.new()
+	ring.shader = BARRAGE_WAVE
+	shock.material = ring
 	for index in range(BLAST_COUNT):
 		var blast := Blast.new()
 		blast.plate = MeshInstance3D.new()
@@ -73,6 +81,11 @@ func _ready() -> void:
 		blast.plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(blast.plate)
 		blast.plate.hide()
+		blast.wave = MeshInstance3D.new()
+		blast.wave.mesh = shock
+		blast.wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(blast.wave)
+		blast.wave.hide()
 		blast.light = OmniLight3D.new()
 		blast.light.light_color = Color("#ffad5c")
 		blast.light.omni_attenuation = 1.6
@@ -87,37 +100,42 @@ func _claim(life: float) -> int:
 	_time[slot] = life
 	return slot
 
-func repair_beam(from: Vector3, hit: Vector3) -> void:
+func repair_beam(from: Vector3, hit: Vector3, secondary := false) -> void:
 	var offset := hit - from
 	if offset.length_squared() < 0.0001:
 		return
 	var slot := _claim(0.078)
 	var beam := _beams[slot]
+	var color := Color("#569dc0") if secondary else AsterArt.CYAN
+	var thickness := 0.013 if secondary else 0.023
+	beam.material_override = AsterArt.material(color, true)
 	beam.global_position = from + offset * 0.5
 	beam.look_at(hit, _up_for(offset.normalized()))
-	beam.scale = Vector3(0.023, 0.023, offset.length())
+	beam.scale = Vector3(thickness, thickness, offset.length())
 	beam.show()
-	_spark(slot, hit, AsterArt.CYAN, 0.085)
+	_spark(slot, hit, color, 0.050 if secondary else 0.085)
 
-func flash(origin: Vector3, direction: Vector3, size := 1.0) -> void:
+func flash(origin: Vector3, direction: Vector3, size := 1.0, tint := Color.WHITE) -> void:
 	var slot := _claim(0.043)
 	var muzzle := _muzzles[slot]
 	muzzle.global_position = origin + direction * 0.16
 	muzzle.scale = Vector3.ONE * randf_range(0.79, 1.14) * size
+	muzzle.modulate = tint
 	muzzle.show()
 	muzzle_gas(origin, direction, true)
 
-func gauss_flash(origin: Vector3, direction: Vector3) -> void:
+func gauss_flash(origin: Vector3, direction: Vector3, piercing := false) -> void:
 	var slot := _claim(0.092)
 	var beam := _beams[slot]
 	beam.global_position = origin + direction * 0.48
 	beam.look_at(origin + direction * 1.1, _up_for(direction))
 	beam.scale = Vector3(0.041, 0.041, 0.92)
+	beam.material_override = AsterArt.material(Color("#fff3d0") if piercing else AsterArt.CYAN, true)
 	beam.show()
-	_spark(slot, origin + direction * 0.13, Color("#c3f2ff"), 0.23)
+	_spark(slot, origin + direction * 0.13, Color("#fff1bd") if piercing else Color("#c3f2ff"), 0.23)
 
-func rocket_flash(origin: Vector3, direction: Vector3) -> void:
-	flash(origin, direction, 1.85)
+func rocket_flash(origin: Vector3, direction: Vector3, cluster := false) -> void:
+	flash(origin, direction, 2.06 if cluster else 1.85, Color("#ffbb91") if cluster else Color.WHITE)
 	_fume(origin, -direction * 1.6 + Vector3.UP * 0.70, 1.35, 1.2, Color("#a39889"))
 
 func rocket_trail(origin: Vector3) -> void:
@@ -128,6 +146,7 @@ func artillery_flash(origin: Vector3, direction: Vector3) -> void:
 	var muzzle := _muzzles[slot]
 	muzzle.global_position = origin + direction * 0.44
 	muzzle.scale = Vector3.ONE * 4.3
+	muzzle.modulate = Color.WHITE
 	muzzle.show()
 	for index in range(4):
 		_fume(origin + direction * (0.6 + index * 0.45), direction * (7.3 - index * 0.8) + Vector3.UP * 0.86,
@@ -225,20 +244,77 @@ func artillery_impact(point: Vector3, normal: Vector3) -> void:
 		_fume(point + drift * 0.72, drift * 2.05, 2.22 + index * 0.42, 1.44 + index * 0.24, Color("#514a42"))
 
 func rocket_impact(point: Vector3, normal: Vector3, radius: float) -> void:
+	_blast_at(point, normal, radius, false)
+	_queue_scorch(point, radius * 0.83, false)
+
+func burning_chitin(point: Vector3, velocity: Vector3) -> void:
+	_spark(_claim(0.072), point + Vector3.UP * 0.10, Color("#ff9859"), 0.11)
+	_fume(point, velocity * 0.35 + Vector3.UP * 1.45, 0.42, 0.59, Color("#554137"))
+
+func piercing_impact(point: Vector3, normal: Vector3) -> void:
+	_spark(_claim(0.076), point + normal * 0.10, Color("#fff2cb"), 0.18)
+	_fume(point, normal * 0.82 + Vector3.UP * 0.53, 0.38, 0.28, Color("#af9e83"))
+
+func fragmentation_impact(point: Vector3, normal: Vector3) -> void:
+	_spark(_claim(0.10), point + normal * 0.10, Color("#fff2da"), 0.34)
+	_fume(point + normal * 0.20, normal * 1.14 + Vector3.UP * 0.56, 1.13, 0.55, Color("#57504c"))
+	for index in range(4):
+		var eject := Vector3(randf_range(-1.0, 1.0), randf_range(-0.45, 0.86), randf_range(-1.0, 1.0)).normalized()
+		_spark(_claim(0.06 + index * 0.03), point + eject * 0.39, Color("#ffe4ad"), 0.09)
+		_fume(point + eject * 0.31, eject * 3.3, 0.60, 0.35 + index * 0.07, Color("#a69788"))
+
+func cluster_impact(point: Vector3, normal: Vector3, radius: float) -> void:
+	var start := randf() * TAU
+	for index in range(4):
+		var bearing := start + index * TAU * 0.25
+		var outward := Vector3(cos(bearing), 0, sin(bearing))
+		var at := point + outward * radius * randf_range(0.43, 0.73)
+		var floor_hit := AsterArt.ray(get_world_3d(), at + Vector3.UP * 1.6, at + Vector3.DOWN * 2.5, AsterArt.SOLID)
+		if floor_hit.is_empty() or floor_hit.normal.y < 0.48:
+			continue
+		at = floor_hit.position + Vector3.UP * 0.16
+		_spark(_claim(0.13), at, Color("#ffb96c"), 0.42)
+		_fume(at, outward * 1.22 + Vector3.UP * 1.40 + normal * 0.30, 0.88, 0.87 + index * 0.11, Color("#8e7760"))
+
+func barrage_impact(point: Vector3, normal: Vector3, radius: float) -> void:
+	_blast_at(point, normal, radius * 1.28, true)
+	for index in range(3):
+		var bearing := randf() * TAU
+		var drift := Vector3(cos(bearing), 1.35, sin(bearing))
+		_fume(point + drift * 0.67, drift * 2.5, 2.8 + index * 0.8, 3.15, Color("#65534a"))
+	_queue_scorch(point, radius, true)
+
+func _queue_scorch(point: Vector3, radius: float, merge: bool) -> void:
+	if merge:
+		for pending in _pending_scorches:
+			if point.distance_squared_to(Vector3(pending.x, pending.y, pending.z)) < radius * radius * 0.29:
+				return
+	if _pending_scorches.size() < BLAST_COUNT:
+		_pending_scorches.append(Vector4(point.x, point.y, point.z, radius))
+
+func _blast_at(point: Vector3, normal: Vector3, size: float, superheavy: bool) -> void:
 	var blast := _blasts[_next_blast]
 	_next_blast = (_next_blast + 1) % BLAST_COUNT
 	blast.age = 0.0
 	blast.point = point
 	blast.normal = normal
-	blast.size = radius
+	blast.size = size
+	blast.energy = 7.0 if superheavy else 4.5
+	blast.wave.visible = superheavy
+	if superheavy:
+		var floor_hit := AsterArt.ray(get_world_3d(), point + Vector3.UP * 0.24, point + Vector3.DOWN * 3.0, AsterArt.SOLID | AsterArt.ACCESS)
+		var floor_normal: Vector3 = floor_hit.normal if not floor_hit.is_empty() else Vector3.UP
+		var floor_point: Vector3 = floor_hit.position if not floor_hit.is_empty() else point
+		var basis := Basis.looking_at(-floor_normal, _up_for(floor_normal)).scaled_local(Vector3.ONE * size * 3.8)
+		blast.wave.global_transform = Transform3D(basis, floor_point + floor_normal * 0.33)
+		blast.wave.set_instance_shader_parameter(&"progress", 0.0)
 	blast.plate.set_instance_shader_parameter(&"variation", randf())
 	blast.plate.show()
 	blast.light.global_position = point + normal * 0.80 + Vector3.UP * 0.35
-	blast.light.omni_range = radius * 3.0
-	blast.light.light_energy = 4.5
+	blast.light.omni_range = size * 3.0
+	blast.light.light_energy = blast.energy
 	blast.light.show()
 	_update_blast(blast, get_viewport().get_camera_3d())
-	_ground_residue(point, radius * 0.83, true)
 
 func _update_blast(blast: Blast, camera: Camera3D) -> void:
 	var progress := blast.age / BLAST_DURATION
@@ -249,9 +325,14 @@ func _update_blast(blast: Blast, camera: Camera3D) -> void:
 	blast.plate.global_transform = Transform3D(orientation.scaled_local(Vector3.ONE * extent), center)
 	blast.plate.set_instance_shader_parameter(&"progress", progress)
 	if blast.age < 0.23:
-		blast.light.light_energy = 4.5 * (1.0 - blast.age / 0.23)
+		blast.light.light_energy = blast.energy * (1.0 - blast.age / 0.23)
 	else:
 		blast.light.hide()
+	if blast.wave.visible:
+		if blast.age >= 0.68:
+			blast.wave.hide()
+		else:
+			blast.wave.set_instance_shader_parameter(&"progress", blast.age / 0.68)
 
 func kamikaze_impact(point: Vector3, radius: float) -> void:
 	_spark(_claim(0.085), point, Color("#ffd275"), 1.50)
@@ -274,16 +355,18 @@ func _ground_residue(point: Vector3, radius: float, scorch := false) -> void:
 	var uvs := PackedVector2Array()
 	var cells := PackedInt32Array()
 	var supported := PackedByteArray()
+	var sample_top := Vector3.UP * (2.0 if scorch else 0.6)
+	var sample_bottom := Vector3.DOWN * (2.0 if scorch else 0.77)
 	const STEPS := 8
 	for z in range(STEPS + 1):
 		for x in range(STEPS + 1):
 			var uv := Vector2(x, z) / STEPS
 			var sample := center + Vector3(uv.x * 2.0 - 1.0, 0, uv.y * 2.0 - 1.0) * reach
-			var floor_hit := AsterArt.ray(get_world_3d(), sample + Vector3.UP * 0.6, sample + Vector3.DOWN * 0.77, AsterArt.SOLID | AsterArt.ACCESS)
+			var floor_hit := AsterArt.ray(get_world_3d(), sample + sample_top, sample + sample_bottom, AsterArt.SOLID | AsterArt.ACCESS)
 			var has_floor: bool = not floor_hit.is_empty() and floor_hit.normal.y > 0.57
 			if has_floor:
 				sample = floor_hit.position
-			sample.y += 0.023
+			sample.y += 0.060 if scorch else 0.023
 			vertices.append(to_local(sample))
 			uvs.append(uv)
 			supported.append(int(has_floor))
@@ -336,6 +419,12 @@ func _ground_residue(point: Vector3, radius: float, scorch := false) -> void:
 func impact(point: Vector3, normal: Vector3) -> void:
 	_spark(_claim(0.035), point + normal * 0.047, AsterArt.AMBER, 0.11)
 
+func ricochet(point: Vector3, normal: Vector3) -> void:
+	var tangent := normal.cross(_up_for(normal)).normalized()
+	_spark(_claim(0.066), point + normal * 0.06, Color("#fff7c4"), 0.11)
+	_spark(_claim(0.047), point + normal * 0.14 + tangent * 0.11, AsterArt.AMBER, 0.060)
+	_spark(_claim(0.036), point + normal * 0.10 - tangent * 0.13, AsterArt.AMBER, 0.047)
+
 func _spark(slot: int, point: Vector3, color: Color, size: float) -> void:
 	var spark := _sparks[slot]
 	spark.global_position = point
@@ -352,6 +441,9 @@ func _hide(slot: int) -> void:
 	_muzzles[slot].hide()
 
 func _process(delta: float) -> void:
+	if not _pending_scorches.is_empty():
+		var scar: Vector4 = _pending_scorches.pop_front()
+		_ground_residue(Vector3(scar.x, scar.y, scar.z), scar.w, true)
 	for slot in range(COUNT):
 		if _time[slot] <= 0.0:
 			continue
@@ -367,6 +459,7 @@ func _process(delta: float) -> void:
 		if blast.age >= BLAST_DURATION:
 			blast.plate.hide()
 			blast.light.hide()
+			blast.wave.hide()
 		else:
 			_update_blast(blast, camera)
 

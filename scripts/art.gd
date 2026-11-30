@@ -8,6 +8,10 @@ const ACCESS := 8
 const PLAYER := 16
 const SPAWN_SCREEN := 32
 const TANK := 64
+const BUG_ORGAN := 128
+const ENGINEER := 256
+const SERVICE_POINT := 512
+const TURRET_FIRE_COVER := 1024
 const CONCRETE := Color("#686f70")
 const METAL := Color("#353f4a")
 const DARK := Color("#19242e")
@@ -107,8 +111,8 @@ static func lettering(parent: Node3D, words: String, center: Vector3, size: int,
 	parent.add_child(label)
 	return label
 
-static func ray(world: World3D, from: Vector3, to: Vector3, mask: int, areas: bool = false) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(from, to, mask)
+static func ray(world: World3D, from: Vector3, to: Vector3, mask: int, areas: bool = false, exclusions: Array[RID] = []) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, mask, exclusions)
 	query.collide_with_areas = areas
 	return world.direct_space_state.intersect_ray(query)
 

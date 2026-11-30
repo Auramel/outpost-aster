@@ -13,13 +13,13 @@ const TANK_CAVE_LENGTH := 2.24
 const TANK_CAVE_CLEARANCE := 14.3
 const LIMB_SHADOW_DISTANCE := 16.0
 
-var _armor := 0.0
 var _target: Node3D
 var _action_left := 0.0
 var _cooldown := 0.0
+var _quills_disabled := false
 var _cover := Vector3.INF
 var _firing_position := Vector3.INF
-var _shot_point := Vector3.ZERO
+var _quills_left := 0
 var _march_state: StringName = &"front"
 var _charge_direction := Vector3.ZERO
 var _charge_speed := 0.0
@@ -28,35 +28,32 @@ var _scoop_socket: Node3D
 var _quills: MeshInstance3D
 var _tank_body: CollisionShape3D
 var _tank_in_cave := false
+var _tank_scale := 1.0
 var _limb_meshes: Array[MeshInstance3D] = []
 var _limb_shadows := true
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
+	if enemy_kind == Kind.SUPER_TANK:
+		_tank_scale = game.balance.super_tank_scale
 	super.setup(game, enemy_kind, formation_offset)
 	match kind:
-		Kind.TANK:
-			max_hp = _balance.tank_hp
-			_speed = _balance.tank_speed
-			_power = _balance.tank_damage
-			_armor = _balance.tank_armor
+		Kind.TANK, Kind.SUPER_TANK:
+			var huge := kind == Kind.SUPER_TANK
+			max_hp = _balance.super_tank_hp if huge else _balance.tank_hp
+			_speed = _balance.super_tank_speed if huge else _balance.tank_speed
+			_power = _balance.super_tank_damage if huge else _balance.tank_damage
 			collision_layer |= AsterArt.TANK
 		Kind.RAM:
 			max_hp = _balance.ram_hp
 			_speed = _balance.ram_speed
 			_power = _balance.ram_damage
-			_armor = _balance.ram_armor
 			collision_mask |= AsterArt.ACCESS
 		Kind.CATAPULT:
 			max_hp = _balance.catapult_hp
 			_speed = _balance.catapult_speed
-			_armor = _balance.catapult_armor
 		Kind.SHOOTER:
 			max_hp = _balance.shooter_hp
-			_armor = _balance.shooter_armor
 	hp = max_hp
-
-func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP) -> void:
-	super.damage(amount * (1.0 - _armor), hit, normal)
 
 func _build_hitbox() -> void:
 	if kind == Kind.RAM:
@@ -69,7 +66,7 @@ func _build_hitbox() -> void:
 		body.rotation.x = PI * 0.5
 		add_child(body)
 		return
-	if kind != Kind.TANK:
+	if not is_tank():
 		super._build_hitbox()
 		return
 	var shape := CapsuleShape3D.new()
@@ -83,18 +80,30 @@ func _build_shell() -> void:
 	if kind == Kind.SHOOTER:
 		super._build_shell()
 		_quills = AsterModels.attach(_look, &"shooter_quills")
+		_register_organ(Zone.QUILL, _balance.quill_organ_hp, [_quills])
 		return
-	var shell_parts: Dictionary = {Kind.TANK: &"tank_shell", Kind.RAM: &"ram_shell", Kind.CATAPULT: &"catapult_shell"}
+	var shell_parts: Dictionary = {Kind.TANK: &"tank_shell", Kind.SUPER_TANK: &"tank_shell", Kind.RAM: &"ram_shell", Kind.CATAPULT: &"catapult_shell"}
 	_shell = AsterModels.attach(_look, shell_parts[kind])
 	_shell.lod_bias = 0.69
 	var body_scale := Vector3.ONE
 	match kind:
-		Kind.TANK:
+		Kind.TANK, Kind.SUPER_TANK:
 			body_scale = Vector3(2.4, 1.71, 1.83)
 		Kind.RAM:
 			body_scale = Vector3(1.34, 1.13, 1.12)
 		Kind.CATAPULT:
 			body_scale = Vector3(1.02, 0.99, 1.04)
+	var leg_strength := _balance.leg_hp
+	if kind == Kind.TANK:
+		leg_strength = _balance.tank_leg_hp
+	elif kind == Kind.SUPER_TANK:
+		leg_strength = _balance.super_tank_leg_hp
+		_look.scale = Vector3.ONE * _tank_scale
+		for side: float in [-1.0, 1.0]:
+			var ridge := AsterArt.primitive(_look, "prism", Vector3(0.27, 1.02, 0.39), Vector3(side * 0.35, 1.34, 0.08), Color("#4e3b32"))
+			ridge.rotation.z = side * -0.27
+	elif kind == Kind.RAM:
+		leg_strength = _balance.ram_leg_hp
 	for side: float in [-1.0, 1.0]:
 		var sockets: Array[Vector3] = [Vector3(0.29, 0.52, -0.51), Vector3(0.39, 0.52, -0.09), Vector3(0.35, 0.51, 0.47)]
 		for index in range(sockets.size()):
@@ -106,14 +115,16 @@ func _build_shell() -> void:
 			var limb := AsterModels.attach(joint, part, Vector3.ZERO, body_scale * Vector3(side, 1.0, 1.0))
 			limb.lod_bias = 0.55
 			_limb_meshes.append(limb)
+			_register_organ(Zone.LEG, leg_strength, [limb])
 	_tail.position = Vector3(0, 0.55, 0.56) * body_scale
 	_look.add_child(_tail)
 	_sting = Node3D.new()
 	_tail.add_child(_sting)
 	if kind == Kind.CATAPULT:
 		_sting.position = Vector3(0, 0.53, 0.92)
-		AsterModels.attach(_tail, &"catapult_tail")
-		AsterModels.attach(_sting, &"catapult_scoop")
+		var tail_model := AsterModels.attach(_tail, &"catapult_tail")
+		var scoop_model := AsterModels.attach(_sting, &"catapult_scoop")
+		_register_organ(Zone.TAIL, _balance.catapult_tail_hp, [tail_model, scoop_model])
 		_scoop_socket = Node3D.new()
 		_scoop_socket.position = Vector3(0, 0.19, 0.18)
 		_sting.add_child(_scoop_socket)
@@ -121,50 +132,77 @@ func _build_shell() -> void:
 		_rock.hide()
 
 func hit_point() -> Vector3:
-	return global_position + Vector3.UP * (1.04 if kind == Kind.TANK else 0.64)
+	return global_position + Vector3.UP * (1.04 * _tank_scale if is_tank() else 0.64)
 
-func set_entry_path(points: PackedVector3Array) -> void:
-	super.set_entry_path(points)
-	if kind == Kind.TANK and not points.is_empty():
+func set_entry_path(points: PackedVector3Array, confined_points := 0) -> void:
+	super.set_entry_path(points, confined_points)
+	if is_tank() and not points.is_empty():
 		var approach := points[0] - global_position
 		rotation.y = atan2(-approach.x, -approach.z)
-		_fit_tank(true)
+		_fit_tank(kind == Kind.TANK)
 
 func _fit_tank(in_cave: bool) -> void:
 	_tank_in_cave = in_cave
 	var collider := _tank_body.shape as CapsuleShape3D
-	collider.radius = TANK_CAVE_RADIUS if in_cave else TANK_RADIUS
-	collider.height = TANK_CAVE_LENGTH if in_cave else TANK_LENGTH
+	collider.radius = (TANK_CAVE_RADIUS if in_cave else TANK_RADIUS) * _tank_scale
+	collider.height = (TANK_CAVE_LENGTH if in_cave else TANK_LENGTH) * _tank_scale
 	_tank_body.position = Vector3(0.0, collider.radius + 0.02, 0.04)
 
 func _follow_entry(delta: float) -> void:
 	super._follow_entry(delta)
-	if _tank_in_cave and (state != &"incoming" or global_position.distance_squared_to(_entry[0]) > TANK_CAVE_CLEARANCE * TANK_CAVE_CLEARANCE):
+	if not _tank_in_cave:
+		return
+	var passed_exit := _entry_index >= _confined_entry_points if _confined_entry_points > 0 else global_position.distance_squared_to(_entry[0]) > TANK_CAVE_CLEARANCE * TANK_CAVE_CLEARANCE
+	if state != &"incoming" or passed_exit:
 		_fit_tank(false)
 
+func _rock_clearance() -> float:
+	if is_tank():
+		return (TANK_CAVE_RADIUS if _tank_in_cave else TANK_RADIUS) * _tank_scale + 0.14
+	return super._rock_clearance()
+
 func _melee_reach() -> float:
-	return 2.35 if kind == Kind.TANK else super._melee_reach()
+	return 2.35 * _tank_scale if is_tank() else super._melee_reach()
+
+func _find_nearby_platform() -> bool:
+	return kind != Kind.SUPER_TANK and super._find_nearby_platform()
 
 func _wall_standoff() -> float:
-	return 2.06 if kind == Kind.TANK else super._wall_standoff()
+	return 2.06 * _tank_scale if is_tank() else super._wall_standoff()
 
 func _turn(direction: Vector3, delta: float) -> void:
-	if kind == Kind.TANK and direction.length_squared() > 0.0001:
+	if is_tank() and direction.length_squared() > 0.0001:
 		var turn_speed := 4.0 if _tank_in_cave else 2.0
 		rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), turn_speed * delta)
-	elif kind != Kind.TANK:
+	elif not is_tank():
 		super._turn(direction, delta)
+
+func _organ_hit(organ: Organ) -> void:
+	if organ.hp > 0.0:
+		return
+	if kind == Kind.CATAPULT and organ.zone == Zone.TAIL:
+		_rock.hide()
+		if String(state).begins_with("catapult_"):
+			state = &"front"
+	elif organ.zone == Zone.QUILL:
+		_quills_disabled = true
+		if state == &"shooter_aim":
+			state = _march_state
+		_action_left = 0.0
 
 func _move(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
-	if kind == Kind.TANK or state == &"incoming":
+	if is_tank() or (state == &"incoming" and (kind != Kind.SHOOTER or global_position.z > 119.0)) or (kind == Kind.CATAPULT and _tail_disabled) or _quills_disabled:
 		super._move(delta)
 		return
 	_action_left = maxf(0.0, _action_left - delta)
 	var previous := global_position
 	match kind:
 		Kind.RAM:
-			_move_ram(delta)
+			if _engage_player(delta):
+				_target = null
+			else:
+				_move_ram(delta)
 		Kind.CATAPULT:
 			_move_catapult(delta)
 		Kind.SHOOTER:
@@ -173,7 +211,9 @@ func _move(delta: float) -> void:
 
 func _move_ram(delta: float) -> void:
 	if not _valid_target(_target):
-		_target = _game.nearest_building(hit_point())
+		_target = _game.nearest_building(hit_point(), true, true)
+		if absf(global_position.x) < 1.2 and global_position.z >= AsterTerrain.FRONT_Z and _game.gate.hp > 0.0:
+			_target = _game.gate
 		state = &"ram_approach"
 		if _target == null:
 			_stop(delta)
@@ -201,7 +241,7 @@ func _move_ram(delta: float) -> void:
 				_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point())
 		&"ram_charge":
 			if reachable and distance <= 1.53 and _clear_ram_contact(contact):
-				_target.damage(_power)
+				_target.damage(_power, _balance.ram_penetration)
 				_game.dust.impact(contact)
 				_game.sound.bug_cue(AsterSound.BugCue.STRUCTURE_HIT, contact)
 				_strike_left = STRIKE_TIME
@@ -210,7 +250,7 @@ func _move_ram(delta: float) -> void:
 			elif _action_left <= 0.0 or not reachable:
 				_ram_retreat()
 			else:
-				_charge_speed = move_toward(_charge_speed, _balance.ram_charge_speed, delta * 11.0)
+				_charge_speed = move_toward(_charge_speed, _balance.ram_charge_speed * _leg_speed_factor(), delta * 11.0)
 				var fall := 0.0 if is_on_floor() else velocity.y - 18.0 * delta
 				velocity = Vector3(_charge_direction.x * _charge_speed, fall, _charge_direction.z * _charge_speed)
 				move_and_slide()
@@ -220,7 +260,8 @@ func _move_ram(delta: float) -> void:
 				_action_left = RAM_WINDUP
 				_stop(delta)
 			else:
-				_walk(_ram_waypoint(contact), delta)
+				var waypoint := _ram_waypoint(contact)
+				_walk(AsterTerrain.front_waypoint(global_position, waypoint, _formation_offset.y), delta)
 
 func _ram_retreat() -> void:
 	state = &"ram_retreat"
@@ -235,7 +276,9 @@ func _ram_contact() -> Vector3:
 			return section.to_global(Vector3(1.74 if local.x >= 0.0 else -1.74, 0.74, 0.53 if outside else -0.53))
 		var face := AsterStructure.GATE_PANEL_DEPTH * 0.5 if section.is_gate else AsterStructure.OUTER_FACE
 		var depth := AsterStructure.GATE_PANEL_DEPTH if section.is_gate else AsterStructure.WALL_DEPTH
-		return section.to_global(Vector3(clampf(local.x, -1.03, 1.03), 0.74, face if outside else face - depth))
+		var contact := section.to_global(Vector3(clampf(local.x, -1.03, 1.03), 0.74, face if outside else face - depth))
+		contact.x = clampf(contact.x, -AsterTerrain.FLANK_PASS_X, AsterTerrain.FLANK_PASS_X)
+		return contact
 	return _target.closest_point(hit_point())
 
 func _clear_ram_contact(contact: Vector3) -> bool:
@@ -245,8 +288,10 @@ func _clear_ram_contact(contact: Vector3) -> bool:
 func _ram_waypoint(contact: Vector3) -> Vector3:
 	var at := global_position
 	var outside := at.z > AsterTerrain.FRONT_Z + 0.18
+	if _target == _game.gate and at.z > AsterTerrain.OUTWORK_BACK:
+		return Vector3(clampf(contact.x, -1.0, 1.0), contact.y, contact.z)
 	if _target is AsterStructure and not _target.is_core and absf(at.x - contact.x) > 0.44:
-		var lane := contact.z + (1.96 if contact.z >= AsterTerrain.FRONT_Z else -1.96)
+		var lane := contact.z + (1.96 if contact.z >= _target.global_position.z else -1.96)
 		return Vector3(at.x if absf(lane - at.z) > 0.25 and absf(at.z - contact.z) < 1.70 else contact.x, at.y, lane)
 	var needs_ramp := _target is AsterTurret and contact.y > 2.4 and at.y < 2.75
 	var other_side := outside and (contact.z < AsterTerrain.FRONT_Z - 0.45 or needs_ramp)
@@ -254,7 +299,7 @@ func _ram_waypoint(contact: Vector3) -> Vector3:
 		var entry: AsterStructure
 		var best := INF
 		for section: AsterStructure in _game.walls:
-			if section.blocking:
+			if section.blocking or section.is_outwork:
 				continue
 			var cost := absf(section.global_position.x - at.x) + absf(section.global_position.x - contact.x)
 			if cost < best:
@@ -283,10 +328,11 @@ func _ram_waypoint(contact: Vector3) -> Vector3:
 	return contact
 
 func _move_catapult(delta: float) -> void:
-	if not _valid_target(_target) or (_target is AsterPlayer and _cooldown <= 0.0 and _game.nearest_building(hit_point(), false) != null):
-		_target = _game.nearest_building(hit_point(), false)
-		if _target == null and _game.player.alive:
-			_target = _game.player
+	var preferred: Node3D = _game.player if _player_visible else null
+	if preferred == null and _player_search_left > 0.0 and _engage_player(delta):
+		return
+	if not _valid_target(_target) or (preferred != null and _target != preferred) or (_target is AsterPlayer and preferred == null):
+		_target = preferred if preferred != null else _game.nearest_building(hit_point())
 		_cover = Vector3.INF
 		_firing_position = Vector3.INF
 		_rock.hide()
@@ -321,7 +367,7 @@ func _move_catapult(delta: float) -> void:
 				state = &"catapult_retreat" if _cover.is_finite() and AsterArt.horizontal(_cover - global_position).length_squared() > 0.24 else &"catapult_advance"
 			else:
 				var lane := Vector3(clampf(aim.x, -12.0, 12.0), 0, maxf(AsterTerrain.FRONT_APPROACH_Z + 3.0, aim.z + 7.0))
-				_walk(lane, delta)
+				_walk(AsterTerrain.front_waypoint(global_position, lane, _formation_offset.y), delta)
 
 func _catapult_attack(aim: Vector3, delta: float) -> void:
 	_stop(delta)
@@ -402,44 +448,73 @@ func _arc_clear(from: Vector3, aim: Vector3) -> bool:
 		last = next
 	return true
 
+func player_sight_range() -> float:
+	return _balance.shooter_sight if kind == Kind.SHOOTER else super.player_sight_range()
+
 func _move_shooter(delta: float) -> void:
-	if _action_left > 0.0 or state == &"shooter_aim":
-		if not _valid_target(_target) or not _quill_clear(_shot_point, _target):
-			state = _march_state
-			_action_left = 0.0
+	if state == &"shooter_aim":
+		var wants_player := _player_search_left > 0.0
+		if not _valid_target(_target) or not _in_shooting_range(_target) or (wants_player and not _target is AsterPlayer) \
+			or (_target is AsterPlayer and not _player_visible):
+			_finish_quill_burst()
 			return
 		_stop(delta)
-		_turn(AsterArt.horizontal(_shot_point - global_position), delta)
+		var point := _shot_target(_target)
+		_turn(AsterArt.horizontal(point - global_position), delta)
 		if _action_left <= 0.0:
-			_game.fire_quill(_quill_origin(), _shot_point, self)
+			var from := _quill_origin()
+			if _target is AsterPlayer or _target is AsterEngineer:
+				point += _target.velocity * (from.distance_to(point) / AsterBugProjectile.QUILL_SPEED * 0.70)
+			_game.fire_quill(from, point, self)
+			_game.sound.quill_shot(from)
 			_strike_left = STRIKE_TIME
-			_game.sound.bug_cue(AsterSound.BugCue.STRUCTURE_HIT, _quill_origin())
-			_cooldown = _balance.shooter_period
-			state = _march_state
+			_quills_left -= 1
+			if _quills_left > 0:
+				_action_left = _balance.shooter_burst_gap
+			else:
+				_finish_quill_burst()
 		return
-	if _cooldown <= 0.0 and state in [&"front", &"approach", &"inside"]:
-		var player: AsterPlayer = _game.player
-		var enemy: Node3D = player if player.alive else null
-		if enemy == null or not _in_shooting_range(enemy):
-			enemy = _game.nearest_building(hit_point())
-		if _valid_target(enemy) and _in_shooting_range(enemy):
+	if _cooldown <= 0.0 and state in [&"incoming", &"front", &"approach", &"inside"]:
+		var enemy := _shooter_victim()
+		if enemy != null:
 			_target = enemy
-			_shot_point = _shot_target(enemy)
 			_march_state = state
 			state = &"shooter_aim"
 			_action_left = SHOOT_WINDUP
+			_quills_left = _balance.shooter_burst
 			_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point())
 			return
-		_cooldown = 0.24
+		_cooldown = 0.18
 	super._move(delta)
 
+func _finish_quill_burst() -> void:
+	state = _march_state
+	_action_left = 0.0
+	_cooldown = _balance.shooter_period if _quills_left < _balance.shooter_burst else 0.18
+	_quills_left = 0
+
+func _shooter_victim() -> Node3D:
+	if _player_search_left > 0.0:
+		var player: AsterPlayer = _game.player
+		return player if _player_visible and _in_shooting_range(player) else null
+	var nearest := _balance.shooter_range ** 2
+	var selected: Node3D
+	for building: Node3D in _game.walls + _game.turrets + _game.active_sites + _game.engineering.robots + [_game.core]:
+		if not _valid_target(building) or (building is AsterStructure and building.is_gate and not building.blocking):
+			continue
+		var distance := hit_point().distance_squared_to(_shot_target(building))
+		if distance < nearest and _in_shooting_range(building):
+			nearest = distance
+			selected = building
+	return selected
+
 func _quill_origin() -> Vector3:
-	return _look.to_global(Vector3(0.0, 1.15, 0.04))
+	return to_global(Vector3(0.10 if _quills_left % 2 == 0 else -0.10, 0.78, -0.34))
 
 func _shot_target(enemy: Node3D) -> Vector3:
 	if enemy is AsterPlayer:
 		return enemy.global_position + Vector3.UP * 0.86
-	if enemy is AsterTurret:
+	if enemy is AsterTurret or enemy is AsterEngineer or enemy is AsterTurretSite:
 		return enemy.attack_position()
 	return enemy.closest_point(global_position + Vector3.UP * 0.87)
 
@@ -468,7 +543,7 @@ func _update_pose(delta: float) -> void:
 			for limb in _limb_meshes:
 				limb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadowed else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	match kind:
-		Kind.TANK:
+		Kind.TANK, Kind.SUPER_TANK:
 			_look.rotation.z *= 0.57
 			_look.position.y *= 0.55
 		Kind.RAM:
@@ -492,4 +567,6 @@ func _update_pose(delta: float) -> void:
 				_sting.rotation.x = lerpf(-0.30, -0.53, load_up)
 				_rock.position = _look.to_local(_scoop_socket.global_position)
 		Kind.SHOOTER:
-			_quills.rotation.x = -0.22 * (1.0 - _action_left / SHOOT_WINDUP) if state == &"shooter_aim" else _strike_left * 0.61
+			var braced := state == &"shooter_aim"
+			_quills.rotation.x = -0.42 * (1.0 - _action_left / SHOOT_WINDUP) if braced else _strike_left * 0.72
+			_look.rotation.x += (-0.19 if braced else 0.0) + _strike_left * 0.31

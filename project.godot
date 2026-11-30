@@ -31,4 +31,6 @@ environment/defaults/default_clear_color=Color(0.34, 0.42, 0.49, 1)
 lights_and_shadows/directional_shadow/size=2048
 
 [physics]
+3d/physics_engine.macos="Jolt Physics"
+3d/physics_engine.windows="Jolt Physics"
 common/physics_ticks_per_second=60

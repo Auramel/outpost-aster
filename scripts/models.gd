@@ -37,9 +37,18 @@ const SKY := preload("res://assets/art/materials/day_panorama.jpg")
 const PARTS := {
 	&"carbine": preload("res://assets/art/models/aster_carbine.glb"),
 	&"carbine_magazine": preload("res://assets/art/models/aster_carbine_magazine.glb"),
+	&"carbine_chamber": preload("res://assets/art/models/aster_carbine_chamber.glb"),
+	&"carbine_magwell": preload("res://assets/art/models/aster_carbine_magwell.glb"),
 	&"carbine_support": preload("res://assets/art/models/aster_carbine_support.glb"),
 	&"carbine_grip": preload("res://assets/art/models/aster_carbine_grip.glb"),
 	&"repair": preload("res://assets/art/models/field_repair_tool.glb"),
+	&"repair_power": preload("res://assets/art/models/field_repair_power.glb"),
+	&"repair_focus": preload("res://assets/art/models/field_repair_focus.glb"),
+	&"repair_splitter": preload("res://assets/art/models/field_repair_splitter.glb"),
+	&"operator_mobility": preload("res://assets/art/models/operator_mobility.glb"),
+	&"operator_medical": preload("res://assets/art/models/operator_medical.glb"),
+	&"operator_armor": preload("res://assets/art/models/operator_armor.glb"),
+	&"operator_interface": preload("res://assets/art/models/operator_interface.glb"),
 	&"turret_base": preload("res://assets/art/models/turret_base.glb"),
 	&"stinger_base": preload("res://assets/art/models/stinger_base.glb"),
 	&"stinger_head": preload("res://assets/art/models/stinger_head.glb"),
@@ -47,6 +56,7 @@ const PARTS := {
 	&"dragonfly_base": preload("res://assets/art/models/dragonfly_base.glb"),
 	&"dragonfly_head": preload("res://assets/art/models/dragonfly_head.glb"),
 	&"dragonfly_guns": preload("res://assets/art/models/dragonfly_guns.glb"),
+	&"dragonfly_deck": preload("res://assets/art/models/dragonfly_roof_deck.glb"),
 	&"bulba_base": preload("res://assets/art/models/bulba_base.glb"),
 	&"bulba_head": preload("res://assets/art/models/bulba_head.glb"),
 	&"bulba_pods": preload("res://assets/art/models/bulba_pods.glb"),
@@ -93,8 +103,35 @@ const PARTS := {
 	&"wall": preload("res://assets/art/models/wall_segment.glb"),
 	&"gate_frame": preload("res://assets/art/models/gate_frame.glb"),
 	&"gate_panels": preload("res://assets/art/models/gate_panels.glb"),
+	&"gate_leaf": preload("res://assets/art/models/perimeter_gate_leaf.glb"),
+	&"parapet_wall": preload("res://assets/art/models/parapet_wall.glb"),
+	&"parapet_wings": preload("res://assets/art/models/parapet_wings.glb"),
+	&"thresher_deck": preload("res://assets/art/models/thresher_half_deck.glb"),
+	&"stinger_armor": preload("res://assets/art/models/stinger_breastwork.glb"),
+	&"bulba_deck": preload("res://assets/art/models/bulba_triple_deck.glb"),
+	&"corner_stile": preload("res://assets/art/models/fortress_corner_stile.glb"),
 	&"relay": preload("res://assets/art/models/relay_bunker.glb"),
+	&"upper_service_deck": preload("res://assets/art/models/upper_service_deck.glb"),
+	&"upper_guardrail": preload("res://assets/art/models/upper_guardrail.glb"),
+	&"recessed_stair_tread": preload("res://assets/art/models/recessed_stair_tread.glb"),
+	&"recessed_access": preload("res://assets/art/models/recessed_access_bastion.glb"),
+	&"firing_bay": preload("res://assets/art/models/perimeter_firing_bay.glb"),
+	&"wall_terminal": preload("res://assets/art/models/wall_command_console.glb"),
+	&"freight_portal": preload("res://assets/art/models/logistics_portal.glb"),
+	&"freight_gantry": preload("res://assets/art/models/vehicle_gate_gantry.glb"),
+	&"freight_leaf": preload("res://assets/art/models/vehicle_gate_lift_panel.glb"),
+	&"freight_hangar": preload("res://assets/art/models/freight_service_hangar.glb"),
+	&"freight_reservoir": preload("res://assets/art/models/orbital_fuel_reservoir.glb"),
+	&"freight_apron": preload("res://assets/art/models/orbital_freight_apron.glb"),
 	&"station": preload("res://assets/art/models/field_terminal.glb"),
+	&"yard_deck": preload("res://assets/art/models/courtyard_deck.glb"),
+	&"wall_searchlight": preload("res://assets/art/models/wall_searchlight.glb"),
+	&"wall_mount": preload("res://assets/art/models/fixture_wall_mount.glb"),
+	&"engineer_garage": preload("res://assets/art/models/engineer_garage.glb"),
+	&"roof_drone_deck": preload("res://assets/art/models/roof_drone_deck.glb"),
+	&"warehouse_pad": preload("res://assets/art/models/warehouse_cargo_pad.glb"),
+	&"orbital_cruiser": preload("res://assets/art/models/aster_orbital_cruiser.glb"),
+	&"cargo_drone": preload("res://assets/art/models/orbital_cargo_drone.glb"),
 	&"supply": preload("res://assets/art/models/supply_rack.glb"),
 	&"drone": preload("res://assets/art/models/supply_drone.glb"),
 	&"breach": preload("res://assets/art/models/breach_debris.glb"),
@@ -237,6 +274,10 @@ static func _finish(original: StandardMaterial3D) -> StandardMaterial3D:
 				_set_maps(material, CANYON_CONCRETE, CANYON_CONCRETE_NORMAL, 0.82, CANYON_CONCRETE_ROUGHNESS)
 			"BunkerArmor", "BunkerRim":
 				_set_maps(material, CANYON_ARMOR, CANYON_ARMOR_NORMAL, 0.76, CANYON_ARMOR_ROUGHNESS)
+			"SteelSkirt":
+				material.albedo_color = Color("#8393a4")
+				material.metallic = 0.52
+				_set_maps(material, CANYON_ARMOR, CANYON_ARMOR_NORMAL, 0.52, CANYON_ARMOR_ROUGHNESS)
 			"rock_face_02":
 				material.albedo_color = Color(1.25, 1.03, 0.80)
 				material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC

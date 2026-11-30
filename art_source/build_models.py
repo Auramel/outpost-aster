@@ -453,6 +453,68 @@ def repair_tool():
     return m
 
 
+def carbine_upgrade(kind):
+    m = Model("aster_carbine_" + kind, 5.3)
+    for side in (-1, 1):
+        x = side * .133
+        if kind == "chamber":
+            m.profile("CarbineSatin", [(-.073, -.122), (.043, -.142), (.067, -.090),
+                                      (.066, .098), (.018, .126), (-.059, .104)], .039, .009,
+                      center=(x, 0, 0))
+            m.block("Graphite", (side * .154, -.002, -.012), (.018, .041, .147), .006)
+            for z in (-.101, .098):
+                rivet(m, (side * .155, .042, z), (side, 0, 0), .008, "BarrelSteel")
+        else:
+            m.profile("CarbineSatin", [(-.024, -.125), (.048, -.104), (.057, .064),
+                                      (.023, .129), (-.040, .114), (-.045, -.069)], .039, .008,
+                      center=(side * .099, 0, 0))
+            m.block("BarrelSteel", (side * .123, -.016, -.012), (.013, .018, .177), .004)
+            rivet(m, (side * .125, .029, .062), (side, 0, 0), .009, "ScuffedEdge")
+    return m
+
+
+def operator_module(kind):
+    m = Model("operator_" + kind, 7.0)
+    m.profile("Graphite", [(-.026, -.047), (.023, -.047), (.031, -.034),
+                          (.031, .032), (.020, .048), (-.025, .044), (-.032, .027),
+                          (-.032, -.035)], .024, .005, axis=1)
+    if kind == "armor":
+        m.block("CarbineSatin", (0, .014, 0), (.063, .026, .090), .009, axis=1)
+        m.block("ScuffedEdge", (0, .027, -.025), (.052, .003, .013), .0015, axis=1)
+    elif kind == "medical":
+        m.block("CarbineSatin", (0, .013, -.006), (.058, .021, .080), .008, axis=1)
+        for x in (-.016, .016):
+            m.tube("IceLamp", (x, .025, -.032), (x, .025, .026), .0065, .0065, sides=9)
+    elif kind == "mobility":
+        for x in (-.018, 0.0, .018):
+            m.block("BarrelSteel", (x, .016, 0), (.012, .018, .081), .004, axis=1)
+    else:
+        m.block("Graphite", (0, .014, -.010), (.052, .025, .071), .006, axis=1)
+        m.block("IceLamp", (0, .029, -.011), (.034, .004, .039), .003, axis=1)
+        m.block("BarrelSteel", (0, .022, .048), (.031, .017, .011), .004, axis=1)
+    return m
+
+
+def repair_module(kind):
+    m = Model("field_repair_" + kind, 6.4)
+    if kind == "power":
+        m.block("Graphite", (0, .005, 0), (.15, .081, .157), .014, axis=1)
+        for x in (-.052, -.027, 0.0, .027, .052):
+            m.block("CarbineSatin", (x, .051, -.002), (.014, .031, .128), .005, axis=1)
+    elif kind == "focus":
+        for side in (-1, 1):
+            x = side * .087
+            m.tube("BarrelSteel", (x, .028, .039), (x, .028, -.025), .037, .032, sides=12)
+            m.tube("Black", (x, .028, -.020), (x, .028, -.047), .027, .022, sides=12)
+            m.tube("IceLamp", (x, .028, -.036), (x, .028, -.046), .019, .016, sides=12)
+    else:
+        m.profile("CarbineSatin", [(-.081, -.010), (.081, -.010), (.111, .011), (.085, .054),
+                                   (-.085, .054), (-.111, .011)], .038, .007, axis=2)
+        for x in (-.072, 0.0, .072):
+            m.tube("IceLamp", (x, .017, -.025), (x, .017, -.037), .012, .009, sides=10)
+    return m
+
+
 def turret_base():
     m = Model("turret_base", 2.45)
     m.tube("TurretCast", (0, .022, 0), (0, .063, 0), .737, .750, sides=20, smooth=False)
@@ -1012,9 +1074,15 @@ def approach_bastion():
         m.profile("BunkerRim", [(.21, .35), (1.04, .35), (7.75, -.36),
                                  (8.16, -.81), (7.41, -1.11), (.49, -.61)],
                   .52, .078, center=(x, 0, 0))
-        m.block("Black", (x * .83, 3.21, .027), (.427, 3.44, .10), .028, axis=2)
+        rail_x = x * .71
+        def face(y):
+            return .12 + (y - 2.32) * (.1 / 2.2 if y < 2.32 else -.51 / 5)
+        rail_y = (1.50, 2.32, 5.44)
+        outline = [(y, face(y) + .073) for y in rail_y]
+        outline.extend((y, face(y) - .024) for y in reversed(rail_y))
+        m.profile("Black", outline, .38, .018, center=(rail_x, 0, 0))
         for y in (2.00, 3.11, 4.22, 5.32):
-            m.block("BunkerArmor", (x * .83, y, .094), (.36, .29, .094), .039, axis=2)
+            m.block("BunkerArmor", (rail_x, y, face(y) + .105), (.31, .25, .083), .027, angle=-.102, axis=0)
     m.block("Black", (0, 7.53, -.259), (2.83, .386, .156), .023, axis=2)
     for x in (-.96, -.48, 0, .48, .96):
         m.block("AmberLamp", (x, 7.54, -.169), (.346, .033, .049), .006)
@@ -1074,7 +1142,7 @@ def wall():
             m.block("Black", (x, 2.486, z + side * .079), (.897, .149, .064), .028, axis=2)
             m.block("BunkerArmor", (x, 2.507, z + side * .120), (.798, .063, .026), .013, axis=2)
         m.block("Graphite", (0, 2.897, z + side * .055), (3.89, .227, .203), .023, axis=2)
-        for end in (-1, 1):
+        for end in ((-1, 1) if side < 0 else ()):
             x = end * 1.32
             m.block("OliveMetal", (x, 1.74, z + side * .102), (.62, .62, .127), .033, axis=2)
             m.block("Black", (x, 1.743, z + side * .177), (.48, .43, .052), .018, axis=2)
@@ -1124,9 +1192,9 @@ def blocker():
     return m
 
 
-def gate_panels():
-    m = Model("gate_panels", .68)
-    for wing in (-1, 1):
+def gate_panels(name="gate_panels", wings=(-1, 1)):
+    m = Model(name, .68)
+    for wing in wings:
         x = wing * .872
         m.block("Graphite", (x, 1.602, 0), (1.714, 3.121, .647), .086, axis=2)
         for depth in (-1, 1):
@@ -1303,6 +1371,11 @@ def main():
               supply_rack(), drone(), breach(), scrub(), approach_bastion(), *(canyon_formation(i) for i in range(3)), *(boulder(i) for i in range(1, 4)))
     for model in models:
         model.write()
+    for make_module, kinds in ((carbine_upgrade, ("chamber", "magwell")),
+                               (operator_module, ("mobility", "medical", "armor", "interface")),
+                               (repair_module, ("power", "focus", "splitter"))):
+        for kind in kinds:
+            make_module(kind).write()
 
 
 if __name__ == "__main__":

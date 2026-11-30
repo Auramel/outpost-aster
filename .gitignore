@@ -8,3 +8,4 @@ export_credentials.cfg
 .env
 .env.local
 __pycache__/
+/Windows/

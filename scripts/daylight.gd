@@ -1,16 +1,24 @@
 class_name AsterDaylight
 extends Node3D
 
-const PHASE_LENGTH := 12.0 * 60.0
+const PHASE_LENGTH := 5.0 * 60.0
 const EAST := Vector3(0.918, 0.0, 0.397)
 const SKY_SHADER := preload("res://assets/art/canyon_sky.gdshader")
 
 var elapsed := 0.0
+var dark := false
+var storm_strength := 0.0
+var _weather: AsterBalance
+var _weather_rng := RandomNumberGenerator.new()
+var _storm_wait := 0.0
+var _storm_left := 0.0
+var _storm_duration := 0.0
+var _view_distance := 180.0
+var _quality := AsterGraphics.Quality.ULTRA
 var _update_left := 0.0
 var _environment := Environment.new()
 var _sky := ShaderMaterial.new()
 var _sun := DirectionalLight3D.new()
-var _moon := DirectionalLight3D.new()
 var _fixtures: Array[Light3D] = []
 
 func _ready() -> void:
@@ -41,18 +49,19 @@ func _ready() -> void:
 	_sun.shadow_bias = 0.055
 	_sun.shadow_normal_bias = 1.24
 	add_child(_sun)
-	_moon.light_color = Color("#8eabed")
-	add_child(_moon)
 	set_clock(0.0)
 
 func bind_fixtures(world: Node3D) -> void:
+	_fixtures.clear()
 	for fixture: Light3D in world.find_children("*", "Light3D", true, false):
 		if fixture.has_meta(&"night_energy"):
 			_fixtures.append(fixture)
+			_apply_fixture_quality(fixture)
 	set_clock(elapsed)
 
 static func fixture(light: Light3D, lens: MeshInstance3D = null) -> void:
 	light.set_meta(&"night_energy", light.light_energy)
+	light.set_meta(&"night_shadow", light.shadow_enabled)
 	if lens != null:
 		var glass := lens.material_override.duplicate() as StandardMaterial3D
 		glass.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
@@ -63,49 +72,113 @@ static func fixture(light: Light3D, lens: MeshInstance3D = null) -> void:
 		light.set_meta(&"night_glass", glass)
 	light.hide()
 
-func advance(delta: float) -> void:
+func setup_weather(balance: AsterBalance) -> void:
+	_weather = balance
+	_weather_rng.randomize()
+	_storm_wait = _weather_rng.randf_range(balance.first_storm_delay.x, balance.first_storm_delay.y)
+
+func advance(delta: float) -> bool:
 	elapsed += delta
+	var storm_started := _advance_weather(delta)
 	_update_left -= delta
-	if _update_left <= 0.0:
-		_update_left = 0.42
+	if _update_left <= 0.0 or dark != _is_dark(elapsed):
+		_update_left = 0.21 if _storm_left > 0.0 else 0.42
 		set_clock(elapsed)
+	return storm_started
+
+func _advance_weather(delta: float) -> bool:
+	if _weather == null:
+		return false
+	if _storm_left > 0.0:
+		_storm_left = maxf(0.0, _storm_left - delta)
+		storm_strength = smoothstep(0.0, 5.0, minf(_storm_left, _storm_duration - _storm_left))
+		if _storm_left == 0.0:
+			_storm_wait = _weather_rng.randf_range(_weather.storm_clear_time.x, _weather.storm_clear_time.y)
+			_update_left = 0.0
+		return false
+	_storm_wait -= delta
+	if _storm_wait > 0.0:
+		return false
+	_storm_duration = _weather_rng.randf_range(_weather.storm_duration.x, _weather.storm_duration.y)
+	_storm_left = _storm_duration
+	return true
+
+static func _is_dark(seconds: float) -> bool:
+	return fposmod(seconds, PHASE_LENGTH * 2.0) >= PHASE_LENGTH
 
 func set_view_distance(distance: float) -> void:
+	_view_distance = distance
 	_environment.fog_mode = Environment.FOG_MODE_DEPTH
-	_environment.fog_depth_begin = distance * 0.38
-	_environment.fog_depth_end = distance
-	_environment.fog_depth_curve = 2.3
 	_environment.fog_density = 1.0
-	_sun.directional_shadow_max_distance = minf(115.0, distance * 0.72)
+	_apply_shadow_distance()
 	set_clock(elapsed)
+
+func apply_quality(quality: AsterGraphics.Quality) -> void:
+	_quality = quality
+	var advanced := quality >= AsterGraphics.Quality.HIGH
+	_environment.ssao_enabled = advanced
+	_environment.glow_enabled = quality >= AsterGraphics.Quality.MEDIUM
+	_sun.shadow_enabled = quality != AsterGraphics.Quality.LOW
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if advanced else DirectionalLight3D.SHADOW_ORTHOGONAL
+	_apply_shadow_distance()
+	for fixture in _fixtures:
+		_apply_fixture_quality(fixture)
+
+func _apply_shadow_distance() -> void:
+	_sun.directional_shadow_max_distance = maxf(.1, minf(AsterGraphics.SHADOW_DISTANCE[_quality], _view_distance * .72))
+
+func _apply_fixture_quality(fixture: Light3D) -> void:
+	fixture.shadow_enabled = _quality >= AsterGraphics.Quality.HIGH and bool(fixture.get_meta(&"night_shadow", false))
+
+func storm_active() -> bool:
+	return _storm_left > 0.0
+
+func turret_detection_range(rated_range: float) -> float:
+	if _weather == null or storm_strength <= 0.0:
+		return rated_range
+	var storm_limit := _storm_view_distance() + _weather.storm_turret_visibility_bonus
+	return lerpf(rated_range, minf(rated_range, storm_limit), storm_strength)
+
+func _storm_view_distance() -> float:
+	return minf(_view_distance, _weather.storm_visibility) if _weather != null else _view_distance
 
 func set_clock(seconds: float) -> void:
 	elapsed = seconds
 	var angle := fposmod(seconds, PHASE_LENGTH * 2.0) * PI / PHASE_LENGTH
 	var arc := sin(angle)
 	var sunward := (EAST * cos(angle) + (Vector3.UP * 0.83 + EAST.cross(Vector3.UP) * 0.55) * arc).normalized()
-	var day := smoothstep(-0.13, 0.32, sunward.y)
-	var sunset := (1.0 - smoothstep(0.08, 0.43, absf(sunward.y))) * smoothstep(-0.22, 0.01, sunward.y)
+	dark = _is_dark(seconds)
+	var sunlight := 0.0 if dark else smoothstep(0.0, 0.16, sunward.y)
+	var day := smoothstep(-0.13, 0.32, sunward.y) * sunlight
+	var sunset := (1.0 - smoothstep(0.08, 0.43, sunward.y)) * sunlight
 	_sun.basis = Basis.looking_at(-sunward, Vector3.UP)
 	_sun.light_color = Color("#fff0db").lerp(Color("#ffad70"), sunset * 0.75)
 	_sun.light_energy = 1.70 * smoothstep(-0.014, 0.30, sunward.y) + sunset * 0.40 * smoothstep(-0.08, 0.025, sunward.y)
+	_sun.light_energy *= sunlight * (1.0 - storm_strength * 0.62)
 	_sun.visible = _sun.light_energy > 0.01
-	_moon.basis = Basis.looking_at(sunward, Vector3.UP)
-	_moon.light_energy = (1.0 - day) * (1.0 - sunset * 0.8) * 0.24
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED if dark else Environment.AMBIENT_SOURCE_COLOR
+	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if dark else Environment.REFLECTION_SOURCE_BG
 	_environment.ambient_light_color = Color("#6e8ac3").lerp(Color("#bed0e0"), day)
-	_environment.ambient_light_energy = lerpf(0.18, 0.28, day) + sunset * 0.11
+	_environment.ambient_light_energy = sunlight * (lerpf(0.18, 0.28, day) + sunset * 0.11)
 	var depth_fog := _environment.fog_mode == Environment.FOG_MODE_DEPTH
-	var night_fog := Color("#404c66") if depth_fog else Color("#1d2b4b")
-	_environment.fog_light_color = night_fog.lerp(Color("#a9a69f"), day).lerp(Color("#bb7956"), sunset * 0.43)
+	_environment.fog_light_color = Color("#04070c").lerp(Color("#a9a69f"), day).lerp(Color("#bb7956"), sunset * 0.43)
 	if depth_fog:
-		_environment.fog_aerial_perspective = smoothstep(0.28, 0.80, day)
+		var storm_range := _storm_view_distance()
+		_environment.fog_depth_begin = lerpf(_view_distance * 0.38, 4.0, storm_strength)
+		_environment.fog_depth_end = lerpf(_view_distance, storm_range, storm_strength)
+		_environment.fog_depth_curve = lerpf(2.3, 1.25, storm_strength)
+		_environment.fog_aerial_perspective = smoothstep(0.28, 0.80, day) * (1.0 - storm_strength)
 	else:
 		_environment.fog_density = lerpf(0.0044, 0.0030, day)
-	_environment.fog_sky_affect = 0.07
+	var storm_fog := Color("#0d0906").lerp(Color("#514337").lerp(Color("#be956a"), day), sunlight)
+	_environment.fog_light_color = _environment.fog_light_color.lerp(storm_fog, storm_strength)
+	_environment.fog_sky_affect = lerpf(0.07, 0.42, storm_strength)
+	_sky.set_shader_parameter("dust_storm", storm_strength)
 	_sky.set_shader_parameter("sunward", sunward)
+	_sky.set_shader_parameter("sunlight", sunlight)
 	_sky.set_shader_parameter("daylight", day)
 	_sky.set_shader_parameter("sunset", sunset)
-	var lamp := 1.0 - smoothstep(-0.115, -0.035, sunward.y)
+	var lamp := 1.0 - sunlight
 	for light in _fixtures:
 		light.visible = lamp > 0.015
 		light.light_energy = lamp * float(light.get_meta(&"night_energy"))

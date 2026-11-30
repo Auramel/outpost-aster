@@ -27,6 +27,9 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AsterSettings.load_from_disk()
 	_build_map()
+	var quality := AsterGraphics.effective_quality(AsterSettings.graphics_quality)
+	AsterGraphics.apply_viewport(get_viewport(), quality)
+	daylight.apply_quality(quality)
 	daylight.set_clock(AsterDaylight.PHASE_LENGTH * 0.43)
 	_picker.setup(self)
 	add_child(_camera)
