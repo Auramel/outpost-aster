@@ -2,6 +2,9 @@ extends SceneTree
 ## Run with the graphical Godot executable and --script res://art_source/bake_terminal_models.gd.
 
 const OUTPUT := "res://assets/art/terminal"
+const TURRET_OUTPUT := "res://assets/art/turrets"
+const TURRET_VIEWS := [Vector3(0.9, 0.47, -1), Vector3(1, 0.54, -0.75),
+	Vector3(0.72, 0.55, -1), Vector3(0.66, 0.64, -1), Vector3(0.85, 0.57, -1)]
 const VIEWS := {
 	&"rifle": Vector3(1, 0.52, -0.52),
 	&"repair": Vector3(1, 0.65, -0.58),
@@ -42,6 +45,20 @@ func _bake() -> void:
 	_viewport.add_child(environment)
 	_light(Vector3(-40, 138, 0), Color("#fff0da"), 2.30)
 	_light(Vector3(-42, -33, 0), Color("#b3d9ff"), 1.40)
+	var arguments := OS.get_cmdline_user_args()
+	if "--turret-icons" in arguments or "--stinger-icon" in arguments or "--thresher-icon" in arguments:
+		for kind in range(AsterTurretMeshes.FILES.size()):
+			if "--stinger-icon" in arguments and kind != AsterTurret.Type.STINGER:
+				continue
+			if "--thresher-icon" in arguments and kind != AsterTurret.Type.THRESHER:
+				continue
+			_preview_turret(kind)
+			var output := TURRET_OUTPUT.path_join("turret_%d.png" % (kind + 1))
+			if not await _save_model(TURRET_VIEWS[kind], output):
+				quit(1)
+				return
+		quit()
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUTPUT))
 	for name in VIEWS:
 		match name:
@@ -65,19 +82,54 @@ func _bake() -> void:
 				AsterModels.attach(_stage, &"turret_cartridge")
 			_:
 				AsterModels.attach(_stage, name)
-		_frame(VIEWS[name])
-		await RenderingServer.frame_post_draw
-		await RenderingServer.frame_post_draw
-		var thumbnail := _viewport.get_texture().get_image()
-		thumbnail.resize(144, 96, Image.INTERPOLATE_LANCZOS)
-		var output := OUTPUT.path_join(String(name) + ".png")
-		if thumbnail.save_png(output) != OK:
-			printerr("Could not save ", output)
+		if not await _save_model(VIEWS[name], OUTPUT.path_join(String(name) + ".png")):
 			quit(1)
 			return
-		for child in _stage.get_children():
-			child.free()
 	quit()
+
+func _preview_turret(kind: int) -> void:
+	var head := Node3D.new()
+	var carriage := Node3D.new()
+	_stage.add_child(head)
+	head.add_child(carriage)
+	if kind == AsterTurret.Type.DREADNOUGHT:
+		head.position.y = 0.72
+		carriage.position = Vector3(0, 0.56, -0.47)
+		AsterTurretMeshes.attach(_stage, kind, &"dreadnought_ring")
+		AsterTurretMeshes.attach(head, kind, &"dreadnought_housing")
+		AsterTurretMeshes.attach(carriage, kind, &"dreadnought_barrels")
+		AsterTurretMeshes.attach(head, kind, &"dreadnought_optic")
+		return
+	var parts: Array = AsterTurret.MODEL_PARTS[kind]
+	head.position.y = AsterTurret.HEAD_HEIGHTS[kind]
+	carriage.rotation_degrees.x = AsterTurret.REST_ELEVATIONS[kind]
+	AsterTurretMeshes.attach(_stage, kind, parts[0])
+	AsterTurretMeshes.attach(head, kind, parts[1])
+	AsterTurretMeshes.attach(carriage, kind, parts[2])
+	if kind == AsterTurret.Type.STINGER:
+		AsterTurretMeshes.attach(carriage, kind, &"stinger_breech")
+	if kind == AsterTurret.Type.THRESHER:
+		AsterTurretMeshes.attach(head, kind, &"thresher_sight")
+		AsterTurretMeshes.attach(head, kind, &"thresher_feed")
+		AsterTurretMeshes.attach(carriage, kind, &"thresher_left")
+		AsterTurretMeshes.attach(carriage, kind, &"thresher_right")
+	else:
+		var family: String = AsterTurretMeshes.FLEET[kind]
+		AsterTurretMeshes.attach(head, kind, StringName(family + "_optic"))
+		AsterTurretMeshes.attach(head, kind, StringName(family + "_supply"), Vector3(0, 0.02, 0.74))
+
+func _save_model(direction: Vector3, output: String) -> bool:
+	_frame(direction)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var thumbnail := _viewport.get_texture().get_image()
+	thumbnail.resize(144, 96, Image.INTERPOLATE_LANCZOS)
+	var saved := thumbnail.save_png(output) == OK
+	if not saved:
+		printerr("Could not save ", output)
+	for child in _stage.get_children():
+		child.free()
+	return saved
 
 func _light(angles: Vector3, tint: Color, strength: float) -> void:
 	var light := DirectionalLight3D.new()

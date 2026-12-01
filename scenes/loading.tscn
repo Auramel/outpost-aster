@@ -1,7 +1,9 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/loading.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/art/menu_outpost.jpg" id="2"]
+
+[ext_resource type="Texture2D" path="res://assets/brand/outpost-aster.svg" id="3"]
 
 [sub_resource type="StyleBoxFlat" id="Track"]
 bg_color = Color(0.16, 0.21, 0.25, 0.95)
@@ -47,11 +49,15 @@ offset_bottom = -116.0
 grow_vertical = 0
 theme_override_constants/separation = 14
 
-[node name="Title" type="Label" parent="Content"]
+[node name="Logo" type="TextureRect" parent="Content"]
+accessibility_name = "Форпост Астер"
+custom_minimum_size = Vector2(342, 82)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.957, 0.906, 0.831, 1)
-theme_override_font_sizes/font_size = 48
-text = "ФОРПОСТ АСТЕР"
+size_flags_horizontal = 0
+mouse_filter = 2
+texture = ExtResource("3")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="Status" type="Label" parent="Content"]
 layout_mode = 2

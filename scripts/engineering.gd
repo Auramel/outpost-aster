@@ -34,6 +34,8 @@ var _depot := Node3D.new()
 var _station_modules: Dictionary[int, MeshInstance3D] = {}
 var _manual_repair: Dictionary[int, float] = {}
 var _repair_credit := 0.0
+var _construction_credit := 0.0
+var _manual_construction: Dictionary[int, float] = {}
 
 func setup(game: Node) -> void:
 	_game = game
@@ -125,23 +127,27 @@ func needs_work(target: Node3D) -> bool:
 		return target.hp < target.max_hp and (not target.rebuilding or target._mount_ready())
 	if target is AsterStructure:
 		return target.hp < target.max_hp and (not target.is_core or target.hp > 0.0)
-	return target is AsterEngineer and target.hp > 0 and target.hp < target.max_hp
+	return (target is AsterEngineer or target is AsterAmmoDrone) and target.hp > 0 and target.hp < target.max_hp
 
 func work(selected: Node3D, amount: float, manual: bool) -> bool:
 	var target := selected
-	var site: AsterTurretSite = selected.site if selected is AsterTurret else selected as AsterTurretSite
-	if manual and site != null and not site.has_manual_access():
-		return false
 	if selected is AsterTurretSite and is_instance_valid(selected.turret):
 		target = selected.turret
 	if not needs_work(target):
 		return false
+	if target is AsterTurretSite:
+		var before_build: float = target.progress
+		if not target.repair(amount):
+			return false
+		if manual:
+			_pay_for_construction(target, target.progress - before_build)
+		return true
 	var before: float = target.hp
 	if (target is AsterTurret and target.rebuilding) or (target is AsterStructure and target.restoring):
 		amount *= _balance.restoration_factor
 	if not target.repair(amount):
 		return false
-	if manual and (target is AsterTurret or target is AsterStructure):
+	if manual:
 		_pay_for_repair(target, target.hp - before)
 	return true
 
@@ -196,6 +202,16 @@ func _visible_contact(target: Node3D, nearest: Vector3, source: Vector3, center:
 		if hit.is_empty() or AsterArt.hit_target(hit.collider) == target:
 			return point
 	return Vector3.INF
+
+func _pay_for_construction(site: AsterTurretSite, built: float) -> void:
+	var id := site.get_instance_id()
+	var previous: float = _manual_construction.get(id, 0.0)
+	var credit := clampf(built, 0.0, 1.0 - previous)
+	_manual_construction[id] = previous + credit
+	_construction_credit += credit * _balance.manual_construction_command_points
+	var reward := floori(_construction_credit + 0.00001)
+	_construction_credit -= reward
+	_game.command_points += reward
 
 func _pay_for_repair(target: Node3D, restored: float) -> void:
 	var id := target.get_instance_id()

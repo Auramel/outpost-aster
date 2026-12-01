@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="armor" x2="0.88" y2="1">
+      <stop stop-color="#303d46"/>
+      <stop offset="0.48" stop-color="#18242e"/>
+      <stop offset="1" stop-color="#0b121a"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0.1" y2="1">
+      <stop stop-color="#a0a9ab"/>
+      <stop offset="0.52" stop-color="#52616a"/>
+      <stop offset="1" stop-color="#293641"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="18" width="228" height="225" rx="48" fill="#060a0e"/>
+  <rect x="15" y="12" width="226" height="226" rx="47" fill="url(#armor)" stroke="url(#rim)" stroke-width="2.5"/>
+  <path d="M60 29h136a28 28 0 0 1 28 28v136a28 28 0 0 1-28 28H60a28 28 0 0 1-28-28V57a28 28 0 0 1 28-28z" fill="#101a22" fill-opacity="0.34" stroke="#71808b" stroke-opacity="0.25"/>
+  <g id="gate" transform="translate(37.84 25.5) scale(0.98)">
+    <path fill="#f2ac68" d="M92 13l5 16 16 5-16 5-5 16-5-16-16-5 16-5z"/>
+    <path fill="#f2ac68" d="M13 95l50-35 22 17-28 33-14 3v26l-30 20zm158 0-50-35-22 17 28 33 14 3v26l30 20z"/>
+    <path fill="#f5e9d8" d="M52 167v-30l40-53 40 53v30l-21 17v-39l-19-25-19 25v39z"/>
+    <path fill="#f2ac68" d="M85 155h14v18l-7 6-7-6z"/>
+  </g>
+</svg>

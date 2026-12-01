@@ -53,10 +53,9 @@ func _fresh() -> void:
 	game.balance.engineer_initial_count = 0
 	root.add_child(game)
 	game.assault.set_physics_process(false)
+	game.ammo_fleet.process_mode = Node.PROCESS_MODE_DISABLED
 	for turret: AsterTurret in game.turrets:
 		turret.rounds = 0
-		turret.drone.flight = AsterAmmoDrone.Flight.LOADING
-		turret.drone._loading = INF
 	await _frames(3)
 
 func _frames(count: int) -> void:

@@ -6,6 +6,7 @@ const WAREHOUSE_LANDING := Vector3(0, 0.020, 2.43)
 const WAREHOUSE_CLEARANCE := Vector3(1.96, 2.0, 1.42)
 const OBSERVATION_BAYS := [0, 1, 5, 6]
 const STINGER_SECTIONS := [3, 1, 5]
+const TERMINAL_TITLES := ["Боевой терминал", "Командный терминал", "Командирский терминал"]
 const THRESHER_POSITIONS := [-8.0, 8.0, -12.0, 12.0, -4.0, 4.0]
 
 @export var balance: AsterBalance
@@ -17,7 +18,7 @@ var active_sites: Array[AsterTurretSite] = []
 var dreadnoughts: Array[AsterDreadnought] = []
 var turret_tuning: AsterTurretTuning
 var turret_tunings: Array[AsterTurretTuning] = []
-var drone_tunings: Array[AsterDroneTuning] = []
+var drone_tuning: AsterDroneTuning
 var fortification_tuning: AsterFortificationTuning
 var warehouse: AsterSupply
 var core: AsterStructure
@@ -25,6 +26,9 @@ var gate: AsterStructure
 var command_lift := AsterCommandLift.new()
 var supply := Node3D.new()
 var tuning_terminal := Node3D.new()
+var terminals: Array[Node3D] = [tuning_terminal, Node3D.new(), Node3D.new()]
+var _command_screens: Array[Label3D] = []
+var _command_screen_left := 0.0
 var field_hospital := Node3D.new()
 var daylight := AsterDaylight.new()
 var nests := PackedVector3Array()
@@ -34,8 +38,7 @@ func _build_map() -> void:
 	fortification_tuning = AsterFortificationTuning.new(balance)
 	for type in range(AsterTurretTuning.TITLES.size()):
 		turret_tunings.append(AsterTurretTuning.new(balance, type))
-	for type in range(AsterTurretTuning.Type.DREADNOUGHT):
-		drone_tunings.append(AsterDroneTuning.new(balance, type))
+	drone_tuning = AsterDroneTuning.new(balance)
 	turret_tuning = turret_tunings[AsterTurretTuning.Type.THRESHER]
 	add_child(daylight)
 	var mounts := AsterTerrain.TurretMounts.new()
@@ -45,6 +48,7 @@ func _build_map() -> void:
 	_build_base(mounts)
 	for anchor in AsterTerrain.bastion_anchors():
 		var artillery := AsterDreadnought.new()
+		artillery.ordinal = dreadnoughts.size() + 1
 		artillery.position = anchor + Vector3(0, AsterTerrain.BASTION_DECK, -1.38)
 		add_child(artillery)
 		artillery.setup(self, turret_tunings[AsterTurretTuning.Type.DREADNOUGHT])
@@ -79,7 +83,6 @@ func _build_base(mounts: AsterTerrain.TurretMounts) -> void:
 	for site in turret_sites:
 		if site.ordinal <= balance.initial_turrets[site.type]:
 			_install_turret(site)
-	tuning_terminal.name = "CommandTerminal"
 	_mount_command_terminal()
 	_build_field_hospital()
 
@@ -123,7 +126,7 @@ func _add_turret_site(at: Vector3, service: Vector3, kind: AsterTurretTuning.Typ
 	var site := AsterTurretSite.new()
 	site.position = at
 	add_child(site)
-	site.setup(balance, kind, ordinal, turret_sites.size(), wall, ramp, service)
+	site.setup(balance, kind, ordinal, turret_sites.size(), wall, ramp, service, fortification_tuning)
 	site.finished.connect(_install_turret)
 	site.state_changed.connect(_track_construction)
 	turret_sites.append(site)
@@ -140,7 +143,6 @@ func _install_turret(site: AsterTurretSite) -> void:
 	add_child(turret)
 	turret.site = site
 	turret.setup(self, site.title, site.wall, site.direct_ramp, turret_tunings[site.type])
-	turret.setup_drone(supply, site.slot, warehouse, drone_tunings[site.type])
 	if site.progress >= 1.0:
 		turret.hp = maxf(1.0, site.hp)
 	turrets.append(turret)
@@ -154,6 +156,7 @@ func _build_supply() -> void:
 	add_child(supply)
 	AsterArt.collider(supply, Vector3(2.45, 1.30, 1.48), Vector3(0, 0.65, 0), AsterArt.ACCESS | AsterArt.SOLID | AsterArt.TARGET, supply)
 	AsterModels.attach(supply, &"supply")
+	AsterTerrain.task_light(supply, Vector3(0, 1.49, .55), 1.12, 6.2, 2.45)
 	var landing := AsterModels.attach(supply, &"warehouse_pad", WAREHOUSE_LANDING - Vector3.UP * 0.168)
 	landing.name = "CargoLandingPad"
 
@@ -172,14 +175,50 @@ func _build_field_hospital() -> void:
 	field_hospital.position = Vector3(-5.35, 0.018, -9.65)
 	add_child(field_hospital)
 	AsterModels.attach(field_hospital, &"hospital")
+	AsterTerrain.task_light(field_hospital, Vector3(0, 2.16, .1), 1.46, 5.7, 3.25, true)
 	for side: float in [-1, 1]:
 		AsterArt.collider(field_hospital, Vector3(0.77, 2.30, 2.61), Vector3(side * 1.51, 1.15, -0.01), AsterArt.SOLID)
 	AsterArt.collider(field_hospital, Vector3(3.7, 2.26, 0.31), Vector3(0, 1.13, -1.20), AsterArt.SOLID)
 	AsterArt.collider(field_hospital, Vector3(3.87, 0.34, 2.87), Vector3(0, 2.42, 0), AsterArt.SOLID)
 
 func _mount_command_terminal() -> void:
-	tuning_terminal.position = Vector3(2.72, AsterCommandLift.FLOOR_Y + 0.20, -11.73)
-	add_child(tuning_terminal)
-	var console := AsterModels.attach(tuning_terminal, &"wall_terminal")
-	console.name = "station"
-	AsterArt.collider(tuning_terminal, Vector3(1.42, 1.21, 0.48), Vector3(0, 1.02, 0.27), AsterArt.ACCESS | AsterArt.TARGET, tuning_terminal)
+	var desk := Node3D.new()
+	desk.name = "CommandDesk"
+	desk.position = Vector3(0, AsterCommandLift.FLOOR_Y, -8.15)
+	add_child(desk)
+	AsterArt.box(desk, Vector3(7.44, .14, 1.15), Vector3(0, .91, 0), AsterArt.METAL).material_override = AsterModels.deck_finish()
+	AsterArt.box(desk, Vector3(7.39, .075, .13), Vector3(0, .81, -.53), AsterArt.DARK)
+	AsterArt.box(desk, Vector3(7.18, .015, .025), Vector3(0, .825, -.603), AsterArt.CYAN, true)
+	AsterArt.box(desk, Vector3(7.12, .59, .42), Vector3(0, .46, .18), AsterArt.DARK)
+	AsterArt.collider(desk, Vector3(7.44, .98, 1.15), Vector3(0, .49, 0), AsterArt.SOLID)
+	for x: float in [-3.39, -1.21, 1.21, 3.39]:
+		AsterArt.box(desk, Vector3(.22, .77, .70), Vector3(x, .41, -.04), AsterArt.METAL).material_override = AsterModels.deck_finish()
+		for vent in range(3):
+			AsterArt.box(desk, Vector3(.14, .022, .014), Vector3(x, .51 - vent * .066, -.400), AsterArt.PALE)
+	for page in range(terminals.size()):
+		var terminal := terminals[page]
+		terminal.name = ["ArmoryTerminal", "BaseTerminal", "CommanderTerminal"][page]
+		terminal.position = Vector3([2.46, -2.46, 0.0][page], .38, .24)
+		terminal.rotation.y = PI
+		desk.add_child(terminal)
+		var accent: Color = [AsterArt.AMBER, Color("#81deb5"), AsterArt.CYAN][page]
+		AsterModels.attach(terminal, &"wall_terminal", Vector3.ZERO, Vector3(1.02, .82, .79)).name = "station"
+		AsterArt.collider(terminal, Vector3(1.70, .89, .48), Vector3(0, .91, .24), AsterArt.ACCESS | AsterArt.TARGET, terminal)
+		var nameplate := AsterArt.lettering(terminal, TERMINAL_TITLES[page].to_upper(), Vector3(0, 1.48, .53), 28, accent)
+		nameplate.pixel_size = .0042
+		AsterArt.box(terminal, Vector3(1.55, .025, .035), Vector3(0, .61, .70), accent, true)
+		for key in range(8):
+			var center := Vector3((key % 4 - 1.5) * .14, .621, .53 + floori(key / 4.0) * .11)
+			AsterArt.box(terminal, Vector3(.105, .025, .085), center, accent if key == 0 else AsterArt.METAL, key == 0)
+	for x: float in [-3.48, -2.32, -1.16, 0.0, 1.16, 2.32, 3.48]:
+		var screen := Node3D.new()
+		desk.add_child(screen)
+		screen.position = Vector3(x, 2.42, .41)
+		screen.rotation = Vector3(-.15, PI, 0)
+		AsterArt.box(screen, Vector3(1.08, .54, .12), Vector3.ZERO, AsterArt.METAL)
+		AsterArt.box(screen, Vector3(.99, .45, .030), Vector3(0, 0, .069), Color("#0e2437"), true)
+		AsterArt.box(screen, Vector3(.81, .009, .016), Vector3(0, .045, .089), Color("#335b71"), true)
+		var label := AsterArt.lettering(screen, "", Vector3(0, .009, .088), 25, AsterArt.CYAN)
+		label.pixel_size = .005
+		label.line_spacing = 4.0
+		_command_screens.append(label)

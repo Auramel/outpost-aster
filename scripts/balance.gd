@@ -1,6 +1,8 @@
 class_name AsterBalance
 extends Resource
 
+const COMMAND_PRICE_CAP := 5000
+
 @export_group("Игрок")
 @export var player_hp: float = 100.0
 @export var player_speed: float = 6.3
@@ -21,6 +23,7 @@ extends Resource
 @export var repair_rate: float = 29.0
 @export var use_range: float = 3.25
 @export var gate_access_time: float = 0.11
+@export var gate_auto_close_delay := 15.0
 @export var terminal_access_time: float = 0.065
 @export var hospital_heal_rate: float = 15.0
 
@@ -174,6 +177,7 @@ extends Resource
 @export var super_tank_reward := Vector2i(2000, 450)
 @export var kill_bonus_interval := 10
 @export var kill_bonus_combat_points := 10
+@export var kill_bonus_command_points := 10
 @export var command_points_per_combat_upgrade := 1
 @export var economy_prices: Array[int] = [65, 145, 300, 640, 1250]
 @export var economy_income_percents: Array[int] = [5, 12, 22, 35, 50]
@@ -242,6 +246,13 @@ extends Resource
 @export var auto_supply_upgrade_time := 15.0
 ## Initial payload and maximum increase, by automatic turret type.
 @export var drone_payloads: Array[Vector2i] = [Vector2i(100, 1200), Vector2i(18, 68), Vector2i(220, 1390), Vector2i(5, 24)]
+@export var drone_initial_count := 2
+@export var drone_limit := 8
+@export var drone_price := 120
+@export var drone_hp := 90.0
+@export var drone_hp_gain := 90.0
+@export var drone_armor := 3.0
+@export var drone_armor_gain := 9.0
 @export var drone_base_speed := 8.5
 @export var drone_speed_gain := 37.5
 @export var turret_reload_min := 0.5
@@ -263,21 +274,27 @@ extends Resource
 @export var engineer_work := 20.0
 @export var engineer_hp := 145.0
 @export var engineer_armor := 6.0
-## Speed, repair, construction, HP, armor.
-@export var engineer_gains := PackedFloat32Array([2.0, 15.0, 18.0, 110.0, 12.0])
+## Flight speed, repair, HP, armor.
+@export var engineer_gains := PackedFloat32Array([2.0, 15.0, 110.0, 12.0])
 @export var service_healing := 18.0
 @export var service_healing_gain := 24.0
 @export var service_production_times := PackedFloat32Array([15.0, 14.0, 12.5, 10.5, 8.0, 5.0])
 @export_range(0.0, 0.95) var service_cost_reduction := 0.40
-@export var engineer_auto_price := 20000
+@export var engineer_auto_price := COMMAND_PRICE_CAP
 @export var engineer_auto_time := 15.0
+@export var manual_construction_command_points := 8
 @export var repair_hp_per_command_point := 150.0
 ## Perimeter walls, perimeter gate, bunker door.
 @export var fortification_hp_gain := PackedFloat32Array([1.0, 0.9, 0.75])
 @export var fortification_armor_gain := PackedFloat32Array([12.0, 14.0, 20.0])
+@export var turret_fortification_hp_gain := 0.50
+@export var turret_fortification_armor_gain := 6.0
 
 @export_group("Emergency abilities")
 @export var barrage_price := 10000
+@export var orbital_price := 10000
+@export var orbital_cooldown := 60.0
+@export var orbital_radius := 200.0
 @export var barrage_cooldown := 60.0
 @export var barrage_warning := 1.6
 @export var barrage_interval := 2.1

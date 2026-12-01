@@ -79,11 +79,12 @@ func _build_hitbox() -> void:
 func _build_shell() -> void:
 	if kind == Kind.SHOOTER:
 		super._build_shell()
-		_quills = AsterModels.attach(_look, &"shooter_quills")
+		_quills = _new_part(_look, &"Quills", &"shooter_quills", Vector3.ZERO, Vector3.ONE, true, &"shooter_quills")
 		_register_organ(Zone.QUILL, _balance.quill_organ_hp, [_quills])
 		return
 	var shell_parts: Dictionary = {Kind.TANK: &"tank_shell", Kind.SUPER_TANK: &"tank_shell", Kind.RAM: &"ram_shell", Kind.CATAPULT: &"catapult_shell"}
-	_shell = AsterModels.attach(_look, shell_parts[kind])
+	_shell = _new_part(_look, &"Body", shell_parts[kind])
+	_build_jaws()
 	_shell.lod_bias = 0.69
 	var body_scale := Vector3.ONE
 	match kind:
@@ -99,9 +100,7 @@ func _build_shell() -> void:
 	elif kind == Kind.SUPER_TANK:
 		leg_strength = _balance.super_tank_leg_hp
 		_look.scale = Vector3.ONE * _tank_scale
-		for side: float in [-1.0, 1.0]:
-			var ridge := AsterArt.primitive(_look, "prism", Vector3(0.27, 1.02, 0.39), Vector3(side * 0.35, 1.34, 0.08), Color("#4e3b32"))
-			ridge.rotation.z = side * -0.27
+
 	elif kind == Kind.RAM:
 		leg_strength = _balance.ram_leg_hp
 	for side: float in [-1.0, 1.0]:
@@ -112,7 +111,9 @@ func _build_shell() -> void:
 			_look.add_child(joint)
 			_legs.append(joint)
 			var part := &"siege_claw" if index == 0 else &"siege_leg"
-			var limb := AsterModels.attach(joint, part, Vector3.ZERO, body_scale * Vector3(side, 1.0, 1.0))
+			var module: StringName = [&"Fore", &"Mid", &"Hind"][index]
+			var limb := _new_part(joint, module, part, Vector3.ZERO, body_scale * Vector3(side, 1.0, 1.0),
+				true, part)
 			limb.lod_bias = 0.55
 			_limb_meshes.append(limb)
 			_register_organ(Zone.LEG, leg_strength, [limb])
@@ -122,13 +123,13 @@ func _build_shell() -> void:
 	_tail.add_child(_sting)
 	if kind == Kind.CATAPULT:
 		_sting.position = Vector3(0, 0.53, 0.92)
-		var tail_model := AsterModels.attach(_tail, &"catapult_tail")
-		var scoop_model := AsterModels.attach(_sting, &"catapult_scoop")
+		var tail_model := _new_part(_tail, &"Tail", &"catapult_tail", Vector3.ZERO, Vector3.ONE, true, &"catapult_tail")
+		var scoop_model := _new_part(_sting, &"Scoop", &"catapult_scoop", Vector3.ZERO, Vector3.ONE, true, &"catapult_scoop")
 		_register_organ(Zone.TAIL, _balance.catapult_tail_hp, [tail_model, scoop_model])
 		_scoop_socket = Node3D.new()
 		_scoop_socket.position = Vector3(0, 0.19, 0.18)
 		_sting.add_child(_scoop_socket)
-		_rock = AsterModels.attach(_look, &"bug_rock", Vector3.ZERO, Vector3.ONE * 0.56)
+		_rock = _new_part(_look, &"Rock", &"bug_rock", Vector3.ZERO, Vector3.ONE * 0.56)
 		_rock.hide()
 
 func hit_point() -> Vector3:
@@ -238,12 +239,13 @@ func _move_ram(delta: float) -> void:
 				_charge_speed = _speed
 				state = &"ram_charge"
 				_action_left = 1.35
-				_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point())
+				_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point(), kind, self)
 		&"ram_charge":
 			if reachable and distance <= 1.53 and _clear_ram_contact(contact):
 				_target.damage(_power, _balance.ram_penetration)
 				_game.dust.impact(contact)
-				_game.sound.bug_cue(AsterSound.BugCue.STRUCTURE_HIT, contact)
+				_game.sound.emit_event(&"ram_hit", contact)
+				_game.audio_contact(kind)
 				_strike_left = STRIKE_TIME
 				_stop(delta)
 				_ram_retreat()
@@ -358,7 +360,7 @@ func _move_catapult(delta: float) -> void:
 				state = &"catapult_dig"
 				_action_left = DIG_TIME
 				_stop(delta)
-				_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point())
+				_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point(), kind, self)
 			else:
 				state = &"catapult_search"
 		_:
@@ -376,6 +378,7 @@ func _catapult_attack(aim: Vector3, delta: float) -> void:
 	if state == &"catapult_dig":
 		if _action_left <= DIG_TIME * 0.58 and not _rock.visible:
 			_rock.show()
+			_game.sound.emit_event(&"rock_pickup", to_global(Vector3(0.39, 0.07, -1.02)))
 			_game.dust.impact(to_global(Vector3(0.39, 0.07, -1.02)))
 		if _action_left <= 0.0:
 			state = &"catapult_throw"
@@ -385,6 +388,8 @@ func _catapult_attack(aim: Vector3, delta: float) -> void:
 		var from := _scoop_socket.global_position
 		if _arc_clear(from, aim):
 			_game.throw_rock(from, aim, self)
+			_game.sound.emit_event(&"rock_throw", from)
+			_game.audio_contact(kind)
 			_cooldown = _balance.catapult_period
 			state = &"catapult_retreat"
 		else:
@@ -463,10 +468,11 @@ func _move_shooter(delta: float) -> void:
 		_turn(AsterArt.horizontal(point - global_position), delta)
 		if _action_left <= 0.0:
 			var from := _quill_origin()
-			if _target is AsterPlayer or _target is AsterEngineer:
+			if _target is AsterPlayer or _target is AsterEngineer or _target is AsterAmmoDrone:
 				point += _target.velocity * (from.distance_to(point) / AsterBugProjectile.QUILL_SPEED * 0.70)
 			_game.fire_quill(from, point, self)
-			_game.sound.quill_shot(from)
+			_game.sound.emit_event(&"quill_shot", from)
+			_game.audio_contact(kind)
 			_strike_left = STRIKE_TIME
 			_quills_left -= 1
 			if _quills_left > 0:
@@ -482,7 +488,7 @@ func _move_shooter(delta: float) -> void:
 			state = &"shooter_aim"
 			_action_left = SHOOT_WINDUP
 			_quills_left = _balance.shooter_burst
-			_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point())
+			_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point(), kind, self)
 			return
 		_cooldown = 0.18
 	super._move(delta)
@@ -514,7 +520,7 @@ func _quill_origin() -> Vector3:
 func _shot_target(enemy: Node3D) -> Vector3:
 	if enemy is AsterPlayer:
 		return enemy.global_position + Vector3.UP * 0.86
-	if enemy is AsterTurret or enemy is AsterEngineer or enemy is AsterTurretSite:
+	if enemy is AsterTurret or enemy is AsterEngineer or enemy is AsterAmmoDrone or enemy is AsterTurretSite:
 		return enemy.attack_position()
 	return enemy.closest_point(global_position + Vector3.UP * 0.87)
 

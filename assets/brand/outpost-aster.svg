@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1568" height="374" viewBox="0 0 784 187" role="img" aria-labelledby="name">
+  <title id="name">Форпост Астер</title>
+
+  <!-- An open gate, two angled bastions, and the outpost's beacon. -->
+  <g transform="translate(-6 -11)">
+    <path fill="#f2ac68" d="M92 13l5 16 16 5-16 5-5 16-5-16-16-5 16-5z"/>
+    <path fill="#f2ac68" d="M13 95l50-35 22 17-28 33-14 3v26l-30 20zm158 0-50-35-22 17 28 33 14 3v26l30 20z"/>
+    <path fill="#f5e9d8" d="M52 167v-30l40-53 40 53v30l-21 17v-39l-19-25-19 25v39z"/>
+    <path fill="#f2ac68" d="M85 155h14v18l-7 6-7-6z"/>
+  </g>
+
+  <!-- Cyrillic lettering drawn on the same angled grid as the emblem. -->
+  <g fill="#e1d6c6" transform="translate(210 10) scale(1.0766 1)">
+    <path fill-rule="evenodd" d="M28 0h8v5h19l9 9v20l-9 9H36v6h-8v-6H9l-9-9V14l9-9h19zm0 13H13l-5 5v12l5 5h15zm8 0v22h15l5-5V18l-5-5z"/>
+    <path transform="translate(81 0)" fill-rule="evenodd" d="M9 5h42l9 9v20l-9 9H9l-9-9V14zm4 8-5 5v12l5 5h34l5-5V18l-5-5z"/>
+    <path transform="translate(158 0)" fill-rule="evenodd" d="M0 5h50l8 8v14l-8 8H8v8H0zm8 8v14h38l4-4v-6l-4-4z"/>
+    <path transform="translate(233 0)" d="M0 5h58v38h-8V13H8v30H0z"/>
+    <path transform="translate(308 0)" fill-rule="evenodd" d="M9 5h42l9 9v20l-9 9H9l-9-9V14zm4 8-5 5v12l5 5h34l5-5V18l-5-5z"/>
+    <path transform="translate(385 0)" d="M9 5h43l8 8H13l-5 5v12l5 5h47l-8 8H9l-9-9V14z"/>
+    <path transform="translate(462 0)" d="M0 5h60v8H34v30h-8V13H0z"/>
+  </g>
+  <g fill="#f5e9d8" transform="translate(210 77)">
+    <path fill-rule="evenodd" d="M45 0h32l44 100H94l-8-19H34l-8 19H0zm15 22L43 62h34z"/>
+    <path transform="translate(132 0)" d="M17 0h62l18 18v12L76 23H29l-7 7v40l7 7h47l21-7v12l-18 18H17L0 83V17z"/>
+    <path transform="translate(239 0)" d="M0 0h101v23H62v77H39V23H0z"/>
+    <path transform="translate(353 0)" d="M0 0h83l13 13v10H23v16h61v21H23v17h73v10l-13 13H0z"/>
+    <path transform="translate(462 0)" fill-rule="evenodd" d="M0 0h84l16 16v33L84 65H23v35H0zm23 22v21h51l5-5V27l-5-5z"/>
+  </g>
+</svg>

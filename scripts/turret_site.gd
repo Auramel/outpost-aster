@@ -19,12 +19,16 @@ var progress := 0.0
 var hp := 0.0
 var max_hp := 0.0
 var _balance: AsterBalance
+var _fortification: AsterFortificationTuning
 var _frame: Node3D
 var _assembly: MeshInstance3D
+var _assembly_final_height := 0.78
 var _target_box: CollisionObject3D
 
-func setup(balance: AsterBalance, kind: AsterTurretTuning.Type, number: int, index: int, owner_wall: AsterStructure, ramp: bool, service: Vector3) -> void:
+func setup(balance: AsterBalance, kind: AsterTurretTuning.Type, number: int, index: int, owner_wall: AsterStructure, ramp: bool, service: Vector3, fortification: AsterFortificationTuning) -> void:
 	_balance = balance
+	_fortification = fortification
+	_fortification.upgraded.connect(_upgrade_fortification)
 	type = kind
 	ordinal = number
 	slot = index
@@ -37,19 +41,29 @@ func setup(balance: AsterBalance, kind: AsterTurretTuning.Type, number: int, ind
 	_frame = Node3D.new()
 	add_child(_frame)
 	var parts: Array = AsterTurret.MODEL_PARTS[type]
-	AsterModels.attach(_frame, parts[0])
-	_assembly = AsterModels.attach(_frame, parts[1], Vector3.UP * 0.75, Vector3.ONE, false)
+	AsterTurretMeshes.attach(_frame, type, parts[0])
+	_assembly_final_height = AsterTurret.HEAD_HEIGHTS[type]
+	_assembly = AsterTurretMeshes.attach(_frame, type, parts[1], Vector3.UP * 0.75, Vector3.ONE, false)
 	_frame.hide()
 	_target_box = AsterArt.collider(self, Vector3(1.76, 1.30, 1.60), Vector3.UP * 0.65, 0, self, true)
-	if not has_manual_access():
+	if not service.is_finite():
 		return
 	var service_origin := Vector3(service.x, maxf(service.y, AsterTerrain.surface_height(service.x, service.z)), service.z)
 	var trigger := AsterArt.collider(self, Vector3(0.94, 0.52, 0.76), Vector3.ZERO, AsterArt.SERVICE_POINT, self, true)
 	trigger.name = "ServicePoint"
 	trigger.global_position = service_origin + Vector3.UP * 0.26
 
-func has_manual_access() -> bool:
-	return not is_instance_valid(wall) or not wall.is_outwork
+func fortified_health() -> float:
+	return AsterTurret.base_health(_balance, type) * _fortification.turret_hp_factor()
+
+func _upgrade_fortification(path: int, _level: int) -> void:
+	if building and path == AsterFortificationTuning.Path.HP:
+		_update_health()
+
+func _update_health() -> void:
+	var previous := max_hp
+	max_hp = fortified_health() * maxf(_balance.construction_initial_hp, progress)
+	hp = minf(max_hp, hp + max_hp - previous)
 
 func can_build() -> bool:
 	return not is_instance_valid(wall) or wall.supports_turret()
@@ -59,7 +73,7 @@ func begin() -> bool:
 		return false
 	building = true
 	progress = 0.0
-	max_hp = AsterTurret.base_health(_balance, type) * _balance.construction_initial_hp
+	max_hp = fortified_health() * _balance.construction_initial_hp
 	hp = max_hp
 	_frame.show()
 	_target_box.set_deferred(&"collision_layer", AsterArt.TARGET)
@@ -72,10 +86,8 @@ func repair(amount: float) -> bool:
 		return turret.repair(amount)
 	if not building or not can_build() or amount <= 0.0:
 		return false
-	var before := max_hp
 	progress = minf(1.0, progress + amount / _balance.construction_work[type])
-	max_hp = AsterTurret.base_health(_balance, type) * maxf(_balance.construction_initial_hp, progress)
-	hp = minf(max_hp, hp + max_hp - before)
+	_update_health()
 	_update_assembly()
 	if progress >= 1.0:
 		building = false
@@ -88,7 +100,7 @@ func repair(amount: float) -> bool:
 func damage(amount: float, penetration := 0.0) -> void:
 	if not building or amount <= 0.0:
 		return
-	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, 0.0, penetration))
+	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, _fortification.turret_armor() - _balance.turret_armor, penetration))
 	if hp <= 0.0:
 		_cancel()
 
@@ -108,7 +120,7 @@ func _cancel() -> void:
 func _update_assembly() -> void:
 	_assembly.visible = progress > 0.10
 	_assembly.scale.y = lerpf(0.22, 1.0, progress)
-	_assembly.position.y = lerpf(0.35, 0.78, progress)
+	_assembly.position.y = lerpf(0.35, _assembly_final_height, progress)
 
 func attack_position() -> Vector3:
 	return global_position + Vector3.UP * 0.55

@@ -10,6 +10,14 @@ func _init(balance: AsterBalance) -> void:
 func upgrade_currency(_path: int) -> Currency:
 	return Currency.COMMAND
 
+func turret_hp_factor(preview_level := -1) -> float:
+	var level := upgrade_level(Path.HP) if preview_level < 0 else preview_level
+	return 1.0 + _balance.turret_fortification_hp_gain * _balance.tuning_gain(level)
+
+func turret_armor(preview_level := -1) -> float:
+	var level := upgrade_level(Path.ARMOR) if preview_level < 0 else preview_level
+	return _balance.turret_armor + _balance.turret_fortification_armor_gain * _balance.tuning_gain(level)
+
 func stat_for(kind: Kind, path: int, preview_level := -1) -> float:
 	var level := upgrade_level(path) if preview_level < 0 else preview_level
 	var gain := _balance.tuning_gain(level)

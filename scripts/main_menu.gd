@@ -3,7 +3,9 @@ extends Control
 const OUTPOST := "res://scenes/outpost.tscn"
 const MAP_REVIEW := "res://scenes/map_review.tscn"
 const LOADING := "res://scenes/loading.tscn"
+const AUDIO_TESTER := "res://scenes/audio_tester.tscn"
 const BACKDROP := preload("res://assets/art/menu_outpost.jpg")
+const LOGO := preload("res://assets/brand/outpost-aster.svg")
 const INK := Color("#f4e7d4")
 const MUTED := Color("#c1b7a9")
 const AMBER := Color("#f2ac68")
@@ -12,21 +14,27 @@ var _home: VBoxContainer
 var _settings: VBoxContainer
 var _start: Button
 var _map_review: Button
+var _audio_tester: Button
 var _options: Button
 var _exit: Button
 var _back: Button
 var _volume: HSlider
+var _interface_sound := AudioStreamPlayer.new()
 var _mouse: HSlider
 var _view_distance: HSlider
-var _fullscreen: CheckButton
-var _graphics_options: VBoxContainer
+var _graphics_options: AsterGraphicsPanel
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AsterSettings.load_from_disk()
+	_interface_sound.bus = AsterAudioMix.INTERFACE
+	_interface_sound.volume_db = -17.0
+	_interface_sound.stream = AsterAudioCatalog.load_sample("ui_button_01.wav")
+	add_child(_interface_sound)
+	var soundtrack := AsterAudioScore.new()
+	add_child(soundtrack)
+	soundtrack.set_state(AsterAudioScore.State.MENU)
 	_apply_graphics()
-	if not OS.get_cmdline_user_args().has("--automated"):
-		AsterSettings.apply_display(get_window())
 	_make_backdrop()
 	var margin := MarginContainer.new()
 	add_child(margin)
@@ -38,6 +46,10 @@ func _ready() -> void:
 	_make_home()
 	_make_settings()
 	_show_settings(false)
+	if OS.get_cmdline_user_args().has("--capture-map"):
+		_open_map_review.call_deferred()
+	elif _audio_tester != null and OS.get_cmdline_user_args().has("--open-audio-tester"):
+		_open_audio_tester.call_deferred()
 
 func _make_backdrop() -> void:
 	var view := TextureRect.new()
@@ -71,18 +83,23 @@ func _column(parent: Container) -> VBoxContainer:
 	return column
 
 func _make_home() -> void:
-	_rule(_home)
-	var title := _label(_home, "ФОРПОСТ\nАСТЕР", 95, INK)
-	title.add_theme_constant_override(&"line_spacing", -16)
-	var title_font := SystemFont.new()
-	title_font.font_names = PackedStringArray(["Arial", "Helvetica Neue"])
-	title_font.font_weight = 800
-	title.add_theme_font_override(&"font", title_font)
-	_spacer(_home, 20.0)
+	var logo := TextureRect.new()
+	logo.name = "Logo"
+	logo.accessibility_name = "Форпост Астер"
+	logo.texture = LOGO
+	logo.custom_minimum_size = Vector2(492, 118)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_home.add_child(logo)
+	_spacer(_home, 22.0)
 	_start = _button(_home, "Начать игру", true)
 	_start.pressed.connect(_start_game)
 	_map_review = _button(_home, "Разметка карты")
 	_map_review.pressed.connect(_open_map_review)
+	if AsterAudioReviewCatalog.enabled():
+		_audio_tester = _button(_home, "Аудиотестер")
+		_audio_tester.pressed.connect(_open_audio_tester)
 	_options = _button(_home, "Настройки")
 	_options.pressed.connect(_show_settings.bind(true))
 	_exit = _button(_home, "Выход")
@@ -91,47 +108,32 @@ func _make_home() -> void:
 func _make_settings() -> void:
 	_rule(_settings)
 	_label(_settings, "Настройки", 54, INK)
-	_spacer(_settings, 12.0)
-	var volume_caption := _label(_settings, "", 21, MUTED)
-	_volume = _slider(_settings, 0.0, 1.0, 0.01, AsterSettings.volume)
-	_volume.value_changed.connect(func(value: float) -> void:
-		AsterSettings.volume = value
-		AsterSettings.apply_volume()
-		volume_caption.text = "Громкость   %d%%" % roundi(value * 100.0)
-	)
-	volume_caption.text = "Громкость   %d%%" % roundi(AsterSettings.volume * 100.0)
-	var mouse_caption := _label(_settings, "", 21, MUTED)
-	_mouse = _slider(_settings, 0.0006, 0.008, 0.00005, AsterSettings.sensitivity)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(700, 630)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_settings.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override(&"separation", 14)
+	scroll.add_child(content)
+	var sound_options := AsterSettings.sound_controls(content)
+	_volume = sound_options.get_meta(&"audio_sliders")[&"volume"]
+	var mouse_caption := _label(content, "", 21, MUTED)
+	_mouse = _slider(content, 0.0006, 0.008, 0.00005, AsterSettings.sensitivity)
 	_mouse.value_changed.connect(func(value: float) -> void:
 		AsterSettings.sensitivity = value
 		mouse_caption.text = "Чувствительность мыши   %d%%" % _sensitivity_percent(value)
 	)
 	mouse_caption.text = "Чувствительность мыши   %d%%" % _sensitivity_percent(AsterSettings.sensitivity)
-	var distance_caption := _label(_settings, "Дальность прорисовки   %d м" % AsterSettings.view_distance, 21, MUTED)
-	_view_distance = _slider(_settings, AsterSettings.MIN_VIEW_DISTANCE, AsterSettings.MAX_VIEW_DISTANCE, AsterSettings.VIEW_DISTANCE_STEP, AsterSettings.view_distance)
-	_view_distance.value_changed.connect(func(value: float) -> void:
-		AsterSettings.view_distance = roundi(value)
-		distance_caption.text = "Дальность прорисовки   %d м" % AsterSettings.view_distance
-	)
-	_graphics_options = AsterSettings.graphics_controls(_settings, _apply_graphics)
-	AsterSettings.barrage_controls(_settings)
-	_fullscreen = CheckButton.new()
-	_fullscreen.text = "Полноэкранный режим"
-	_fullscreen.button_pressed = AsterSettings.fullscreen
-	_fullscreen.custom_minimum_size.y = 58
-	_fullscreen.add_theme_font_size_override(&"font_size", 23)
-	_settings.add_child(_fullscreen)
-	_fullscreen.toggled.connect(func(value: bool) -> void:
-		AsterSettings.fullscreen = value
-		AsterSettings.apply_display(get_window())
-		AsterSettings.save()
-	)
-	_spacer(_settings, 12.0)
+	_graphics_options = AsterSettings.graphics_controls(content, _apply_graphics)
+	_view_distance = _graphics_options.view_distance_slider
+	AsterSettings.barrage_controls(content)
 	_back = _button(_settings, "Назад", true)
 	_back.pressed.connect(_back_to_home)
 
 func _apply_graphics() -> void:
-	AsterGraphics.apply_viewport(get_viewport(), AsterGraphics.effective_quality(AsterSettings.graphics_quality))
+	AsterGraphics.apply_profile(get_viewport(), AsterSettings.profile())
 
 func _start_game() -> void:
 	AsterSettings.save()
@@ -142,6 +144,9 @@ func _start_game() -> void:
 
 func _open_map_review() -> void:
 	get_tree().change_scene_to_file(MAP_REVIEW)
+
+func _open_audio_tester() -> void:
+	get_tree().change_scene_to_file(AUDIO_TESTER)
 
 func _quit_game() -> void:
 	AsterSettings.save()
@@ -162,7 +167,7 @@ func _show_settings(show_options: bool) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
-		_fullscreen.button_pressed = not _fullscreen.button_pressed
+		AsterSettings.toggle_display(get_window())
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"ui_cancel") and _settings.visible:
 		_back_to_home()
@@ -223,6 +228,9 @@ func _button(parent: Control, words: String, primary := false) -> Button:
 	var focus := _button_style(Color.TRANSPARENT, Color("#ffe0b5"), 2)
 	focus.draw_center = false
 	button.add_theme_stylebox_override(&"focus", focus)
+	button.pressed.connect(func() -> void:
+		if _interface_sound.stream != null:
+			_interface_sound.play())
 	parent.add_child(button)
 	return button
 

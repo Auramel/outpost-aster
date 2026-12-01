@@ -1,7 +1,7 @@
 class_name AsterAssault
 extends Node
 
-signal bug_defeated(position: Vector3, kind: AsterBug.Kind)
+signal bug_defeated(position: Vector3, kind: AsterBug.Kind, source: Node3D)
 
 const GROUND_CAP := 80
 const MIN_SPAWN_DISTANCE := 13.0
@@ -130,6 +130,7 @@ func _try_super_tank() -> bool:
 		giant.set_entry_path(route.slice(1))
 		_next_super_tank = elapsed + _special_rng.randf_range(_balance.super_tank_interval.x, _balance.super_tank_interval.y)
 		_game.notify("В долине замечен сверхтанк")
+		_game.audio_contact(AsterBug.Kind.SUPER_TANK)
 		return true
 	return false
 
@@ -219,7 +220,7 @@ func _remove_enemy(bug: AsterBug) -> void:
 		if enemies.is_empty():
 			_timer = maxf(_timer, _balance.assault_clear_delay)
 		if bug.awards_kill:
-			bug_defeated.emit(bug.global_position, bug.kind)
+			bug_defeated.emit(bug.global_position, bug.kind, bug.killed_by)
 
 func _scatter(count: int) -> Array[PackedVector3Array]:
 	var routes: Array[PackedVector3Array] = []

@@ -4,6 +4,7 @@ extends Node3D
 const PHASE_LENGTH := 5.0 * 60.0
 const EAST := Vector3(0.918, 0.0, 0.397)
 const SKY_SHADER := preload("res://assets/art/canyon_sky.gdshader")
+const HORIZON_SHADER := preload("res://assets/art/canyon_horizon.gdshader")
 
 var elapsed := 0.0
 var dark := false
@@ -17,7 +18,10 @@ var _view_distance := 180.0
 var _quality := AsterGraphics.Quality.ULTRA
 var _update_left := 0.0
 var _environment := Environment.new()
+var render_sample: AsterGraphics.BufferSample
 var _sky := ShaderMaterial.new()
+var _horizon_material := ShaderMaterial.new()
+var _horizon: MeshInstance3D
 var _sun := DirectionalLight3D.new()
 var _fixtures: Array[Light3D] = []
 
@@ -42,13 +46,19 @@ func _ready() -> void:
 	_environment.ssao_intensity = 1.31
 	_environment.ssao_power = 1.17
 	atmosphere.environment = _environment
+	render_sample = AsterGraphics.attach_sample(atmosphere)
 	add_child(atmosphere)
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.directional_shadow_max_distance = 115.0
 	_sun.shadow_bias = 0.055
 	_sun.shadow_normal_bias = 1.24
+	_sun.shadow_blur = 1.18
+	_sun.directional_shadow_blend_splits = true
 	add_child(_sun)
+	_horizon = AsterModels.attach(self, &"canyon_horizon", Vector3.ZERO, Vector3.ONE, false)
+	_horizon_material.shader = HORIZON_SHADER
+	_horizon.material_override = _horizon_material
 	set_clock(0.0)
 
 func bind_fixtures(world: Node3D) -> void:
@@ -113,12 +123,14 @@ func set_view_distance(distance: float) -> void:
 	_apply_shadow_distance()
 	set_clock(elapsed)
 
-func apply_quality(quality: AsterGraphics.Quality) -> void:
-	_quality = quality
-	var advanced := quality >= AsterGraphics.Quality.HIGH
-	_environment.ssao_enabled = advanced
-	_environment.glow_enabled = quality >= AsterGraphics.Quality.MEDIUM
-	_sun.shadow_enabled = quality != AsterGraphics.Quality.LOW
+func apply_graphics(settings: Dictionary) -> void:
+	_quality = settings.shadows as AsterGraphics.Quality
+	var advanced := _quality >= AsterGraphics.Quality.HIGH
+	_environment.ssao_enabled = settings.ao > 0 and AsterGraphics.forward_plus()
+	_environment.ssr_enabled = settings.reflections > 0 and AsterGraphics.forward_plus()
+	_environment.ssr_max_steps = [24, 24, 48, 96][settings.reflections]
+	_environment.glow_enabled = settings.lighting >= AsterGraphics.Quality.MEDIUM
+	_sun.shadow_enabled = _quality != AsterGraphics.Quality.LOW
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if advanced else DirectionalLight3D.SHADOW_ORTHOGONAL
 	_apply_shadow_distance()
 	for fixture in _fixtures:
@@ -152,36 +164,43 @@ func set_clock(seconds: float) -> void:
 	var day := smoothstep(-0.13, 0.32, sunward.y) * sunlight
 	var sunset := (1.0 - smoothstep(0.08, 0.43, sunward.y)) * sunlight
 	_sun.basis = Basis.looking_at(-sunward, Vector3.UP)
-	_sun.light_color = Color("#fff0db").lerp(Color("#ffad70"), sunset * 0.75)
-	_sun.light_energy = 1.70 * smoothstep(-0.014, 0.30, sunward.y) + sunset * 0.40 * smoothstep(-0.08, 0.025, sunward.y)
+	_sun.light_color = Color("#fff4e5").lerp(Color("#ffb078"), sunset * 0.73)
+	_sun.light_energy = 1.63 * smoothstep(-0.014, 0.30, sunward.y) + sunset * 0.40 * smoothstep(-0.08, 0.025, sunward.y)
 	_sun.light_energy *= sunlight * (1.0 - storm_strength * 0.62)
 	_sun.visible = _sun.light_energy > 0.01
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED if dark else Environment.AMBIENT_SOURCE_COLOR
 	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if dark else Environment.REFLECTION_SOURCE_BG
-	_environment.ambient_light_color = Color("#6e8ac3").lerp(Color("#bed0e0"), day)
-	_environment.ambient_light_energy = sunlight * (lerpf(0.18, 0.28, day) + sunset * 0.11)
+	_environment.ambient_light_color = Color("#7088ae").lerp(Color("#aabed0"), day)
+	_environment.ambient_light_energy = sunlight * (lerpf(0.17, 0.235, day) + sunset * 0.085)
 	var depth_fog := _environment.fog_mode == Environment.FOG_MODE_DEPTH
-	_environment.fog_light_color = Color("#04070c").lerp(Color("#a9a69f"), day).lerp(Color("#bb7956"), sunset * 0.43)
+	var clear_air := Color("#050912").lerp(Color("#a0adb9"), day).lerp(Color("#b58e73"), sunset * 0.55)
+	var dust := Color("#100c08").lerp(Color("#5f4a38").lerp(Color("#bb9979"), day), sunlight)
+	_environment.fog_light_color = clear_air.lerp(dust, storm_strength)
+	_environment.fog_sun_scatter = sunlight * lerpf(.17, .07, storm_strength)
 	if depth_fog:
 		var storm_range := _storm_view_distance()
-		_environment.fog_depth_begin = lerpf(_view_distance * 0.38, 4.0, storm_strength)
+		_environment.fog_depth_begin = lerpf(_view_distance * lerpf(.39, .245, sunlight), 4.0, storm_strength)
 		_environment.fog_depth_end = lerpf(_view_distance, storm_range, storm_strength)
-		_environment.fog_depth_curve = lerpf(2.3, 1.25, storm_strength)
-		_environment.fog_aerial_perspective = smoothstep(0.28, 0.80, day) * (1.0 - storm_strength)
+		_environment.fog_depth_curve = lerpf(lerpf(2.35, 2.0, sunlight), 1.25, storm_strength)
+		_environment.fog_aerial_perspective = sunlight * lerpf(.48, .25, storm_strength)
 	else:
 		_environment.fog_density = lerpf(0.0044, 0.0030, day)
-	var storm_fog := Color("#0d0906").lerp(Color("#514337").lerp(Color("#be956a"), day), sunlight)
-	_environment.fog_light_color = _environment.fog_light_color.lerp(storm_fog, storm_strength)
-	_environment.fog_sky_affect = lerpf(0.07, 0.42, storm_strength)
+	_environment.fog_sky_affect = lerpf(0.045, 0.34, storm_strength)
 	_sky.set_shader_parameter("dust_storm", storm_strength)
 	_sky.set_shader_parameter("sunward", sunward)
 	_sky.set_shader_parameter("sunlight", sunlight)
 	_sky.set_shader_parameter("daylight", day)
 	_sky.set_shader_parameter("sunset", sunset)
+	_horizon_material.set_shader_parameter(&"clear_distance", _view_distance)
+	_horizon_material.set_shader_parameter(&"sunward", sunward)
+	_horizon_material.set_shader_parameter(&"daylight", day)
+	_horizon_material.set_shader_parameter(&"sunset", sunset)
+	_horizon_material.set_shader_parameter(&"storm", storm_strength)
+	_horizon.visible = storm_strength < 0.99
 	var lamp := 1.0 - sunlight
 	for light in _fixtures:
 		light.visible = lamp > 0.015
 		light.light_energy = lamp * float(light.get_meta(&"night_energy"))
-		var glass := light.get_meta(&"night_glass", null) as StandardMaterial3D
-		if glass != null:
+		if light.has_meta(&"night_glass"):
+			var glass := light.get_meta(&"night_glass") as StandardMaterial3D
 			glass.emission_energy_multiplier = lamp * 2.3

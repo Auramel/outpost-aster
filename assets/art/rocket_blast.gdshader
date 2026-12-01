@@ -1,37 +1,54 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 
-instance uniform float progress : hint_range(0.0, 1.0) = 0.0;
+uniform sampler2D turbulence : repeat_enable, filter_linear_mipmap;
+uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
+instance uniform float age = 0.0;
+instance uniform float fade : hint_range(0.0, 1.0) = 1.0;
 instance uniform float variation = 0.0;
-
-float hash(vec2 cell) {
-	return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise_at(vec2 point) {
-	vec2 cell = floor(point);
-	vec2 f = fract(point);
-	vec2 weight = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), weight.x),
-		mix(hash(cell + vec2(0.0, 1.0)), hash(cell + 1.0), weight.x), weight.y);
-}
+instance uniform float flame_scale = 1.0;
+instance uniform float contact_fade = 0.6;
+instance uniform vec3 smoke_tone = vec3(0.13, 0.105, 0.083);
 
 void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
-	float seed = variation * 19.0;
-	vec2 drift = vec2(seed, progress * 2.4);
-	float broad = noise_at(p * 3.4 + drift);
-	float folds = noise_at(p * 8.5 - drift * 0.59);
-	float grit = noise_at(p * 23.0 + drift * 1.63);
-	float cloud_edge = length(p * vec2(0.90, 0.98)) + (broad - 0.5) * 0.41 + (folds - 0.5) * 0.15;
-	float cloud = (1.0 - smoothstep(0.59, 0.91, cloud_edge)) * smoothstep(0.13, 0.73, broad * 0.44 + folds * 0.56);
-	cloud *= (1.0 - smoothstep(0.46, 1.0, progress)) * 0.90;
+	vec2 centered = UV * 2.0 - 1.0;
+	float radius = length(centered);
+	if (radius >= 0.98) {
+		discard;
+	}
 
-	float fire_edge = length((p - vec2(0.0, 0.16)) * vec2(0.95, 1.17)) + (broad - 0.5) * 0.34 + (grit - 0.5) * 0.10;
-	float fire = (1.0 - smoothstep(0.14, 0.70, fire_edge)) * (1.0 - smoothstep(0.06, 0.33, progress));
-	float hot = smoothstep(0.42, 0.95, fire + folds * 0.26);
-	vec3 flame = mix(vec3(0.98, 0.21, 0.028), vec3(4.3, 2.74, 0.98), hot);
-	vec3 smoke = mix(vec3(0.057, 0.051, 0.045), vec3(0.24, 0.18, 0.12), broad * 0.59 + folds * 0.41);
-	ALBEDO = mix(smoke, flame, smoothstep(0.07, 0.64, fire));
-	ALPHA = max(cloud, fire);
+	vec2 seed = vec2(variation, variation * 0.71);
+	vec2 rolling = centered * vec2(0.72, 0.83) + vec2(0.08, age * 0.18);
+	float broad = texture(turbulence, rolling * 0.41 + seed).r;
+	float curls = texture(turbulence, rolling * 0.98 - seed + vec2(broad * 0.37, age * 0.14)).r;
+	float detail = texture(turbulence, rolling * 2.39 + seed + vec2(curls * 0.14, 0.0)).r;
+
+	// Break up the silhouette with rolling lobes and keep the denser soot inside them.
+	float ridge = broad * 0.63 + curls * 0.28 + detail * 0.09;
+	float edge = radius + (0.51 - ridge) * 0.94;
+	float silhouette = (1.0 - smoothstep(0.57, 0.87, edge)) * (1.0 - smoothstep(0.83, 0.97, radius));
+	float density = smoothstep(0.17, 0.53, ridge + (1.0 - radius) * 0.11);
+	float opacity = silhouette * density * fade;
+
+	float shell_light = smoothstep(0.23, 0.75, broad * 0.75 + curls * 0.25 - centered.y * 0.12);
+	vec3 soot = smoke_tone * mix(0.23, 1.65, shell_light);
+	float flames = (1.0 - smoothstep(0.04, 0.74, age)) * flame_scale;
+	float fire_edge = length(centered + vec2(0.0, 0.06)) + (0.57 - ridge) * 1.20;
+	float core = (1.0 - smoothstep(0.15, 0.36 * flames + 0.23, fire_edge)) * flames;
+	float seams = (1.0 - smoothstep(0.012, 0.11, abs(curls + broad * 0.25 - 0.63)))
+		* smoothstep(0.36, 0.65, detail * 0.58 + broad * 0.42)
+		* silhouette * flames * (1.0 - smoothstep(0.50, 0.92, radius));
+	vec3 fire = vec3(2.15, 0.36, 0.032) * seams + vec3(5.7, 2.75, 0.47) * core;
+	ALBEDO = soot + fire;
+
+	// Intersect softly with opaque rocks and ground using linear eye-space depth.
+	float depth = texture(scene_depth, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(SCREEN_UV, depth) * 2.0 - 1.0;
+#else
+	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);
+#endif
+	vec4 behind = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
+	float gap = VERTEX.z - behind.z / behind.w;
+	ALPHA = max(opacity, core) * smoothstep(0.0, contact_fade, gap);
 }

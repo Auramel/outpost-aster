@@ -93,13 +93,18 @@ func take(kind: int, requested: int) -> int:
 	_stock[kind] -= quantity
 	return quantity
 
+func return_rounds(kind: int, quantity: int) -> void:
+	_stock[kind] += clampi(quantity, 0, free_space(kind))
+
 func unit_price(kind: int) -> int:
 	return maxi(1, roundi(_balance.ammo_unit_milli[kind] * (1.0 - stat(Path.PRICE))))
 
 func price(kind: int, quantity: int) -> int:
-	return ceili(float(quantity * unit_price(kind)) / MILLI_PER_POINT)
+	return mini(AsterBalance.COMMAND_PRICE_CAP, ceili(float(quantity * unit_price(kind)) / MILLI_PER_POINT))
 
 func affordable(kind: int, funds: int) -> int:
+	if funds >= AsterBalance.COMMAND_PRICE_CAP:
+		return free_space(kind)
 	var units := floori(float(maxi(funds, 0) * MILLI_PER_POINT) / unit_price(kind))
 	return mini(free_space(kind), units)
 

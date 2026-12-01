@@ -11,6 +11,8 @@ const COVER := AsterArt.SOLID | AsterArt.ACCESS
 var air_drift := Vector3.ZERO
 var _orbit_angle := 0.0
 var _wings: Array[Node3D] = []
+var _flight_legs: Array[Node3D] = []
+var _tail_fold := 0.0
 var _flight_left := 0.0
 var _recovery_point := Vector3.ZERO
 var _turn_side := 1.0
@@ -22,6 +24,9 @@ var _launch_wait := 0.0
 var _flight_disabled := false
 var _body_hitbox: CollisionShape3D
 var _wing_speed_factor := 1.0
+var _wing_yaw := 0.0
+var _wing_bank := 0.0
+var _wing_tuck := 0.0
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	super.setup(game, enemy_kind, formation_offset)
@@ -53,17 +58,28 @@ func is_airborne() -> bool:
 	return not _flight_disabled or state == &"falling"
 
 func _build_shell() -> void:
-	_shell = AsterModels.attach(_look, &"flyer")
+	_shell = _new_part(_look, &"Body", &"flyer")
+	_build_jaws()
+	_build_flight_legs()
 	_tail.position = Vector3(0, 0.63, 0.52)
 	_look.add_child(_tail)
-	AsterModels.attach(_tail, &"flyer_tail", Vector3.ZERO, Vector3.ONE, false)
+	_new_part(_tail, &"Tail", &"flyer_tail", Vector3.ZERO, Vector3.ONE, false)
 	for side: float in [-1.0, 1.0]:
 		var wing := Node3D.new()
 		wing.position = Vector3(side * 0.22, 0.80, -0.06)
 		_look.add_child(wing)
 		_wings.append(wing)
-		var membrane := AsterModels.attach(wing, &"flyer_wing", Vector3.ZERO, Vector3(side, 1.0, 1.0), false)
+		var membrane := _new_part(wing, &"WingPrimary", &"flyer_wing", Vector3.ZERO,
+			Vector3(side, 1.0, 1.0), false, &"flyer_wing")
 		_register_organ(Zone.WING, _balance.wing_hp, [membrane])
+
+func _build_flight_legs() -> void:
+	for side: float in [-1, 1]:
+		var joint := Node3D.new()
+		joint.position = Vector3(side * .164, .484, -.016)
+		_look.add_child(joint)
+		_flight_legs.append(joint)
+		_new_part(joint, &"FlightLegs", &"flight_legs", Vector3.ZERO, Vector3(side, 1, 1), false)
 
 func launch_from_nest() -> void:
 	state = &"launch"
@@ -111,6 +127,7 @@ func _fall_with_wing_damage(delta: float) -> void:
 	velocity.y = maxf(velocity.y - 18.0 * delta, -17.0)
 	move_and_slide()
 	if is_on_floor():
+		_game.sound.emit_event(&"wing_fall", global_position + Vector3.UP * 0.18, 1.0, 1.0, Vector3.ZERO, self)
 		velocity = Vector3.ZERO
 		_speed = _balance.downed_flyer_speed
 		_resume_ground_assault()
@@ -177,10 +194,9 @@ func _launch(delta: float) -> void:
 func _choose_victim() -> Node3D:
 	if _player_visible and _game.player.alive:
 		return _game.player
-	if global_position.z < AsterTerrain.FRONT_Z:
-		var robot: AsterEngineer = _game.closest_engineer(global_position, 5.0)
-		if is_instance_valid(robot) and _clear_to(robot.attack_position(), robot):
-			return robot
+	var robot: Node3D = _game.closest_support(global_position, 5.0, global_position.z < AsterTerrain.FRONT_Z)
+	if is_instance_valid(robot) and _clear_to(robot.attack_position(), robot):
+		return robot
 	var selected: Node3D
 	var nearest := INF
 	for mount: Node3D in _game.turrets + _game.active_sites:
@@ -202,7 +218,7 @@ func _choose_victim() -> Node3D:
 func _aim_position(victim: Node3D) -> Vector3:
 	if victim is AsterPlayer:
 		return victim.global_position + Vector3.UP * 0.90
-	if victim is AsterTurret or victim is AsterTurretSite or victim is AsterEngineer:
+	if victim is AsterTurret or victim is AsterTurretSite or victim is AsterEngineer or victim is AsterAmmoDrone:
 		return victim.attack_position()
 	var structure := victim as AsterStructure
 	var local := structure.to_local(global_position)
@@ -273,11 +289,46 @@ func _update_pose(delta: float) -> void:
 	var strike := smoothstep(0.0, 1.0, _strike_left / STRIKE_TIME)
 	_look.position.y = sin(_phase) * (0.025 if crawling else 0.064) * stride
 	_look.rotation.x = lerpf(_look.rotation.x, (0.12 if crawling else clampf(velocity.y * 0.054, -0.35, 0.29)) - strike * 0.16, minf(delta * 10.0, 1.0))
-	_look.rotation.z = lerpf(_look.rotation.z, clampf(global_basis.x.dot(velocity) * 0.042, -0.26, 0.26), minf(delta * 8.0, 1.0))
+	var bank := clampf(global_basis.x.dot(velocity) * 0.042, -0.26, 0.26)
+	if kind == Kind.FLYER and not _flight_disabled:
+		bank += _wing_bank + _hit_recoil.x * (_flash / .16) * .14
+	_look.rotation.z = lerpf(_look.rotation.z, bank, minf(delta * 8.0, 1.0))
 	_tail.rotation.x = sin(_phase - 0.8) * 0.12 + strike * 0.48
 	_tail.rotation.y = sin(_phase * 0.68) * 0.08
+	_pose_jaws(.10 + .14 * swing, strike)
+	if kind == Kind.FLYER:
+		_tail_fold = move_toward(_tail_fold, 1.0 if crawling else 0.0, delta * 3.5)
+		_tail.rotation.z = _tail_fold * 1.06
+	for index in range(_flight_legs.size()):
+		var cycle := _phase + index * PI
+		_flight_legs[index].rotation.x = (sin(cycle * (2 if crawling else 1)) * .16 * stride) \
+			+ (.22 if crawling else .035 * swing)
 	_wings[0].rotation = Vector3(0.055 * swing, -0.08 * swing, -0.20 - swing * 0.58)
 	_wings[1].rotation = Vector3(0.055 * swing, 0.08 * swing, 0.20 + swing * 0.58)
+	if crawling:
+		# A grounded flyer carries the remaining wing(s) swept back above its legs.
+		_wings[0].rotation.y += .72
+		_wings[1].rotation.y -= .72
+	if kind == Kind.FLYER:
+		_pose_flight_response(delta, swing)
+
+func _pose_flight_response(delta: float, swing: float) -> void:
+	var turn := angle_difference(_wing_yaw, rotation.y)
+	_wing_yaw = rotation.y
+	if _flight_disabled:
+		_look.position.x = 0.0
+		return
+	_wing_bank = lerpf(_wing_bank, clampf(turn / delta * .095, -.35, .35), minf(1.0, delta * 6.0))
+	_wing_tuck = move_toward(_wing_tuck, 1.0 if state == &"dive" else 0.0, delta * 5.0)
+	var flinch := _flash / .16
+	_look.position.x = _hit_recoil.x * flinch * .065
+	_tail.rotation.y -= _wing_bank * .69
+	for index in range(_wings.size()):
+		var side := -1.0 if index == 0 else 1.0
+		var wing := _wings[index]
+		wing.rotation.y -= side * _wing_tuck * .24
+		wing.rotation.z = side * (.20 + swing * lerpf(.56, .31, _wing_tuck)) - _wing_bank * .30
+		wing.rotation.x += .11 * _wing_tuck + .035 * sin(_phase * 15.0 - .7 * side)
 
 func _update_fall(delta: float) -> void:
 	velocity *= maxf(0.0, 1.0 - delta * 1.5)

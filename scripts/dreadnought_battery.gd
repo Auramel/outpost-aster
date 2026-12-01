@@ -44,7 +44,8 @@ func start(funds: int) -> bool:
 	_targeting_left = _delay + _balance.barrage_target_timeout
 	_replan = 0.0
 	_time = 0.0
-	_game.sound.barrage_warning()
+	_game.sound.announce(&"barrage")
+	_game.sound.emit_event(&"siren", _game.gate.global_position + Vector3.UP * 4.0, 0.88)
 	return true
 
 func tick(delta: float, enemies: Array[AsterBug]) -> void:
@@ -88,12 +89,15 @@ func _burst(ready: Array[int]) -> void:
 	var first := last_burst.is_empty()
 	last_burst.clear()
 	var impact := 0.0
+	var center := Vector3.ZERO
 	for index in ready:
 		var target := _assigned[index]
 		var gun := _guns[index]
 		if target.hp <= 0.0 or not gun.in_detection_range(target.hit_point()) or not gun.can_hit(gun.aim_point):
 			continue
 		last_burst.append(gun.aim_point)
+		center += gun.global_position
+		_game.audio_contact(target.kind)
 		gun.fire_salvo()
 		_warehouse.fire_reserved_shells(AsterDreadnought.BARRELS)
 		impact = maxf(impact, gun.effect_strength(_game.player.global_position))
@@ -103,7 +107,7 @@ func _burst(ready: Array[int]) -> void:
 	if first:
 		_game.notify("Дредноуты · батарея ведёт огонь")
 	_game.player.barrage_jolt(impact)
-	_game.sound.barrage_pulse(impact)
+	_game.sound.barrage_pulse(center / last_burst.size(), last_burst.size(), impact)
 	rounds_left -= 1
 	_delay = _balance.barrage_interval if rounds_left > 0 else _balance.barrage_last_impact_delay
 	_targeting_left = _delay + _balance.barrage_target_timeout

@@ -27,15 +27,15 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AsterSettings.load_from_disk()
 	_build_map()
-	var quality := AsterGraphics.effective_quality(AsterSettings.graphics_quality)
-	AsterGraphics.apply_viewport(get_viewport(), quality)
-	daylight.apply_quality(quality)
+	var graphics := AsterSettings.profile()
+	AsterGraphics.apply_profile(get_viewport(), graphics)
+	daylight.apply_graphics(graphics)
 	daylight.set_clock(AsterDaylight.PHASE_LENGTH * 0.43)
 	_picker.setup(self)
 	add_child(_camera)
 	_camera.position = Vector3(19, 18, 35)
 	_camera.fov = balance.hip_fov
-	_camera.far = 500.0
+	_camera.far = AsterCargoDrops.ORBIT_DRAW_DISTANCE
 	_camera.look_at(Vector3(0, 2, 6))
 	_camera.make_current()
 	_build_interface()
@@ -46,6 +46,41 @@ func _ready() -> void:
 		_pins.append(_pin(note, _pins.size(), AsterArt.AMBER))
 	_refresh_list()
 	get_window().focus_exited.connect(_end_flight)
+	var arguments := OS.get_cmdline_user_args()
+	var capture := arguments.find("--capture-map")
+	if capture >= 0:
+		if capture + 1 == arguments.size() or DisplayServer.get_name() == "headless":
+			get_tree().quit(ERR_INVALID_PARAMETER)
+		else:
+			_capture_map.call_deferred(arguments[capture + 1])
+
+# Capture the normal map camera with the loaded user profile for release comparisons.
+func _capture_map(path: String) -> void:
+	for child in get_children():
+		if child is CanvasLayer:
+			child.hide()
+	for pin in _pins:
+		pin.hide()
+	var window := get_window()
+	if OS.has_feature("macos") and AsterSettings.display_mode != AsterDisplay.Mode.WINDOWED:
+		var deadline := Time.get_ticks_msec() + 1800
+		while window.size != DisplayServer.screen_get_size(AsterDisplay.screen_id(window)):
+			if Time.get_ticks_msec() >= deadline:
+				printerr("ASTER MAP FRAME could not enter the saved fullscreen mode")
+				get_tree().quit(ERR_UNAVAILABLE)
+				return
+			await get_tree().process_frame
+	for frame in range(40):
+		await RenderingServer.frame_post_draw
+	var info := AsterSettings.frame_info(window, daylight.render_sample)
+	info["screen"] = AsterDisplay.screen_pixels(AsterDisplay.screen_id(window))
+	info["window"] = window.size
+	info["mode"] = AsterDisplay.active_mode(window)
+	info["presets"] = AsterSettings.preset_title()
+	info["anisotropy"] = window.anisotropic_filtering_level
+	info["mipmap_bias"] = window.texture_mipmap_bias
+	print("ASTER MAP FRAME ", info)
+	get_tree().quit(window.get_texture().get_image().save_png(path))
 
 func _process(delta: float) -> void:
 	if not _flying:
@@ -74,9 +109,7 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
-		AsterSettings.fullscreen = get_window().mode not in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
-		AsterSettings.apply_display(get_window())
-		AsterSettings.save()
+		AsterSettings.toggle_display(get_window())
 		get_viewport().set_input_as_handled()
 	if _editing >= 0 or not event is InputEventMouseButton or not event.pressed:
 		return

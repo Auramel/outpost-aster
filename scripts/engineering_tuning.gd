@@ -1,7 +1,7 @@
 class_name AsterEngineeringTuning
 extends AsterTuning
 
-enum Robot { SPEED, REPAIR, WORK, HP, ARMOR }
+enum Robot { SPEED, REPAIR, HP, ARMOR }
 enum Station { HEAL, PRODUCTION, PRICE, AUTOMATION }
 
 var station: bool
@@ -18,7 +18,7 @@ func level_cap(path: int) -> int:
 
 func upgrade_price(path: int) -> int:
 	if station and path == Station.AUTOMATION:
-		return _balance.engineer_auto_price if upgrade_level(path) == 0 else 0
+		return mini(_balance.engineer_auto_price, AsterBalance.COMMAND_PRICE_CAP) if upgrade_level(path) == 0 else 0
 	return super.upgrade_price(path)
 
 func upgrade_time(path: int) -> float:
@@ -39,6 +39,5 @@ func stat(path: int, preview_level := -1) -> float:
 	match path:
 		Robot.SPEED: initial = _balance.engineer_speed
 		Robot.REPAIR: initial = _balance.engineer_repair
-		Robot.WORK: initial = _balance.engineer_work
 		Robot.HP: initial = _balance.engineer_hp
 	return initial + gain * _balance.engineer_gains[path]

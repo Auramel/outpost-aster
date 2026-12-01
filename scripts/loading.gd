@@ -14,10 +14,14 @@ const MINIMUM_TIME := 0.45
 var _elapsed := 0.0
 
 func _ready() -> void:
+	var arguments := OS.get_cmdline_user_args()
+	if target_scene == MAIN_MENU and arguments.has("--automated") and arguments.has("--verify-packaged-audio"):
+		target_scene = "res://scenes/outpost.tscn"
+		loading_text = "Загрузка форпоста"
 	if target_scene == MAIN_MENU:
 		AsterSettings.load_from_disk()
 		if not OS.get_cmdline_user_args().has("--automated"):
-			AsterSettings.apply_display(get_window())
+			await AsterSettings.apply_display(get_window())
 	_back.text = "Выход" if target_scene == MAIN_MENU else "Главное меню"
 	_back.pressed.connect(_leave)
 	_retry.pressed.connect(_load)

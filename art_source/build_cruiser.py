@@ -67,5 +67,40 @@ def cruiser():
     return mesh
 
 
+def escort():
+    mesh = Model("aster_orbital_escort", .55)
+    mesh.profile("BunkerArmor", [(-.8, -15), (.8, -15), (3.3, -4), (4.7, 8),
+                                  (2.8, 13), (-2.8, 13), (-4.7, 8), (-3.3, -4)],
+                 1.8, .23, axis=1)
+    mesh.block("BunkerRim", (0, 1.02, 3.3), (3.15, 1.12, 8.91), .3, axis=1)
+    for side in (-1, 1):
+        wing = [(side * x, z) for x, z in [(2.8, -.1), (7.6, 3.2), (9.4, 9.2), (5.2, 7.8)]]
+        mesh.profile("Alloy", wing, .8, .14, axis=1)
+        x = side * 3.2
+        mesh.tube("Graphite", (x, -.2, 8), (x, -.2, 13.9), 1.08, 1.09, sides=12)
+        mesh.tube("IceLamp", (x, -.2, 13.85), (x, -.2, 14.1), .76, .76, sides=12)
+        mesh.block("AmberLamp", (side * 7.9, -.44, 7.5), (.29, .08, 1.24), .02)
+    return mesh
+
+
+def carrier():
+    mesh = Model("aster_orbital_carrier", .56)
+    outline = [(-2, -18), (2, -18), (5.8, -9), (5.8, 13), (3.1, 17),
+               (-3.1, 17), (-5.8, 13), (-5.8, -9)]
+    mesh.profile("BunkerArmor", outline, 2.5, .38, axis=1)
+    mesh.block("Graphite", (0, -1.1, 4.4), (9.2, 1.8, 10.8), .35, axis=1)
+    mesh.block("BunkerRim", (0, 2.05, 8.5), (5.5, 2.2, 7.8), .52, axis=1)
+    for side in (-1, 1):
+        x = side * 9.2
+        mesh.block("BunkerRim", (x, -.12, 2.8), (5.2, 2.4, 22.1), .75, axis=1)
+        mesh.block("Alloy", (x * .68, -.36, 7.1), (6.7, 1.4, 8.8), .48, axis=1)
+        mesh.tube("Graphite", (x, -.18, 11.4), (x, -.18, 15.25), 1.46, 1.44, sides=16)
+        mesh.tube("IceLamp", (x, -.18, 15.22), (x, -.18, 15.5), 1.14, 1.14, sides=16)
+        for bay in range(5):
+            mesh.block("AmberLamp", (x, -1.36, -.7 + bay * 2.2), (1.86, .075, .19), .023)
+    return mesh
+
+
 if __name__ == "__main__":
-    cruiser().write()
+    for ship in (cruiser(), escort(), carrier()):
+        ship.write()

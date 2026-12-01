@@ -1,0 +1,15 @@
+OUTPOST ASTER — AUDIO CREDITS
+
+“Battle_1”, “Battle_2” — Alexandr Zhelanov. CC BY 4.0.
+https://opengameart.org/content/post-apocalyptic-and-cyberpunk-melodies
+https://creativecommons.org/licenses/by/4.0/ — excerpts, EQ, edits and fades.
+“Outpost”, “The World Fell Silent” — Tsorthan Grove. CC0.
+“Post Apocalyptic Wastelands” — Juhani Junkala. CC0.
+“Post-Apocalyptic Morning” — MintoDog. CC0.
+Firearm field recordings — Ben Jaszczak, Brian Nelson,
+Kevin Heras and Matthew Nanney. CC0.
+Artillery and rocket excerpts — Gregory Johnson (U.S. Navy),
+Oscar Ocampo (U.S. Marine Corps), Dillian Stephens (U.S. Army).
+Source: DVIDS. No U.S. Department of Defense endorsement implied.
+Russian announcement takes — OHF Voice / Piper, Denis voice dataset (CC0).
+See docs/AUDIO_ASSETS.md in the project for every source and edit.

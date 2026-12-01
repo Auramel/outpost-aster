@@ -36,9 +36,13 @@ MATERIALS = {
     "SignalLamp": ("db4637", 0.0, 0.53, 0.52),
     "TurretEnamel": ("788378", 0.28, 0.62),
     "TurretCast": ("818b91", 0.45, 0.49),
-    "TurretScanLamp": ("53bcb3", 0.22, 0.29, 0.62),
+    "TurretPlate": ("83939e", 0.18, 0.65),
+    "TurretForged": ("636f7b", 0.39, 0.55),
+    "TurretArmor": ("a0acb3", 0.22, 0.60),
+    "TurretScanLamp": ("67cadf", 0.15, 0.32, 0.46),
     "CharredTurret": ("464034", 0.32, 0.78),
     "BarrelSteel": ("454b51", 0.48, 0.53),
+    "ThresherBarrelSteel": ("4b5157", 0.56, 0.57),
     "ScuffedEdge": ("81868a", 0.46, 0.61),
     "OliveMetal": ("77725b", 0.43, 0.46),
     "CanyonLedge": ("e4dacd", 0.0, 0.89),
@@ -354,6 +358,8 @@ def rifle():
         m.tube("BarrelSteel", (0, .027, z - .020), (0, .027, z - .035), .064, .060, sides=10)
     m.tube("BarrelSteel", (0, .027, -.947), (0, .027, -.987), .047, .042, sides=14)
     m.tube("Black", (0, .027, -.978), (0, .027, -.995), .033, .026, sides=12)
+    m.block("Graphite", (.141, .052, -.030), (.021, .068, .183), .010, axis=2)
+    m.block("Black", (.153, .050, -.031), (.009, .050, .157), .006, axis=2)
     carbine_frame(m)
     m.profile("Graphite", [(-.070, .014), (.009, .071), (-.006, .132),
                            (-.096, .143), (-.222, .224), (-.206, .120), (-.141, .060)], .109, .014)
@@ -409,6 +415,14 @@ def rifle():
     for z in (-.275, -.242, -.210):
         m.block("IceLamp", (-.073, .154, z), (.025, .005, .011), .002, axis=1)
     carbine_sight(m)
+    return m
+
+
+def rifle_bolt():
+    m = Model("aster_carbine_bolt", 11.0)
+    m.block("BarrelSteel", (.003, .000, .000), (.023, .036, .070), .005, axis=2)
+    m.block("CarbineSatin", (.015, .013, .001), (.010, .014, .057), .003, axis=1)
+    m.block("ScuffedEdge", (.021, .002, -.026), (.008, .022, .010), .002)
     return m
 
 
@@ -517,12 +531,12 @@ def repair_module(kind):
 
 def turret_base():
     m = Model("turret_base", 2.45)
-    m.tube("TurretCast", (0, .022, 0), (0, .063, 0), .737, .750, sides=20, smooth=False)
-    m.tube("TurretEnamel", (0, .061, 0), (0, .114, 0), .750, .695, sides=20, smooth=False)
+    m.tube("TurretForged", (0, .022, 0), (0, .063, 0), .737, .750, sides=20, smooth=False)
+    m.tube("TurretPlate", (0, .061, 0), (0, .114, 0), .750, .695, sides=20, smooth=False)
     m.tube("Black", (0, .114, 0), (0, .269, 0), .629, .514, sides=18, smooth=False)
-    m.tube("TurretCast", (0, .254, 0), (0, .316, 0), .531, .565, sides=20)
+    m.tube("TurretForged", (0, .254, 0), (0, .316, 0), .531, .565, sides=20)
     m.tube("ScuffedEdge", (0, .318, 0), (0, .344, 0), .573, .578, sides=24)
-    m.tube("TurretEnamel", (0, .345, 0), (0, .400, 0), .579, .579, sides=24)
+    m.tube("TurretPlate", (0, .345, 0), (0, .400, 0), .579, .579, sides=24)
     m.tube("Black", (0, .400, 0), (0, .455, 0), .553, .529, sides=20)
     for index in range(14):
         angle = 2 * pi * index / 14
@@ -533,17 +547,17 @@ def turret_base():
         tangent = (cos(angle), 0, -sin(angle))
         near = [add(outer, mul(tangent, side * .044)) for side in (-1, 1)]
         far = [add(inner, mul(tangent, side * .034)) for side in (-1, 1)]
-        m.face("TurretEnamel", [*near, *far[::-1]], add(radial, (0, .62, 0)))
+        m.face("TurretPlate", [*near, *far[::-1]], add(radial, (0, .62, 0)))
         rear = [sub(point, mul(radial, .042)) for point in near + far]
         for side in (0, 1):
-            m.face("TurretCast", [near[side], far[side], rear[side + 2], rear[side]],
+            m.face("TurretForged", [near[side], far[side], rear[side + 2], rear[side]],
                    mul(tangent, 1 if side else -1))
         bolt = add(mul(radial, .703), (0, .101, 0))
         rivet(m, bolt, (0, 1, 0), .022, "ScuffedEdge")
     for index in range(8):
         angle = 2 * pi * (index + .5) / 8
         at = (sin(angle) * .577, .353, cos(angle) * .577)
-        m.block("TurretCast", at, (.077, .139, .046), .010, angle=-angle, axis=1)
+        m.block("TurretForged", at, (.077, .139, .046), .010, angle=-angle, axis=1)
     m.block("Black", (0, .175, .623), (.215, .064, .043), .006, axis=2)
     for x in (-.065, 0, .065):
         m.block("Hazard", (x, .175, .646), (.036, .027, .007), .002, angle=.37, axis=2)
@@ -552,117 +566,116 @@ def turret_base():
 
 def turret_head():
     m = Model("turret_head", 2.35)
-    m.tube("TurretEnamel", (0, -.387, 0), (0, -.272, 0), .466, .496, sides=18)
+    m.tube("TurretPlate", (0, -.387, 0), (0, -.272, 0), .466, .496, sides=18)
     m.tube("ScuffedEdge", (0, -.269, 0), (0, -.244, 0), .495, .493, sides=22)
-    m.profile("TurretEnamel", [(-.283, .405), (.078, .548), (.229, .413), (.285, -.084),
+    m.profile("TurretPlate", [(-.283, .405), (.078, .548), (.229, .413), (.285, -.084),
                                (.145, -.403), (-.104, -.479), (-.267, -.304)], .903, .050)
-    m.block("TurretCast", (0, -.219, -.419), (.730, .218, .204), .037, axis=2)
-    m.block("TurretEnamel", (0, .195, -.251), (.604, .216, .346), .044, axis=1)
-    m.block("TurretCast", (0, .313, -.175), (.506, .062, .303), .017, axis=1)
+    m.block("TurretForged", (0, -.219, -.419), (.730, .218, .204), .037, axis=2)
+    m.block("TurretPlate", (0, .195, -.251), (.604, .216, .346), .044, axis=1)
+    m.block("TurretForged", (0, .313, -.175), (.506, .062, .303), .017, axis=1)
     for side in (-1, 1):
         # Tall, swept trunnion cheeks give the elevation carriage a cradle.
-        m.profile("TurretCast", [(-.220, -.243), (.296, -.119), (.424, .177), (.341, .452),
+        m.profile("TurretForged", [(-.220, -.243), (.296, -.119), (.424, .177), (.341, .452),
                                  (.032, .490), (-.251, .218)], .146, .026,
                   center=(side * .509, 0, 0))
-        m.profile("TurretEnamel", [(-.177, -.236), (.278, -.096), (.358, .208), (.278, .374),
+        m.profile("TurretPlate", [(-.177, -.236), (.278, -.096), (.358, .208), (.278, .374),
                                    (.021, .396), (-.210, .167)], .091, .021,
                   center=(side * .566, .040, 0))
         m.tube("Black", (side * .582, .014, 0), (side * .624, .014, 0), .224, .202, sides=16)
         m.tube("ScuffedEdge", (side * .623, .014, 0), (side * .641, .014, 0), .175, .167, sides=18)
-        m.tube("TurretCast", (side * .642, .014, 0), (side * .669, .014, 0), .155, .138, sides=16)
-        m.tube("TurretEnamel", (side * .669, .014, 0), (side * .684, .014, 0), .058, .047, sides=10)
+        m.tube("TurretForged", (side * .642, .014, 0), (side * .669, .014, 0), .155, .138, sides=16)
+        m.tube("TurretPlate", (side * .669, .014, 0), (side * .684, .014, 0), .058, .047, sides=10)
         for z in (-.235, .12, .420):
             rivet(m, (side * .585, -.152 if z < 0 else .241, z), (side, 0, 0), .024, "ScuffedEdge")
-        m.block("TurretCast", (side * .341, .344, .158), (.242, .177, .412), .038, axis=1)
+        m.block("TurretForged", (side * .341, .344, .158), (.242, .177, .412), .038, axis=1)
         m.block("Black", (side * .342, .435, .167), (.157, .018, .284), .006, axis=1)
         for row in range(4):
-            m.block("TurretEnamel", (side * .342, .452, .066 + row * .065), (.153, .027, .019), .004, axis=1)
+            m.block("TurretPlate", (side * .342, .452, .066 + row * .065), (.153, .027, .019), .004, axis=1)
 
-        # Side cassettes carry rangefinder elements and inset louvers.
-        cx = side * .724
-        m.block("TurretCast", (cx, .096, .283), (.285, .420, .352), .035, axis=2)
-        m.block("TurretEnamel", (cx, .109, .216), (.249, .367, .300), .025, axis=2)
-        m.block("Black", (cx, .106, .061), (.219, .313, .026), .012, axis=2)
-        if side < 0:
-            for i in range(3):
-                for j in range(2):
-                    x, y = cx + (j - .5) * .096, .101 + (i - 1) * .090
-                    m.tube("TurretCast", (x, y, .055), (x, y, .032), .039, .036, sides=9)
-                    m.tube("Black", (x, y, .033), (x, y, .029), .025, .021, sides=9)
-        else:
-            for i in range(5):
-                m.block("TurretCast", (cx, -.011 + i * .057, .042), (.174, .024, .025), .004, angle=.08, axis=2)
-            m.block("TurretScanLamp", (cx, .251, .038), (.080, .011, .008), .002, axis=2)
-        m.block("TurretScanLamp", (side * .871, .227, .207), (.009, .025, .042), .004)
-        m.block("Black", (side * .862, .101, .283), (.029, .257, .131), .008)
-        for z in (.205, .335):
-            rivet(m, (side * .881, .042, z), (side, 0, 0), .016, "ScuffedEdge")
+        # Recessed drive access, behind the stock gun cradle.
+        cx = side * .622
+        m.profile("TurretArmor", [(-.171, .136), (-.093, .424), (.146, .464),
+                                   (.242, .336), (.208, .139)], .077, .017,
+                  center=(cx, 0, 0))
+        m.block("Black", (side * .666, .123, .292), (.021, .112, .176), .007)
+        for row in range(3):
+            m.block("TurretForged", (side * .679, .087 + row * .036, .291),
+                    (.020, .013, .151), .003)
+        m.block("TurretScanLamp", (side * .671, .223, .328), (.012, .019, .064), .004)
+        for z in (.204, .387):
+            rivet(m, (side * .667, -.008, z), (side, 0, 0), .017, "ScuffedEdge")
 
     # Faceted sensor with a cyan lens and a separate small red status light.
-    m.block("TurretCast", (0, .219, -.452), (.365, .255, .182), .029, axis=2)
+    m.block("TurretForged", (0, .219, -.452), (.365, .255, .182), .029, axis=2)
     m.block("Black", (0, .219, -.550), (.300, .192, .034), .019, axis=2)
     m.tube("ScuffedEdge", (0, .232, -.568), (0, .232, -.592), .080, .075, sides=12)
     m.ellipsoid("TurretScanLamp", (0, .232, -.589), (.062, .052, .024), sides=16, rows=6)
     m.block("SignalLamp", (.109, .175, -.578), (.031, .020, .009), .004, axis=2)
     m.block("Black", (0, -.264, .487), (.289, .107, .168), .019, axis=1)
-    m.profile("TurretEnamel", [(.239, .157), (.316, .146), (.443, .211),
+    m.profile("TurretPlate", [(.239, .157), (.316, .146), (.443, .211),
                                (.444, .356), (.288, .396), (.239, .346)], .207, .019)
-    m.profile("TurretCast", [(.410, .169), (.557, .187), (.566, .358), (.484, .408), (.411, .384)], .282, .021)
-    m.block("TurretEnamel", (0, .559, .273), (.303, .058, .240), .019, axis=1)
+    m.profile("TurretForged", [(.410, .169), (.557, .187), (.566, .358), (.484, .408), (.411, .384)], .282, .021)
+    m.block("TurretPlate", (0, .559, .273), (.303, .058, .240), .019, axis=1)
     m.block("TurretScanLamp", (0, .589, .214), (.132, .008, .023), .002, axis=1)
     return m
 
 
-def turret_emitters():
-    m = Model("turret_emitters", 2.8)
-    m.block("TurretCast", (0, -.101, -.282), (.659, .123, .211), .028, axis=1)
+def turret_emitters(section="complete"):
+    name = "turret_emitters" if section == "complete" else f"turret_thresher_{section}"
+    m = Model(name, 2.8)
+    steel = "BarrelSteel" if section == "complete" else "ThresherBarrelSteel"
+    if section in ("complete", "mount"):
+        m.block("TurretForged", (0, -.101, -.282), (.659, .123, .211), .028, axis=1)
     for side in (-1, 1):
         x, y = side * .410, .014
-        m.profile("TurretEnamel", [(-.135, .124), (.083, .146), (.158, -.196), (.129, -.590),
-                                   (.056, -.690), (-.096, -.478), (-.148, -.148)], .255, .025,
-                  center=(x, 0, 0))
-        m.block("TurretCast", (x, .123, -.420), (.184, .119, .395), .022, axis=1)
-        m.block("Black", (x + side * .127, .081, -.211), (.019, .084, .146), .009)
-        m.block("ScuffedEdge", (x + side * .140, .077, -.223), (.010, .040, .086), .005)
-        for z in (-.045, -.536):
-            rivet(m, (x + side * .134, .093, z), (side, 0, 0), .019, "ScuffedEdge")
-        m.tube("TurretCast", (x, y, -.552), (x, y, -.754), .144, .132, sides=16)
-        m.tube("ScuffedEdge", (x, y, -.733), (x, y, -.773), .135, .127, sides=16)
-        m.tube("BarrelSteel", (x, y, -.755), (x, y, -1.328), .081, .065, sides=14)
-        m.tube("TurretCast", (x, y, -1.152), (x, y, -1.204), .098, .101, sides=14)
-        m.tube("BarrelSteel", (x, y, -1.203), (x, y, -1.550), .097, .096, sides=16)
-        for ring in range(5):
-            angle = 2 * pi * ring / 5
-            for z in (-1.265, -1.377, -1.482):
-                offset = (.094 * cos(angle), .094 * sin(angle), z)
-                m.block("Black", add((x, y, 0), offset), (.029, .009, .063), .002, angle=angle - pi / 2, axis=2)
-        # An inset dark face leaves a visible recess inside the chamfered outer rim.
-        rim = [(1.544, .095), (1.574, .105), (1.612, .080), (1.613, .050),
-               (1.587, .043), (1.556, .042)]
-        for (a, ra), (b, rb) in zip(rim, rim[1:]):
-            ring_a = [(x + ra * cos(i * pi / 9), y + ra * sin(i * pi / 9), -a) for i in range(18)]
-            ring_b = [(x + rb * cos(i * pi / 9), y + rb * sin(i * pi / 9), -b) for i in range(18)]
-            for i in range(18):
-                j = (i + 1) % 18
-                face = [ring_a[i], ring_a[j], ring_b[j], ring_b[i]]
-                center = mean(face)
-                radial = (center[0] - x, center[1] - y, 0)
-                facing = add(radial, (0, 0, -.17)) if b > a else mul(radial, -1)
-                m.face("BarrelSteel" if b > a else "Black", face, facing)
-        m.tube("Black", (x, y, -1.536), (x, y, -1.555), .042, .042, sides=14)
-        m.block("TurretEnamel", (x, .112, -1.003), (.105, .072, .353), .012, axis=1)
-        m.block("Black", (x, .154, -1.009), (.075, .025, .303), .006, axis=1)
-        m.block("TurretCast", (x, .117, -1.416), (.108, .081, .060), .016, axis=2)
+        if section in ("complete", "mount"):
+            m.profile("TurretPlate", [(-.135, .124), (.083, .146), (.158, -.196), (.129, -.590),
+                                       (.056, -.690), (-.096, -.478), (-.148, -.148)], .255, .025,
+                      center=(x, 0, 0))
+            m.block("TurretForged", (x, .123, -.420), (.184, .119, .395), .022, axis=1)
+            m.block("Black", (x + side * .127, .081, -.211), (.019, .084, .146), .009)
+            m.block("ScuffedEdge", (x + side * .140, .077, -.223), (.010, .040, .086), .005)
+            for z in (-.045, -.536):
+                rivet(m, (x + side * .134, .093, z), (side, 0, 0), .019, "ScuffedEdge")
+            m.tube("TurretForged", (x, y, -.552), (x, y, -.754), .144, .132, sides=16)
+            m.tube("ScuffedEdge", (x, y, -.733), (x, y, -.773), .135, .127, sides=16)
+        if section != "complete" and section != ("left" if side < 0 else "right"):
+            continue
+        m.tube("TurretForged", (x, y, -.706), (x, y, -.892), .114, .105, sides=18)
+        m.tube("ScuffedEdge", (x, y, -.877), (x, y, -.912), .107, .101, sides=18)
+        # One central emitter and five smaller bores form each recoiling cluster.
+        for z, outer in ((-.922, .112), (-1.267, .104), (-1.486, .094)):
+            m.tube("TurretForged", (x, y, z + .032), (x, y, z - .022), outer, outer * .96, sides=18)
+        for index in range(6):
+            angle = index * 2 * pi / 5 + pi / 2
+            bx, by = (x + .068 * cos(angle), y + .068 * sin(angle)) if index < 5 else (x, y)
+            tip = -1.600 if index < 5 else -1.613
+            outer, bore = (.023, .013) if index < 5 else (.035, .023)
+            m.tube(steel, (bx, by, -.906), (bx, by, tip + .021), outer, outer * .92, sides=12, cap=False)
+            m.tube("ScuffedEdge", (bx, by, tip + .033), (bx, by, tip), outer * 1.13, outer, sides=12, cap=False)
+            for i in range(12):
+                a, b = i * pi / 6, (i + 1) * pi / 6
+                def rim(angle, radius, z):
+                    return (bx + radius * cos(angle), by + radius * sin(angle), z)
+                m.face(steel, [rim(a, outer, tip), rim(b, outer, tip),
+                               rim(b, bore, tip), rim(a, bore, tip)], (0, 0, -1))
+                facing = (-cos((a + b) / 2), -sin((a + b) / 2), 0)
+                m.face("Black", [rim(a, bore, tip), rim(b, bore, tip),
+                                 rim(b, bore, tip + .060), rim(a, bore, tip + .060)], facing)
+            m.tube("Black", (bx, by, tip + .070), (bx, by, tip + .060), bore, sides=12)
+        m.profile("TurretArmor", [(.08, -.907), (.099, -.718), (.145, -.742),
+                                  (.160, -.982), (.130, -1.127), (.087, -1.128)],
+                  .130, .017, center=(x, 0, 0))
     return m
 
 
 def turret_cartridge():
     m = Model("turret_cartridge", 3.0)
-    m.block("TurretCast", (0, -.133, .049), (.392, .057, .318), .015, axis=1)
+    m.block("TurretForged", (0, -.133, .049), (.392, .057, .318), .015, axis=1)
     for side in (-1, 1):
-        m.block("TurretEnamel", (side * .177, .011, .049), (.052, .273, .320), .019, axis=2)
-        m.block("TurretCast", (side * .182, .153, .049), (.044, .045, .328), .011, axis=1)
-        m.block("TurretEnamel", (0, -.019, .049 + side * .139), (.321, .215, .058), .016, axis=2)
+        m.block("TurretPlate", (side * .177, .011, .049), (.052, .273, .320), .019, axis=2)
+        m.block("TurretForged", (side * .182, .153, .049), (.044, .045, .328), .011, axis=1)
+        m.block("TurretPlate", (0, -.019, .049 + side * .139), (.321, .215, .058), .016, axis=2)
         for x in (-.128, .128):
             rivet(m, (x, -.078, .049 + side * .172), (0, 0, side), .012)
     m.block("Black", (0, -.077, .224), (.139, .039, .019), .008, axis=2)
@@ -672,10 +685,10 @@ def turret_cartridge():
 
 def turret_wreck():
     m = Model("turret_wreck", 2.05)
-    m.tube("TurretCast", (0, .403, 0), (0, .519, 0), .465, .456, sides=15)
-    m.profile("TurretEnamel", [(.371, -.366), (.582, -.396), (.745, -.271),
+    m.tube("TurretForged", (0, .403, 0), (0, .519, 0), .465, .456, sides=15)
+    m.profile("TurretPlate", [(.371, -.366), (.582, -.396), (.745, -.271),
                                 (.769, .235), (.613, .462), (.445, .341)], .822, .050)
-    m.block("TurretCast", (-.374, .571, -.174), (.290, .214, .345), .033, angle=-.41, axis=1)
+    m.block("TurretForged", (-.374, .571, -.174), (.290, .214, .345), .033, angle=-.41, axis=1)
     m.block("Hazard", (.225, .619, .270), (.348, .119, .353), .017, angle=-.23, axis=0)
     for side in (-1, 1):
         start = (side * .218, .60, -.234)
@@ -1364,7 +1377,7 @@ def scrub():
 
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    models = (rifle(), rifle_magazine(), rifle_hand(True), rifle_hand(False), repair_tool(), turret_base(), turret_head(), turret_emitters(), turret_cartridge(), turret_wreck(),
+    models = (rifle(), rifle_bolt(), rifle_magazine(), rifle_hand(True), rifle_hand(False), repair_tool(), turret_base(), turret_head(), turret_emitters(), *(turret_emitters(part) for part in ("mount", "left", "right")), turret_cartridge(), turret_wreck(),
               beetle(), beetle_leg(-1), beetle_leg(1), beetle_leg(-1, foreclaw=True), beetle_leg(1, foreclaw=True),
               beetle_tail(), beetle_tail(upper=True), flying_beetle(), flying_beetle_tail(), flying_beetle_wing(),
               wall(), blocker(), gate_panels(), relay(), station(),

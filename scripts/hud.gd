@@ -10,6 +10,9 @@ const AMBER := Color("#ffad64")
 const DANGER := Color("#ff807d")
 const NOTICE_TIME := 3.8
 const NOTICE_FADE := 0.45
+const KILL_FEED_LIMIT := 5
+const BUG_NAMES := ["Обычный жук", "Жук-скалолаз", "Летун", "Танк", "Катапульта", "Камикадзе",
+	"Транспортировщик", "Таран", "Стреляющий жук", "Сверхтанк"]
 
 class Notice:
 	var text: String
@@ -17,6 +20,9 @@ class Notice:
 
 	func _init(content: String) -> void:
 		text = content
+
+class KillRow extends Label:
+	var left := 0.0
 
 var game: Node
 var _damage_vignette: TextureRect
@@ -27,6 +33,7 @@ var _weather: Label
 var _score: Label
 var _command_score: Label
 var _tuning: AsterTuningPanel
+var _command_panel: AsterCommandPanel
 var _objective: Label
 var _health: Label
 var _health_bar: ProgressBar
@@ -46,8 +53,10 @@ var _kill_group_left := 0.0
 var _kill_count := 0
 var _kill_reward := Vector2i.ZERO
 var _bonus_left := 0.0
-var _bonus_points := 0
+var _bonus_points := Vector2i.ZERO
 var _bonus_kills := 0
+var _kill_feed: VBoxContainer
+var _kill_rows: Array[KillRow] = []
 var _reticle_gap := 13.0
 var _context: Label
 var _overlay: ColorRect
@@ -57,8 +66,11 @@ var _menu_controls: Label
 var _sensitivity: HSlider
 var _sensitivity_caption: Label
 var _view_distance: HSlider
-var _view_distance_caption: Label
-var _graphics_options: VBoxContainer
+var _graphics_options: AsterGraphicsPanel
+var _settings_scroll: ScrollContainer
+var _last_frame_usec := 0
+var _frame_ms := 0.0
+var _sound_options: VBoxContainer
 var _barrage_options: HBoxContainer
 var _resume: Button
 var _restart: Button
@@ -78,7 +90,11 @@ func _ready() -> void:
 	add_child(_binocular_mask)
 	_binocular_mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fps = _label(self, "", 17, ACTIVE)
-	_fps.position = Vector2(40, 33)
+	_fps.position = Vector2(40, 210)
+	_fps.z_index = 1
+	_fps.add_theme_color_override(&"font_shadow_color", Color("#101922"))
+	_fps.add_theme_constant_override(&"shadow_offset_x", 1)
+	_fps.add_theme_constant_override(&"shadow_offset_y", 2)
 	_fps.hide()
 	var phase := _card(Vector2(0.5, 0), Vector2(-264, 30), 528, AMBER)
 	_phase = _label(phase, "", 25, INK)
@@ -87,11 +103,12 @@ func _ready() -> void:
 	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_weather = _label(phase, "", 14, AMBER)
 	_weather.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var score_panel := _card(Vector2(1, 0), Vector2(-255, 30), 219, AMBER)
+	var score_panel := _card(Vector2.ZERO, Vector2(36, 30), 219, AMBER)
 	_label(score_panel, "БОЕВЫЕ ОЧКИ", 15, AMBER)
 	_score = _label(score_panel, "", 28, INK)
 	_label(score_panel, "КОМАНДНЫЕ ОЧКИ", 15, ACTIVE)
 	_command_score = _label(score_panel, "", 28, INK)
+	_build_kill_feed()
 	_build_operator_status()
 	var hints := _card(Vector2(0.5, 1), Vector2(-300, -146), 600)
 	_context = _label(hints, "", 20, INK)
@@ -102,8 +119,33 @@ func _ready() -> void:
 	_tuning = AsterTuningPanel.new()
 	add_child(_tuning)
 	_tuning.setup(game, self)
+	_command_panel = AsterCommandPanel.new()
+	add_child(_command_panel)
+	_command_panel.setup(game, self)
 	_build_damage_vignette()
 	_update()
+
+func _build_kill_feed() -> void:
+	_kill_feed = VBoxContainer.new()
+	_kill_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_kill_feed)
+	_kill_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_kill_feed.offset_left = -502
+	_kill_feed.offset_right = -36
+	_kill_feed.offset_top = 30
+	_kill_feed.offset_bottom = 30
+	_kill_feed.add_theme_constant_override(&"separation", 5)
+	for index in range(KILL_FEED_LIMIT):
+		var row := KillRow.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_theme_font_size_override(&"font_size", 18)
+		row.add_theme_color_override(&"font_color", INK)
+		_outline(row)
+		_kill_feed.add_child(row)
+		row.hide()
+		_kill_rows.append(row)
+	_kill_feed.hide()
 
 func _build_operator_status() -> void:
 	_respawns = _label(self, "", 18, INK)
@@ -170,7 +212,34 @@ func post_notice(content: String) -> void:
 	if _events.size() > _event_lines.size():
 		_events.pop_back()
 
-func report_kill(reward: Vector2i, bonus: int) -> void:
+func report_kill(reward: Vector2i, bonus: Vector2i, kind: AsterBug.Kind, source: Node3D) -> void:
+	var killer := "Среда"
+	if source is AsterPlayer:
+		killer = "Игрок"
+		_report_player_kill(reward)
+	elif source is AsterTurret:
+		killer = "Т-%d / %d %s" % [source.tuning.type + 1, source.site.ordinal, AsterTurretTuning.TITLES[source.tuning.type].get_slice(" ", 1)]
+	elif source is AsterDreadnought:
+		killer = "Т-5 / %d Дредноут" % source.ordinal
+	elif source is AsterOrbitalStrike:
+		killer = "Флотилия"
+	var row: KillRow = _kill_rows.pop_back()
+	row.text = "%s → %s" % [killer, BUG_NAMES[kind]]
+	row.left = NOTICE_TIME
+	row.show()
+	_kill_rows.push_front(row)
+	_kill_feed.move_child(row, 0)
+	_kill_feed.show()
+	if bonus != Vector2i.ZERO:
+		if _bonus_left < 2.1:
+			_bonus_points = Vector2i.ZERO
+			_bonus_kills = 0
+		_bonus_points += bonus
+		_bonus_kills += game.balance.kill_bonus_interval
+		_bonus_line.text = "БОНУС ЗА %d УБИЙСТВ    +%d БО  ·  +%d КО" % [_bonus_kills, _bonus_points.x, _bonus_points.y]
+		_bonus_left = 2.6
+
+func _report_player_kill(reward: Vector2i) -> void:
 	if _kill_group_left <= 0.0:
 		_kill_count = 0
 		_kill_reward = Vector2i.ZERO
@@ -180,14 +249,6 @@ func report_kill(reward: Vector2i, bonus: int) -> void:
 	var entry := "ЖУК УНИЧТОЖЕН" if _kill_count == 1 else "УНИЧТОЖЕНО ×%d" % _kill_count
 	_kill_line.text = "%s    +%d БО · +%d КО" % [entry, _kill_reward.x, _kill_reward.y]
 	_kill_left = 2.25
-	if bonus > 0:
-		if _bonus_left < 2.1:
-			_bonus_points = 0
-			_bonus_kills = 0
-		_bonus_points += bonus
-		_bonus_kills += game.balance.kill_bonus_interval
-		_bonus_line.text = "БОНУС ЗА %d УБИЙСТВ    +%d БО" % [_bonus_kills, _bonus_points]
-		_bonus_left = 2.6
 
 func show_work(building: bool, progress: float, area: bool) -> void:
 	var percent := 100 if progress >= 1.0 else clampi(floori(progress * 100.0), 1, 99)
@@ -199,6 +260,14 @@ func _update_feed(delta: float) -> void:
 	_feed.visible = not (game.paused or game.lost or game.tuning_open) and game.player.alive
 	if game.paused:
 		return
+	var has_kill := false
+	for row in _kill_rows:
+		row.left = maxf(0.0, row.left - delta)
+		row.visible = row.left > 0.0
+		if row.visible:
+			has_kill = true
+			row.modulate.a = minf(row.left / NOTICE_FADE, 1.0)
+	_kill_feed.visible = has_kill
 	_kill_group_left -= delta
 	_kill_left -= delta
 	_bonus_left -= delta
@@ -295,38 +364,37 @@ func _make_overlay() -> void:
 	_overlay.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 650
+	panel.custom_minimum_size.x = 800
 	panel.add_theme_stylebox_override(&"panel", _style(Color("#172333"), FRAME, 1, 0, 36))
 	center.add_child(panel)
 	var options := VBoxContainer.new()
-	options.add_theme_constant_override(&"separation", 18)
+	options.add_theme_constant_override(&"separation", 13)
 	panel.add_child(options)
 	_label(options, "АСТЕР  /  ФОРПОСТ", 17, ACTIVE)
 	_menu_title = _label(options, "", 51, INK)
 	_menu_detail = _label(options, "", 24, AMBER)
-	_menu_controls = _label(options, "WASD · Движение     Пробел · Прыжок\nCtrl · Присесть     Shift · Спринт вперёд\nМышь · Обзор     ПКМ · Прицеливание автоматом\nЛКМ · Стрельба или ремонт     E · Взаимодействие     Удерж. E · Обслуживание\n1 / 2 · Смена инструмента     5 · Бинокль (ЛКМ · зум)     R · Перезарядка\nL · Фонарик     F3 · Частота кадров     F11 · Полный экран", 21, MUTED)
-	_sensitivity_caption = _label(options, "Чувствительность мыши", 20, MUTED)
+	_settings_scroll = ScrollContainer.new()
+	_settings_scroll.custom_minimum_size.y = 565
+	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_settings_scroll.follow_focus = true
+	options.add_child(_settings_scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override(&"separation", 12)
+	_settings_scroll.add_child(content)
+	_menu_controls = _label(content, "WASD · Движение     Пробел · Прыжок\nCtrl · Присесть     Shift · Спринт вперёд\nМышь · Обзор     ПКМ · Прицеливание автоматом\nЛКМ · Стрельба или ремонт     E · Взаимодействие     Удерж. E · Обслуживание\n1 / 2 · Смена инструмента     5 · Бинокль (ЛКМ · зум)     R · Перезарядка\nL · Фонарик     F3 · Статистика рендера     F11 · Полный экран", 21, MUTED)
+	_sensitivity_caption = _label(content, "Чувствительность мыши", 20, MUTED)
 	_sensitivity = HSlider.new()
 	_sensitivity.min_value = 0.0006
 	_sensitivity.max_value = 0.008
 	_sensitivity.step = 0.00005
 	_sensitivity.value = game.player.sensitivity
 	_sensitivity.value_changed.connect(_change_sensitivity)
-	options.add_child(_sensitivity)
-	_view_distance_caption = _label(options, "Дальность прорисовки   ·   %d м" % AsterSettings.view_distance, 20, MUTED)
-	_view_distance = HSlider.new()
-	_view_distance.min_value = AsterSettings.MIN_VIEW_DISTANCE
-	_view_distance.max_value = AsterSettings.MAX_VIEW_DISTANCE
-	_view_distance.step = AsterSettings.VIEW_DISTANCE_STEP
-	_view_distance.value = AsterSettings.view_distance
-	_view_distance.value_changed.connect(_change_view_distance)
-	_view_distance.drag_ended.connect(func(changed: bool) -> void:
-		if changed:
-			AsterSettings.save()
-	)
-	options.add_child(_view_distance)
-	_graphics_options = AsterSettings.graphics_controls(options, game.apply_graphics)
-	_barrage_options = AsterSettings.barrage_controls(options)
+	content.add_child(_sensitivity)
+	_graphics_options = AsterSettings.graphics_controls(content, game.apply_graphics, game.daylight.render_sample)
+	_view_distance = _graphics_options.view_distance_slider
+	_sound_options = AsterSettings.sound_controls(content)
+	_barrage_options = AsterSettings.barrage_controls(content)
 	_resume = _button(options, "Продолжить")
 	_resume.pressed.connect(func() -> void: game.set_paused(false))
 	_restart = _button(options, "Начать заново")
@@ -339,11 +407,6 @@ func _change_sensitivity(value: float) -> void:
 	game.player.sensitivity = value
 	AsterSettings.sensitivity = value
 	_sensitivity_caption.text = "Чувствительность мыши   ·   %d%%" % roundi(value / 0.00255 * 100.0)
-
-func _change_view_distance(value: float) -> void:
-	AsterSettings.view_distance = roundi(value)
-	game.apply_view_distance()
-	_view_distance_caption.text = "Дальность прорисовки   ·   %d м" % AsterSettings.view_distance
 
 func _button(parent: Control, text: String) -> Button:
 	var button := Button.new()
@@ -358,23 +421,20 @@ func _button(parent: Control, text: String) -> Button:
 	return button
 
 func show_tuning(value: bool) -> void:
-	if value:
-		_tuning.show_menu()
-	else:
+	if not value:
 		_tuning.hide()
+		_command_panel.hide()
+	elif game.terminal_page == AsterTuningPanel.Page.COMMANDER:
+		_command_panel.show_menu()
+	else:
+		_tuning.show_menu()
 
 func show_pause(value: bool) -> void:
 	_overlay.visible = value
 	if value:
 		_menu_title.text = "Пауза"
 		_menu_detail.text = "Esc · Вернуться к обороне"
-		_menu_controls.show()
-		_sensitivity.show()
-		_sensitivity_caption.show()
-		_view_distance.show()
-		_view_distance_caption.show()
-		_graphics_options.show()
-		_barrage_options.show()
+		_settings_scroll.show()
 		_resume.show()
 		_restart.hide()
 		_resume.grab_focus()
@@ -383,19 +443,21 @@ func show_loss() -> void:
 	_overlay.show()
 	_menu_title.text = "Форпост потерян"
 	_menu_detail.text = "%s\nОборона: %s  ·  Уничтожено: %d" % [game.loss_reason, _time_label(game.assault.elapsed), game.kills]
-	_menu_controls.hide()
-	_sensitivity.hide()
-	_sensitivity_caption.hide()
-	_view_distance.hide()
-	_view_distance_caption.hide()
-	_graphics_options.hide()
-	_barrage_options.hide()
+	_settings_scroll.hide()
 	_resume.hide()
 	_restart.show()
 	_restart.grab_focus()
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo:
+	if not event is InputEventKey or not event.pressed or event.echo or AsterSettings.display_pending(get_window()):
+		return
+	if event.keycode == KEY_F10 and game.toggle_audio_diagnostics():
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(game.audio_panel):
+		if event.keycode == KEY_ESCAPE:
+			game.close_audio_diagnostics()
+			get_viewport().set_input_as_handled()
 		return
 	match event.keycode:
 		KEY_ESCAPE:
@@ -407,17 +469,22 @@ func _input(event: InputEvent) -> void:
 				game.set_paused(not game.paused)
 		KEY_F3:
 			_fps.visible = not _fps.visible
+		KEY_F5:
+			game.set_test_funds()
 		KEY_F11:
-			var window := get_window()
-			var is_fullscreen := window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
-			AsterSettings.fullscreen = not is_fullscreen
-			AsterSettings.apply_display(window)
-			AsterSettings.save()
+			AsterSettings.toggle_display(get_window())
 		_:
 			return
 	get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
+	if _fps.visible:
+		var now := Time.get_ticks_usec()
+		if _last_frame_usec > 0:
+			_frame_ms = lerpf(_frame_ms, (now - _last_frame_usec) / 1000.0, .13)
+		_last_frame_usec = now
+	else:
+		_last_frame_usec = 0
 	_update_feed(delta)
 	var strength: float = game.player.damage_flash
 	_damage_vignette.visible = strength > 0.0 and not game.lost and not game.paused
@@ -431,11 +498,22 @@ func _process(delta: float) -> void:
 	_reticle_gap = lerpf(_reticle_gap, player.reticle_gap(), 1.0 - exp(-22.0 * delta))
 	queue_redraw()
 
+func _update_render_stats() -> void:
+	var window := get_window()
+	var screen := AsterDisplay.screen_id(window)
+	var frame := AsterSettings.frame_info(window, game.daylight.render_sample)
+	_fps.text = ("%d FPS  ·  %.1f мс\nМонитор %s  ·  HiDPI ×%.1f\nОкно %s  ·  Viewport %s\n3D %s  ·  %d%%\n%s  ·  %s\nПресет · %s") % [
+		Engine.get_frames_per_second(), _frame_ms,
+		AsterGraphics.size_text(AsterDisplay.screen_pixels(screen)), DisplayServer.screen_get_scale(screen),
+		AsterGraphics.size_text(window.size), AsterGraphics.size_text(frame.viewport),
+		AsterGraphics.size_text(frame.internal), frame.scale,
+		AsterGraphics.UPSCALE_TITLES[frame.upscale], AsterGraphics.AA_TITLES[frame.aa], AsterSettings.preset_title()]
+
 func _update() -> void:
 	var player: AsterPlayer = game.player
 	var assault: AsterAssault = game.assault
 	if _fps.visible:
-		_fps.text = "%d FPS" % Engine.get_frames_per_second()
+		_update_render_stats()
 	_phase.text = "%s   /   %s" % ["ПОРАЖЕНИЕ" if game.lost else "ОСАДА", _time_label(assault.elapsed)]
 	_phase.add_theme_color_override(&"font_color", AMBER if assault.pressure() >= 0.7 else INK)
 	_objective.text = "Уничтожено: %d   ·   На поле: %d/%d" % [game.kills, assault.enemies.size(), assault.active_cap()]
@@ -480,7 +558,7 @@ func _local_context(player: AsterPlayer) -> String:
 	var target := interaction.aimed
 	if player.tool == 2 and player.repair_tuning.upgrade_level(AsterRepairTuning.Path.AREA) > 0 and AsterEngineering.area_anchor(target) != null:
 		return "ЛКМ · Площадной ремонт"
-	if player.tool == 2 and (target is AsterStructure or target is AsterTurret or target is AsterEngineer):
+	if player.tool == 2 and (target is AsterStructure or target is AsterTurret or target is AsterEngineer or target is AsterAmmoDrone):
 		return "ЛКМ · Ремонт"
 	return interaction.action_hint()
 

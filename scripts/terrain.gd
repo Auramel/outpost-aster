@@ -43,6 +43,8 @@ const SCREEN_SITES := [
 	Vector2(10.8, 57.1), Vector2(30.7, 51.6), Vector2(50.3, 55.7),
 ]
 const RIDGE_MODELS := [&"canyon_ridge", &"canyon_spur", &"canyon_cut"]
+const APPROACH_SURFACE := preload("res://assets/art/canyon_approach.gdshader")
+const CANYON_SURFACE_BOUNDS := AABB(Vector3(-78, -2, 14), Vector3(156, 16, 97))
 const GROUND_STEP := 2.0
 const GROUND_RADIUS := 117
 const GROUND_TILE_STEPS := 39
@@ -53,6 +55,7 @@ const LANDING_EDGE := AsterStructure.WALL_DEPTH - AsterStructure.OUTER_FACE - 0.
 
 static var _ground_tiles: Array[ArrayMesh] = []
 static var _ground_collision: ConcavePolygonShape3D
+static var _approach_material: ShaderMaterial
 
 class TurretMounts:
 	var dragonflies := PackedVector3Array()
@@ -63,6 +66,7 @@ static func build(world: Node3D, mounts: TurretMounts) -> PackedVector3Array:
 	_sand(world)
 	_build_yard_deck(world)
 	_build_fortifications(world, mounts)
+	_build_night_lighting(world)
 	_build_screening_ridges(world)
 	_build_desert_dressing(world)
 	_build_eroded_outcrops(world)
@@ -119,24 +123,11 @@ static func _height_profile(x: float, z: float) -> float:
 static func _build_desert_dressing(world: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 16014
+	# Keep the existing foreground scatter after removing the old distant instances.
+	rng.state = -4674097202128815178
 	var dressing := Node3D.new()
 	dressing.name = "CanyonDressing"
 	world.add_child(dressing)
-	var ridge_batches: Array[Array] = [[], [], []]
-	for i in range(17):
-		var angle := (i / 16.0 - 0.5) * 2.99 + rng.randf_range(-0.029, 0.029)
-		var direction := Vector3(sin(angle), 0, cos(angle))
-		var distance := rng.randf_range(164.0, 220.0) / maxf(absf(direction.x), absf(direction.z))
-		var mass := 0.84 + 0.42 * pow(absf(sin(i * 0.89)), 2.0)
-		var size := Vector3(rng.randf_range(2.45, 3.48), rng.randf_range(1.23, 2.13), rng.randf_range(1.65, 3.2)) * mass
-		var center := direction * distance + Vector3.DOWN * 1.02
-		ridge_batches[i % 3].append(_scatter_transform(center, size, rng.randf_range(-0.65, 0.65)))
-		ridge_batches[(i + 1) % 3].append(_scatter_transform(center * 0.92 + direction.cross(Vector3.UP) * 10.4,
-			size * Vector3(0.79, 0.49, 1.02), rng.randf_range(-0.82, 0.82)))
-	for index in range(RIDGE_MODELS.size()):
-		var placements: Array[Transform3D] = []
-		placements.assign(ridge_batches[index])
-		AsterModels.scatter(dressing, RIDGE_MODELS[index], placements)
 
 	var shale: Array[Transform3D] = []
 	var rubble: Array[Transform3D] = []
@@ -181,15 +172,35 @@ static func _build_eroded_outcrops(world: Node3D) -> void:
 		var at := Vector3(position.x, surface_height(position.x, position.y) - 0.24, position.y)
 		var size := Vector3(rng.randf_range(1.55, 3.3), rng.randf_range(0.83, 1.53), rng.randf_range(1.34, 2.23))
 		var yaw := rng.randf_range(-PI, PI)
-		var rock := AsterModels.attach(outcrops, RIDGE_MODELS[rock_index % RIDGE_MODELS.size()], at,
-			Vector3(size.x * 0.23, size.y * 0.53, size.z * 0.33), false)
-		rock.rotation.y = yaw
+		var rock: MeshInstance3D
+		match rock_index:
+			0:
+				rock = _scanned_rock(outcrops, &"approach_boulder", at, Vector3(6.2, 5.5, 8.5), 1.32)
+			2:
+				rock = _scanned_rock(outcrops, &"approach_boulder", at, Vector3(7.5, 6.3, 5.7), -0.34)
+			_:
+				rock = AsterModels.attach(outcrops, RIDGE_MODELS[rock_index % RIDGE_MODELS.size()], at,
+					Vector3(size.x * 0.23, size.y * 0.53, size.z * 0.33), false)
+				rock.rotation.y = yaw
 		_rock_collision(rock, AsterArt.SOLID | AsterArt.SPAWN_SCREEN)
 		for step in range(3):
 			var x := at.x + rng.randf_range(-3.4, 3.4)
 			var z := at.z - rng.randf_range(2.8, 5.5)
 			scrub.append(_scatter_transform(Vector3(x, surface_height(x, z), z), Vector3.ONE * rng.randf_range(0.8, 1.66), rng.randf() * TAU))
 	AsterModels.scatter(world, &"scrub", scrub)
+
+static func _scanned_rock(parent: Node3D, model: StringName, foot: Vector3, size: Vector3, yaw: float) -> MeshInstance3D:
+	var rock := AsterModels.attach(parent, model, foot)
+	var bounds := rock.get_aabb()
+	rock.rotation.y = yaw
+	rock.scale = size / bounds.size
+	rock.position = foot - rock.basis * Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
+	rock.position.y -= 0.52
+	var stone := rock.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+	stone.albedo_color = Color(1.12, 1.04, 0.91) if model == &"approach_boulder" else Color(1.13, 1.00, 0.88)
+	stone.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	rock.material_override = stone
+	return rock
 
 static func _scatter_transform(at: Vector3, size: Vector3, yaw: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, yaw).scaled_local(size), at)
@@ -198,8 +209,6 @@ static func _build_screening_ridges(world: Node3D) -> void:
 	var ridge := Node3D.new()
 	ridge.name = "ScreeningRidges"
 	world.add_child(ridge)
-	var shapes := [0, 1, 2, 1, 0, 2]
-	var relief := [0.71, 0.42, 0.62, 0.64, 0.52, 0.72]
 	var talus: Array[Transform3D] = []
 	for index in range(SCREEN_SITES.size()):
 		var site: Vector2 = SCREEN_SITES[index]
@@ -207,9 +216,21 @@ static func _build_screening_ridges(world: Node3D) -> void:
 		for edge: Vector2 in [Vector2(-5.8, 0), Vector2(5.8, 0), Vector2(-3.5, -3.1), Vector2(3.5, 3.1)]:
 			rock_floor = minf(rock_floor, surface_height(site.x + edge.x, site.y + edge.y))
 		var center := Vector3(site.x, rock_floor - 0.47, site.y)
-		var size := Vector3(1.0, relief[index], 1.0)
-		var rock := AsterModels.attach(ridge, RIDGE_MODELS[shapes[index]], center, size)
-		rock.rotation.y = PI if index in [0, 2, 3] else 0.0
+		var rock: MeshInstance3D
+		match index:
+			0:
+				rock = _scanned_rock(ridge, &"flank_ledge", center + Vector3.LEFT * 1.5, Vector3(15.7, 9.6, 8.9), PI + .12)
+			1:
+				rock = _scanned_rock(ridge, &"scan_rock", center, Vector3(13.9, 6.8, 7.9), .59)
+			4:
+				rock = _scanned_rock(ridge, &"scan_rock", center, Vector3(15.9, 6.9, 8.1), PI - .58)
+			5:
+				rock = _scanned_rock(ridge, &"flank_ledge", center + Vector3.RIGHT * 1.4, Vector3(17.0, 8.3, 8.5), -.27)
+			_:
+				var profile := &"canyon_cut" if index == 2 else &"canyon_spur"
+				rock = AsterModels.attach(ridge, profile, center, Vector3(1.0, .62 if index == 2 else .64, 1.0))
+				rock.rotation.y = PI
+		rock.lod_bias = 0.72
 		_rock_collision(rock, AsterArt.SOLID | AsterArt.SPAWN_SCREEN)
 		for step in range(4):
 			var x := center.x + (-1.0 if index % 2 else 1.0) * (2.42 + step * 1.07)
@@ -263,6 +284,12 @@ static func _build_bastions(world: Node3D) -> void:
 		var shoulder := AsterModels.attach(approach, &"canyon_bastion", anchor, Vector3(1.10, 1, 1.14))
 		shoulder.rotation.y = side * -0.075
 		_rock_collision(shoulder, AsterArt.SOLID).set_meta(&"assault_rock", true)
+		# Close the shallow recess where the rear of the buttress meets the façade.
+		# The clear space between neighboring bastions stays wide enough to turn.
+		var infill := Vector3(6.05, 2.8, 2.82)
+		var abutment := Vector3(anchor.x, 1.39, FRONT_Z + 1.74)
+		AsterArt.box(approach, infill, abutment, AsterArt.CONCRETE).material_override = AsterModels.deck_finish()
+		AsterArt.collider(approach, infill, abutment, AsterArt.SOLID).set_meta(&"assault_rock", true)
 		var outward := shoulder.basis.z.normalized()
 		var foot := shoulder.transform * Vector3(0, 6.75, 0.16)
 		var mount := _wall_surface([shoulder], foot, outward, 4.0)
@@ -362,6 +389,91 @@ static func _fixture_beam(lamp: Node3D, glass: MeshInstance3D, offset: float, en
 	beam.shadow_bias = 0.07
 	lamp.add_child(beam)
 	AsterDaylight.fixture(beam, glass)
+
+static func task_light(parent: Node3D, at: Vector3, width: float, reach: float, energy: float, warm := false) -> void:
+	AsterArt.box(parent, Vector3(width + .12, .13, .25), at + Vector3.UP * .09, AsterArt.DARK)
+	var lens := AsterArt.box(parent, Vector3(width, .039, .17), at, AsterArt.PALE, true)
+	var lamp := OmniLight3D.new()
+	lamp.position = at + Vector3.DOWN * .11
+	lamp.light_color = Color("#ffe3b9") if warm else Color("#d4ebff")
+	lamp.light_energy = energy
+	lamp.omni_range = reach
+	parent.add_child(lamp)
+	AsterDaylight.fixture(lamp, lens)
+
+static func _build_night_lighting(world: Node3D) -> void:
+	var fixtures := Node3D.new()
+	fixtures.name = "BaseServiceLighting"
+	world.add_child(fixtures)
+	for side in [-1.0, 1.0]:
+		for z in [-8.0, -1.5, 4.8]:
+			floodlight(fixtures, Vector3(side * 12.74, 5.30, z), Vector3.LEFT * side,
+				Vector3(side * 4.3, .35, z + .5), 7.8, 19.0, 50.0, .82)
+			task_light(fixtures, Vector3(side * 12.77, 2.35, z + .4), 1.26, 7.9, 2.1, true)
+		for x in [3.9, 8.0, 11.65]:
+			var at := Vector3(side * x, AsterStructure.WALL_HEIGHT + .24, 9.18)
+			var post := AsterArt.box(fixtures, Vector3(.18, .58, .21), at + Vector3.UP * .045, AsterArt.DARK)
+			post.material_override = AsterModels.deck_finish()
+			headlight(fixtures, at + Vector3.UP * .32, at + Vector3(0, -.29, 1.62), 3.3, 3.5, 50.0, .58)
+			var fill := OmniLight3D.new()
+			fill.name = "ParapetDeckLight"
+			fill.position = at + Vector3(0, .74, .75)
+			fill.light_color = Color("#f0e6d5")
+			fill.light_energy = 2.75
+			fill.omni_range = 4.3
+			fill.omni_attenuation = 1.45
+			fixtures.add_child(fill)
+			AsterDaylight.fixture(fill)
+		for x in [17.9, 25.3, 34.8, 42.8]:
+			var at := Vector3(side * x, FLANK_ROOF_HEIGHT + 1.30, FRONT_Z - 3.91)
+			_roof_mast(fixtures, at, 8.4)
+		for x in [5.3, 11.6]:
+			for z in [-13.35, -20.75]:
+				_roof_mast(fixtures, Vector3(side * x, REAR_ROOF_HEIGHT + 1.40, z), 8.8)
+		_sky_searchlight(fixtures, Vector3(side * 10.5, REAR_ROOF_HEIGHT + 1.32, -17.82), side)
+	for z in [-31.0, -61.0]:
+		for x in [-63.0, -38.0, -13.0, 13.0, 38.0, 63.0]:
+			_roof_mast(fixtures, Vector3(x, 5.2, z - 3.6), 16.2, true)
+
+static func _roof_mast(parent: Node3D, at: Vector3, reach: float, warm := false) -> void:
+	var height := 5.2 if warm else 1.38
+	AsterArt.box(parent, Vector3(.14, height, .16), at - Vector3.UP * height * .5, AsterArt.METAL)
+	task_light(parent, at, .65 if warm else .45, reach, 5.4 if warm else 3.2, warm)
+
+static func _sky_searchlight(parent: Node3D, at: Vector3, side: float) -> void:
+	AsterArt.box(parent, Vector3(.81, 1.25, .76), at - Vector3.UP * .68, AsterArt.METAL)
+	var holder := Node3D.new()
+	holder.position = at
+	holder.rotation.z = side * .19
+	holder.rotation.x = -.12
+	parent.add_child(holder)
+	AsterArt.primitive(holder, "cylinder", Vector3(.75, .42, .75), Vector3.ZERO, AsterArt.DARK)
+	var lens := AsterArt.primitive(holder, "cylinder", Vector3(.60, .053, .60), Vector3.UP * .24, AsterArt.CYAN, true)
+	var light := SpotLight3D.new()
+	light.position.y = .27
+	light.rotation.x = PI * .5
+	light.light_energy = 7.0
+	light.light_color = Color("#c2dcff")
+	light.spot_range = 38.0
+	light.spot_angle = 6.5
+	holder.add_child(light)
+	AsterDaylight.fixture(light, lens)
+	var air := CylinderMesh.new()
+	air.height = 38.0
+	air.bottom_radius = .25
+	air.top_radius = 4.6
+	air.cap_top = false
+	air.cap_bottom = false
+	air.radial_segments = 24
+	var beam := MeshInstance3D.new()
+	beam.mesh = air
+	beam.position.z = -19.1
+	beam.rotation.x = -PI * .5
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://assets/art/searchlight_beam.gdshader")
+	beam.material_override = material
+	light.add_child(beam)
 
 static func cave_transform(index: int) -> Transform3D:
 	var site: Vector2 = CAVE_SITES[index]
@@ -769,17 +881,37 @@ static func _sand(world: Node3D) -> void:
 	for mesh in _ground_tiles:
 		var tile := MeshInstance3D.new()
 		tile.mesh = mesh
-		tile.material_override = AsterModels.floor_finish()
+		tile.material_override = _approach_finish() if mesh.get_aabb().intersects(CANYON_SURFACE_BOUNDS) else AsterModels.floor_finish()
 		tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		terrain.add_child(tile)
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "CanyonWalkableSurface"
+	floor_body.set_meta(&"audio_sand", true)
 	floor_body.collision_layer = AsterArt.SOLID
 	floor_body.collision_mask = 0
 	var collision := CollisionShape3D.new()
 	collision.shape = _ground_collision
 	floor_body.add_child(collision)
 	world.add_child(floor_body)
+
+static func _approach_finish() -> ShaderMaterial:
+	if _approach_material == null:
+		_approach_material = ShaderMaterial.new()
+		_approach_material.shader = APPROACH_SURFACE
+		var maps := {
+			&"basin_color": AsterModels.CANYON_GRAVEL,
+			&"basin_normal": AsterModels.CANYON_GRAVEL_NORMAL,
+			&"basin_roughness": AsterModels.CANYON_GRAVEL_ROUGHNESS,
+			&"grit_color": preload("res://assets/art/materials/approach/gravelly_sand_diff_2k.jpg"),
+			&"grit_normal": preload("res://assets/art/materials/approach/gravelly_sand_nor_gl_2k.png"),
+			&"grit_surface": preload("res://assets/art/materials/approach/gravelly_sand_arm_2k.jpg"),
+			&"stone_color": preload("res://assets/art/materials/approach/dry_riverbed_rock_diff_2k.jpg"),
+			&"stone_normal": preload("res://assets/art/materials/approach/dry_riverbed_rock_nor_gl_2k.png"),
+			&"stone_surface": preload("res://assets/art/materials/approach/dry_riverbed_rock_arm_2k.jpg"),
+		}
+		for parameter in maps:
+			_approach_material.set_shader_parameter(parameter, maps[parameter])
+	return _approach_material
 
 static func _bake_basin() -> void:
 	var stride := GROUND_RADIUS * 2 + 1

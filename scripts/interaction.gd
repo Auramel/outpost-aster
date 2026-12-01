@@ -37,7 +37,8 @@ func refresh() -> void:
 		aimed = hit.collider.get_meta(&"target")
 		aimed_point = hit.position
 	usable = null
-	var candidates: Array[Node3D] = [game.tuning_terminal, game.gate, game.core, game.command_lift.upper_door]
+	var candidates: Array[Node3D] = [game.gate, game.core, game.command_lift.upper_door]
+	candidates.append_array(game.terminals)
 	if aimed in candidates and can_reach(aimed):
 		usable = aimed
 		return
@@ -53,7 +54,7 @@ func refresh() -> void:
 func anchor(node: Node3D) -> Vector3:
 	if node is AsterTurret:
 		return node.service_position()
-	if node == game.tuning_terminal:
+	if node in game.terminals:
 		return node.to_global(Vector3(0, 1.12, 0.46))
 	return node.global_position + Vector3.UP * 1.08
 
@@ -64,9 +65,8 @@ func can_reach(node: Node3D) -> bool:
 	var point := anchor(node)
 	if point.distance_to(from) > game.balance.use_range:
 		return false
-	if node is AsterTurret:
-		if not node.site.has_manual_access() or absf(player.global_position.y - node.global_position.y) > 1.52:
-			return false
+	if node is AsterTurret and absf(player.global_position.y - node.global_position.y) > 1.52:
+		return false
 	var obstruction := AsterArt.ray(player.get_world_3d(), from, point, AsterArt.SOLID)
 	return obstruction.is_empty() or ((node == game.gate or node == game.core) and obstruction.collider.get_meta(&"target", false) == node)
 
@@ -84,31 +84,30 @@ func cancel() -> void:
 func _finish() -> void:
 	var target := _pending
 	cancel()
-	if target == game.tuning_terminal:
-		game.set_tuning(true)
-	elif target == game.gate and game.gate.toggle_gate():
-		game.sound.play(&"lock")
+	if target in game.terminals:
+		game.set_tuning(true, game.terminals.find(target))
+	elif target == game.gate:
+		game.gate.toggle_gate()
 	elif target == game.core or target == game.command_lift.upper_door:
-		if game.command_lift.travel(player, target == game.core):
-			game.sound.play(&"lock")
+		game.command_lift.travel(player, target == game.core)
 
 func action_hint() -> String:
 	if aimed is AsterTurretSite:
 		if is_instance_valid(aimed.turret):
-			return "%s  ·  Обслуживают КСМ" % aimed.title if not aimed.has_manual_access() else "%s  ·  ЛКМ (ремкомплект) · Обслуживание" % aimed.title
+			return "%s  ·  2 · Ремкомплект" % aimed.title
 		if aimed.building:
 			var action := "Ожидает восстановления опоры"
 			if aimed.can_build():
-				action = "ЛКМ (ремкомплект) · Строить" if aimed.has_manual_access() else "Строят КСМ"
+				action = "ЛКМ · Строить" if player.tool == 2 else "2 · Ремкомплект"
 			return "%s  ·  %d%%  ·  %s" % [aimed.title, floori(aimed.progress * 100.0), action]
 		return "%s  ·  База → Строительство" % aimed.title
-	if aimed is AsterEngineer:
+	if aimed is AsterEngineer or aimed is AsterAmmoDrone:
 		return "%s  ·  Прочность %d/%d" % [aimed.title, ceili(aimed.hp), ceili(aimed.max_hp)]
 	if aimed == game.supply:
 		var stock: int = game.warehouse.stock(AsterSupply.Ammo.RIFLE)
 		return "Склад · Патроны автомата: %d" % stock if stock > 0 else "Склад · Патроны автомата закончились"
-	if usable == game.tuning_terminal:
-		return "E · Терминал управления"
+	if usable in game.terminals:
+		return "E · %s" % game.TERMINAL_TITLES[game.terminals.find(usable)]
 	if usable == game.gate:
 		return "E · Управление воротами"
 	if usable == game.core:
@@ -119,6 +118,8 @@ func action_hint() -> String:
 		var condition := ""
 		if aimed.reload_left > 0.0:
 			condition = "  ·  Перезарядка %.1f с" % aimed.reload_left
+		elif aimed.hp < aimed.max_hp and player.tool != 2:
+			condition = "  ·  2 · Ремкомплект"
 		elif game.warehouse.stock(aimed.tuning.type) == 0:
 			condition = "  ·  Склад пуст"
 		return "%s  ·  Боезапас %d/%d%s" % [aimed.title, aimed.rounds, aimed.capacity(), condition]

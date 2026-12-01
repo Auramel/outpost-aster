@@ -10,6 +10,9 @@ const RELOAD_GRIP := Vector3(-0.099, -0.254, -0.276)
 const SIGHT_HEIGHT := 0.211
 const AIM_POSITION := Vector3(0, -SIGHT_HEIGHT, -0.61)
 const MUZZLE := Vector3(0, 0.027, -0.998)
+const BOLT_SEAT := Vector3(0.155, 0.050, -0.062)
+const BOLT_CYCLE := 0.092
+const MUZZLE_FLASH_SIZE := Vector3(1.42, 1.46, 1.32)
 const EJECTION_PORT := Vector3(0.155, 0.049, -0.049)
 const REPAIR_TIP := Vector3(0, 0.028, -0.53)
 const WEAPON_CLEARANCE := .13
@@ -60,6 +63,9 @@ var _weapon_sweep := PhysicsShapeQueryParameters3D.new()
 var _weapon_retract := 0.0
 var _rifle := Node3D.new()
 var _repair_tool := Node3D.new()
+var _bolt: MeshInstance3D
+var _bolt_left := 0.0
+var _flash_size := 1.0
 var _rifle_magazine: MeshInstance3D
 var _support_hand: MeshInstance3D
 var _gun_flash: MeshInstance3D
@@ -108,9 +114,9 @@ func setup(game: Node, spawn: Vector3) -> void:
 	# Keep the spotlight's tip beyond the camera's near plane for clustered light culling.
 	flashlight.position.z = -0.16
 	flashlight.light_color = Color("#ecf3ff")
-	flashlight.light_energy = 8.0
+	flashlight.light_energy = 9.2
 	flashlight.spot_range = 34.0
-	flashlight.spot_angle = 25.0
+	flashlight.spot_angle = 35.0
 	flashlight.spot_angle_attenuation = 1.45
 	flashlight.light_cull_mask &= ~AsterModels.VIEWMODEL_LAYER
 	flashlight.shadow_caster_mask &= ~AsterModels.VIEWMODEL_LAYER
@@ -131,6 +137,8 @@ func _build_tools() -> void:
 	_weapon_slot.add_child(_rifle)
 	_weapon_slot.add_child(_repair_tool)
 	AsterModels.attach(_rifle, &"carbine", Vector3.ZERO, Vector3.ONE, false).layers = AsterModels.VIEWMODEL_LAYER
+	_bolt = AsterModels.attach(_rifle, &"carbine_bolt", BOLT_SEAT, Vector3.ONE, false)
+	_bolt.layers = AsterModels.VIEWMODEL_LAYER
 	_rifle_magazine = AsterModels.attach(_rifle, &"carbine_magazine", MAGAZINE_SEAT, Vector3.ONE, false)
 	_rifle_magazine.layers = AsterModels.VIEWMODEL_LAYER
 	_support_hand = AsterModels.attach(_rifle, &"carbine_support", SUPPORT_GRIP, Vector3.ONE, false)
@@ -153,7 +161,7 @@ func _build_tools() -> void:
 	_gun_flash.layers = AsterModels.VIEWMODEL_LAYER
 	_gun_flash.hide()
 	_flash_light = OmniLight3D.new()
-	_flash_light.position = MUZZLE
+	_flash_light.position = MUZZLE + Vector3.FORWARD * .14
 	_flash_light.light_color = Color("#ffc18a")
 	_flash_light.light_energy = 1.8
 	_flash_light.omni_range = 1.65
@@ -184,10 +192,13 @@ func _operator_upgraded(path: int, _level: int) -> void:
 	if alive:
 		hp = clampf(hp + max_hp - previous, 0.0, max_hp)
 
+var _fall_audible := false
+var _exertion := 0.0
+
 func _physics_process(delta: float) -> void:
 	if not alive or not input_enabled or _game.lost:
 		return
-	var using_terminal: bool = _game.tuning_open
+	var using_terminal: bool = _game.tuning_open or _game.audio_panel != null
 	var buttons := _combat_mouse_buttons()
 	var firing := (buttons & MOUSE_BUTTON_MASK_LEFT) != 0
 	var aiming := (buttons & MOUSE_BUTTON_MASK_RIGHT) != 0
@@ -201,11 +212,24 @@ func _physics_process(delta: float) -> void:
 	var speed := move_speed()
 	velocity.x = move_toward(velocity.x, direction.x * speed, 34.0 * delta)
 	velocity.z = move_toward(velocity.z, direction.z * speed, 34.0 * delta)
-	if not using_terminal and Input.is_action_just_pressed(&"jump") and is_on_floor() and not crouching:
+	var was_grounded := is_on_floor()
+	if not using_terminal and Input.is_action_just_pressed(&"jump") and was_grounded and not crouching:
 		velocity.y = _balance.jump_speed
+		_game.sound.play(&"player_jump")
 	elif not is_on_floor():
 		velocity.y -= 18.0 * delta
+	var drop := -velocity.y
 	move_and_slide()
+	if not was_grounded and is_on_floor():
+		if drop > 2.0:
+			_game.sound.land(_foot_surface(), clampf((drop - 2.0) / 8.0, 0.0, 1.0))
+		_fall_audible = false
+	elif not is_on_floor() and drop > 5.2 and not _fall_audible:
+		_fall_audible = true
+		_game.sound.play(&"player_fall")
+	_exertion = move_toward(_exertion, 1.0 if sprinting and axis.length_squared() > 0.1 else 0.0, delta * (0.50 if sprinting else 0.30))
+	if _exertion > 0.38:
+		_game.sound.play(&"breath", 0.45 + _exertion * 0.48)
 	_update_footsteps()
 	damage_flash = maxf(0.0, damage_flash - delta * 1.65)
 	hit_flash = maxf(0.0, hit_flash - delta)
@@ -214,6 +238,11 @@ func _physics_process(delta: float) -> void:
 	_firing_visual = maxf(0.0, _firing_visual - delta)
 	_gun_flash.visible = _firing_visual > 0.0
 	_flash_light.visible = _gun_flash.visible
+	if _gun_flash.visible:
+		var flash_strength := _firing_visual / 0.058
+		_gun_flash.scale = MUZZLE_FLASH_SIZE * _flash_size * lerpf(0.62, 1.0, flash_strength)
+		_flash_light.light_energy = 3.6 * flash_strength * flash_strength
+	_bolt_left = maxf(0.0, _bolt_left - delta)
 	_recoil = move_toward(_recoil, 0.0, delta * 0.64)
 	_set_view_kick(move_toward(_view_kick, 0.0, delta * 0.24))
 	_jolt = move_toward(_jolt, 0.0, delta * 0.12)
@@ -225,6 +254,7 @@ func _physics_process(delta: float) -> void:
 		reserve += _game.warehouse.take(AsterSupply.Ammo.RIFLE, _balance.rifle_reserve - reserve)
 	if reload_left > 0.0:
 		_advance_reload(delta)
+	_update_bolt()
 	if using_terminal:
 		return
 	if Input.is_action_just_pressed(&"flashlight"):
@@ -271,11 +301,14 @@ func _update_footsteps() -> void:
 	if _step_remaining > 0.0:
 		return
 	_step_remaining += 1.85 if crouching else (3.10 if sprinting else 2.45)
+	_game.sound.step(_foot_surface(), -7.0 if crouching else (2.5 if sprinting else 0.0))
+	if not crouching:
+		_game.sound.play(&"gear", 1.0 if sprinting else 0.57)
+
+func _foot_surface() -> int:
 	var foot := global_position
 	var hit := AsterArt.ray(get_world_3d(), foot + Vector3.UP * 0.24, foot - Vector3.UP * 0.44, AsterArt.SOLID | AsterArt.ACCESS)
-	var surface: CollisionObject3D = hit.get("collider")
-	var on_deck := surface != null and bool(surface.get_meta(&"footstep_deck", false))
-	_game.sound.step(on_deck, -7.0 if crouching else (2.5 if sprinting else 0.0))
+	return AsterSound.surface(hit.get("collider"))
 
 func _update_stance(delta: float, axis: Vector2, using_mouse: bool) -> void:
 	var wants_crouch := Input.is_action_pressed(&"crouch")
@@ -356,6 +389,14 @@ func _pose_reload(progress: float) -> float:
 	_support_hand.rotation = Vector3(-0.20, -0.42, 0.49) * grip
 	return tilt
 
+func _update_bolt() -> void:
+	var age := BOLT_CYCLE - _bolt_left
+	var stroke := smoothstep(0.0, .013, age) * (1.0 - smoothstep(.024, BOLT_CYCLE, age))
+	if reload_left > 0.0:
+		var progress := 1.0 - reload_left / _reload_duration
+		stroke = maxf(stroke, smoothstep(.80, .875, progress) * (1.0 - smoothstep(.89, .99, progress)))
+	_bolt.position.z = BOLT_SEAT.z + stroke * .075
+
 func _set_view_kick(value: float) -> void:
 	var resting_pitch := eye.rotation.x - _view_kick
 	eye.rotation.x = clampf(resting_pitch + value, -1.51, 1.51)
@@ -435,13 +476,16 @@ func fire_rifle() -> void:
 			_game.sound.play(&"empty")
 		return
 	magazine -= 1
+	_bolt_left = BOLT_CYCLE
 	_shot_timer += 1.0 / rifle_tuning.stat(AsterRifleTuning.Path.RATE)
 	var from := eye.global_position
 	var origin := _rifle.to_global(MUZZLE)
 	var muzzle_clear := AsterArt.ray(get_world_3d(), from, origin, WEAPON_COVER).is_empty()
 	if muzzle_clear:
 		_firing_visual = 0.058
-		_gun_flash.scale = Vector3.ONE * randf_range(0.84, 1.16)
+		_flash_size = randf_range(0.86, 1.14)
+		_gun_flash.scale = MUZZLE_FLASH_SIZE * _flash_size
+		_flash_light.light_energy = 3.6
 		_gun_flash.show()
 		_flash_light.show()
 		_game.effects.muzzle_gas(origin, -_rifle.global_basis.z, false)
@@ -457,7 +501,7 @@ func fire_rifle() -> void:
 		origin = from
 		direction = view_direction
 	var port := _rifle.to_global(EJECTION_PORT)
-	_game.fire_round(origin, direction, _balance.rifle_range, rifle_tuning.stat(AsterRifleTuning.Path.DAMAGE), false, port, _rifle.global_basis.x)
+	_game.fire_round(origin, direction, _balance.rifle_range, rifle_tuning.stat(AsterRifleTuning.Path.DAMAGE), false, port, _rifle.global_basis.x, AsterTurretTuning.Type.THRESHER, self)
 	var kick_scale := 1.0 - rifle_tuning.stat(AsterRifleTuning.Path.RECOIL)
 	_recoil = minf(_recoil + 0.068 * kick_scale, 0.14 * kick_scale)
 	_set_view_kick(minf(_view_kick + lerpf(0.022, 0.015, aim_amount) * kick_scale, 0.046 * kick_scale))
@@ -502,8 +546,10 @@ func damage(amount: float, penetration := 0.0) -> void:
 	var received := AsterDamage.after_armor(amount, armor, penetration)
 	hp = maxf(0.0, hp - received)
 	damage_flash = maxf(damage_flash, lerpf(0.64, 1.0, clampf(received / 30.0, 0.0, 1.0)))
-	_game.sound.player_damage(received)
-	if hp == 0.0:
+	if hp > 0.0:
+		_game.sound.player_damage(received)
+	else:
+		_game.sound.play(&"player_death")
 		alive = false
 		clear_aim()
 		interaction.cancel()
@@ -533,9 +579,13 @@ func respawn(spawn: Vector3, initial := false) -> void:
 	alive = true
 	reload_left = 0.0
 	_step_remaining = 0.70
+	_fall_audible = false
+	_exertion = 0.0
 	_shot_timer = 0.0
 	_recoil = 0.0
 	_firing_visual = 0.0
+	_bolt_left = 0.0
+	_update_bolt()
 	clear_aim()
 	damage_flash = 0.0
 	hit_flash = 0.0

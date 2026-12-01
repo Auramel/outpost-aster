@@ -11,12 +11,13 @@ const Path = AsterTurretTuning.Path
 const Stinger = AsterTurretTuning.StingerPath
 const Bulba = AsterTurretTuning.BulbaPath
 const MODEL_PARTS := [
-	[&"turret_base", &"turret_head", &"turret_emitters"],
-	[&"stinger_base", &"stinger_head", &"stinger_barrel"],
-	[&"dragonfly_base", &"dragonfly_head", &"dragonfly_guns"],
-	[&"bulba_base", &"bulba_head", &"bulba_pods"],
+	[&"turret_base", &"turret_head", &"thresher_mount", &"thresher_cartridge", &"thresher_wreck"],
+	[&"stinger_base", &"stinger_head", &"stinger_barrel", &"stinger_cartridge", &"stinger_wreck"],
+	[&"dragonfly_base", &"dragonfly_head", &"dragonfly_guns", &"dragonfly_cartridge", &"dragonfly_wreck"],
+	[&"bulba_base", &"bulba_head", &"bulba_pods", &"bulba_cartridge", &"bulba_wreck"],
 ]
-
+const HEAD_HEIGHTS := [0.79, 0.97, 1.04, 0.97]
+const REST_ELEVATIONS := [0.0, 0.0, 15.0, 56.0]
 var title: String
 var hp: float
 var max_hp: float
@@ -29,7 +30,7 @@ var direct_ramp := false
 var facing := Vector3.BACK
 var target: Node3D
 var shots_fired := 0
-var drone: AsterAmmoDrone
+var delivery_drone: AsterAmmoDrone
 var reload_left := 0.0
 var _reload_rounds := 0
 var tuning: AsterTurretTuning
@@ -40,10 +41,16 @@ var _elevation := Node3D.new()
 var _carriage := Node3D.new()
 var _kit: AsterTurretKit
 var _cartridge: MeshInstance3D
-var _specialist_modules: Dictionary[int, Node3D] = {}
-var _payload_beacon: Node3D
+var _stinger_magazine: Node3D
+var _stinger_muzzle: Node3D
+var _drive_until_still := 0.0
+var _drive_motion := false
+var _special_magazine: MeshInstance3D
+var _salvo_sequencers: Array[Node3D] = []
+var _specialist_parts: Array[MeshInstance3D] = []
 var _base_model: MeshInstance3D
 var _kick := 0.0
+var _barrels: Array[MeshInstance3D] = []
 var _complete := Node3D.new()
 var _wreck := Node3D.new()
 var _damage_light: MeshInstance3D
@@ -72,136 +79,102 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 		facing = wall.outward
 		if is_instance_valid(wall.turret_bay_cover):
 			_tracking_exclusions.append(wall.turret_bay_cover.get_rid())
-	max_hp = base_health(_balance, tuning.type)
+	max_hp = site.fortified_health()
 	hp = max_hp
+	_game.fortification_tuning.upgraded.connect(_upgrade_fortification)
 	rounds = capacity()
 	add_child(_complete)
 	add_child(_wreck)
 	_complete.add_child(_head)
-	_head.position.y = [0.79, 0.97, 1.04, 0.97][tuning.type]
+	_head.position.y = HEAD_HEIGHTS[tuning.type]
 	_head.add_child(_elevation)
-	if tuning.type == Type.BULBA:
-		_elevation.rotation.x = deg_to_rad(56.0)
-	elif tuning.type == Type.DRAGONFLY:
-		_elevation.rotation.x = deg_to_rad(15.0)
+	_elevation.rotation_degrees.x = REST_ELEVATIONS[tuning.type]
 	_head.rotation.y = atan2(-facing.x, -facing.z)
 	var parts: Array = MODEL_PARTS[tuning.type]
-	_base_model = AsterModels.attach(self, parts[0])
-	AsterModels.attach(_head, parts[1])
 	_elevation.add_child(_carriage)
-	AsterModels.attach(_carriage, parts[2])
+	_base_model = AsterTurretMeshes.attach(self, tuning.type, parts[0])
+	var head_model := AsterTurretMeshes.attach(_head, tuning.type, parts[1])
+	var weapon := AsterTurretMeshes.attach(_carriage, tuning.type, parts[2])
 	if tuning.type == Type.THRESHER:
+		_barrels.append(AsterTurretMeshes.attach(_carriage, Type.THRESHER, &"thresher_left"))
+		_barrels.append(AsterTurretMeshes.attach(_carriage, Type.THRESHER, &"thresher_right"))
 		if is_instance_valid(wall) and wall.is_outwork:
 			_fire_cover = AsterArt.collider(self, Vector3(1.54, 1.18, 1.68), Vector3(0, .76, -.04), AsterArt.TURRET_FIRE_COVER)
 			_tracking_exclusions.append(_fire_cover.get_rid())
 			_muzzle_exclusions.append(_fire_cover.get_rid())
 		_kit = AsterTurretKit.new()
-		_kit.setup(_head, _carriage, _complete)
+		_kit.setup(_head, _complete, _base_model, head_model, weapon, _barrels)
 		_kit.update_rank(AsterTurretKit.DRONE_DOCK, 0, AsterTurretTuning.MAX_LEVEL)
-		_damage_light = AsterModels.attach(_head, &"turret_damage_light")
-		_damage_heavy = AsterModels.attach(_head, &"turret_damage_heavy")
-		AsterTerrain.headlight(_elevation, Vector3(0, 0.17, -0.71), Vector3(0, 0.0, -8), 2.15, 10.5, 23.0, 0.30)
+		_damage_light = AsterTurretMeshes.attach(_head, Type.THRESHER, &"turret_damage_light")
+		_damage_heavy = AsterTurretMeshes.attach(_head, Type.THRESHER, &"turret_damage_heavy")
+		AsterTerrain.headlight(_elevation, Vector3(0, 0.065, -0.46), Vector3(0, 0.0, -8), 2.15, 10.5, 23.0, 0.17)
 		AsterArt.collider(self, Vector3(1.74, 1.55, 1.61), Vector3(0, 0.73, 0), AsterArt.TARGET, self, true)
 	else:
-		_cartridge = AsterModels.attach(_head, &"turret_cartridge", Vector3(0, -0.18, 0.62), Vector3(0.84, 0.84, 0.84))
+		_stinger_magazine = Node3D.new() if tuning.type == Type.STINGER else null
+		var magazine_pivot := _head
+		if _stinger_magazine != null:
+			_head.add_child(_stinger_magazine)
+			magazine_pivot = _stinger_magazine
+			AsterTurretMeshes.attach(_elevation, Type.STINGER, &"stinger_breech")
+			_stinger_muzzle = Marker3D.new()
+			_stinger_muzzle.position = STINGER_MUZZLE
+			_carriage.add_child(_stinger_muzzle)
+		var family: String = AsterTurretMeshes.FLEET[tuning.type]
+		var optic := AsterTurretMeshes.attach(_head, tuning.type, StringName(family + "_optic"))
+		_cartridge = AsterTurretMeshes.attach(magazine_pivot, tuning.type, StringName(family + "_supply"),
+			Vector3(0, 0.02, 0.74))
+		_specialist_parts.assign([head_model, weapon, optic, _cartridge, _base_model])
 		AsterArt.collider(self, Vector3(1.86, 1.71, 1.72), Vector3(0, 0.85, 0), AsterArt.TARGET, self, true)
 		if not is_instance_valid(wall) and position.y < 1.0:
 			AsterArt.collider(self, Vector3(1.74, 0.50, 1.62), Vector3(0, 0.25, 0), AsterArt.SOLID, self)
+	if _kit != null:
+		_game.drone_tuning.visual_rank_changed.connect(_show_drone_dock)
+		_show_drone_dock(AsterDroneTuning.Path.RELOAD, _game.drone_tuning.visual_rank(AsterDroneTuning.Path.RELOAD))
 	tuning.visual_rank_changed.connect(_show_upgrade)
 	for path in range(tuning.path_count()):
 		var rank := tuning.visual_rank(path)
 		if rank > 0.0:
 			_show_upgrade(path, rank)
-	AsterModels.attach(_wreck, &"turret_wreck")
+	AsterTurretMeshes.attach(_wreck, tuning.type, parts[4])
 	_wreck.hide()
 	_refresh_visual()
 
-func setup_drone(station: Node3D, index: int, warehouse: AsterSupply, upgrades: AsterDroneTuning) -> void:
-	drone = AsterAmmoDrone.new()
-	add_child(drone)
-	drone.setup(self, station, index, warehouse, upgrades)
+func _show_drone_dock(path: int, rank: float) -> void:
+	if path == AsterDroneTuning.Path.RELOAD:
+		_kit.update_rank(AsterTurretKit.DRONE_DOCK, rank, AsterTuning.MAX_LEVEL)
 
 func _show_upgrade(path: int, rank: float) -> void:
 	if path == Path.SPECIAL_AMMO:
 		var payload: AsterTurretTuning.Payload = AsterTurretTuning.SPECIAL_PAYLOADS[tuning.type]
-		if _payload_beacon == null:
-			_payload_beacon = Node3D.new()
-			_payload_beacon.name = "ActivePayload"
-			_head.add_child(_payload_beacon)
-			for side: float in [-1.0, 1.0]:
-				var x := 0.82 if tuning.type == Type.THRESHER else 0.96
-				var grip := AsterArt.box(_payload_beacon, Vector3(0.18, 0.21, 0.54), Vector3(x * side, 0.27, 0.33), AsterArt.DARK)
-				grip.rotation.z = side * 0.16
-				AsterArt.box(grip, Vector3(0.034, 0.099, 0.42), Vector3(0.102 * side, 0.016, 0), AsterTurretTuning.PAYLOAD_COLORS[payload], true)
-				AsterArt.box(grip, Vector3(0.13, 0.022, 0.30), Vector3(0, 0.111, 0), AsterTurretTuning.PAYLOAD_COLORS[payload], true)
-		AsterTuning.reveal_piece(_payload_beacon, rank)
 		if _kit != null:
 			_kit.mark_special_ammo(payload, rank)
 		else:
+			if _special_magazine == null:
+				var name := StringName(AsterTurretMeshes.FILES[tuning.type] + "_payload")
+				_special_magazine = AsterTurretMeshes.attach(_cartridge, tuning.type, name)
+			AsterTuning.reveal_piece(_special_magazine, rank)
 			AsterTurretKit.mark_cartridge(_cartridge, payload, rank)
 	elif _kit != null:
 		_kit.update_rank(path, rank, AsterTurretTuning.MAX_LEVEL)
 		if path == Path.CAPACITY:
 			_kit.set_loaded(has_box, float(rounds) / capacity())
-	else:
-		if not _specialist_modules.has(path):
-			_build_specialist_module(path)
-		var module := _specialist_modules[path]
-		if tuning.type == Type.BULBA and path == Bulba.SALVO_SIZE:
-			for index in range(module.get_child_count()):
-				AsterTuning.reveal_piece(module.get_child(index), rank - index)
-		else:
-			var size := lerpf(0.34, 0.87 + 0.05 * rank, smoothstep(0.0, 1.0, rank))
-			module.scale = Vector3(1.0, size, size)
+	elif tuning.type == Type.BULBA and path == Bulba.SALVO_SIZE:
+		_show_salvo_sequencers(rank)
+	elif path < _specialist_parts.size():
+		var piece := _specialist_parts[path]
+		AsterTurretMeshes.set_rank(piece, tuning.type, floori(rank))
 
-func _build_specialist_module(path: int) -> void:
-	var module := Node3D.new()
-	_specialist_modules[path] = module
-	var muzzle: Vector3 = [STINGER_MUZZLE, DRAGONFLY_MUZZLE, BULBA_MUZZLE][tuning.type - 1]
-	match path:
-		Path.RATE:
-			_head.add_child(module)
-			module.position = Vector3(0.0, 0.25, 0.56) if tuning.type == Type.BULBA else Vector3(0.0, 0.25, -0.17)
-			for side: float in [-1.0, 1.0]:
-				AsterModels.attach(module, &"carbine_chamber", Vector3(0.52 * side, 0, 0.11), Vector3(1.2, 2.05, 2.5))
-				if tuning.type == Type.STINGER:
-					AsterArt.box(module, Vector3(0.16, 0.026, 0.21), Vector3(side * 0.52, 0.12, 0.13), AsterArt.AMBER)
-		Path.DAMAGE:
-			_carriage.add_child(module)
-			module.position = Vector3(0, muzzle.y, muzzle.z + 0.42)
-			var sockets := [0.0] if tuning.type == Type.STINGER else [-muzzle.x, muzzle.x]
-			var collar := &"repair_splitter" if tuning.type == Type.BULBA else &"repair_focus"
-			for x: float in sockets:
-				AsterModels.attach(module, collar, Vector3(x, 0, 0), Vector3(1.55, 1.55, 1.28))
-		Path.RANGE:
-			_head.add_child(module)
-			module.position = Vector3(0.0, 0.56, -0.25)
-			AsterModels.attach(module, &"repair_focus", Vector3(0, 0.08, 0), Vector3(1.60, 1.85, 1.90))
-		Path.CAPACITY:
-			_head.add_child(module)
-			module.position = Vector3(0.0, -0.19, 0.62)
-			for side: float in [-1.0, 1.0]:
-				AsterModels.attach(module, &"turret_cartridge", Vector3(0.44 * side, 0, 0), Vector3(0.60, 0.76, 0.79))
-		Path.STABILITY:
-			if tuning.type == Type.BULBA:
-				_carriage.add_child(module)
-				module.position = Vector3(0, 0.38, 0.11)
-				for side: float in [-1.0, 1.0]:
-					AsterModels.attach(module, &"repair_splitter", Vector3(side * 0.46, 0, 0), Vector3(1.15, 1.25, 1.6))
-			else:
-				_complete.add_child(module)
-				module.position = Vector3(0.0, 0.43, 0.03)
-				for side: float in [-1.0, 1.0]:
-					AsterModels.attach(module, &"stinger_base", Vector3(0.56 * side, 0, 0), Vector3(0.31, 0.47, 0.36))
-		Bulba.SALVO_SIZE:
-			_head.add_child(module)
-			var count := tuning.level_cap(path)
-			for index in range(count):
-				var reserve := Node3D.new()
-				module.add_child(reserve)
-				reserve.position = Vector3((-1.0 if index % 2 == 0 else 1.0) * 0.84, 0.17, 0.49 + 0.22 * floorf(index / 2.0))
-				AsterModels.attach(reserve, &"turret_cartridge", Vector3.ZERO, Vector3(0.54, 0.58, 0.74))
-				AsterArt.box(reserve, Vector3(0.15, 0.025, 0.06), Vector3(0, 0.17, 0.02), AsterArt.AMBER)
+func _show_salvo_sequencers(rank: float) -> void:
+	if _salvo_sequencers.is_empty():
+		for side: float in [-1, 1]:
+			var sequencer := Node3D.new()
+			sequencer.position = Vector3(side * 0.61, 0.43, 0.43)
+			_carriage.add_child(sequencer)
+			AsterArt.box(sequencer, Vector3(0.24, 0.085, 0.19), Vector3.ZERO, AsterArt.DARK)
+			AsterArt.box(sequencer, Vector3(0.13, 0.023, 0.11), Vector3(0, 0.052, 0), AsterArt.AMBER, true)
+			_salvo_sequencers.append(sequencer)
+	for index in range(_salvo_sequencers.size()):
+		AsterTuning.reveal_piece(_salvo_sequencers[index], rank - index)
 
 func capacity() -> int:
 	return roundi(tuning.stat(AsterTurretTuning.Path.CAPACITY))
@@ -214,7 +187,8 @@ func start_drone_reload(amount: int) -> int:
 		return 0
 	_reload_rounds = clampi(capacity() - rounds, 0, amount)
 	if _reload_rounds > 0:
-		reload_left = drone.upgrades.reload_time(float(_reload_rounds) / capacity())
+		reload_left = _game.drone_tuning.reload_time(float(_reload_rounds) / capacity())
+		_game.sound.emit_event(&"turret_reload", service_position(), 1.0, 1.0, Vector3.ZERO, self)
 	return _reload_rounds
 
 func _advance_reload(delta: float) -> void:
@@ -226,8 +200,7 @@ func _advance_reload(delta: float) -> void:
 		has_box = true
 		rounds = mini(capacity(), rounds + _reload_rounds)
 		_reload_rounds = 0
-		drone.flights_completed += 1
-		_game.sound.play_service(&"turret_seat", service_position())
+		_game.sound.play_service(&"turret_seat", service_position(), self)
 
 func attack_position() -> Vector3:
 	return global_position + Vector3.UP * 0.58
@@ -245,15 +218,28 @@ func ready_to_fire() -> bool:
 func _mount_ready() -> bool:
 	return not is_instance_valid(wall) or wall.supports_turret()
 
+func _upgrade_fortification(path: int, _level: int) -> void:
+	if path != AsterFortificationTuning.Path.HP:
+		return
+	var previous := max_hp
+	max_hp = site.fortified_health()
+	if hp > 0.0 and not rebuilding:
+		hp += max_hp - previous
+
 func damage(amount: float, penetration := 0.0) -> void:
 	if hp <= 0.0 or amount <= 0.0:
 		return
-	var armor: float = _game.balance.turret_armor
+	var armor: float = _game.fortification_tuning.turret_armor()
 	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, armor, penetration))
 	if hp == 0.0:
 		destroy()
+	else:
+		_game.sound.emit_event(&"structure_crack", attack_position(), 0.70, 1.2, Vector3.ZERO, self)
 
 func destroy() -> void:
+	if not rebuilding:
+		_game.sound.emit_event(&"machine_break", attack_position(), 1.0, 1.0, Vector3.ZERO, self)
+		_game.sound.end_motion(AsterSound.emitter_key(self))
 	hp = 0.0
 	rebuilding = true
 	if _fire_cover != null:
@@ -262,8 +248,8 @@ func destroy() -> void:
 	rounds = 0
 	reload_left = 0.0
 	_reload_rounds = 0
-	if is_instance_valid(drone):
-		drone.stand_down()
+	if is_instance_valid(delivery_drone):
+		delivery_drone.cancel_delivery()
 	target = null
 	_salvo_left = 0
 	_salvo_started = false
@@ -278,6 +264,7 @@ func repair(amount: float) -> bool:
 	hp = minf(max_hp, hp + amount)
 	if rebuilding and hp >= max_hp:
 		rebuilding = false
+		_game.sound.emit_event(&"work_done", service_position(), 1.0, 1.0, Vector3.ZERO, self)
 		if _fire_cover != null:
 			_fire_cover.set_deferred(&"collision_layer", AsterArt.TURRET_FIRE_COVER)
 		_wreck.hide()
@@ -291,19 +278,26 @@ func _refresh_visual() -> void:
 		_damage_light.visible = hp < max_hp * 0.83
 		_damage_heavy.visible = hp < max_hp * 0.46
 	else:
-		_cartridge.visible = has_box
-		var feed := _specialist_modules.get(Path.CAPACITY) as Node3D
-		if feed != null:
-			feed.visible = has_box
+		if _stinger_magazine != null:
+			_stinger_magazine.visible = has_box
+		else:
+			_cartridge.visible = has_box
 
 func tick(delta: float, enemies: Array) -> void:
+	_drive_until_still = maxf(0.0, _drive_until_still - delta)
+	if _drive_motion and _drive_until_still <= 0.0:
+		_drive_motion = false
+		_game.sound.emit_event(&"servo_stop", _elevation.global_position, 1.0, 1.0, Vector3.ZERO, self)
+		_game.sound.end_motion(AsterSound.emitter_key(self))
 	_shot_timer = maxf(-delta, _shot_timer - delta)
 	_kick = maxf(0.0, _kick - delta * 2.6)
 	_carriage.position.z = _kick
 	_carriage.rotation.x = _kick * 0.56
+	for index in range(_barrels.size()):
+		var travel := _barrels[index].position.z
+		if travel > 0.0:
+			_set_barrel_travel(index, move_toward(travel, 0.0, delta * 1.12))
 	_advance_reload(delta)
-	if is_instance_valid(drone):
-		drone.tick(delta)
 	_refresh_visual()
 	if not ready_to_fire():
 		if _salvo_left > 0:
@@ -339,8 +333,18 @@ func tick(delta: float, enemies: Array) -> void:
 	var pitch := asin(direction.y)
 	var turn_speed: float = _balance.turret_turn_speed * [1.0, 0.50, 1.47, 0.68][tuning.type]
 	var tolerance := 0.055 if tuning.type == Type.STINGER else 0.16
-	_head.rotation.y = rotate_toward(_head.rotation.y, yaw, turn_speed * delta)
-	_elevation.rotation.x = move_toward(_elevation.rotation.x, pitch, turn_speed * delta)
+	var old_yaw := _head.rotation.y
+	var old_pitch := _elevation.rotation.x
+	_head.rotation.y = rotate_toward(old_yaw, yaw, turn_speed * delta)
+	_elevation.rotation.x = move_toward(old_pitch, pitch, turn_speed * delta)
+	var travel := absf(angle_difference(old_yaw, _head.rotation.y)) + absf(old_pitch - _elevation.rotation.x)
+	if travel > 0.0025:
+		if not _drive_motion:
+			_game.sound.emit_event(&"servo_start", _elevation.global_position, 1.0, 1.0, Vector3.ZERO, self)
+		_drive_motion = true
+		_drive_until_still = 0.13
+		var drive_load := clampf(travel / maxf(turn_speed * delta, 0.001), 0.08, 1.0)
+		_game.sound.mechanism(AsterAudioCatalog.TURRET_SERVOS[tuning.type], self, 0, _elevation.global_position, 0.44 + drive_load * 0.50, 0.89 + drive_load * 0.21)
 	if _shot_timer > 0.0 or absf(angle_difference(_head.rotation.y, yaw)) > tolerance or absf(_elevation.rotation.x - pitch) > tolerance:
 		return
 	if indirect:
@@ -367,8 +371,14 @@ func tick(delta: float, enemies: Array) -> void:
 	if tuning.type == Type.DRAGONFLY:
 		port = Vector3(side * 0.98, 0.22, -0.03)
 	_shot_timer += 1.0 / tuning.firing_rate()
-	_game.fire_round(tip, aim, detection + 3.0, tuning.stat(Path.DAMAGE), true, _carriage.to_global(port), _carriage.global_basis.x * side, tuning.type)
+	_game.audio_contact(target.kind)
+	_game.fire_round(tip, aim, detection + 3.0, tuning.stat(Path.DAMAGE), true, _carriage.to_global(port), _carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)))
 	_record_shot(steadiness, 0.058 if stinger else 0.13)
+	if tuning.type == Type.THRESHER:
+		_set_barrel_travel(0 if side < 0.0 else 1, lerpf(.052, .095, steadiness))
+
+func _set_barrel_travel(index: int, offset: float) -> void:
+	_barrels[index].position.z = offset
 
 func _launch_bulba(detection: float) -> void:
 	var side := 1.0 if shots_fired % 2 == 0 else -1.0
@@ -379,8 +389,10 @@ func _launch_bulba(detection: float) -> void:
 	if _game.daylight.storm_strength > 0.0 and _head.global_position.distance_squared_to(aim) > detection * detection:
 		_finish_bulba_salvo()
 		return
-	if not _game.fire_rocket(tip, aim, tuning.stat(Path.DAMAGE)):
+	if not _game.fire_rocket(tip, aim, tuning.stat(Path.DAMAGE), self, _carriage.to_global(_visual_muzzle(side))):
 		return
+	if is_instance_valid(target):
+		_game.audio_contact(target.kind)
 	_salvo_started = true
 	_salvo_left -= 1
 	_record_shot(1.0, 0.13)
@@ -395,6 +407,8 @@ func _finish_bulba_salvo() -> void:
 
 func _record_shot(steadiness: float, recoil: float) -> void:
 	rounds -= 1
+	if rounds == 0:
+		_game.sound.emit_event(&"turret_empty", service_position(), 1.0, 1.0, Vector3.ZERO, self)
 	shots_fired += 1
 	_kick = minf(_kick + recoil * steadiness, 0.21)
 	_carriage.position.z = _kick
@@ -412,6 +426,21 @@ func _muzzle(side: float) -> Vector3:
 			return Vector3(side * BULBA_MUZZLE.x + (0.12 if cell % 2 == 0 else -0.12), BULBA_MUZZLE.y - 0.24 * float(cell / 2), BULBA_MUZZLE.z)
 	return Vector3(side * MUZZLE.x, MUZZLE.y, MUZZLE.z)
 
+func _visual_muzzle(side: float) -> Vector3:
+	# Presentation follows the hollow tubes. The cover and ballistic origins
+	# remain in _muzzle() so the new silhouette cannot change hit outcomes.
+	match tuning.type:
+		Type.THRESHER:
+			var travel := _barrels[0 if side < 0.0 else 1].position.z
+			return Vector3(side * 0.11914, MUZZLE.y, -1.529395 + travel)
+		Type.DRAGONFLY:
+			var upper := (shots_fired / 2) % 2 == 1
+			return Vector3(side * DRAGONFLY_MUZZLE.x, 0.44 if upper else 0.12, -1.63 if upper else -1.69)
+		Type.BULBA:
+			var cell := (shots_fired / 2) % 6
+			return Vector3(side * BULBA_MUZZLE.x + 0.208 * (cell % 3 - 1), 0.132 + (0.121 if cell >= 3 else -0.121), BULBA_MUZZLE.z)
+	return STINGER_MUZZLE
+
 func _clear_shot_path(world: World3D, pivot: Vector3, tip: Vector3, point: Vector3) -> bool:
 	const COVER := AsterArt.SOLID | AsterArt.TURRET_FIRE_COVER
 	return (AsterArt.ray(world, pivot, tip, COVER, false, _tracking_exclusions).is_empty()
@@ -419,6 +448,13 @@ func _clear_shot_path(world: World3D, pivot: Vector3, tip: Vector3, point: Vecto
 
 func detection_range() -> float:
 	return _game.daylight.turret_detection_range(tuning.stat(Path.RANGE))
+
+func sees(point: Vector3) -> bool:
+	if hp <= 0.0 or rebuilding:
+		return false
+	var origin := _head.global_position
+	return origin.distance_squared_to(point) <= detection_range() ** 2 \
+		and AsterArt.ray(get_world_3d(), origin, point, AsterArt.SOLID | AsterArt.TURRET_FIRE_COVER, false, _tracking_exclusions).is_empty()
 
 func _find_enemy(enemies: Array, pivot: Vector3) -> AsterBug:
 	var selected: AsterBug

@@ -1,5 +1,7 @@
 shader_type sky;
 
+#include "res://assets/art/canyon_air.gdshaderinc"
+
 uniform sampler2D panorama : source_color, filter_linear, repeat_enable;
 uniform vec3 sunward = vec3(1.0, 0.0, 0.0);
 uniform float sunlight = 1.0;
@@ -29,6 +31,9 @@ void sky() {
 	vec3 sky_color = mix(night, sample_color, daylight);
 	sky_color += sunset * horizon * vec3(0.43, 0.18, 0.056) * (0.41 + 1.10 * pow(sun_angle, 5.0));
 	sky_color += vec3(1.0, 0.67, 0.32) * (pow(sun_angle, 24500.0) * 20.0 + pow(sun_angle, 620.0) * 0.52) * sunlight;
-	vec3 dust = mix(vec3(0.003, 0.0023, 0.0017), vec3(0.53, 0.33, 0.19), daylight);
-	COLOR = mix(sky_color, dust * (0.66 + 0.34 * horizon), dust_storm * 0.80);
+	// Scattering is denser across the canyon floor and thins toward the zenith.
+	float low_dust = 1.0 - smoothstep(0.06, 0.45, altitude);
+	vec3 dust = canyon_dust(altitude, daylight);
+	float dusty_air = (0.55 + 0.44 * low_dust) * dust_storm;
+	COLOR = mix(sky_color, dust, dusty_air);
 }

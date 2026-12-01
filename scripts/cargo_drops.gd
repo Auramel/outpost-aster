@@ -6,6 +6,10 @@ var _warehouse: AsterSupply
 var _extension_crates: Array[MeshInstance3D] = []
 var _display: Label3D
 var _cruiser := Node3D.new()
+var _fleet := Node3D.new()
+var _hulls: Array[StandardMaterial3D] = []
+var _night := false
+const ORBIT_DRAW_DISTANCE := 720.0
 var _courier := Node3D.new()
 var _crate: MeshInstance3D
 var _jets: Array[Sprite3D] = []
@@ -20,7 +24,7 @@ var _return_left := 0.0
 func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 	_game = game
 	_warehouse = warehouse
-	_build_cruiser(station.global_position + Vector3(16, 93, 56))
+	_build_fleet(station.global_position + Vector3(66, 390, 253))
 	_release = _cruiser.to_global(Vector3(0, -3.05, 5.2))
 	_landing = station.to_global(AsterOutpost.WAREHOUSE_LANDING)
 	_unload_at = station.to_global(Vector3(0.36, 0.37, 0.76))
@@ -47,13 +51,44 @@ func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 	_warehouse.visual_rank_changed.connect(_show_rack)
 	_warehouse.shipment_arrived.connect(_depart)
 
-func _build_cruiser(at: Vector3) -> void:
+func _build_fleet(at: Vector3) -> void:
+	_fleet.name = "OrbitalFormation"
+	add_child(_fleet)
+	_fleet.global_position = at
 	_cruiser.name = "AsterOrbitalCruiser"
-	add_child(_cruiser)
-	_cruiser.global_position = at
+	_fleet.add_child(_cruiser)
 	_cruiser.rotation = Vector3(0.24, -1.04, 0.29)
-	_cruiser.scale = Vector3.ONE * 1.27
-	AsterModels.attach(_cruiser, &"orbital_cruiser", Vector3.ZERO, Vector3.ONE, false)
+	_cruiser.scale = Vector3.ONE * 1.55
+	_fit_orbital_hull(AsterModels.attach(_cruiser, &"orbital_cruiser", Vector3.ZERO, Vector3.ONE, false))
+	for offset: Vector3 in [Vector3(-60, 18, 21), Vector3(79, 12, -11)]:
+		var escort := AsterModels.attach(_fleet, &"orbital_escort", offset, Vector3.ONE * 1.34, false)
+		escort.rotation = Vector3(.11, -.82, .18)
+		_fit_orbital_hull(escort)
+	var carrier := AsterModels.attach(_fleet, &"orbital_carrier", Vector3(-136, 29, -28), Vector3.ONE * 1.50, false)
+	carrier.rotation = Vector3(.18, -.97, .23)
+	_fit_orbital_hull(carrier)
+	var distant := AsterModels.attach(_fleet, &"orbital_escort", Vector3(126, 53, -61), Vector3.ONE * 1.11, false)
+	distant.rotation = Vector3(.13, -.88, .21)
+	_fit_orbital_hull(distant)
+
+func orbital_origin(index: int) -> Vector3:
+	if index % 3 == 0:
+		return _release
+	var escort := _fleet.get_child(1 + index % 2) as Node3D
+	return escort.to_global(Vector3(0, -2.0, 3.7))
+
+func _fit_orbital_hull(ship: MeshInstance3D) -> void:
+	for surface in range(ship.mesh.get_surface_count()):
+		var finish := ship.mesh.surface_get_material(surface).duplicate() as StandardMaterial3D
+		finish.disable_fog = true
+		finish.disable_receive_shadows = true
+		finish.metallic *= .63
+		if not finish.emission_enabled:
+			finish.emission_enabled = true
+			finish.emission = finish.albedo_color.lerp(Color("#657893"), .28)
+			finish.emission_energy_multiplier = .23
+			_hulls.append(finish)
+		ship.set_surface_override_material(surface, finish)
 
 func _show_rack(path: int, rank: float) -> void:
 	if path != AsterSupply.Path.CAPACITY:
@@ -87,15 +122,22 @@ func _arrive() -> void:
 	for jet in _jets:
 		jet.hide()
 	_game.dust.impact(_landing)
-	_game.sound.artillery(_landing, 0.54)
+	_game.sound.end_motion(AsterSound.emitter_key(self))
+	_game.sound.emit_event(&"cargo_land", _landing)
 
 func _depart(_kind: int, _quantity: int) -> void:
 	_arrive()
+	_game.sound.emit_event(&"drone_load", _unload_at, 1.05, 0.75)
 	_crate.hide()
 	_shipment = null
 	_return_left = AsterSupply.RETURN_TIME
 
 func tick(delta: float) -> void:
+	_fleet.visible = _game.daylight.storm_strength < .71
+	if _night != _game.daylight.dark:
+		_night = _game.daylight.dark
+		for hull in _hulls:
+			hull.emission_energy_multiplier = .14 if _night else .23
 	if _return_left > 0.0:
 		_return_left = maxf(0.0, _return_left - delta)
 		if _return_left > 0.0:
@@ -140,6 +182,8 @@ func _fly(progress: float, inbound: bool, delta: float) -> void:
 	else:
 		var descent := smoothstep(0.0, 1.0, (approach - 0.64) / 0.36)
 		next = overhead.lerp(_landing, descent)
+	var velocity := (next - _courier.global_position) / maxf(delta, 0.001)
+	_game.sound.motion(&"cargo_flight", AsterSound.emitter_key(self), next, 0.78, 0.89 + minf(velocity.length() / 200.0, 0.24), velocity)
 	var movement := AsterArt.horizontal(next - _courier.global_position)
 	var yaw := atan2(-movement.x, -movement.z) if movement.length_squared() > 0.001 else PI
 	_courier.rotation.y = rotate_toward(_courier.rotation.y, yaw, delta * 3.9)

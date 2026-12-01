@@ -11,7 +11,6 @@ var _drop_site := Vector3.ZERO
 var _scan_left := 0.0
 var _grips: Array[Node3D] = []
 var _grips_disabled := false
-var _sac_glow: MeshInstance3D
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	super.setup(game, enemy_kind, formation_offset)
@@ -32,22 +31,26 @@ func _build_hitbox() -> void:
 
 func _build_shell() -> void:
 	var small := kind == Kind.KAMIKAZE
-	_shell = AsterModels.attach(_look, &"kamikaze_shell" if small else &"transporter_shell")
+	_shell = _new_part(_look, &"Body", &"kamikaze_shell" if small else &"transporter_shell")
+	_build_jaws()
+	if small:
+		_build_flight_legs()
 	_tail.position = Vector3(0, 0.60, 0.36) if small else Vector3(0, 0.64, 0.91)
 	_look.add_child(_tail)
-	var abdomen := AsterModels.attach(_tail, &"kamikaze_sac" if small else &"transporter_tail")
+	var abdomen := _new_part(_tail, &"Tail", &"kamikaze_sac" if small else &"transporter_tail",
+		Vector3.ZERO, Vector3.ONE, true, &"kamikaze_sac" if small else &"")
 	if small:
 		_register_organ(Zone.SAC, _balance.sac_hp, [abdomen])
-		_sac_glow = AsterArt.primitive(_tail, "orb", Vector3(0.32, 0.29, 0.46), Vector3(0, -0.08, 0.12), Color("#ff9653"), true)
 	for side: float in [-1.0, 1.0]:
 		var wing := Node3D.new()
 		wing.position = Vector3(side * (0.20 if small else 0.39), 0.76 if small else 0.95, -0.14)
 		_look.add_child(wing)
 		_wings.append(wing)
 		var size := 0.76 if small else 1.64
-		var forewing := AsterModels.attach(wing, &"flyer_wing", Vector3.ZERO, Vector3(side * size, size, size), false)
-		var hindwing := AsterModels.attach(wing, &"flyer_wing", Vector3(0.0, -0.065, 0.33),
-			Vector3(side * size * 0.77, size * 0.86, size * 0.79), false)
+		var forewing := _new_part(wing, &"WingPrimary", &"flyer_wing", Vector3.ZERO, Vector3(side * size, size, size),
+			false, &"flyer_wing")
+		var hindwing := _new_part(wing, &"WingTrailing", &"hindwing", Vector3(0.0, -0.065, 0.33),
+			Vector3(side * size * 0.77, size * 0.86, size * 0.79), false, &"flyer_wing")
 		hindwing.rotation.y = -side * 0.48
 		var strength := _balance.kamikaze_wing_hp if small else _balance.transporter_wing_hp
 		_register_organ(Zone.WING, strength, [forewing, hindwing])
@@ -57,7 +60,9 @@ func _build_shell() -> void:
 				grip.position = Vector3(side * 0.43, 0.51, depth)
 				_look.add_child(grip)
 				_grips.append(grip)
-				var claw := AsterModels.attach(grip, &"transporter_grip", Vector3.ZERO, Vector3(side, 1, 1))
+				var module := &"GripFore" if depth < 0 else &"GripRear"
+				var claw := _new_part(grip, module, &"transporter_grip", Vector3.ZERO, Vector3(side, 1, 1),
+					true, &"transporter_grip")
 				_register_organ(Zone.GRIP, _balance.grip_hp, [claw])
 
 func _organ_hit(organ: Organ) -> void:
@@ -165,6 +170,7 @@ func _pick_up(delta: float) -> void:
 	var clear := _clear_to(passenger_point)
 	if offset.length_squared() < 0.90 and clear:
 		_passenger.begin_carry()
+		_game.sound.emit_event(&"carry_grab", passenger_point)
 		_drop_site = _choose_drop_site()
 		return
 	if AsterArt.horizontal(offset).length_squared() > 13.0 or not clear:
@@ -207,6 +213,7 @@ func _release(stun: float) -> void:
 		return
 	if _passenger.hp > 0.0 and _passenger.state == &"carried":
 		var momentum := AsterArt.horizontal(velocity).limit_length(3.1) if stun > 1.0 else Vector3.ZERO
+		_game.sound.emit_event(&"carry_drop", _passenger.hit_point(), 0.80)
 		_passenger.release_from_transport(momentum, stun)
 	else:
 		_passenger.transport = null
@@ -216,7 +223,8 @@ func _on_death() -> void:
 	if kind == Kind.KAMIKAZE:
 		var point := hit_point()
 		_game.effects.kamikaze_impact(point, _balance.kamikaze_radius)
-		_game.sound.artillery(point, 1.22)
+		_game.sound.emit_event(&"kamikaze_blast", point)
+		_game.audio_contact(kind)
 		_game.bug_blast(point, _balance.kamikaze_damage, _balance.kamikaze_radius, false, _balance.kamikaze_penetration)
 		_look.hide()
 	else:
@@ -227,7 +235,6 @@ func _update_pose(delta: float) -> void:
 	if kind == Kind.KAMIKAZE:
 		var pulse := 1.0 + sin(_phase * 2.8) * 0.055 + (0.07 if state == &"dive" else 0.0)
 		_tail.scale = Vector3.ONE * pulse
-		_sac_glow.scale = Vector3(0.32, 0.29, 0.46) * (1.0 + (0.32 if state == &"dive" else 0.0))
 	else:
 		for index in range(_grips.size()):
 			var side := -1.0 if index < 2 else 1.0

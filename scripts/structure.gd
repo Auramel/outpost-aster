@@ -28,6 +28,7 @@ var max_hp: float
 var is_core: bool
 var is_gate := false
 var gate_open := false
+var _auto_close_left := 0.0
 var restoring := false
 var blocking := true
 var outward := Vector3.ZERO
@@ -51,6 +52,8 @@ var _cladding: Array[MeshInstance3D] = []
 var _gate_lights: Array[MeshInstance3D] = []
 var _fortification: AsterFortificationTuning
 var _fortification_kind: AsterFortificationTuning.Kind
+
+var audio: AsterSound
 
 func setup(settings: AsterBalance, label: String, direction: Vector3 = Vector3.ZERO, gate: bool = false, turret_bay: bool = false, firing_bay: bool = false, outwork := false) -> void:
 	_balance = settings
@@ -78,7 +81,11 @@ func setup(settings: AsterBalance, label: String, direction: Vector3 = Vector3.Z
 		_damage_visual.scale.y = ceiling / OUTWORK_HEIGHT
 	if not is_core:
 		_build_parapet(turret_bay, firing_bay)
-		if not is_outwork:
+		if is_outwork:
+			AsterModels.refinish_perimeter(_cladding.front())
+		else:
+			for mesh in _cladding:
+				AsterModels.refinish_perimeter(mesh)
 			_build_lanterns()
 	_refresh()
 
@@ -131,7 +138,9 @@ func _build_gate() -> void:
 	var half_width := WALL_LENGTH * 0.5
 	var lintel_size := Vector3(WALL_LENGTH - 0.018, 0.29 * WALL_SCALE, WALL_DEPTH)
 	var lintel_center := Vector3(0, WALL_HEIGHT - lintel_size.y * 0.5, WALL_CENTER)
-	var lintel := AsterArt.box(self, lintel_size, lintel_center, AsterArt.METAL)
+	# Keep the visual lintel below the turret platform where the decks overlap.
+	var deck_recess := Vector3.UP * 0.02
+	var lintel := AsterArt.box(self, lintel_size - deck_recess, lintel_center - deck_recess * 0.5, AsterArt.METAL)
 	lintel.material_override = AsterModels.deck_finish()
 	AsterArt.collider(self, lintel_size, lintel_center, AsterArt.SOLID, self).set_meta(&"footstep_deck", true)
 	for side: float in [-1, 1]:
@@ -151,7 +160,8 @@ func _build_gate() -> void:
 		leaf.add_child(collision)
 		_gate_leaves.append(leaf)
 	AsterArt.collider(self, Vector3(3.91, 0.40, 0.92), Vector3(0, 0.21, 0), AsterArt.TARGET, self, true)
-	AsterModels.attach(self, &"gate_frame", Vector3.ZERO, Vector3(1, 0.82 * WALL_SCALE, 1))
+	var frame := AsterModels.attach(self, &"gate_frame", Vector3.ZERO, Vector3(1, 0.82 * WALL_SCALE, 1))
+	AsterModels.refinish_perimeter(frame)
 	AsterModels.attach(_rubble, &"breach")
 	for side: float in [-1.0, 1.0]:
 		var pillar_x := side * (half_width - 0.13)
@@ -237,8 +247,14 @@ func damage(amount: float, penetration := 0.0) -> void:
 	if hp <= 0.0 or amount <= 0.0:
 		return
 	var armor := _fortification.stat_for(_fortification_kind, AsterFortificationTuning.Path.ARMOR)
+	var previous := hp
 	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, armor, penetration))
+	if audio and hp > 0.0 and ((previous > max_hp * 0.65 and hp <= max_hp * 0.65) or (previous > max_hp * 0.28 and hp <= max_hp * 0.28)):
+		audio.emit_event(&"structure_crack", global_position + Vector3.UP * 1.3, 1.08 if is_gate or is_core else 1.0, 1.0, Vector3.ZERO, self)
 	if hp == 0.0:
+		if audio:
+			audio.end_motion(AsterSound.emitter_key(self))
+			audio.emit_event(&"structure_break", global_position + Vector3.UP * 1.3, 1.16 if is_gate or is_core else 1.0, 1.0, Vector3.ZERO, self)
 		restoring = not is_core
 		gate_open = false
 		_gate_motion = 0.0
@@ -254,6 +270,8 @@ func repair(amount: float) -> bool:
 		return false
 	hp = minf(max_hp, hp + amount)
 	if hp == max_hp:
+		if audio:
+			audio.emit_event(&"work_done", global_position + Vector3.UP * 1.25, 1.0 if restoring else 0.65, 1.0, Vector3.ZERO, self)
 		restoring = false
 	_refresh()
 	return true
@@ -261,22 +279,36 @@ func repair(amount: float) -> bool:
 func supports_turret() -> bool:
 	return (blocking or (is_gate and (gate_open or _gate_motion != 0.0))) and hp >= max_hp * _balance.turret_foundation_fraction
 
-func tick(delta: float) -> void:
+func tick(delta: float) -> bool:
 	if is_gate and _gate_motion != 0.0:
+		var drive_point := global_position + Vector3.UP * 1.25
+		if audio:
+			audio.mechanism(&"gate_motor", self, 0, drive_point, 1.0, 0.94 if _gate_motion < 0.0 else 1.0)
 		if _gate_motion < 0.0 and not _volume_clear():
 			_gate_motion = 1.0
+			if audio:
+				audio.emit_event(&"gate_start", drive_point, 0.78, 1.0, Vector3.ZERO, self)
 		_gate_fraction = clampf(_gate_fraction + _gate_motion * delta / GATE_TRAVEL_TIME, 0.0, 1.0)
 		_place_gate_leaves()
 		if _gate_fraction == 0.0 or _gate_fraction == 1.0:
 			gate_open = _gate_fraction == 1.0
+			_auto_close_left = _balance.gate_auto_close_delay if gate_open else 0.0
 			_gate_motion = 0.0
+			if audio:
+				audio.end_motion(AsterSound.emitter_key(self))
+				audio.emit_event(&"gate_stop", drive_point, 1.0, 1.0, Vector3.ZERO, self)
 			_set_blocking(not gate_open)
 			_refresh()
+	elif gate_open:
+		_auto_close_left = maxf(0.0, _auto_close_left - delta)
+		if _auto_close_left == 0.0:
+			return toggle_gate()
 	elif not is_core and not gate_open and not blocking and hp >= max_hp * _balance.wall_collision_fraction and _volume_clear():
 		if is_gate:
 			_place_gate_leaves()
 		_set_blocking(true)
 		_refresh()
+	return false
 
 func _place_gate_leaves() -> void:
 	var slide := smoothstep(0.0, 1.0, _gate_fraction)
@@ -331,6 +363,8 @@ func toggle_gate() -> bool:
 	if gate_open and not _volume_clear():
 		return false
 	_gate_motion = -1.0 if gate_open else 1.0
+	if audio:
+		audio.emit_event(&"gate_start", global_position + Vector3.UP * 1.25, 1.0, 0.94 if gate_open else 1.0, Vector3.ZERO, self)
 	gate_open = false
 	_set_blocking(true)
 	_refresh()

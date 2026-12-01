@@ -3,9 +3,9 @@ extends Node3D
 
 const COUNT := 32
 const FLASH_SIZE := 64
+const GUN_LIGHT_COUNT := 4
 const FUME_COUNT := 48
 const BLAST_COUNT := 12
-const BLAST_DURATION := 2.0
 const SCORCH_LIMIT := 32
 const ROCKET_BLAST := preload("res://assets/art/rocket_blast.gdshader")
 const BARRAGE_WAVE := preload("res://assets/art/barrage_wave.gdshader")
@@ -20,6 +20,8 @@ class Fume:
 
 class Blast:
 	var plate: MeshInstance3D
+	var plume: MeshInstance3D
+	var embers: GPUParticles3D
 	var light: OmniLight3D
 	var wave: MeshInstance3D
 	var energy := 4.5
@@ -27,7 +29,14 @@ class Blast:
 	var normal := Vector3.UP
 	var age := 0.0
 	var size := 0.0
+	var duration := 0.0
+	var drift := Vector3.ZERO
+	var tall := false
 
+var daylight: AsterDaylight
+var quality := AsterGraphics.Quality.ULTRA
+var _blast_rng := RandomNumberGenerator.new()
+static var _blast_noise: ImageTexture
 var _blasts: Array[Blast] = []
 var _scorches: Array[MeshInstance3D] = []
 var _pending_scorches: Array[Vector4] = []
@@ -36,10 +45,15 @@ var _fumes: Array[Fume] = []
 var _next_fume := 0
 static var _fume_texture: ImageTexture
 static var _flash_texture: ImageTexture
+static var _jet_texture: ImageTexture
 static var _rifle_flash_mesh: ArrayMesh
 var _beams: Array[MeshInstance3D] = []
 var _sparks: Array[MeshInstance3D] = []
 var _muzzles: Array[Sprite3D] = []
+var _gun_jets: Array[MeshInstance3D] = []
+var _gun_lights: Array[OmniLight3D] = []
+var _gun_light_left := PackedFloat32Array()
+var _next_gun_light := 0
 var _time: Array[float] = []
 var _next := 0
 
@@ -48,8 +62,19 @@ func _ready() -> void:
 		_beams.append(AsterArt.box(self, Vector3.ONE, Vector3.ZERO, AsterArt.CYAN, true))
 		_sparks.append(AsterArt.primitive(self, "orb", Vector3.ONE, Vector3.ZERO, AsterArt.AMBER, true))
 		_muzzles.append(muzzle_sprite(self, Vector3.ZERO))
+		_gun_jets.append(rifle_flash(self, Vector3.ZERO))
 		_time.append(0.0)
 		_hide(slot)
+
+	for index in range(GUN_LIGHT_COUNT):
+		var flare := OmniLight3D.new()
+		flare.light_color = Color("#ffc18a")
+		flare.omni_range = 4.4
+		flare.omni_attenuation = 1.7
+		add_child(flare)
+		flare.hide()
+		_gun_lights.append(flare)
+		_gun_light_left.append(0.0)
 
 	if _fume_texture == null:
 		_fume_texture = AsterBattleDust._make_texture()
@@ -66,26 +91,65 @@ func _ready() -> void:
 		fume.sprite = sprite
 		_fumes.append(fume)
 
+	if _blast_noise == null:
+		var noise := FastNoiseLite.new()
+		noise.seed = 45217
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		noise.frequency = 0.042
+		var image := noise.get_seamless_image(128, 128)
+		image.generate_mipmaps()
+		_blast_noise = ImageTexture.create_from_image(image)
 	var fireball := QuadMesh.new()
 	var flame := ShaderMaterial.new()
 	flame.shader = ROCKET_BLAST
+	flame.set_shader_parameter(&"turbulence", _blast_noise)
 	fireball.material = flame
 	var shock := QuadMesh.new()
 	var ring := ShaderMaterial.new()
 	ring.shader = BARRAGE_WAVE
+	ring.set_shader_parameter(&"turbulence", _blast_noise)
 	shock.material = ring
+	var ember_mesh := BoxMesh.new()
+	ember_mesh.size = Vector3(.018, .14, .018)
+	var ember_finish := StandardMaterial3D.new()
+	ember_finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ember_finish.vertex_color_use_as_albedo = true
+	ember_mesh.material = ember_finish
+	var embers := ParticleProcessMaterial.new()
+	embers.direction = Vector3.UP
+	embers.spread = 76.0
+	embers.gravity = Vector3.DOWN * 13.5
+	embers.initial_velocity_min = 4.0
+	embers.initial_velocity_max = 13.5
+	embers.damping_min = 2.0
+	embers.damping_max = 6.0
+	embers.particle_flag_align_y = true
+	embers.scale_min = .38
+	embers.scale_max = 1.42
+	var palette := Gradient.new()
+	palette.offsets = PackedFloat32Array([0.0, .21, .64, 1.0])
+	palette.colors = PackedColorArray([Color(3.4, 1.60, .58), Color(1.8, .59, .125), Color(.57, .135, .035), Color(.077, .034, .016)])
+	var embers_ramp := GradientTexture1D.new()
+	embers_ramp.gradient = palette
+	embers.color_ramp = embers_ramp
 	for index in range(BLAST_COUNT):
 		var blast := Blast.new()
-		blast.plate = MeshInstance3D.new()
-		blast.plate.mesh = fireball
-		blast.plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(blast.plate)
-		blast.plate.hide()
-		blast.wave = MeshInstance3D.new()
-		blast.wave.mesh = shock
-		blast.wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(blast.wave)
-		blast.wave.hide()
+		blast.plate = _blast_layer(fireball)
+		blast.plume = _blast_layer(fireball)
+		blast.plume.set_instance_shader_parameter(&"flame_scale", 0.0)
+		blast.wave = _blast_layer(shock)
+		if DisplayServer.get_name() != "headless":
+			blast.embers = GPUParticles3D.new()
+			blast.embers.emitting = false
+			blast.embers.one_shot = true
+			blast.embers.explosiveness = .87
+			blast.embers.amount = 22
+			blast.embers.lifetime = .67
+			blast.embers.visibility_aabb = AABB(Vector3(-13, -3, -13), Vector3(26, 17, 26))
+			blast.embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			blast.embers.process_material = embers
+			blast.embers.draw_pass_1 = ember_mesh
+			add_child(blast.embers)
 		blast.light = OmniLight3D.new()
 		blast.light.light_color = Color("#ffad5c")
 		blast.light.omni_attenuation = 1.6
@@ -124,15 +188,48 @@ func flash(origin: Vector3, direction: Vector3, size := 1.0, tint := Color.WHITE
 	muzzle.show()
 	muzzle_gas(origin, direction, true)
 
-func gauss_flash(origin: Vector3, direction: Vector3, piercing := false) -> void:
-	var slot := _claim(0.092)
-	var beam := _beams[slot]
-	beam.global_position = origin + direction * 0.48
-	beam.look_at(origin + direction * 1.1, _up_for(direction))
-	beam.scale = Vector3(0.041, 0.041, 0.92)
-	beam.material_override = AsterArt.material(Color("#fff3d0") if piercing else AsterArt.CYAN, true)
-	beam.show()
-	_spark(slot, origin + direction * 0.13, Color("#fff1bd") if piercing else Color("#c3f2ff"), 0.23)
+func thresher_flash(origin: Vector3, direction: Vector3, light_surfaces: bool) -> void:
+	var slot := _claim(.050)
+	var jet := _gun_jets[slot]
+	jet.global_position = origin
+	jet.look_at(origin + direction, _up_for(direction))
+	jet.rotate_object_local(Vector3.FORWARD, randf_range(-PI, PI))
+	jet.scale = Vector3(1.7, 1.7, 2.08) * randf_range(.86, 1.13)
+	jet.show()
+	muzzle_gas(origin, direction, true)
+	if not light_surfaces:
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or camera.global_position.distance_squared_to(origin) > 34.0 ** 2:
+		return
+	var index := _next_gun_light
+	_next_gun_light = (index + 1) % GUN_LIGHT_COUNT
+	var flare := _gun_lights[index]
+	flare.global_position = origin + direction * .20
+	flare.light_energy = 4.0
+	flare.show()
+	_gun_light_left[index] = .056
+
+func stinger_flash(origin: Vector3, direction: Vector3, piercing := false) -> void:
+	var slot := _claim(0.064)
+	var jet := _gun_jets[slot]
+	jet.global_position = origin + direction * 0.09
+	jet.look_at(origin + direction * 2.0, _up_for(direction))
+	jet.scale = Vector3(2.08, 2.08, 3.55)
+	jet.show()
+	var tint := Color("#fff0c8") if piercing else Color("#ffe2ac")
+	_spark(slot, origin + direction * 0.22, tint, 0.32)
+	_fume(origin + direction * 0.28, direction * 5.5 + Vector3.UP * 0.43, 0.83, 0.70, Color("#a59d90"))
+	_fume(origin, direction * 1.8 + Vector3.UP * 0.55, 0.56, 1.05, Color("#857d74"))
+	var camera := get_viewport().get_camera_3d()
+	if camera != null and camera.global_position.distance_squared_to(origin) <= 42.0 ** 2:
+		var index := _next_gun_light
+		_next_gun_light = (index + 1) % GUN_LIGHT_COUNT
+		var flare := _gun_lights[index]
+		flare.global_position = origin + direction * 0.32
+		flare.light_energy = 5.8
+		flare.show()
+		_gun_light_left[index] = 0.063
 
 func rocket_flash(origin: Vector3, direction: Vector3, cluster := false) -> void:
 	flash(origin, direction, 2.06 if cluster else 1.85, Color("#ffbb91") if cluster else Color.WHITE)
@@ -200,28 +297,57 @@ static func muzzle_sprite(parent: Node3D, point: Vector3) -> Sprite3D:
 	parent.add_child(flash_node)
 	return flash_node
 
+static func _jet_mask() -> ImageTexture:
+	if _jet_texture == null:
+		var pixels := Image.create_empty(FLASH_SIZE, FLASH_SIZE, false, Image.FORMAT_RGBA8)
+		for row in range(FLASH_SIZE):
+			var along := (row + 0.5) / FLASH_SIZE
+			var flare := 0.18 + 0.79 * sin(PI * pow(along, 0.66))
+			for column in range(FLASH_SIZE):
+				var across := (column + 0.5) / FLASH_SIZE * 2.0 - 1.0
+				var turbulence := sin(along * 39.0 + across * 13.0) * 0.048 + sin(along * 91.0 - across * 23.0) * 0.025
+				var edge := absf(across + turbulence) / flare
+				var core := (1.0 - smoothstep(.08, .72, edge)) * (1.0 - along * .7)
+				var density := (1.0 - smoothstep(.49, 1.0, edge)) * (1.0 - smoothstep(.63, 1.0, along))
+				var color := Color("#ffab57").lerp(Color("#fff6d7"), core)
+				color.a = density
+				pixels.set_pixel(column, row, color)
+		pixels.generate_mipmaps()
+		_jet_texture = ImageTexture.create_from_image(pixels)
+	return _jet_texture
+
+static func _flash_finish(texture: Texture2D, intensity: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_texture = texture
+	material.albedo_color = Color(intensity, intensity, intensity)
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return material
+
 static func rifle_flash(parent: Node3D, muzzle: Vector3) -> MeshInstance3D:
 	if _rifle_flash_mesh == null:
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var front := Vector3.FORWARD * 0.34
 		for angle: float in [0.0, PI / 3.0, PI * 2.0 / 3.0]:
-			var edge := Vector3(cos(angle), sin(angle), 0.0) * 0.094
-			var root := edge * 0.24
-			_flash_quad(surface, [-root, root, front + edge, front - edge], 0.44)
-		# The face-on flare keeps the flash readable through the sights.
-		var face := Vector3.FORWARD * 0.075
-		var right := Vector3.RIGHT * 0.157
-		var up := Vector3.UP * 0.157
-		_flash_quad(surface, [face - right + up, face + right + up, face + right - up, face - right - up])
-		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		material.albedo_texture = _muzzle_texture()
-		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		surface.set_material(material)
+			var radius := Vector3(cos(angle), sin(angle), 0.0) * .126
+			var root := radius * .30
+			var wide := Vector3.FORWARD * .12
+			var tip := Vector3.FORWARD * .42
+			_flash_quad(surface, [-root, root, wide + radius, wide - radius], 0.0, .34)
+			_flash_quad(surface, [wide - radius, wide + radius, tip + root, tip - root], .34, 1.0)
+		surface.set_material(_flash_finish(_jet_mask(), 1.65))
 		_rifle_flash_mesh = surface.commit()
+
+		var spark := SurfaceTool.new()
+		spark.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var face := Vector3.FORWARD * 0.076
+		var right := Vector3.RIGHT * 0.132
+		var up := Vector3.UP * 0.132
+		_flash_quad(spark, [face - right + up, face + right + up, face + right - up, face - right - up])
+		spark.set_material(_flash_finish(_muzzle_texture(), 1.7))
+		spark.commit(_rifle_flash_mesh)
 	var flash_node := MeshInstance3D.new()
 	flash_node.mesh = _rifle_flash_mesh
 	flash_node.position = muzzle
@@ -229,8 +355,8 @@ static func rifle_flash(parent: Node3D, muzzle: Vector3) -> MeshInstance3D:
 	parent.add_child(flash_node)
 	return flash_node
 
-static func _flash_quad(surface: SurfaceTool, corners: Array[Vector3], start_v := 0.0) -> void:
-	var uv := [Vector2(0, start_v), Vector2(1, start_v), Vector2(1, 1), Vector2(0, 1)]
+static func _flash_quad(surface: SurfaceTool, corners: Array[Vector3], start_v := 0.0, end_v := 1.0) -> void:
+	var uv := [Vector2(0, start_v), Vector2(1, start_v), Vector2(1, end_v), Vector2(0, end_v)]
 	for corner in [0, 1, 2, 0, 2, 3]:
 		surface.set_uv(uv[corner])
 		surface.add_vertex(corners[corner])
@@ -278,10 +404,6 @@ func cluster_impact(point: Vector3, normal: Vector3, radius: float) -> void:
 
 func barrage_impact(point: Vector3, normal: Vector3, radius: float) -> void:
 	_blast_at(point, normal, radius * 1.28, true)
-	for index in range(3):
-		var bearing := randf() * TAU
-		var drift := Vector3(cos(bearing), 1.35, sin(bearing))
-		_fume(point + drift * 0.67, drift * 2.5, 2.8 + index * 0.8, 3.15, Color("#65534a"))
 	_queue_scorch(point, radius, true)
 
 func _queue_scorch(point: Vector3, radius: float, merge: bool) -> void:
@@ -292,6 +414,14 @@ func _queue_scorch(point: Vector3, radius: float, merge: bool) -> void:
 	if _pending_scorches.size() < BLAST_COUNT:
 		_pending_scorches.append(Vector4(point.x, point.y, point.z, radius))
 
+func _blast_layer(mesh: QuadMesh) -> MeshInstance3D:
+	var layer := MeshInstance3D.new()
+	layer.mesh = mesh
+	layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	layer.hide()
+	add_child(layer)
+	return layer
+
 func _blast_at(point: Vector3, normal: Vector3, size: float, superheavy: bool) -> void:
 	var blast := _blasts[_next_blast]
 	_next_blast = (_next_blast + 1) % BLAST_COUNT
@@ -299,7 +429,30 @@ func _blast_at(point: Vector3, normal: Vector3, size: float, superheavy: bool) -
 	blast.point = point
 	blast.normal = normal
 	blast.size = size
+	blast.duration = 4.8 if superheavy else 2.9
 	blast.energy = 7.0 if superheavy else 4.5
+	blast.tall = superheavy
+	var camera := get_viewport().get_camera_3d()
+	var nearby := camera != null and camera.global_position.distance_squared_to(point) < (38.0 + size) ** 2
+	var layered := nearby and quality >= (AsterGraphics.Quality.MEDIUM if superheavy else AsterGraphics.Quality.HIGH)
+	var storm := daylight.storm_strength if daylight != null else 0.0
+	blast.drift = Vector3(0.48, 0.0, -0.28) * lerpf(1.0, 11.0, storm)
+	blast.drift += Vector3(_blast_rng.randf_range(-.39, .34), 0.0, _blast_rng.randf_range(-.38, .34))
+	var smoke := Color("#665849").srgb_to_linear().lerp(Color("#867260").srgb_to_linear(), storm)
+	if daylight != null and daylight.dark:
+		smoke = smoke.lerp(Color("#24242a").srgb_to_linear(), .88)
+	for layer in [blast.plate, blast.plume]:
+		layer.set_instance_shader_parameter(&"smoke_tone", Vector3(smoke.r, smoke.g, smoke.b))
+		layer.set_instance_shader_parameter(&"variation", _blast_rng.randf())
+		layer.set_instance_shader_parameter(&"contact_fade", clampf(size * .15, .32, 1.55))
+	blast.plate.show()
+	blast.plume.visible = layered
+	if blast.embers != null:
+		blast.embers.visible = layered
+		if layered:
+			blast.embers.global_position = point + normal * .45 + Vector3.UP * .30
+			blast.embers.amount_ratio = 1.0 if superheavy else .50
+			blast.embers.restart()
 	blast.wave.visible = superheavy
 	if superheavy:
 		var floor_hit := AsterArt.ray(get_world_3d(), point + Vector3.UP * 0.24, point + Vector3.DOWN * 3.0, AsterArt.SOLID | AsterArt.ACCESS)
@@ -308,31 +461,41 @@ func _blast_at(point: Vector3, normal: Vector3, size: float, superheavy: bool) -
 		var basis := Basis.looking_at(-floor_normal, _up_for(floor_normal)).scaled_local(Vector3.ONE * size * 3.8)
 		blast.wave.global_transform = Transform3D(basis, floor_point + floor_normal * 0.33)
 		blast.wave.set_instance_shader_parameter(&"progress", 0.0)
-	blast.plate.set_instance_shader_parameter(&"variation", randf())
-	blast.plate.show()
-	blast.light.global_position = point + normal * 0.80 + Vector3.UP * 0.35
-	blast.light.omni_range = size * 3.0
-	blast.light.light_energy = blast.energy
-	blast.light.show()
-	_update_blast(blast, get_viewport().get_camera_3d())
+	blast.light.visible = nearby
+	if nearby:
+		blast.light.global_position = point + normal * 0.80 + Vector3.UP * 0.35
+		blast.light.omni_range = size * 2.5
+	_update_blast(blast, camera)
 
 func _update_blast(blast: Blast, camera: Camera3D) -> void:
-	var progress := blast.age / BLAST_DURATION
-	var bloom := 1.0 - exp(-blast.age * 9.0)
-	var extent := blast.size * (0.85 + bloom * 1.04 + progress * 0.62)
-	var center := blast.point + blast.normal * 0.45 + Vector3.UP * (extent * 0.27 + progress * 0.65)
+	var age := blast.age
+	var progress := age / blast.duration
+	var bloom := 1.0 - exp(-age * 6.5)
+	var extent := blast.size * (0.69 + bloom * 0.92 + progress * 0.92)
+	var center := blast.point + blast.normal * 0.4 + Vector3.UP * (extent * 0.27 + progress * blast.size * 0.37)
 	var orientation := camera.global_basis if is_instance_valid(camera) else Basis.IDENTITY
-	blast.plate.global_transform = Transform3D(orientation.scaled_local(Vector3.ONE * extent), center)
-	blast.plate.set_instance_shader_parameter(&"progress", progress)
-	if blast.age < 0.23:
-		blast.light.light_energy = blast.energy * (1.0 - blast.age / 0.23)
-	else:
-		blast.light.hide()
+	var motion := blast.drift * age * smoothstep(0.08, 1.05, age)
+	blast.plate.global_transform = Transform3D(orientation.scaled_local(Vector3(extent, extent * 0.91, 1.0)), center + motion * 0.6)
+	blast.plate.set_instance_shader_parameter(&"age", age * (0.86 if blast.tall else 1.25))
+	blast.plate.set_instance_shader_parameter(&"fade", 1.0 - smoothstep(0.16, 0.97, progress))
+	if blast.plume.visible:
+		var lift := blast.size * (0.13 + progress * 0.68)
+		var soot := center + Vector3.UP * lift + motion
+		var plume_width := extent * (0.42 + progress * 0.59)
+		var plume_height := plume_width * (1.2 if blast.tall else 0.95)
+		blast.plume.global_transform = Transform3D(orientation.scaled_local(Vector3(plume_width, plume_height, 1.0)), soot)
+		blast.plume.set_instance_shader_parameter(&"age", age)
+		blast.plume.set_instance_shader_parameter(&"fade", smoothstep(0.18, 0.85, age) * (1.0 - smoothstep(0.44, 1.0, progress)))
+	if blast.light.visible:
+		if age >= 0.23:
+			blast.light.hide()
+		else:
+			blast.light.light_energy = blast.energy * (1.0 - age / 0.23) ** 2
 	if blast.wave.visible:
-		if blast.age >= 0.68:
+		if age >= 0.68:
 			blast.wave.hide()
 		else:
-			blast.wave.set_instance_shader_parameter(&"progress", blast.age / 0.68)
+			blast.wave.set_instance_shader_parameter(&"progress", age / 0.68)
 
 func kamikaze_impact(point: Vector3, radius: float) -> void:
 	_spark(_claim(0.085), point, Color("#ffd275"), 1.50)
@@ -439,6 +602,7 @@ func _hide(slot: int) -> void:
 	_beams[slot].hide()
 	_sparks[slot].hide()
 	_muzzles[slot].hide()
+	_gun_jets[slot].hide()
 
 func _process(delta: float) -> void:
 	if not _pending_scorches.is_empty():
@@ -451,13 +615,21 @@ func _process(delta: float) -> void:
 		if _time[slot] <= 0.0:
 			_hide(slot)
 
+	for index in range(GUN_LIGHT_COUNT):
+		if _gun_light_left[index] <= 0.0:
+			continue
+		_gun_light_left[index] = maxf(0.0, _gun_light_left[index] - delta)
+		_gun_lights[index].light_energy = 4.0 * (_gun_light_left[index] / .056) ** 2
+		_gun_lights[index].visible = _gun_light_left[index] > 0.0
+
 	var camera := get_viewport().get_camera_3d()
 	for blast in _blasts:
 		if not blast.plate.visible:
 			continue
 		blast.age += delta
-		if blast.age >= BLAST_DURATION:
+		if blast.age >= blast.duration:
 			blast.plate.hide()
+			blast.plume.hide()
 			blast.light.hide()
 			blast.wave.hide()
 		else:

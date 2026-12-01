@@ -2,6 +2,7 @@ class_name AsterModels
 extends RefCounted
 
 const VIEWMODEL_LAYER := 1 << 19
+const CONTACT_MODELS := "res://assets/art/models/priority_1/"
 const ALLOY := preload("res://assets/art/materials/field_alloy.jpg")
 const ALLOY_NORMAL := preload("res://assets/art/materials/field_alloy_normal.png")
 const PARKERIZED := preload("res://assets/art/materials/parkerized.jpg")
@@ -33,14 +34,22 @@ const CANYON_CONCRETE_ROUGHNESS := preload("res://assets/art/materials/canyon_bu
 const CANYON_ARMOR := preload("res://assets/art/materials/canyon_armor.jpg")
 const CANYON_ARMOR_NORMAL := preload("res://assets/art/materials/canyon_armor_normal.png")
 const CANYON_ARMOR_ROUGHNESS := preload("res://assets/art/materials/canyon_armor_roughness.png")
+const WALL_CONCRETE := preload("res://assets/art/materials/fortification/concrete_wall_007_diff_2k.jpg")
+const WALL_CONCRETE_NORMAL := preload("res://assets/art/materials/fortification/concrete_wall_007_nor_gl_2k.jpg")
+const WALL_CONCRETE_FINISH := preload("res://assets/art/materials/fortification/concrete_wall_007_arm_2k.jpg")
+const WALL_STEEL := preload("res://assets/art/materials/fortification/blue_metal_plate_diff_2k.jpg")
+const WALL_STEEL_NORMAL := preload("res://assets/art/materials/fortification/blue_metal_plate_nor_gl_2k.jpg")
+const WALL_STEEL_FINISH := preload("res://assets/art/materials/fortification/blue_metal_plate_arm_2k.jpg")
 const SKY := preload("res://assets/art/materials/day_panorama.jpg")
 const PARTS := {
-	&"carbine": preload("res://assets/art/models/aster_carbine.glb"),
-	&"carbine_magazine": preload("res://assets/art/models/aster_carbine_magazine.glb"),
-	&"carbine_chamber": preload("res://assets/art/models/aster_carbine_chamber.glb"),
-	&"carbine_magwell": preload("res://assets/art/models/aster_carbine_magwell.glb"),
-	&"carbine_support": preload("res://assets/art/models/aster_carbine_support.glb"),
-	&"carbine_grip": preload("res://assets/art/models/aster_carbine_grip.glb"),
+	&"canyon_horizon": preload("res://assets/art/models/canyon_horizon.glb"),
+	&"carbine": preload("res://assets/art/models/priority_1/aster_carbine.glb"),
+	&"carbine_bolt": preload("res://assets/art/models/priority_1/aster_carbine_bolt.glb"),
+	&"carbine_magazine": preload("res://assets/art/models/priority_1/aster_carbine_magazine.glb"),
+	&"carbine_chamber": preload("res://assets/art/models/priority_1/aster_carbine_chamber.glb"),
+	&"carbine_magwell": preload("res://assets/art/models/priority_1/aster_carbine_magwell.glb"),
+	&"carbine_support": preload("res://assets/art/models/priority_1/aster_carbine_support.glb"),
+	&"carbine_grip": preload("res://assets/art/models/priority_1/aster_carbine_grip.glb"),
 	&"repair": preload("res://assets/art/models/field_repair_tool.glb"),
 	&"repair_power": preload("res://assets/art/models/field_repair_power.glb"),
 	&"repair_focus": preload("res://assets/art/models/field_repair_focus.glb"),
@@ -49,73 +58,95 @@ const PARTS := {
 	&"operator_medical": preload("res://assets/art/models/operator_medical.glb"),
 	&"operator_armor": preload("res://assets/art/models/operator_armor.glb"),
 	&"operator_interface": preload("res://assets/art/models/operator_interface.glb"),
-	&"turret_base": preload("res://assets/art/models/turret_base.glb"),
-	&"stinger_base": preload("res://assets/art/models/stinger_base.glb"),
-	&"stinger_head": preload("res://assets/art/models/stinger_head.glb"),
-	&"stinger_barrel": preload("res://assets/art/models/stinger_barrel.glb"),
-	&"dragonfly_base": preload("res://assets/art/models/dragonfly_base.glb"),
-	&"dragonfly_head": preload("res://assets/art/models/dragonfly_head.glb"),
-	&"dragonfly_guns": preload("res://assets/art/models/dragonfly_guns.glb"),
-	&"dragonfly_deck": preload("res://assets/art/models/dragonfly_roof_deck.glb"),
-	&"bulba_base": preload("res://assets/art/models/bulba_base.glb"),
-	&"bulba_head": preload("res://assets/art/models/bulba_head.glb"),
-	&"bulba_pods": preload("res://assets/art/models/bulba_pods.glb"),
-	&"turret_head": preload("res://assets/art/models/turret_head.glb"),
+	&"turret_base": preload("res://assets/art/models/priority_1/turret_base.glb"),
+	&"stinger_base": preload("res://assets/art/models/priority_1/stinger_base.glb"),
+	&"stinger_barrel": preload("res://assets/art/models/priority_1/stinger_barrel.glb"),
+	&"dragonfly_base": preload("res://assets/art/models/priority_1/dragonfly_base.glb"),
+	&"dragonfly_head": preload("res://assets/art/models/priority_1/dragonfly_head.glb"),
+	&"dragonfly_guns": preload("res://assets/art/models/priority_1/dragonfly_guns.glb"),
+	&"dragonfly_deck": preload("res://assets/art/models/priority_1/dragonfly_roof_deck.glb"),
+	&"bulba_base": preload("res://assets/art/models/priority_1/bulba_base.glb"),
+	&"bulba_head": preload("res://assets/art/models/priority_1/bulba_head.glb"),
+	&"bulba_pods": preload("res://assets/art/models/priority_1/bulba_pods.glb"),
+	&"turret_head": preload("res://assets/art/models/priority_1/turret_head.glb"),
+	&"thresher_mount": preload("res://assets/art/models/priority_1/turret_thresher_mount.glb"),
+	&"thresher_left": preload("res://assets/art/models/priority_1/turret_thresher_left.glb"),
+	&"thresher_right": preload("res://assets/art/models/priority_1/turret_thresher_right.glb"),
 	&"turret_emitters": preload("res://assets/art/models/turret_emitters.glb"),
-	&"turret_cartridge": preload("res://assets/art/models/turret_cartridge.glb"),
-	&"turret_ammo_layer": preload("res://assets/art/models/turret_ammo_layer.glb"),
-	&"turret_damage_light": preload("res://assets/art/models/turret_damage_light.glb"),
-	&"turret_damage_heavy": preload("res://assets/art/models/turret_damage_heavy.glb"),
-	&"dreadnought_ring": preload("res://assets/art/models/dreadnought_ring.glb"),
-	&"dreadnought_housing": preload("res://assets/art/models/dreadnought_housing.glb"),
-	&"dreadnought_barrels": preload("res://assets/art/models/dreadnought_barrels.glb"),
-	&"facade": preload("res://assets/art/models/fortification_facade.glb"),
-	&"turret_platform": preload("res://assets/art/models/facade_turret_platform.glb"),
+	&"turret_cartridge": preload("res://assets/art/models/priority_1/turret_cartridge.glb"),
+	&"thresher_drive": preload("res://assets/art/models/priority_1/thresher_drive.glb"),
+	&"thresher_sleeve": preload("res://assets/art/models/priority_1/thresher_sleeve.glb"),
+	&"thresher_optics": preload("res://assets/art/models/priority_1/thresher_optics.glb"),
+	&"thresher_brace": preload("res://assets/art/models/priority_1/thresher_brace.glb"),
+	&"thresher_dock": preload("res://assets/art/models/priority_1/thresher_dock.glb"),
+	&"thresher_drum_left": preload("res://assets/art/models/priority_1/thresher_drum_left.glb"),
+	&"thresher_drum_right": preload("res://assets/art/models/priority_1/thresher_drum_right.glb"),
+	&"dragonfly_servos": preload("res://assets/art/models/priority_1/dragonfly_servos.glb"),
+	&"dragonfly_clamps": preload("res://assets/art/models/priority_1/dragonfly_clamps.glb"),
+	&"dragonfly_optics": preload("res://assets/art/models/priority_1/dragonfly_optics.glb"),
+	&"dragonfly_reserve": preload("res://assets/art/models/priority_1/dragonfly_reserve.glb"),
+	&"dragonfly_skid": preload("res://assets/art/models/priority_1/dragonfly_skid.glb"),
+	&"bulba_cycling": preload("res://assets/art/models/priority_1/bulba_cycling.glb"),
+	&"bulba_nose_armor": preload("res://assets/art/models/priority_1/bulba_nose_armor.glb"),
+	&"bulba_optics": preload("res://assets/art/models/priority_1/bulba_optics.glb"),
+	&"bulba_reserve": preload("res://assets/art/models/priority_1/bulba_reserve.glb"),
+	&"bulba_expansion": preload("res://assets/art/models/priority_1/bulba_expansion.glb"),
+	&"bulba_salvo_cell": preload("res://assets/art/models/priority_1/bulba_salvo_cell.glb"),
+	&"turret_ammo_layer": preload("res://assets/art/models/priority_1/turret_ammo_layer.glb"),
+	&"turret_damage_light": preload("res://assets/art/models/priority_1/turret_damage_light.glb"),
+	&"turret_damage_heavy": preload("res://assets/art/models/priority_1/turret_damage_heavy.glb"),
+	&"dreadnought_ring": preload("res://assets/art/models/priority_1/dreadnought_ring.glb"),
+	&"dreadnought_housing": preload("res://assets/art/models/priority_1/dreadnought_housing.glb"),
+	&"dreadnought_barrels": preload("res://assets/art/models/priority_1/dreadnought_barrels.glb"),
+	&"facade": preload("res://assets/art/models/priority_1/fortification_facade.glb"),
+	&"turret_platform": preload("res://assets/art/models/priority_1/facade_turret_platform.glb"),
 	&"hospital": preload("res://assets/art/models/field_hospital.glb"),
 	&"nest": preload("res://assets/art/models/cliff_nest.glb"),
 	&"scan_rock": preload("res://assets/art/models/rock_face_02.glb"),
-	&"turret_wreck": preload("res://assets/art/models/turret_wreck.glb"),
-	&"bug": preload("res://assets/art/models/dune_beetle.glb"),
-	&"leg_left": preload("res://assets/art/models/beetle_leg_left.glb"),
-	&"leg_right": preload("res://assets/art/models/beetle_leg_right.glb"),
-	&"claw_left": preload("res://assets/art/models/beetle_claw_left.glb"),
-	&"claw_right": preload("res://assets/art/models/beetle_claw_right.glb"),
-	&"bug_tail": preload("res://assets/art/models/beetle_tail.glb"),
-	&"bug_sting": preload("res://assets/art/models/beetle_sting.glb"),
-	&"flyer": preload("res://assets/art/models/flying_beetle.glb"),
+	&"approach_boulder": preload("res://assets/art/models/boulder_01.glb"),
+	&"flank_ledge": preload("res://assets/art/models/namaqualand_cliff_02.glb"),
+	&"turret_wreck": preload("res://assets/art/models/priority_1/turret_wreck.glb"),
+	&"bug": preload("res://assets/art/models/priority_1/dune_beetle.glb"),
+	&"leg_left": preload("res://assets/art/models/priority_1/beetle_leg_left.glb"),
+	&"leg_right": preload("res://assets/art/models/priority_1/beetle_leg_right.glb"),
+	&"claw_left": preload("res://assets/art/models/priority_1/beetle_claw_left.glb"),
+	&"claw_right": preload("res://assets/art/models/priority_1/beetle_claw_right.glb"),
+	&"bug_tail": preload("res://assets/art/models/priority_1/beetle_tail.glb"),
+	&"bug_sting": preload("res://assets/art/models/priority_1/beetle_sting.glb"),
+	&"flyer": preload("res://assets/art/models/priority_1/flying_beetle.glb"),
 	&"flyer_tail": preload("res://assets/art/models/flying_beetle_tail.glb"),
 	&"flyer_wing": preload("res://assets/art/models/flying_beetle_wing.glb"),
-	&"tank_shell": preload("res://assets/art/models/tank_shell.glb"),
-	&"ram_shell": preload("res://assets/art/models/ram_shell.glb"),
-	&"catapult_shell": preload("res://assets/art/models/catapult_shell.glb"),
-	&"siege_leg": preload("res://assets/art/models/siege_leg.glb"),
-	&"siege_claw": preload("res://assets/art/models/siege_claw.glb"),
-	&"catapult_tail": preload("res://assets/art/models/catapult_tail.glb"),
-	&"catapult_scoop": preload("res://assets/art/models/catapult_scoop.glb"),
-	&"shooter_quills": preload("res://assets/art/models/shooter_quills.glb"),
+	&"tank_shell": preload("res://assets/art/models/priority_1/tank_shell.glb"),
+	&"ram_shell": preload("res://assets/art/models/priority_1/ram_shell.glb"),
+	&"catapult_shell": preload("res://assets/art/models/priority_1/catapult_shell.glb"),
+	&"siege_leg": preload("res://assets/art/models/priority_1/siege_leg.glb"),
+	&"siege_claw": preload("res://assets/art/models/priority_1/siege_claw.glb"),
+	&"catapult_tail": preload("res://assets/art/models/priority_1/catapult_tail.glb"),
+	&"catapult_scoop": preload("res://assets/art/models/priority_1/catapult_scoop.glb"),
+	&"shooter_quills": preload("res://assets/art/models/priority_1/shooter_quills.glb"),
 	&"bug_quill": preload("res://assets/art/models/bug_quill.glb"),
 	&"bug_rock": preload("res://assets/art/models/eroded_boulder_1.glb"),
-	&"kamikaze_shell": preload("res://assets/art/models/kamikaze_shell.glb"),
+	&"kamikaze_shell": preload("res://assets/art/models/priority_1/kamikaze_shell.glb"),
 	&"kamikaze_sac": preload("res://assets/art/models/kamikaze_sac.glb"),
-	&"transporter_shell": preload("res://assets/art/models/transporter_shell.glb"),
-	&"transporter_tail": preload("res://assets/art/models/transporter_tail.glb"),
-	&"transporter_grip": preload("res://assets/art/models/transporter_grip.glb"),
-	&"wall": preload("res://assets/art/models/wall_segment.glb"),
-	&"gate_frame": preload("res://assets/art/models/gate_frame.glb"),
-	&"gate_panels": preload("res://assets/art/models/gate_panels.glb"),
-	&"gate_leaf": preload("res://assets/art/models/perimeter_gate_leaf.glb"),
-	&"parapet_wall": preload("res://assets/art/models/parapet_wall.glb"),
-	&"parapet_wings": preload("res://assets/art/models/parapet_wings.glb"),
+	&"transporter_shell": preload("res://assets/art/models/priority_1/transporter_shell.glb"),
+	&"transporter_tail": preload("res://assets/art/models/priority_1/transporter_tail.glb"),
+	&"transporter_grip": preload("res://assets/art/models/priority_1/transporter_grip.glb"),
+	&"wall": preload("res://assets/art/models/priority_1/wall_segment.glb"),
+	&"gate_frame": preload("res://assets/art/models/priority_1/gate_frame.glb"),
+	&"gate_panels": preload("res://assets/art/models/priority_1/gate_panels.glb"),
+	&"gate_leaf": preload("res://assets/art/models/priority_1/perimeter_gate_leaf.glb"),
+	&"parapet_wall": preload("res://assets/art/models/priority_1/parapet_wall.glb"),
+	&"parapet_wings": preload("res://assets/art/models/priority_1/parapet_wings.glb"),
 	&"thresher_deck": preload("res://assets/art/models/thresher_half_deck.glb"),
 	&"stinger_armor": preload("res://assets/art/models/stinger_breastwork.glb"),
-	&"bulba_deck": preload("res://assets/art/models/bulba_triple_deck.glb"),
+	&"bulba_deck": preload("res://assets/art/models/priority_1/bulba_triple_deck.glb"),
 	&"corner_stile": preload("res://assets/art/models/fortress_corner_stile.glb"),
 	&"relay": preload("res://assets/art/models/relay_bunker.glb"),
 	&"upper_service_deck": preload("res://assets/art/models/upper_service_deck.glb"),
 	&"upper_guardrail": preload("res://assets/art/models/upper_guardrail.glb"),
 	&"recessed_stair_tread": preload("res://assets/art/models/recessed_stair_tread.glb"),
 	&"recessed_access": preload("res://assets/art/models/recessed_access_bastion.glb"),
-	&"firing_bay": preload("res://assets/art/models/perimeter_firing_bay.glb"),
+	&"firing_bay": preload("res://assets/art/models/priority_1/perimeter_firing_bay.glb"),
 	&"wall_terminal": preload("res://assets/art/models/wall_command_console.glb"),
 	&"freight_portal": preload("res://assets/art/models/logistics_portal.glb"),
 	&"freight_gantry": preload("res://assets/art/models/vehicle_gate_gantry.glb"),
@@ -131,6 +162,8 @@ const PARTS := {
 	&"roof_drone_deck": preload("res://assets/art/models/roof_drone_deck.glb"),
 	&"warehouse_pad": preload("res://assets/art/models/warehouse_cargo_pad.glb"),
 	&"orbital_cruiser": preload("res://assets/art/models/aster_orbital_cruiser.glb"),
+	&"orbital_escort": preload("res://assets/art/models/aster_orbital_escort.glb"),
+	&"orbital_carrier": preload("res://assets/art/models/aster_orbital_carrier.glb"),
 	&"cargo_drone": preload("res://assets/art/models/orbital_cargo_drone.glb"),
 	&"supply": preload("res://assets/art/models/supply_rack.glb"),
 	&"drone": preload("res://assets/art/models/supply_drone.glb"),
@@ -147,6 +180,8 @@ const PARTS := {
 
 static var _meshes: Dictionary = {}
 static var _finishes: Dictionary = {}
+static var _perimeter_meshes: Dictionary[ArrayMesh, ArrayMesh] = {}
+static var _perimeter_finishes: Dictionary[StringName, StandardMaterial3D] = {}
 static var _ground_material: StandardMaterial3D
 static var _cliff_material: StandardMaterial3D
 static var _deck_material: StandardMaterial3D
@@ -161,6 +196,9 @@ static func attach(parent: Node3D, part: StringName, center := Vector3.ZERO, siz
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
+
+static func bounds(part: StringName) -> AABB:
+	return _get_mesh(part).get_aabb()
 
 static func scatter(parent: Node3D, part: StringName, placements: Array[Transform3D]) -> void:
 	var batch := MultiMesh.new()
@@ -205,6 +243,46 @@ static func deck_finish() -> StandardMaterial3D:
 		_deck_material.uv1_scale = Vector3(2.0, 2.0, 1.0)
 	return _deck_material
 
+static func refinish_perimeter(instance: MeshInstance3D) -> void:
+	var original := instance.mesh as ArrayMesh
+	if not _perimeter_meshes.has(original):
+		var revised := original.duplicate() as ArrayMesh
+		for surface in range(revised.get_surface_count()):
+			var base := original.surface_get_material(surface) as StandardMaterial3D
+			if base != null and base.resource_name in [&"BunkerConcrete", &"BunkerArmor", &"BunkerRim"]:
+				revised.surface_set_material(surface, _perimeter_finish(base))
+		_perimeter_meshes[original] = revised
+	instance.mesh = _perimeter_meshes[original]
+
+static func _perimeter_finish(base: StandardMaterial3D) -> StandardMaterial3D:
+	var name := base.resource_name
+	if _perimeter_finishes.has(name):
+		return _with_contact_occlusion(_perimeter_finishes[name], base)
+	var finish := base.duplicate() as StandardMaterial3D
+	if name == &"BunkerConcrete":
+		_set_maps(finish, WALL_CONCRETE, WALL_CONCRETE_NORMAL, .79, WALL_CONCRETE_FINISH)
+		finish.albedo_color = Color("#e6ded2")
+		finish.roughness = .98
+		finish.metallic = 0.0
+		finish.metallic_specular = .24
+		finish.uv1_scale = Vector3(.94, 1.38, 1.0)
+		finish.uv1_offset = Vector3(.21, .16, 0.0)
+	else:
+		_set_maps(finish, WALL_STEEL, WALL_STEEL_NORMAL, .63, WALL_STEEL_FINISH)
+		finish.albedo_color = Color("#aeb6b4") if name == &"BunkerArmor" else Color("#bfc4bc")
+		finish.roughness = 1.0
+		finish.metallic = .16 if name == &"BunkerArmor" else .25
+		finish.metallic_specular = .38
+		finish.uv1_scale = Vector3(.87, 1.28, 1.0)
+		finish.uv1_offset = Vector3(.22, .35, 0.0)
+	finish.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	finish.ao_enabled = true
+	finish.ao_on_uv2 = false
+	finish.ao_texture = finish.roughness_texture
+	finish.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	_perimeter_finishes[name] = finish
+	return _with_contact_occlusion(finish, base)
+
 static func _get_mesh(part: StringName) -> ArrayMesh:
 	if not _meshes.has(part):
 		var source: PackedScene = PARTS[part]
@@ -213,9 +291,18 @@ static func _get_mesh(part: StringName) -> ArrayMesh:
 		if visual == null:
 			visual = nodes.find_children("*", "MeshInstance3D", true, false).front() as MeshInstance3D
 		var mesh := visual.mesh as ArrayMesh
+		var contact_map: Texture2D
+		if source.resource_path.begins_with(CONTACT_MODELS):
+			var first := mesh.surface_get_material(0) as StandardMaterial3D
+			contact_map = first.ao_texture
 		for surface in range(mesh.get_surface_count()):
 			var original := mesh.surface_get_material(surface) as StandardMaterial3D
-			mesh.surface_set_material(surface, _finish(original))
+			if contact_map != null:
+				# The GLB has no tiled material maps yet. Its imported AO uses the
+				# primary slot, so restore the authored UV2 when adding the tiled maps.
+				original.ao_on_uv2 = true
+				original.ao_texture = contact_map
+			mesh.surface_set_material(surface, _with_contact_occlusion(_finish(original), original))
 		_meshes[part] = mesh
 		nodes.free()
 	return _meshes[part]
@@ -224,6 +311,10 @@ static func _finish(original: StandardMaterial3D) -> StandardMaterial3D:
 	var finish := original.resource_name
 	if not _finishes.has(finish):
 		var material := original.duplicate() as StandardMaterial3D
+		if material.ao_on_uv2:
+			material.ao_texture = null
+			material.ao_enabled = false
+			material.ao_on_uv2 = false
 		match finish:
 			"Graphite", "Black", "Steel":
 				var tone := 0.79 if finish == "Graphite" else (0.60 if finish == "Black" else 1.0)
@@ -237,16 +328,26 @@ static func _finish(original: StandardMaterial3D) -> StandardMaterial3D:
 				_set_maps(material, PAINTED, PAINTED_NORMAL, 0.91, PAINTED_ROUGHNESS)
 			"BarrelSteel":
 				_set_maps(material, PARKERIZED, PARKERIZED_NORMAL, 0.7, PARKERIZED_ROUGHNESS)
-			"TurretEnamel", "HospitalEnamel", "HospitalRed":
+			"ThresherBarrelSteel":
+				material.metallic_specular = 0.42
+				_set_maps(material, PARKERIZED, PARKERIZED_NORMAL, 0.88, PARKERIZED_ROUGHNESS)
+			"TurretPlate", "TurretArmor":
+				material.albedo_color *= Color("#cbd0cb")
+				material.metallic = 0.22
+				_set_maps(material, CANYON_ARMOR, CANYON_ARMOR_NORMAL, 0.62, CANYON_ARMOR_ROUGHNESS)
+			"TurretEnamel":
+				material.albedo_color *= Color("#d1cfb9")
 				_set_maps(material, PAINTED, PAINTED_NORMAL, 0.78, PAINTED_ROUGHNESS)
-			"TurretCast", "CharredTurret":
+			"HospitalEnamel", "HospitalRed":
+				_set_maps(material, PAINTED, PAINTED_NORMAL, 0.78, PAINTED_ROUGHNESS)
+			"TurretCast", "TurretForged", "CharredTurret":
 				material.metallic_specular = 0.41
 				_set_maps(material, PARKERIZED, PARKERIZED_NORMAL, 0.61, PARKERIZED_ROUGHNESS)
 			"TurretScanLamp":
 				material.metallic_specular = 0.48
 			"CarbineSatin":
-				material.metallic_specular = 0.49
-				_set_maps(material, PARKERIZED, PARKERIZED_NORMAL, 0.70, PARKERIZED_ROUGHNESS)
+				material.metallic_specular = 0.47
+				_set_maps(material, PARKERIZED, PARKERIZED_NORMAL, 0.69, PARKERIZED_ROUGHNESS)
 			"CarbineAccent":
 				_set_maps(material, PAINTED, PAINTED_NORMAL, 0.73, PAINTED_ROUGHNESS)
 			"GripPolymer", "GloveFabric":
@@ -285,8 +386,10 @@ static func _finish(original: StandardMaterial3D) -> StandardMaterial3D:
 				material.metallic_specular = 0.26
 				_set_maps(material, CANYON_ROCK, CANYON_ROCK_NORMAL, 0.72, CANYON_ROCK_ROUGHNESS)
 			"DuneChitin":
-				material.metallic_specular = 0.44
-				_set_maps(material, CHITIN, CHITIN_NORMAL, 0.73)
+				material.metallic_specular = 0.39
+				_set_maps(material, CHITIN, CHITIN_NORMAL, 0.76, SIEGE_ROUGHNESS)
+				material.ao_enabled = true
+				material.ao_texture = SIEGE_OCCLUSION
 			"DuneSiegeChitin", "DunePlateEdge", "DuneTendon":
 				material.metallic_specular = 0.43
 				_set_maps(material, CHITIN, CHITIN_NORMAL, 0.73 if finish != "DuneTendon" else 0.39, SIEGE_ROUGHNESS)
@@ -306,6 +409,9 @@ static func _finish(original: StandardMaterial3D) -> StandardMaterial3D:
 				material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			"DuneWing":
 				material.albedo_texture = WING
+				material.backlight_enabled = true
+				material.backlight = Color("#523520")
+				material.metallic_specular = 0.22
 				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				material.cull_mode = BaseMaterial3D.CULL_DISABLED
 				material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -322,6 +428,17 @@ static func _finish(original: StandardMaterial3D) -> StandardMaterial3D:
 				material.emission_energy_multiplier = 1.25
 		_finishes[finish] = material
 	return _finishes[finish]
+
+static func _with_contact_occlusion(finish: StandardMaterial3D, source: StandardMaterial3D) -> StandardMaterial3D:
+	if not source.ao_enabled or not source.ao_on_uv2 or source.ao_texture == null:
+		return finish
+	var material := finish.duplicate() as StandardMaterial3D
+	material.ao_enabled = true
+	material.ao_on_uv2 = true
+	material.ao_texture = source.ao_texture
+	material.ao_texture_channel = source.ao_texture_channel
+	material.ao_light_affect = 0.30
+	return material
 
 static func _set_maps(material: StandardMaterial3D, diffuse: Texture2D, normal: Texture2D, strength: float, roughness: Texture2D = null) -> void:
 	material.albedo_texture = diffuse

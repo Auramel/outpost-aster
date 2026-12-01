@@ -3,7 +3,7 @@ extends ColorRect
 
 enum LogisticsTab { NONE, DRONES, SUPPLY, ENGINEERING, EQUIPMENT, BUILD }
 enum EquipmentTab { OPERATOR, REPAIR }
-enum Page { ARMORY, BASE }
+enum Page { ARMORY, BASE, COMMANDER }
 
 const Icons = preload("res://scripts/terminal_icons.gd")
 const Glyph = Icons.Glyph
@@ -58,9 +58,9 @@ const STINGER_ICONS := [Glyph.PIERCE, Glyph.DAMAGE, Glyph.SIGNAL, Glyph.AMMO, Gl
 const BULBA_ICONS := [Glyph.CLOCK, Glyph.DAMAGE, Glyph.SIGNAL, Glyph.AMMO, Glyph.FRAGMENT, Glyph.CLUSTER, Glyph.BARRAGE]
 const SUPPORT_ICONS := [Glyph.BARRAGE, Glyph.DAMAGE, Glyph.TARGET, Glyph.FRAGMENT]
 const AMMO_ICONS := [Glyph.FLAME, Glyph.PIERCE, Glyph.FRAGMENT, Glyph.CLUSTER]
-const DRONE_ICONS := [Glyph.CRATE, Glyph.SPEED, Glyph.RELOAD]
+const DRONE_ICONS := [Glyph.CRATE, Glyph.SPEED, Glyph.RELOAD, Glyph.HEALTH, Glyph.SHIELD]
 const SUPPLY_ICONS := [Glyph.CRATE, Glyph.COINS, Glyph.DELIVERY, Glyph.RELOAD, Glyph.AUTOMATION]
-const ROBOT_ICONS := [Glyph.SPEED, Glyph.REPAIR, Glyph.BUILD, Glyph.HEALTH, Glyph.SHIELD]
+const ROBOT_ICONS := [Glyph.SPEED, Glyph.REPAIR, Glyph.HEALTH, Glyph.SHIELD]
 const STATION_ICONS := [Glyph.REPAIR, Glyph.CLOCK, Glyph.COINS, Glyph.AUTOMATION]
 const RIFLE_ICONS := [Glyph.BOLT, Glyph.DAMAGE, Glyph.AIM, Glyph.RECOIL, Glyph.PIERCE, Glyph.MAGAZINE, Glyph.RELOAD]
 const OPERATOR_ICONS := [Glyph.SPEED, Glyph.HEALTH, Glyph.SHIELD, Glyph.INTERACTION]
@@ -68,13 +68,13 @@ const REPAIR_ICONS := [Glyph.REPAIR, Glyph.TARGET, Glyph.FRAGMENT]
 const FORTIFICATION_ICONS := [Glyph.HEALTH, Glyph.SHIELD]
 const ECONOMY_ICONS := [Glyph.TARGET, Glyph.COINS]
 
-const DRONE_TITLES := ["Грузоподъёмность", "Скорость полёта", "Скорость перезарядки"]
-const DRONE_NOTES := ["Боеприпасы за рейс", "Скорость на маршруте", "Пауза после загрузки полного боекомплекта"]
+const DRONE_TITLES := ["Грузоподъёмность", "Скорость полёта", "Скорость перезарядки", "Прочность", "Броня"]
+const DRONE_NOTES := ["Боеприпасы за рейс по калибрам", "Скорость на маршруте", "Сокращает перезарядку турели", "Запас прочности дрона", "Поглощение урона"]
 const SUPPLY_TITLES := ["Вместимость склада", "Закупочные цены", "Орбитальная доставка", "Загрузка дронов", "Автоматическая закупка"]
 const SUPPLY_NOTES := ["Расширяет запасы всех калибров", "Уменьшает цену за единицу", "Сокращает время до посадки контейнера", "Сокращает остановку на складе", "Сам пополняет наименее заполненные запасы за КО"]
 
-const ROBOT_TITLES := ["Скорость движения", "Ремонт", "Строительство", "Прочность", "Броня"]
-const ROBOT_NOTES := ["Скорость гусеничного хода", "Восстановление прочности за секунду", "Скорость сборки установок", "Запас прочности КСМ", "Поглощение урона"]
+const ROBOT_TITLES := ["Скорость полёта", "Ремонт", "Прочность", "Броня"]
+const ROBOT_NOTES := ["Скорость полёта КСМ", "Восстановление прочности за секунду", "Запас прочности КСМ", "Поглощение урона"]
 const STATION_TITLES := ["Ремонт на станции", "Время сборки", "Цена КСМ", "Автовосполнение"]
 const STATION_NOTES := ["Скорость восстановления на станции", "Время производства одного КСМ", "Стоимость следующего КСМ", "Поддерживает заданное число КСМ"]
 
@@ -129,7 +129,7 @@ var _engineering_tab: Button
 var _engineering_tabs: HBoxContainer
 var _engineering_buttons: Array[Button] = []
 var _engineering_panel: AsterEngineeringPanel
-var _drone_types: Icons.Choices
+var _buy_drone: Button
 var _supply_tabs: HBoxContainer
 var _supply_orders: Button
 var _supply_upgrades: Button
@@ -137,9 +137,7 @@ var _supply_panel: AsterSupplyPanel
 var _supply_upgrades_open := false
 var _grid: GridContainer
 var _support_panel: VBoxContainer
-var _support_status: Label
 var _support_stock: Label
-var _support: Button
 var _recovery_panel: HBoxContainer
 var _recovery_status: Label
 var _recovery: Button
@@ -163,14 +161,16 @@ func setup(game: Node, appearance: Control) -> void:
 	panel.add_child(content)
 	var header := HBoxContainer.new()
 	content.add_child(header)
-	_armory_page = _appearance._button(header, "Вооружение")
-	_base_page = _appearance._button(header, "База")
+	_armory_page = _appearance._button(header, "Боевой терминал")
+	_base_page = _appearance._button(header, "Командный терминал")
 	_armory_page.toggle_mode = true
 	_base_page.toggle_mode = true
 	Icons.button(_armory_page, Icons.glyph(Glyph.AMMO))
 	Icons.button(_base_page, Icons.glyph(Glyph.FORTIFY))
-	_armory_page.pressed.connect(_select_page.bind(Page.ARMORY))
-	_base_page.pressed.connect(_select_page.bind(Page.BASE))
+	_armory_page.focus_mode = Control.FOCUS_NONE
+	_base_page.focus_mode = Control.FOCUS_NONE
+	_armory_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_base_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
@@ -259,11 +259,13 @@ func setup(game: Node, appearance: Control) -> void:
 	content.add_child(_engineering_panel)
 	_engineering_panel.setup(game, appearance)
 	_engineering_panel.changed.connect(refresh)
-	_drone_types = Icons.Choices.new()
-	content.add_child(_drone_types)
-	for type in range(AsterTurretTuning.Type.DREADNOUGHT):
-		_drone_types.add_choice(appearance, AsterTurretTuning.TITLES[type], Icons.TURRETS[type])
-	_drone_types.item_selected.connect(_select_drone)
+	_buy_drone = _appearance._button(content, "")
+	_buy_drone.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	Icons.button(_buy_drone, Icons.DRONE, 30)
+	_buy_drone.pressed.connect(func() -> void:
+		_game.purchase_drone()
+		refresh()
+	)
 	_supply_tabs = HBoxContainer.new()
 	content.add_child(_supply_tabs)
 	_supply_orders = _appearance._button(_supply_tabs, "Запасы и закупка")
@@ -288,13 +290,6 @@ func setup(game: Node, appearance: Control) -> void:
 	_support_panel = VBoxContainer.new()
 	content.add_child(_support_panel)
 	_support_stock = _appearance._label(_support_panel, "", 18, _appearance.INK)
-	var support_action := HBoxContainer.new()
-	_support_panel.add_child(support_action)
-	_support_status = _appearance._label(support_action, "", 17, _appearance.AMBER)
-	_support_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_support = _appearance._button(support_action, "")
-	Icons.button(_support, Icons.glyph(Glyph.BARRAGE))
-	_support.pressed.connect(_buy_support)
 	_recovery_panel = HBoxContainer.new()
 	content.add_child(_recovery_panel)
 	_recovery_status = _appearance._label(_recovery_panel, "", 17, _appearance.AMBER)
@@ -358,7 +353,7 @@ func _add_card(grid: GridContainer, path: int) -> void:
 
 func show_menu() -> void:
 	show()
-	_select_page(Page.ARMORY)
+	_select_page(_game.terminal_page)
 	_close.grab_focus()
 
 func _process(delta: float) -> void:
@@ -370,16 +365,13 @@ func _process(delta: float) -> void:
 		refresh()
 
 func _select_page(page: Page) -> void:
-	_game.terminal_page = page
+	_armory_page.visible = page == Page.ARMORY
+	_base_page.visible = page == Page.BASE
 	_select_tab(false, false, LogisticsTab.NONE if page == Page.ARMORY else LogisticsTab.ENGINEERING)
 
 func _select_turret(type: int) -> void:
 	_game.turret_tuning_tab = type
 	_select_tab(false)
-
-func _select_drone(type: int) -> void:
-	_game.drone_tuning_tab = type
-	refresh()
 
 func _show_supply_upgrades(value: bool) -> void:
 	_supply_upgrades_open = value
@@ -431,8 +423,7 @@ func _select_tab(rifle: bool, economy := false, logistics := LogisticsTab.NONE) 
 	var fortifications := engineering and section == AsterEngineeringPanel.Section.FORTIFICATIONS
 	_engineering_panel.visible = construction or (engineering and not fortifications)
 	_engineering_panel.set_construction_mode(construction)
-	_drone_types.visible = drones
-	_drone_types.select(_game.drone_tuning_tab)
+	_buy_drone.visible = drones
 	_supply_tabs.visible = warehouse
 	_supply_orders.set_pressed_no_signal(not _supply_upgrades_open)
 	_supply_upgrades.set_pressed_no_signal(_supply_upgrades_open)
@@ -529,7 +520,12 @@ func refresh() -> void:
 		_status.text = "ДОХОДЫ КРЕПОСТИ"
 	elif target is AsterDroneTuning:
 		_status_icon.texture = Icons.DRONE
-		_status.text = "ДРОНЫ СНАБЖЕНИЯ"
+		var count: int = _game.ammo_fleet.drones.size()
+		var limit: int = _game.balance.drone_limit
+		var price: int = _game.balance.drone_price
+		_status.text = "ПАРК СНАБЖЕНИЯ   ·   Дроны %d/%d" % [count, limit]
+		_buy_drone.disabled = count >= limit or _game.command_points < price
+		_buy_drone.text = "Купить дрон · %d КО" % price if count < limit else "Парк укомплектован"
 	elif target is AsterSupply:
 		_status_icon.texture = Icons.WAREHOUSE
 		_status.text = "СКЛАД БОЕПРИПАСОВ"
@@ -558,18 +554,7 @@ func refresh() -> void:
 func _refresh_support() -> void:
 	var battery: AsterDreadnoughtBattery = _game.barrage
 	var available: int = _game.warehouse.stock(AsterSupply.Ammo.DREADNOUGHT)
-	var price: int = _game.balance.barrage_price
-	_support_stock.text = "Шесть установок · %d залпов · Снаряды %d / %d для вызова" % [battery.salvos(), available, battery.shells()]
-	_support.text = "Вызвать батарею · %d БО" % price
-	_support.disabled = not battery.can_start(_game.combat_points)
-	if battery.active:
-		_support_status.text = "Батарея активна · осталось залпов: %d" % battery.rounds_left
-	elif battery.cooldown > 0.0:
-		_support_status.text = "Готовность через %d с" % ceili(battery.cooldown)
-	elif available < battery.shells():
-		_support_status.text = "Нужно пополнить склад сверхтяжёлых снарядов"
-	else:
-		_support_status.text = "Батарея готова" if not _support.disabled else "Недостаточно БО"
+	_support_stock.text = "Шесть установок · %d залпов · Снаряды %d / %d · Вызов в командирском терминале" % [battery.salvos(), available, battery.shells()]
 
 func _refresh_recovery() -> void:
 	var targets: int = _game.recovery_targets().size()
@@ -629,6 +614,14 @@ func _describe_fortifications(tuning: AsterFortificationTuning, path: int, level
 		var next := roundi(tuning.stat_for(kind, path, level + 1))
 		var value := "%d → %d" % [current, next] if can_upgrade else str(current)
 		lines.append("%s  %s" % [TITLES_BY_KIND[kind], value])
+	if path == AsterFortificationTuning.Path.HP:
+		var current := roundi(tuning.turret_hp_factor(level) * 100.0)
+		var next := roundi(tuning.turret_hp_factor(level + 1) * 100.0)
+		lines.append("Турели Т-1 — Т-4  %d%% → %d%%" % [current, next] if can_upgrade else "Турели Т-1 — Т-4  %d%%" % current)
+	else:
+		var current := roundi(tuning.turret_armor(level))
+		var next := roundi(tuning.turret_armor(level + 1))
+		lines.append("Турели Т-1 — Т-4  %d → %d" % [current, next] if can_upgrade else "Турели Т-1 — Т-4  %d" % current)
 	return "\n".join(lines)
 
 func _describe_rifle(rifle: AsterRifleTuning, path: int, level: int) -> String:
@@ -731,7 +724,16 @@ func _describe_drone(tuning: AsterDroneTuning, path: int, level: int) -> String:
 	var current := tuning.stat(path, level)
 	var next := tuning.stat(path, level + 1)
 	if path == AsterDroneTuning.Path.PAYLOAD:
-		return "%d ед." % roundi(current) if level == AsterTuning.MAX_LEVEL else "%d → %d ед." % [roundi(current), roundi(next)]
+		var loads := PackedStringArray()
+		for kind: AsterTurretTuning.Type in [AsterTurretTuning.Type.THRESHER, AsterTurretTuning.Type.STINGER, AsterTurretTuning.Type.DRAGONFLY, AsterTurretTuning.Type.BULBA]:
+			var from := tuning.payload_for(kind, level)
+			var to := tuning.payload_for(kind, level + 1)
+			var amount := "%d → %d" % [from, to] if level < AsterTuning.MAX_LEVEL else str(from)
+			loads.append("Т-%d  %s ед." % [kind + 1, amount])
+		return "\n".join(loads)
+	if path in [AsterDroneTuning.Path.HP, AsterDroneTuning.Path.ARMOR]:
+		var unit := "HP" if path == AsterDroneTuning.Path.HP else "ед."
+		return "%d %s" % [roundi(current), unit] if level == AsterTuning.MAX_LEVEL else "%d → %d %s" % [roundi(current), roundi(next), unit]
 	if path == AsterDroneTuning.Path.RELOAD:
 		current = lerpf(_game.balance.turret_reload_max, _game.balance.turret_reload_min, current)
 		next = lerpf(_game.balance.turret_reload_max, _game.balance.turret_reload_min, next)
@@ -752,7 +754,7 @@ func _describe_supply(tuning: AsterSupply, path: int, level: int) -> String:
 func _describe_engineering(tuning: AsterEngineeringTuning, path: int, level: int) -> String:
 	if tuning.station and path == AsterEngineeringTuning.Station.AUTOMATION:
 		return "Доступно на станции КСМ" if level > 0 else "Откроется после модернизации"
-	var units := [" ед./с", " с", " КО"] if tuning.station else [" м/с", " ед./с", " ед./с", " HP", ""]
+	var units := [" ед./с", " с", " КО"] if tuning.station else [" м/с", " ед./с", " HP", " ед."]
 	var current := snappedf(tuning.stat(path, level), 0.1)
 	var next := snappedf(tuning.stat(path, level + 1), 0.1)
 	return str(current) + units[path] if level >= tuning.level_cap(path) else "%s → %s%s" % [current, next, units[path]]

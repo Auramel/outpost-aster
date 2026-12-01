@@ -15,6 +15,7 @@ var _destination := Vector3.ZERO
 var _left := 0.0
 var _arrived := false
 var _shade: ColorRect
+var audio: AsterSound
 
 func build() -> void:
 	name = "CommandBalcony"
@@ -42,6 +43,8 @@ func build() -> void:
 		_panel(self, center + Vector3(x, 1.75, front), Vector3(.14, 2.13, .22), false)
 	for x: float in [-3.0, 3.0]:
 		AsterArt.box(self, Vector3(.064, .032, 2.95), center + Vector3(x, 2.73, -.12), AsterArt.CYAN, true)
+	for x: float in [-2.1, 2.1]:
+		AsterTerrain.task_light(self, center + Vector3(x, 2.69, -.40), 1.68, 6.9, 3.8)
 	upper_door.name = "LiftDoor"
 	add_child(upper_door)
 	upper_door.position = Vector3(0, FLOOR_Y, -11.76)
@@ -70,6 +73,8 @@ func travel(player: AsterPlayer, ascending: bool) -> bool:
 	_arrived = false
 	_shade.show()
 	_shade.color = Color(0, 0, 0, 0)
+	if audio:
+		audio.emit_event(&"lift_start", player.global_position + Vector3.UP * 0.8)
 	return true
 
 func tick(delta: float) -> void:
@@ -84,12 +89,17 @@ func tick(delta: float) -> void:
 		_player.global_position = _destination
 		_player.rotation.y = PI
 		_player.eye.rotation.x = 0
+	if audio:
+		audio.mechanism(&"lift_motor", self, 0, _player.global_position + Vector3.UP * 0.65, 1.0)
 	_shade.color.a = clampf(minf(_left, TRANSIT_TIME - _left) * 5.8, 0.0, 1.0)
 	if _left <= 0.0:
 		stop()
 
 func stop() -> void:
 	if is_instance_valid(_player):
+		if audio:
+			audio.end_motion(AsterSound.emitter_key(self))
+			audio.emit_event(&"lift_stop", _player.global_position + Vector3.UP * 0.8)
 		_player.input_enabled = true
 		_player.suppress_held_fire()
 	_player = null
