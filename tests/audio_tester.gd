@@ -40,14 +40,121 @@ func _run() -> void:
 	root.add_child(lab)
 	current_scene = lab
 	await _frames(8)
-	if "--scenarios" in args:
+	if "--persist-simple" in args:
+		_expect(not lab._advanced and lab.selected == &"t2_fire", "reopening the lab restores the last selected event into simple mode")
+		_expect(lab.profile.status(&"t5_fire") == 1 and lab.profile.status(&"t2_fire") == 2, "statuses persist across reopening")
+		_expect(lab.profile.comment(&"t2_fire") == "Общее замечание." and
+			lab.profile.detail(&"t2_fire", 2, 2) == "Слишком тихо вдали.", "general and scoped comments persist across reopening")
+	elif "--simple-review" in args:
+		_simple_review()
+	elif "--scenarios" in args:
+		lab._set_mode(true)
 		await _scenarios()
 	elif "--visual" in args:
 		await _visual()
 	else:
+		lab._set_mode(true)
 		await _review()
 		await _live()
 	_finish()
+
+func _simple_review() -> void:
+	_expect(not lab._advanced and lab._simple.is_visible_in_tree() and not lab._technical_header.is_visible_in_tree()
+		and not lab._technical_form.is_visible_in_tree() and not lab._viewport_view.is_visible_in_tree() and
+		lab._viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "simple mode is default and technical scene rendering is disabled")
+	_find("Выстрел «Жала»")
+	_expect(lab._list.item_count == 1 and lab.selected == &"t2_fire" and
+		not lab._list.get_item_tooltip(0).contains("t2_fire"), "simple search and tooltips expose Russian titles")
+	_expect(lab._simple._description.text.contains("откат"), "a short description tells the listener what to expect")
+	lab._simple.source.select(1)
+	lab._simple.distance.select(2)
+	lab._simple.variant.select(1)
+	lab._simple.play.pressed.emit()
+	var raw: AudioStreamPlayer = lab._raw_players[2]
+	_expect(raw.playing and raw.stream.resource_path.ends_with("t2_far_02.wav"), "simple preset and variant select the exact source file")
+	lab._simple.stop_requested.emit()
+	_expect(not raw.playing, "stop interrupts the raw audition")
+	lab._simple.variant.select(3)
+	lab._play()
+	var randomized: int = lab._active_variant
+	lab._simple.replay_requested.emit()
+	_expect(lab._active_variant == randomized, "repeat replays the last randomized variant")
+	lab._simple.variant.select(1)
+	lab._simple.source.select(0)
+	for pair in [[0, 0], [1, 1], [2, 2]]:
+		lab._simple.distance.select(pair[0])
+		lab._play()
+		var active := _world_voices()
+		_expect(active.size() == 1 and active[0].band == pair[1], "the simple distance preset reaches the game mixer")
+	lab._simple.source.select(1)
+	lab._simple.distance.select(0)
+	lab._simple.series.pressed.emit()
+	var near: AudioStreamPlayer = lab._raw_players[0]
+	for index in 3:
+		_expect(lab._active_variant == index and near.stream.resource_path.ends_with("_%02d.wav" % (index + 1)), "ordered audition of variant %d" % (index + 1))
+		lab._repeat_elapsed()
+	_expect(not lab._playing and lab._sequence == -1, "ordered playback terminates with the last variant")
+	lab._simple.repeat.button_pressed = true
+	lab._simple.series.pressed.emit()
+	for _index in 3:
+		lab._repeat_elapsed()
+	_expect(lab._playing and lab._active_variant == 0, "looped series starts over")
+	_find("")
+	lab._open_id(&"t5_fire")
+	_expect(not near.playing and not lab._playing, "selecting another sound cancels the previous sequence")
+	var next_index: int = lab._visible_index() + 1
+	var next: StringName = lab._list.get_item_metadata(next_index)
+	lab._go(1)
+	_expect(lab.selected == next, "next selects the subsequent visible event")
+	lab._go(-1)
+	_expect(lab.selected == &"t5_fire", "previous goes back")
+	lab._accept_next.pressed.emit()
+	_expect(lab.profile.status(&"t5_fire") == 1 and lab.selected == next, "accept and next saves the verdict and advances")
+	lab._open_id(&"t2_fire")
+	lab._status_changed(2)
+	lab._comment.text = "Общее замечание."
+	lab._note_changed()
+	lab._note_variant.select(2)
+	lab._note_layer.select(3)
+	lab._comment_scope_changed(3)
+	lab._comment.text = "Слишком тихо вдали."
+	lab._note_changed()
+	_expect(lab.profile.comment(&"t2_fire") == "Общее замечание." and lab.profile.detail(&"t2_fire", 2, 2) == "Слишком тихо вдали.",
+		"a scoped comment keeps the general comment")
+	lab._status_filter.select(3)
+	lab._refresh_list()
+	_expect(lab._list.item_count == 1 and lab._list.get_item_text(0).begins_with("●") and lab.selected == &"t2_fire",
+		"status filtering displays only reviewed matches")
+	lab._go_pending()
+	_expect(lab.selected != &"t2_fire" and lab.profile.status(lab.selected) == 0 and
+		lab._list.get_item_text(lab._visible_index()).begins_with("○"), "next unchecked bypasses an incompatible filter")
+	lab._status_filter.select(0)
+	lab._refresh_list()
+	lab._open_id(&"t2_fire")
+	_expect(lab._progress_title.text.begins_with("Проверено 2") and lab._progress_counts.text.contains("Требуется настройка   1"), "progress counts verdicts")
+	for index in range(1, lab._category.item_count):
+		if lab._category.get_item_metadata(index) == &"ground":
+			lab._category.select(index)
+			lab._refresh_list()
+			_expect(lab._category.get_item_text(index).ends_with("/%d" % lab._list.item_count), "category progress counts shared events once")
+			lab._category.select(0)
+			lab._refresh_list()
+			lab._open_id(&"t2_fire")
+			break
+	lab._set_mode(true)
+	_expect(lab._technical_header.is_visible_in_tree() and lab._technical_form.is_visible_in_tree() and lab._viewport_view.is_visible_in_tree()
+		and lab.selected == &"t2_fire" and lab._status.selected == 2, "advanced mode keeps the technical tools, selection and verdict")
+	lab._set_mode(false)
+	lab._save_notes()
+	var export_path := directory.path_join("simple-acceptance")
+	_expect(lab.profile.export_report(export_path) == OK, "simple mode exports both formats")
+	var json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(export_path + ".json"))
+	var rows: Array = json.events.filter(func(row: Dictionary) -> bool: return row.id == "t2_fire")
+	var remark: Dictionary = rows[0].remarks[0]
+	_expect(remark.variant == 2 and remark.layer == "far" and remark.resources.size() == 1 and
+		str(remark.resources[0]).ends_with("t2_far_02.wav"), "JSON identifies the exact reviewed variant and layer")
+	var markdown := FileAccess.get_file_as_string(export_path + ".md")
+	_expect(markdown.contains("вариант 2 · Вдали") and markdown.contains("Слишком тихо вдали."), "Markdown carries the scoped comment")
 
 func _review() -> void:
 	var catalog := Review.Catalog.build()
@@ -298,18 +405,42 @@ func _case(kind: int, family: int, frames: int, ids: Array) -> void:
 		_expect(events.has(id), "%s %d produces %s in the real game" % [Scenarios.TITLES[kind], family, id])
 
 func _visual() -> void:
+	_visual_category()
 	for dims in [Vector2i(1920, 1080), Vector2i(3440, 1440)]:
 		root.content_scale_size = dims
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		root.size = dims
 		await _process_frames(14)
-		_find("t2_fire")
-		lab._variant.select(2)
+		lab._set_mode(false)
+		await _process_frames(3)
+		lab._open_id(&"t2_fire")
+		lab._simple.variant.select(1)
 		lab._play()
 		await RenderingServer.frame_post_draw
-		var path := directory.path_join("audio-tester-%dx%d.png" % [dims.x, dims.y])
-		var shot := root.get_texture().get_image()
-		_expect(shot != null and shot.get_size() == dims and shot.save_png(path) == OK, "screenshot at %s" % dims)
+		_capture(dims, "audio-acceptance")
+		lab._set_mode(true)
+		lab._variant.select(2)
+		lab._play()
+		await _process_frames(10)
+		await RenderingServer.frame_post_draw
+		var range_image: Image = lab._viewport.get_texture().get_image()
+		var center := range_image.get_size() / 2
+		_expect(range_image.get_pixelv(center).get_luminance() > 0.02, "advanced viewport renders the acoustic range")
+		_capture(dims, "audio-advanced")
+	lab._set_mode(false)
+	var capture := AudioEffectCapture.new()
+	AudioServer.add_bus_effect(0, capture)
+	lab._play()
+	await create_timer(0.65).timeout
+	var samples := capture.get_buffer(capture.get_frames_available())
+	var reached_master := false
+	for frame: Vector2 in samples:
+		if absf(frame.x) > 0.0002 or absf(frame.y) > 0.0002:
+			reached_master = true
+			break
+	_expect(reached_master, "simple mode produces Master audio with the 3D viewport hidden and rendering disabled")
+	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
+	lab._set_mode(true)
 	lab._tabs.current_tab = 1
 	lab._scenario_picker.select(Scenarios.Case.SIEGE)
 	lab._refresh_families(Scenarios.Case.SIEGE)
@@ -330,6 +461,18 @@ func _visual() -> void:
 	_expect(count == 120 and guns == 27 and saved == OK, "rendered siege at 120 bugs / 27 installations")
 	print("ASTER AUDIO TESTER RENDERED SIEGE count=%d guns=%d active=%d discarded=%d" % [count, guns, view.active.size(), view.discarded])
 	lab._stop_scenario()
+
+func _visual_category() -> void:
+	for index in range(1, lab._category.item_count):
+		if lab._category.get_item_metadata(index) == &"t2":
+			lab._category.select(index)
+			lab._refresh_list()
+			return
+
+func _capture(dims: Vector2i, label: String) -> void:
+	var shot := root.get_texture().get_image()
+	var path := directory.path_join("%s-%dx%d.png" % [label, dims.x, dims.y])
+	_expect(shot != null and shot.get_size() == dims and shot.save_png(path) == OK, "%s screenshot at %s" % [label, dims])
 
 func _find(text: String) -> void:
 	lab._search.text = text

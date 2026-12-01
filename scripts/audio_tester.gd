@@ -7,6 +7,7 @@ const RangeScene = preload("res://scenes/audio_review_range.tscn")
 const RangeLab = preload("res://scripts/audio_review_range.gd")
 const Scenarios = preload("res://scripts/audio_review_scenarios.gd")
 const LivePanel = preload("res://scripts/audio_live_panel.gd")
+const Acceptance = preload("res://scripts/audio_acceptance_view.gd")
 const MENU := "res://scenes/main_menu.tscn"
 const BANDS := ["Ближний слой", "Средний слой", "Дальний слой"]
 
@@ -14,6 +15,28 @@ var profile: Profile
 var entries: Dictionary
 var selected := &""
 var drafts := {}
+var _advanced := false
+var _advanced_center: VBoxContainer
+var _simple: Acceptance
+var _mode_simple: Button
+var _mode_advanced: Button
+var _export_settings: Button
+var _technical_header: VBoxContainer
+var _technical_form: VBoxContainer
+var _technical_buttons: VBoxContainer
+var _simple_progress: VBoxContainer
+var _simple_actions: VBoxContainer
+var _progress_title: Label
+var _progress_bar: ProgressBar
+var _progress_counts: Label
+var _note_variant: OptionButton
+var _note_layer: OptionButton
+var _note_count: Label
+var _scope_caption: Label
+var _previous: Button
+var _next: Button
+var _next_pending: Button
+var _accept_next: Button
 var _category: OptionButton
 var _status_filter: OptionButton
 var _search: LineEdit
@@ -63,6 +86,8 @@ var _playing := false
 var _ids: Array[StringName] = []
 var _dragging := false
 var _active_variant := -1
+var _repeated_variant := -1
+var _sequence := -1
 
 func _ready() -> void:
 	if not Review.enabled():
@@ -92,6 +117,9 @@ func _ready() -> void:
 	_scenario_runner.status_changed.connect(func(message: String) -> void: _scenario_feedback.text = message)
 	_make_ui()
 	_open_range()
+	_set_mode(false, false)
+	if profile.last_event != &"":
+		_select(profile.last_event)
 	_refresh_list()
 	_observation.start()
 	if load_error != OK:
@@ -111,7 +139,11 @@ func _make_ui() -> void:
 	var content := UI.vbox(margin, 13)
 	var header := UI.hbox(content, 12)
 	UI.add_label(header, "Аудиотестер", 38).size_flags_horizontal = SIZE_EXPAND_FILL
-	UI.add_button(header, "Экспорт настроек", _choose_export.bind(false))
+	_mode_simple = UI.add_button(header, "Приёмка звуков", _set_mode.bind(false))
+	_mode_simple.toggle_mode = true
+	_mode_advanced = UI.add_button(header, "Расширенная диагностика", _set_mode.bind(true))
+	_mode_advanced.toggle_mode = true
+	_export_settings = UI.add_button(header, "Экспорт настроек", _choose_export.bind(false))
 	UI.add_button(header, "Экспорт отчётов", _choose_export.bind(true))
 	UI.add_button(header, "В главное меню", _back)
 	var columns := UI.hbox(content, 12)
@@ -119,7 +151,16 @@ func _make_ui() -> void:
 	_make_browser(UI.card(columns, 340))
 	var center := UI.card(columns, 600)
 	center.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
-	_make_workspace(center)
+	_simple = Acceptance.new()
+	center.add_child(_simple)
+	_simple.play_requested.connect(_play)
+	_simple.replay_requested.connect(_replay)
+	_simple.stop_requested.connect(_stop)
+	_simple.series_requested.connect(_play_series)
+	_simple.playback_changed.connect(_simple_playback_changed)
+	_advanced_center = UI.vbox(center, 10)
+	_advanced_center.size_flags_vertical = SIZE_EXPAND_FILL
+	_make_workspace(_advanced_center)
 	_make_details(UI.card(columns, 404))
 	_feedback = UI.add_label(content, "", 17, UI.AMBER)
 	_feedback.add_theme_constant_override(&"line_spacing", 3)
@@ -147,7 +188,7 @@ func _make_browser(column: VBoxContainer) -> void:
 	_status_filter.item_selected.connect(func(_index: int) -> void: _refresh_list())
 	_list = ItemList.new()
 	_list.size_flags_vertical = SIZE_EXPAND_FILL
-	_list.allow_reselect = true
+	_list.allow_reselect = false
 	_list.item_selected.connect(_select_index)
 	_list.item_activated.connect(func(_index: int) -> void: _play())
 	column.add_child(_list)
@@ -184,7 +225,7 @@ func _make_playback(column: VBoxContainer) -> void:
 	var buttons := UI.hbox(column)
 	_play_button = UI.add_button(buttons, "▶  Воспроизвести", _play)
 	UI.add_button(buttons, "Стоп", _stop)
-	UI.add_button(buttons, "Повторить", _play)
+	UI.add_button(buttons, "Повторить", _replay)
 	_loop = UI.add_check(buttons, "Зациклить", _set_loop)
 	var choices := UI.hbox(column, 7)
 	_play_mode = UI.add_options(choices)
@@ -246,7 +287,8 @@ func _make_scenarios(column: VBoxContainer) -> void:
 
 func _make_details(column: VBoxContainer) -> void:
 	var settings := UI.scroll(column)
-	_title = UI.add_label(settings, "", 24)
+	_technical_header = UI.vbox(settings, 8)
+	_title = UI.add_label(_technical_header, "", 24)
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_resource_text = RichTextLabel.new()
 	_resource_text.fit_content = true
@@ -254,44 +296,106 @@ func _make_details(column: VBoxContainer) -> void:
 	_resource_text.selection_enabled = true
 	_resource_text.context_menu_enabled = true
 	_resource_text.add_theme_font_size_override(&"normal_font_size", 16)
-	settings.add_child(_resource_text)
+	_technical_header.add_child(_resource_text)
+	_make_progress(settings)
 	UI.add_label(settings, "Приёмка", 21)
 	_status = UI.add_options(settings)
 	for value in Profile.STATUSES:
 		_status.add_item(value)
-	_status.item_selected.connect(func(_value: int) -> void: _note_changed())
+	_status.item_selected.connect(_status_changed)
+	_scope_caption = UI.add_label(settings, "К чему относится комментарий", 16, UI.MUTED)
+	_note_variant = UI.add_options(settings)
+	_note_variant.item_selected.connect(_comment_scope_changed)
+	_note_layer = UI.add_options(settings)
+	_note_layer.item_selected.connect(_comment_scope_changed)
 	_comment = TextEdit.new()
 	_comment.placeholder_text = "Комментарий разработчика"
-	_comment.custom_minimum_size.y = 104.0
+	_comment.custom_minimum_size.y = 155.0
 	_comment.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	_comment.text_changed.connect(_note_changed)
 	settings.add_child(_comment)
-	UI.add_label(settings, "Параметры события", 21)
-	_parameters = UI.vbox(settings, 5)
-	var actions := UI.hbox(column, 5)
+	_note_count = UI.add_label(settings, "", 16, UI.MUTED)
+	_technical_form = UI.vbox(settings, 8)
+	UI.add_label(_technical_form, "Параметры события", 21)
+	_parameters = UI.vbox(_technical_form, 5)
+	_technical_buttons = UI.vbox(column, 8)
+	var actions := UI.hbox(_technical_buttons, 5)
 	UI.add_button(actions, "Сохранить", _save_selected)
 	UI.add_button(actions, "Отмена", _cancel_selected)
 	UI.add_button(actions, "Исходные", _restore_selected)
-	UI.add_button(column, "Сбросить все настройки событий", _confirm_reset)
+	UI.add_button(_technical_buttons, "Сбросить все настройки событий", _confirm_reset)
+	_simple_actions = UI.vbox(settings, 8)
+	var movement := UI.hbox(_simple_actions, 6)
+	_previous = UI.add_button(movement, "← Предыдущий", _go.bind(-1))
+	_next = UI.add_button(movement, "Следующий →", _go.bind(1))
+	for button in [_previous, _next]:
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+	_next_pending = UI.add_button(_simple_actions, "Следующий непроверенный", _go_pending)
+	_accept_next = UI.add_button(_simple_actions, "Принять и перейти к следующему", _accept_and_go)
+	_accept_next.custom_minimum_size.y = 48.0
+	_accept_next.add_theme_color_override(&"font_color", UI.AMBER)
+
+func _make_progress(parent: Control) -> void:
+	_simple_progress = UI.vbox(parent, 6)
+	_progress_title = UI.add_label(_simple_progress, "", 23)
+	_progress_bar = ProgressBar.new()
+	_progress_bar.show_percentage = false
+	_progress_bar.custom_minimum_size.y = 9.0
+	_progress_bar.add_theme_stylebox_override(&"background", UI.box(UI.BACK, UI.LINE, 1, 0))
+	_progress_bar.add_theme_stylebox_override(&"fill", UI.box(UI.CYAN, UI.CYAN, 0, 0))
+	_simple_progress.add_child(_progress_bar)
+	_progress_counts = UI.add_label(_simple_progress, "", 16, UI.MUTED)
+	_progress_counts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var separator := HSeparator.new()
+	_simple_progress.add_child(separator)
+
+func _set_mode(value: bool, refresh := true) -> void:
+	if _advanced != value:
+		_stop()
+		if not value and is_instance_valid(_scenario_runner.game):
+			_stop_scenario()
+	_advanced = value
+	_mode_simple.set_pressed_no_signal(not value)
+	_mode_advanced.set_pressed_no_signal(value)
+	_simple.visible = not value
+	_advanced_center.visible = value
+	_export_settings.visible = value
+	_technical_header.visible = value
+	_technical_form.visible = value
+	_technical_buttons.visible = value
+	_simple_progress.visible = not value
+	_simple_actions.visible = not value
+	_comment.custom_minimum_size.y = 104.0 if value else 155.0
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if value else SubViewport.UPDATE_DISABLED
+	_search.placeholder_text = "Название или идентификатор" if value else "Поиск по названию"
+	if not value and selected != &"" and not entries[selected].label.containsn(_search.text.strip_edges()):
+		_search.text = ""
+	if value:
+		_geometry_changed(0.0)
+		_update_resources()
+	if refresh:
+		_refresh_list()
 
 func _refresh_list() -> void:
-	var category := &"" if _category.selected == 0 else StringName(_category.get_item_metadata(_category.selected))
+	var category := _selected_category()
 	var query := _search.text.strip_edges()
 	var filter := _status_filter.selected - 1
 	_list.clear()
 	var match_index := -1
 	for id in _ids:
 		var row: Review.Entry = entries[id]
-		if category != &"" and row.category != category and category not in row.related:
-			continue
-		if not query.is_empty() and not (row.label.containsn(query) or str(id).containsn(query)):
+		if not _matches(row, category, query):
 			continue
 		var status := profile.status(id)
 		if filter >= 0 and filter != status:
 			continue
-		var index := _list.add_item(row.label)
+		var title := row.label if _advanced else ("%s  %s" % ["○" if status == 0 else "●", row.label])
+		var index := _list.add_item(title)
 		_list.set_item_metadata(index, id)
-		_list.set_item_tooltip(index, "%s · %s\n%s" % [Review.CATEGORIES[row.category], id, Profile.STATUSES[status]])
+		var context: String = Review.CATEGORIES[row.category]
+		if _advanced:
+			context += " · " + str(id)
+		_list.set_item_tooltip(index, "%s\n%s" % [context, Profile.STATUSES[status]])
 		if status != 0:
 			_list.set_item_custom_fg_color(index, UI.CYAN if status == 1 else UI.AMBER)
 		if id == selected:
@@ -304,9 +408,51 @@ func _refresh_list() -> void:
 		_select_index(0)
 	else:
 		_select(&"")
+	_refresh_progress()
+	_update_navigation()
+
+func _selected_category() -> StringName:
+	return &"" if _category.selected == 0 else StringName(_category.get_item_metadata(_category.selected))
+
+func _matches(entry: Review.Entry, category: StringName, query: String) -> bool:
+	if category != &"" and entry.category != category and category not in entry.related:
+		return false
+	return query.is_empty() or entry.label.containsn(query) or (_advanced and str(entry.id).containsn(query))
+
+func _refresh_progress() -> void:
+	var total_by_category := {}
+	var done_by_category := {}
+	var counts := PackedInt32Array([0, 0, 0, 0])
+	for id in _ids:
+		var entry: Review.Entry = entries[id]
+		var state := profile.status(id)
+		counts[state] += 1
+		var categories := [entry.category]
+		for related: StringName in entry.related:
+			if related not in categories:
+				categories.append(related)
+		for category: StringName in categories:
+			total_by_category[category] = int(total_by_category.get(category, 0)) + 1
+			done_by_category[category] = int(done_by_category.get(category, 0)) + int(state != 0)
+	var reviewed := _ids.size() - counts[0]
+	_progress_title.text = "Проверено %d из %d" % [reviewed, _ids.size()]
+	_progress_bar.max_value = maxi(_ids.size(), 1)
+	_progress_bar.value = reviewed
+	_progress_counts.text = "Всё устраивает   %d\nТребуется настройка   %d\nТребуется замена   %d" % [counts[1], counts[2], counts[3]]
+	_next_pending.disabled = counts[0] == 0
+	_category.set_item_text(0, "Все категории  ·  %d/%d" % [reviewed, _ids.size()])
+	for index in range(1, _category.item_count):
+		var group: StringName = _category.get_item_metadata(index)
+		var label: String = Review.CATEGORIES[group]
+		_category.set_item_text(index, "%s  ·  %d/%d" % [label, done_by_category.get(group, 0), total_by_category.get(group, 0)])
+	var category := _selected_category()
+	if category != &"" and not _advanced:
+		_count.text = "В категории проверено %d из %d  ·  В списке %d" % [
+			done_by_category.get(category, 0), total_by_category.get(category, 0), _list.item_count]
 
 func _select_index(index: int) -> void:
 	_select(_list.get_item_metadata(index))
+	_update_navigation()
 
 func _select(id: StringName) -> void:
 	if id != selected:
@@ -319,28 +465,108 @@ func _select(id: StringName) -> void:
 	_layer.clear()
 	_layer.add_item("Слои по расстоянию")
 	var entry: Review.Entry = entries.get(id)
+	_simple.set_entry(entry)
 	_play_button.disabled = entry == null
 	_comment.editable = entry != null
 	_status.disabled = entry == null
+	_note_variant.clear()
+	_note_layer.clear()
+	_note_variant.add_item("Все варианты")
+	_note_layer.add_item("Все расстояния")
 	if entry != null:
 		_title.text = entry.label
 		for index in entry.cue.clips.size():
 			_variant.add_item("Вариант %d" % (index + 1))
+			_note_variant.add_item("Только вариант %d" % (index + 1))
 		if entry.has_layers():
 			for label in BANDS:
 				_layer.add_item(label)
 			_layer.add_item("Все слои вместе")
+			for label in Profile.DISTANCES:
+				_note_layer.add_item(label)
 		_variant.select(0 if entry.cue.clips.size() > 1 else 1)
 		_status.select(profile.status(id))
 		_comment.text = profile.comment(id)
+		if profile.last_event != id:
+			profile.last_event = id
+			_schedule_save()
 	else:
 		_title.text = "События не найдены"
 		_comment.text = ""
 		_status.select(0)
 	_layer.disabled = entry == null or not entry.has_layers()
+	_note_variant.disabled = entry == null or entry.cue.clips.size() < 2
+	_note_layer.disabled = entry == null or not entry.has_layers()
+	_note_variant.visible = not _note_variant.disabled
+	_note_layer.visible = not _note_layer.disabled
+	_scope_caption.visible = _note_variant.visible or _note_layer.visible
+	_note_variant.select(0)
+	_note_layer.select(0)
+	_refresh_note_count()
 	_build_parameters()
 	_update_resources()
 	_editing = false
+
+func _update_navigation() -> void:
+	var position := _visible_index()
+	_previous.disabled = position <= 0
+	_next.disabled = position < 0 or position + 1 >= _list.item_count
+	_accept_next.disabled = selected == &""
+
+func _visible_index() -> int:
+	for index in _list.item_count:
+		if _list.get_item_metadata(index) == selected:
+			return index
+	return -1
+
+func _go(step: int) -> void:
+	var index := _visible_index() + step
+	if index >= 0 and index < _list.item_count:
+		_open_index(index)
+
+func _open_index(index: int) -> void:
+	_list.select(index)
+	_select_index(index)
+	_list.ensure_current_is_visible()
+
+func _go_pending() -> void:
+	var id := _pending_in(_selected_category(), _search.text.strip_edges())
+	if id == &"":
+		id = _pending_in(&"", "")
+		if id == &"":
+			return
+		_category.select(0)
+		_search.clear()
+	if _status_filter.selected > 1:
+		_status_filter.select(1)
+	_refresh_list()
+	_open_id(id)
+
+func _pending_in(category: StringName, query: String) -> StringName:
+	var anchor := _ids.find(selected)
+	for counter in range(1, _ids.size() + 1):
+		var id := _ids[posmod(anchor + counter, _ids.size())]
+		var entry: Review.Entry = entries[id]
+		if profile.status(id) == 0 and _matches(entry, category, query):
+			return id
+	return &""
+
+func _open_id(id: StringName) -> void:
+	for index in _list.item_count:
+		if _list.get_item_metadata(index) == id:
+			_open_index(index)
+			return
+
+func _accept_and_go() -> void:
+	if selected == &"":
+		return
+	var index := _visible_index() + 1
+	var next: StringName = _list.get_item_metadata(index) if index < _list.item_count else &""
+	_status_changed(1)
+	if next != &"":
+		_open_id(next)
+	else:
+		_go_pending()
 
 func _build_parameters() -> void:
 	for child in _parameters.get_children():
@@ -392,12 +618,40 @@ func _playback_changed(_value: int) -> void:
 func _note_changed() -> void:
 	if _editing or selected == &"":
 		return
-	var previous := profile.status(selected)
-	profile.set_note(selected, _status.selected, _comment.text)
+	var variant := _note_variant.selected
+	var band := _note_layer.selected - 1
+	if variant == 0 and band < 0:
+		profile.set_note(selected, profile.status(selected), _comment.text)
+	else:
+		profile.set_detail(selected, variant, band, _comment.text)
+	_refresh_note_count()
+	_schedule_save()
+
+func _status_changed(value: int) -> void:
+	if _editing or selected == &"":
+		return
+	profile.set_note(selected, value, profile.comment(selected))
+	_status.select(value)
+	_schedule_save()
+	_refresh_list()
+
+func _comment_scope_changed(_value: int) -> void:
+	if selected == &"":
+		return
+	var variant := _note_variant.selected
+	var band := _note_layer.selected - 1
+	_editing = true
+	_comment.text = profile.comment(selected) if variant == 0 and band < 0 else profile.detail(selected, variant, band)
+	_editing = false
+
+func _refresh_note_count() -> void:
+	var count := profile.detail_count(selected)
+	_note_count.text = "Замечаний по вариантам и расстояниям: %d" % count
+	_note_count.visible = count > 0
+
+func _schedule_save() -> void:
 	_notes_dirty = true
 	_notes_timer.start()
-	if previous != _status.selected:
-		_refresh_list()
 
 func _save_notes() -> void:
 	if not _notes_dirty:
@@ -462,6 +716,8 @@ func _reset_all() -> void:
 	_feedback.text = "Все настройки событий сброшены."
 
 func _update_resources() -> void:
+	if not _advanced:
+		return
 	var entry: Review.Entry = entries.get(selected)
 	if entry == null:
 		_resource_text.clear()
@@ -494,29 +750,85 @@ func _play() -> void:
 	_playing = true
 	_cycle()
 
+func _replay() -> void:
+	if selected == &"" or _range == null:
+		return
+	var latest := _active_variant
+	_stop()
+	_playing = true
+	_repeated_variant = latest
+	_cycle()
+
+func _play_series() -> void:
+	if _advanced or selected == &"" or _range == null:
+		return
+	_stop()
+	_playing = true
+	_sequence = 0
+	_cycle()
+
 func _cycle() -> void:
 	if not _playing or _range == null:
 		return
 	var entry: Review.Entry = entries[selected]
 	var parameters := _values()
-	_active_variant = _variant.selected - 1
-	if _active_variant < 0:
-		_active_variant = _range.sound._variant(entry.id, entry.cue.clips.size())
+	var raw := _play_mode.selected == 1 if _advanced else _simple.source.selected == 1
 	var band := _layer.selected - 1 if _layer.selected < 4 else -2
-	var duration := 0.0
-	if _play_mode.selected == 0:
-		duration = _range.sound.audition(entry, parameters, _active_variant, band, _range.source_position, _range.facing())
+	if _advanced:
+		_active_variant = _variant.selected - 1
 	else:
+		_prepare_simple_distance(entry, parameters)
+		_active_variant = _sequence if _sequence >= 0 else _simple.variant.selected
+		if _active_variant >= entry.cue.clips.size():
+			_active_variant = -1
+		if _sequence >= 0:
+			_simple.variant.select(_active_variant)
+		band = _simple.distance.selected if raw and entry.has_layers() else -1
+	if _repeated_variant >= 0:
+		_active_variant = _repeated_variant
+	elif _active_variant < 0:
+		_active_variant = _range.sound._variant(entry.id, entry.cue.clips.size())
+	var duration := 0.0
+	if raw:
 		duration = _raw(entry, _active_variant, band)
+	else:
+		duration = _range.sound.audition(entry, parameters, _active_variant, band, _range.source_position, _range.facing())
 	_update_resources()
 	if duration <= 0.0:
-		_display.text = "Сигнал недоступен на этой дистанции, при текущей громкости или из-за ресурса."
-	if duration <= 0.0 and not _loop.button_pressed:
-		_playing = false
-		return
-	var interval := float(parameters.get("interval", 0.0)) if _play_mode.selected == 0 else 0.0
-	var next := maxf(maxf(duration, interval), 0.30) if _loop.button_pressed else duration
+		if _advanced:
+			_display.text = "Сигнал недоступен на этой дистанции, при текущей громкости или из-за ресурса."
+		else:
+			_simple.message.text = "Звук не слышен. Проверьте расстояние и громкость в игре."
+		if not _loop_enabled():
+			_sequence = -1
+			_playing = false
+			return
+	elif not _advanced:
+		_simple.message.text = "Звучит вариант %d из %d" % [_active_variant + 1, entry.cue.clips.size()]
+	var interval := 0.0 if raw else float(parameters.get("interval", 0.0))
+	var next := maxf(maxf(duration, interval), 0.30) if _loop_enabled() or _sequence >= 0 else duration
 	_repeat.start(next)
+
+func _prepare_simple_distance(entry: Review.Entry, parameters: Dictionary) -> void:
+	var radius: float = parameters.get("radius", 0.0)
+	var distance := 5.0
+	if radius > 0.0:
+		match _simple.distance.selected:
+			0: distance = minf(5.0, radius * 0.20)
+			1: distance = minf(radius * 0.55, maxf(10.0, radius * 0.24))
+			2: distance = radius * 0.79
+	_range.source_position = RangeLab.SOURCE
+	_range.distance = distance
+	_range.orbit = 0.0
+	_range.listener_yaw = 0.0
+	_range.emitter_yaw = 0.0
+	_range.space = RangeLab.Space.CANYON
+	_range.cover = false
+	_range.update_view()
+	if not entry.has_layers():
+		_simple.distance.tooltip_text = "Здесь расстояние влияет на слышимость одного звука."
+	else:
+		_simple.distance.tooltip_text = ""
 
 func _raw(entry: Review.Entry, variant: int, selected_band: int) -> float:
 	var bands := [0]
@@ -543,10 +855,31 @@ func _raw(entry: Review.Entry, variant: int, selected_band: int) -> float:
 	return total
 
 func _repeat_elapsed() -> void:
-	if _loop.button_pressed:
+	if _sequence >= 0:
+		_sequence += 1
+		if _sequence < entries[selected].cue.clips.size():
+			_cycle()
+			return
+		if _loop_enabled():
+			_sequence = 0
+			_cycle()
+			return
+		_sequence = -1
+		_simple.message.text = "Все варианты прослушаны."
+		_playing = false
+	elif _loop_enabled():
 		_cycle()
 	else:
 		_playing = false
+		if not _advanced:
+			_simple.message.text = ""
+
+func _loop_enabled() -> bool:
+	return _loop.button_pressed if _advanced else _simple.repeat.button_pressed
+
+func _simple_playback_changed() -> void:
+	if not _advanced and _playing:
+		_reapply.start()
 
 func _set_loop(_active: bool) -> void:
 	if _playing:
@@ -558,8 +891,12 @@ func _apply_playback_changes() -> void:
 
 func _stop() -> void:
 	_playing = false
+	_sequence = -1
+	_repeated_variant = -1
 	_repeat.stop()
 	_reapply.stop()
+	if _simple != null:
+		_simple.message.text = ""
 	for player in _raw_players:
 		player.stop()
 	if is_instance_valid(_range):
@@ -587,6 +924,7 @@ func _geometry_changed(_value: float) -> void:
 	if not is_instance_valid(_range):
 		return
 	_range.distance = _distance.value
+	_range.source_position = Vector3(_source_x.value, RangeLab.SOURCE.y, _source_z.value)
 	_range.orbit = _orbit.value
 	_range.listener_yaw = _listener_yaw.value
 	_range.emitter_yaw = _source_yaw.value
@@ -669,7 +1007,7 @@ func _observe() -> void:
 	if is_instance_valid(_scenario_runner.game):
 		_display.text = _scenario_runner.summary()
 		return
-	if _range == null or _tabs.current_tab != 0:
+	if not _advanced or _range == null or _tabs.current_tab != 0:
 		return
 	var space_text := _space.get_item_text(_space.selected)
 	var stage := "%s  ·  %.1f м  ·  %s" % [space_text, _range.distance, "с преградой" if _range.cover else "прямая видимость"]

@@ -3,7 +3,9 @@ extends RefCounted
 
 const Review = preload("res://scripts/audio_review_catalog.gd")
 const DEFAULT_PATH := "user://audio-review/profile.json"
-const STATUSES := ["Не проверено", "Принято", "Требует настройки", "Требует замены аудиоресурса"]
+const STATUSES := ["Не проверено", "Всё устраивает", "Требуется настройка", "Требуется замена звука"]
+const LAYERS := ["near", "mid", "far"]
+const DISTANCES := ["Вблизи", "Средняя дистанция", "Вдали"]
 const PARAMETERS := {
 	"gain_db": ["Громкость, дБ", -60.0, 12.0, 0.1],
 	"pitch": ["Высота тона, ×", 0.5, 2.0, 0.01],
@@ -23,6 +25,7 @@ var entries: Dictionary
 var path: String
 var overrides := {}
 var notes := {}
+var last_event := &""
 
 func _init(registry: Dictionary, file := DEFAULT_PATH) -> void:
 	entries = registry
@@ -36,6 +39,8 @@ func load_profile() -> Error:
 		return ERR_FILE_CORRUPT
 	if json.data.get("version") != 1:
 		return ERR_FILE_UNRECOGNIZED
+	var last: Variant = json.data.get("last_event", "")
+	last_event = StringName(last) if last is String and entries.has(StringName(last)) else &""
 	var saved: Variant = json.data.get("overrides")
 	overrides.clear()
 	if saved is Dictionary:
@@ -49,8 +54,21 @@ func load_profile() -> Error:
 		for raw: String in annotations:
 			var id := StringName(raw)
 			var note: Variant = annotations[raw]
-			if entries.has(id) and note is Dictionary and note.get("status", 0) is float and note.get("comment", "") is String:
-				set_note(id, int(note.get("status", 0)), note.get("comment", ""))
+			if not entries.has(id) or not note is Dictionary:
+				continue
+			var state: Variant = note.get("status", 0)
+			var text: Variant = note.get("comment", "")
+			if (state is float or state is int) and text is String:
+				set_note(id, int(state), text)
+			var details: Variant = note.get("details", {})
+			if details is Dictionary:
+				for key: String in details:
+					if not details[key] is String or key.count("/") != 1:
+						continue
+					var variant := key.get_slice("/", 0)
+					var band := key.get_slice("/", 1)
+					if variant.is_valid_int() and band.is_valid_int():
+						set_detail(id, variant.to_int(), band.to_int(), details[key])
 	return OK
 
 func values(id: StringName) -> Dictionary:
@@ -91,11 +109,38 @@ func set_parameters(id: StringName, proposed: Dictionary) -> void:
 func set_note(id: StringName, status: int, comment: String) -> void:
 	if not entries.has(id):
 		return
-	status = clampi(status, 0, STATUSES.size() - 1)
-	if status == 0 and comment.is_empty():
+	var note: Dictionary = notes.get(id, {})
+	note.status = clampi(status, 0, STATUSES.size() - 1)
+	note.comment = comment
+	_store_note(id, note)
+
+func set_detail(id: StringName, variant: int, band: int, text: String) -> void:
+	var entry: Review.Entry = entries.get(id)
+	if entry == null or variant < 0 or variant > entry.cue.clips.size() or band < -1 or band >= LAYERS.size():
+		return
+	if (band >= 0 and not entry.has_layers()) or (variant == 0 and band == -1):
+		return
+	var note: Dictionary = notes.get(id, {})
+	var details: Dictionary = note.get("details", {})
+	var key := "%d/%d" % [variant, band]
+	if text.is_empty():
+		details.erase(key)
+	else:
+		details[key] = text
+	note.details = details
+	_store_note(id, note)
+
+func detail(id: StringName, variant: int, band: int) -> String:
+	return notes.get(id, {}).get("details", {}).get("%d/%d" % [variant, band], "")
+
+func detail_count(id: StringName) -> int:
+	return notes.get(id, {}).get("details", {}).size()
+
+func _store_note(id: StringName, note: Dictionary) -> void:
+	if int(note.get("status", 0)) == 0 and str(note.get("comment", "")).is_empty() and note.get("details", {}).is_empty():
 		notes.erase(id)
 	else:
-		notes[id] = {"status": status, "comment": comment}
+		notes[id] = note
 
 func status(id: StringName) -> int:
 	return int(notes.get(id, {}).get("status", 0))
@@ -104,7 +149,7 @@ func comment(id: StringName) -> String:
 	return notes.get(id, {}).get("comment", "")
 
 func save() -> Error:
-	return _write(path, _json({"version": 1, "overrides": overrides, "notes": notes}))
+	return _write(path, _json({"version": 1, "overrides": overrides, "notes": notes, "last_event": str(last_event)}))
 
 func export_parameters(file: String) -> Error:
 	return _write(file, _json({"version": 1, "overrides": overrides}))
@@ -122,7 +167,7 @@ func export_report(stem: String) -> Error:
 			assets.append(Review.Catalog.path(file))
 		var row := {"category": category, "title": entry.label, "id": str(id), "resources": assets,
 			"status": STATUSES[status(id)], "status_id": status(id), "comment": comment(id),
-			"original": entry.parameters(), "modified": overrides.get(id, {})}
+			"original": entry.parameters(), "modified": overrides.get(id, {}), "remarks": _report_details(entry)}
 		rows.append(row)
 		markdown.append_array(["## %s · %s" % [category, entry.label], "", "- Идентификатор `%s`" % id,
 			"- Статус **%s**" % row.status, "- Ресурсы `%s`" % "`, `".join(assets),
@@ -131,11 +176,41 @@ func export_report(stem: String) -> Error:
 		for line: String in str(row.comment).split("\n"):
 			if not str(row.comment).is_empty():
 				markdown.append("> " + line)
+		for item: Dictionary in row.remarks:
+			var variant := "вариант %d" % item.variant if item.variant != null else "все варианты"
+			var layer: String = item.layer_title if item.layer != null else "все слои"
+			markdown.append("")
+			markdown.append("**Замечание · %s · %s**" % [variant, layer])
+			if not item.resources.is_empty():
+				markdown.append("Файлы `%s`" % "`, `".join(item.resources))
+			for line: String in str(item.comment).split("\n"):
+				markdown.append("> " + line)
 		markdown.append("")
 	var err := _write(stem + ".json", _json({"version": 1, "events": rows}))
 	if err != OK:
 		return err
 	return _write(stem + ".md", "\n".join(markdown))
+
+func _report_details(entry: Review.Entry) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var details: Dictionary = notes.get(entry.id, {}).get("details", {})
+	var keys := details.keys()
+	keys.sort()
+	var banks := [entry.cue.clips, entry.cue.middle, entry.cue.far]
+	for key: String in keys:
+		var variant := key.get_slice("/", 0).to_int()
+		var band := key.get_slice("/", 1).to_int()
+		var files := PackedStringArray()
+		for index in banks.size():
+			if band >= 0 and band != index:
+				continue
+			var clips: Array = banks[index]
+			for clip_index in clips.size():
+				if variant == 0 or clip_index == variant - 1:
+					files.append(Review.Catalog.path(clips[clip_index]))
+		result.append({"variant": variant if variant > 0 else null, "layer": LAYERS[band] if band >= 0 else null,
+			"layer_title": DISTANCES[band] if band >= 0 else null, "comment": details[key], "resources": files})
+	return result
 
 static func _json(data: Dictionary) -> String:
 	return JSON.stringify(data, "\t") + "\n"
