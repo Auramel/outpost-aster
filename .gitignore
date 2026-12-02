@@ -8,4 +8,6 @@ export_credentials.cfg
 .env
 .env.local
 __pycache__/
+*.pyc
+*.blend[0-9]
 /Windows/
