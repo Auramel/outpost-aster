@@ -119,6 +119,9 @@ class Entry:
 static func enabled() -> bool:
 	return OS.is_debug_build() or OS.get_cmdline_user_args().has("--audio-dev")
 
+static func tester_enabled() -> bool:
+	return OS.has_feature("audio_tester") or enabled()
+
 static func announcement_id(id: StringName) -> StringName:
 	return StringName("announcement/" + str(id))
 

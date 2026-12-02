@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Menu := preload("res://scenes/main_menu.tscn")
-const Tester := preload("res://scenes/audio_tester.tscn")
+const TESTER_SCENE := "res://scenes/audio_tester.tscn"
 const Outpost := preload("res://scenes/outpost.tscn")
 const Review = preload("res://scripts/audio_review_catalog.gd")
 const Profile = preload("res://scripts/audio_review_profile.gd")
@@ -33,13 +33,21 @@ func _run() -> void:
 		return
 	var menu := Menu.instantiate()
 	root.add_child(menu)
-	_expect(menu._audio_tester != null, "developer entry exists in the main menu")
-	menu.queue_free()
-	await process_frame
-	lab = Tester.instantiate()
-	root.add_child(lab)
-	current_scene = lab
+	current_scene = menu
+	var button: Button = menu._audio_tester
+	_expect(button != null and button.is_visible_in_tree() and button.text == "Аудиотестер",
+		"audio tester button is visible in the main menu")
+	if button == null:
+		_finish()
+		return
+	button.pressed.emit()
 	await _frames(8)
+	lab = current_scene
+	var opened := lab != null and lab.scene_file_path == TESTER_SCENE
+	_expect(opened, "pressing the main menu button opens the audio tester scene")
+	if not opened:
+		_finish()
+		return
 	if "--persist-simple" in args:
 		_expect(not lab._advanced and lab.selected == &"t2_fire", "reopening the lab restores the last selected event into simple mode")
 		_expect(lab.profile.status(&"t5_fire") == 1 and lab.profile.status(&"t2_fire") == 2, "statuses persist across reopening")

@@ -90,7 +90,7 @@ var _repeated_variant := -1
 var _sequence := -1
 
 func _ready() -> void:
-	if not Review.enabled():
+	if not Review.tester_enabled():
 		get_tree().change_scene_to_file.call_deferred(MENU)
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -97,7 +97,7 @@ func _make_home() -> void:
 	_start.pressed.connect(_start_game)
 	_map_review = _button(_home, "Разметка карты")
 	_map_review.pressed.connect(_open_map_review)
-	if AsterAudioReviewCatalog.enabled():
+	if AsterAudioReviewCatalog.tester_enabled():
 		_audio_tester = _button(_home, "Аудиотестер")
 		_audio_tester.pressed.connect(_open_audio_tester)
 	_options = _button(_home, "Настройки")
