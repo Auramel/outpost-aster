@@ -291,8 +291,10 @@ static func _perimeter_finish(base: StandardMaterial3D) -> StandardMaterial3D:
 	return _with_contact_occlusion(finish, base)
 
 static func _get_mesh(part: StringName) -> ArrayMesh:
-	if not _meshes.has(part):
-		var source: PackedScene = PARTS[part]
+	return mesh_from_scene(PARTS[part])
+
+static func mesh_from_scene(source: PackedScene) -> ArrayMesh:
+	if not _meshes.has(source):
 		var nodes := source.instantiate()
 		var visual := nodes as MeshInstance3D
 		if visual == null:
@@ -310,9 +312,9 @@ static func _get_mesh(part: StringName) -> ArrayMesh:
 				original.ao_on_uv2 = true
 				original.ao_texture = contact_map
 			mesh.surface_set_material(surface, _with_contact_occlusion(_finish(original), original))
-		_meshes[part] = mesh
+		_meshes[source] = mesh
 		nodes.free()
-	return _meshes[part]
+	return _meshes[source]
 
 static func _finish(original: StandardMaterial3D) -> StandardMaterial3D:
 	var finish := original.resource_name

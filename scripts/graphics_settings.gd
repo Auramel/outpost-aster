@@ -194,8 +194,7 @@ static func size_text(size: Vector2i) -> String:
 	return "%d×%d" % [size.x, size.y]
 
 static func frame_info(window: Window) -> Dictionary:
-	# Fall back to the window drawable on the 2D main menu. The layout-scaled
-	# ViewportTexture dimensions may differ from the actual render target.
+	# The layout-scaled ViewportTexture can differ from the actual render target.
 	var target := window.size
 	var ratio := window.scaling_3d_scale
 	var mode := window.scaling_3d_mode

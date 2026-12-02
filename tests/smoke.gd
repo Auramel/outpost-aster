@@ -2981,6 +2981,15 @@ func _main_menu_flow() -> void:
 	await scene_changed
 	var menu := current_scene
 	_expect(menu._home.visible and not menu._settings.visible and [menu._start.text, menu._map_review.text, menu._options.text, menu._exit.text] == ["Начать игру", "Разметка карты", "Настройки", "Выход"], "startup offers the game, map review, settings, and exit")
+	var orbit := menu.get_node("Orbit")
+	_expect(orbit._camera.current and orbit._ships.size() == 4, "the menu mounts a camera and the four orbital ships")
+	var flagship = orbit._ships[0]
+	var old_position: Vector3 = flagship.mesh.position
+	var old_angle: float = orbit._planet_angle
+	await process_frame
+	await process_frame
+	_expect(flagship.mesh.position != old_position and orbit._planet_angle > old_angle,
+		"the orbit backdrop rotates the terrain and moves the flagship")
 	var original_sensitivity := AsterSettings.sensitivity
 	var original_volume := AsterSettings.volume
 	var original_view_distance := AsterSettings.view_distance
