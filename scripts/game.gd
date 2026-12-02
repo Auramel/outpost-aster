@@ -1,6 +1,5 @@
 extends AsterOutpost
 
-const LogisticsTab = AsterTuningPanel.LogisticsTab
 const TerminalPage = AsterTuningPanel.Page
 
 const SPAWN := Vector3(0, 0.09, 7.9)
@@ -29,13 +28,10 @@ var _tunings: Array[AsterTuning] = []
 var kills := 0
 var tuning_open := false
 var terminal_page := TerminalPage.ARMORY
-var rifle_tuning_open := false
-var economy_tuning_open := false
-var logistics_tab := LogisticsTab.NONE
-var engineering_tab := AsterEngineeringPanel.Section.FORTIFICATIONS
-var equipment_tab := AsterTuningPanel.EquipmentTab.OPERATOR
 var _auto_supply_left := 0.0
-var turret_tuning_tab := AsterTurretTuning.Type.THRESHER
+var _auto_fleet_left := 0.0
+var fleet_tuning: AsterFleetTuning
+var threat := AsterThreat.new()
 var respawn_left := 0.0
 var lost := false
 var paused := false
@@ -83,12 +79,13 @@ func _ready() -> void:
 	add_child(player)
 	player.setup(self, SPAWN)
 	economy_tuning = AsterEconomyTuning.new(balance)
+	fleet_tuning = AsterFleetTuning.new(balance)
 	_tunings.assign(turret_tunings)
 	_tunings.append(player.rifle_tuning)
 	_tunings.append(player.operator_tuning)
 	_tunings.append(player.repair_tuning)
 	_tunings.append(economy_tuning)
-	_tunings.append(warehouse)
+	_tunings.append_array([warehouse, warehouse.transport, ammo_fleet.station_tuning, fleet_tuning])
 	_tunings.append(engineering.robot_tuning)
 	_tunings.append(engineering.station_tuning)
 	_tunings.append(fortification_tuning)
@@ -159,6 +156,7 @@ func _physics_process(delta: float) -> void:
 	_tick_audio(delta)
 	command_lift.tick(delta)
 	_tick_supply(delta)
+	_tick_fleet(delta)
 	cargo_drops.tick(delta)
 	engineering.tick(delta)
 	if ammo_fleet.can_process():
@@ -169,7 +167,10 @@ func _physics_process(delta: float) -> void:
 	_rocket_launch_wait = maxf(0.0, _rocket_launch_wait - delta)
 	ballistics.tick(delta)
 	dust.march(delta, assault.enemies, player.eye.global_position)
-	dust.storm(delta, player.eye.global_position, daylight.storm_strength)
+	var weather_view := player.eye.global_position
+	if AsterCommandLift.INTERIOR.has_point(weather_view):
+		weather_view.z = AsterCommandLift.INTERIOR.end.z + 16.0
+	dust.storm(delta, weather_view, daylight.storm_strength)
 	for turret in turrets:
 		turret.tick(delta, assault.enemies)
 	barrage.tick(delta, assault.enemies)
@@ -215,7 +216,7 @@ func _tick_audio(delta: float) -> void:
 		return
 	_audio_status_left = 0.28
 	var point := player.eye.global_position
-	var control_room := absf(point.x) <= AsterCommandLift.BALCONY_WIDTH * 0.5 and absf(point.z + 9.76) <= AsterCommandLift.BALCONY_DEPTH * 0.5 and point.y > AsterCommandLift.FLOOR_Y and point.y < AsterCommandLift.FLOOR_Y + 2.9
+	var control_room := AsterCommandLift.INTERIOR.has_point(point)
 	var interior := control_room or HOSPITAL_INTERIOR.has_point(field_hospital.to_local(point))
 	var shelter := 1.0 if interior else 0.46 if point.z < AsterTerrain.FRONT_Z and point.y < 3.4 else 0.0
 	sound.set_environment(daylight.storm_strength, float(daylight.dark), interior, shelter)
@@ -273,45 +274,14 @@ func set_tuning(opening: bool, page := TerminalPage.ARMORY) -> void:
 		return
 	tuning_open = opening
 	terminal_page = page
-	rifle_tuning_open = false
-	economy_tuning_open = false
-	logistics_tab = LogisticsTab.NONE
 	if opening:
 		sound.play(&"terminal")
-		turret_tuning_tab = AsterTurretTuning.Type.THRESHER
 	else:
 		player.suppress_held_fire()
 	player.clear_aim()
 	if not automated:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opening else Input.MOUSE_MODE_CAPTURED
 	hud.show_tuning(opening)
-
-func terminal_allows(rifle: bool, economy: bool, logistics: LogisticsTab) -> bool:
-	if not tuning_open or lost or not player.alive or terminal_page == TerminalPage.COMMANDER:
-		return false
-	if terminal_page == TerminalPage.ARMORY:
-		return not economy and (logistics == LogisticsTab.NONE or (not rifle and logistics == LogisticsTab.EQUIPMENT))
-	return not rifle and (logistics == LogisticsTab.NONE if economy else
-		logistics in [LogisticsTab.ENGINEERING, LogisticsTab.DRONES, LogisticsTab.SUPPLY, LogisticsTab.BUILD])
-
-func selected_tuning() -> AsterTuning:
-	if not terminal_allows(rifle_tuning_open, economy_tuning_open, logistics_tab) or logistics_tab == LogisticsTab.BUILD:
-		return null
-	if logistics_tab == LogisticsTab.EQUIPMENT:
-		return player.repair_tuning if equipment_tab == AsterTuningPanel.EquipmentTab.REPAIR else player.operator_tuning
-	if logistics_tab == LogisticsTab.ENGINEERING:
-		if engineering_tab == AsterEngineeringPanel.Section.FORTIFICATIONS:
-			return fortification_tuning
-		return engineering.station_tuning if engineering_tab == AsterEngineeringPanel.Section.STATION else engineering.robot_tuning
-	if logistics_tab == LogisticsTab.SUPPLY:
-		return warehouse
-	if logistics_tab == LogisticsTab.DRONES:
-		return drone_tuning
-	if economy_tuning_open:
-		return economy_tuning
-	if rifle_tuning_open:
-		return player.rifle_tuning
-	return turret_tunings[turret_tuning_tab]
 
 func set_test_funds() -> void:
 	if lost:
@@ -327,7 +297,7 @@ func terminal_currency() -> AsterTuning.Currency:
 	return AsterTuning.Currency.COMBAT if terminal_page == TerminalPage.ARMORY else AsterTuning.Currency.COMMAND
 
 func purchase_tuning(target: Variant, path: int) -> bool:
-	if not tuning_open or lost or not player.alive or not target is AsterTuning or target != selected_tuning():
+	if not tuning_open or lost or not player.alive or not target is AsterTuning or not hud._tuning.accepts(target, path):
 		return false
 	var tuning: AsterTuning = target
 	var price := tuning.upgrade_price(path)
@@ -351,44 +321,51 @@ func purchase_support() -> bool:
 	notify("Дредноуты · приготовиться к залпу")
 	return true
 
-func command_contacts() -> PackedVector2Array:
-	var contacts := PackedVector2Array()
+func command_contacts() -> Array[AsterBug]:
+	var contacts: Array[AsterBug] = []
 	for bug in assault.enemies:
-		if not is_instance_valid(bug) or bug.hp <= 0.0:
+		if not is_instance_valid(bug) or bug.hp <= 0.0 or is_instance_valid(bug.transport):
 			continue
-		var target := bug.hit_point()
+		var point := bug.hit_point()
 		var seen := false
 		for turret in turrets:
-			if turret.sees(target):
+			if turret.sees(point):
 				seen = true
 				break
 		if not seen:
 			for gun in dreadnoughts:
-				if gun.can_hit(target):
+				if gun.can_hit(point):
 					seen = true
 					break
 		if seen:
-			contacts.append(Vector2(bug.global_position.x, bug.global_position.z))
+			contacts.append(bug)
 	return contacts
 
 func _tick_command_screens(delta: float) -> void:
-	if absf(player.global_position.y - AsterCommandLift.FLOOR_Y) > 3.0 or absf(player.global_position.z + 9.76) > 8.0:
+	if not AsterCommandLift.INTERIOR.has_point(player.eye.global_position):
+		_command_screen_left = 0.0
 		return
+	threat.update(self, delta)
 	_command_screen_left -= delta
 	if _command_screen_left > 0.0:
 		return
-	_command_screen_left = 0.5
-	var readings := [
-		"ПЕРИМЕТР\n%d%%" % roundi(100.0 * gate.hp / gate.max_hp),
-		"ТУРЕЛИ\n%d / %d" % [turrets.size(), turret_sites.size()],
-		"ЦЕЛИ\n%d" % command_contacts().size(),
-		"ФЛОТИЛИЯ\n%s" % ("НА СВЯЗИ" if orbital.cooldown <= 0.0 else "%d с" % ceili(orbital.cooldown)),
-		"ДРОНЫ\n%d" % ammo_fleet.drones.size(),
-		"КСМ\n%d" % engineering.robots.size(),
-		"БУНКЕР\n%d%%" % roundi(100.0 * core.hp / core.max_hp),
-	]
-	for index in range(_command_screens.size()):
-		_command_screens[index].text = readings[index]
+	_command_screen_left = 0.25
+	var fill := warehouse.fill_fraction()
+	_command_screens[0].reading(fill, "%d%%" % roundi(fill * 100.0))
+	_command_screens[1].reading(float(ammo_fleet.drones.size()) / balance.drone_limit, "%d/%d" % [ammo_fleet.drones.size(), balance.drone_limit])
+	_command_screens[2].reading(float(engineering.robots.size()) / balance.engineer_limit, "%d/%d" % [engineering.robots.size(), balance.engineer_limit])
+	var level := threat.value
+	var warning := AsterUI.DANGER if level >= balance.threat_critical else AsterUI.WARNING if level >= balance.threat_warning else AsterUI.INK
+	_command_screens[3].reading(level, "%d%%" % roundi(level * 100.0), warning)
+	var storm := daylight.storm_active()
+	_command_screens[4].reading(1.0, "НЕДОСТУПНА" if storm else "НА СВЯЗИ", AsterUI.DANGER if storm else AsterUI.READY)
+	var weather := daylight.storm_countdown()
+	_command_screens[5].reading(weather.x / maxf(0.01, weather.y), AsterUI.timer(weather.x), AsterUI.DANGER if storm else AsterUI.INK)
+	var phase := daylight.phase_remaining()
+	_command_screens[6].set_title("НОЧЬ" if daylight.dark else "ДЕНЬ")
+	_command_screens[6].reading(phase / AsterDaylight.PHASE_LENGTH, AsterUI.timer(phase), AsterUI.DANGER if daylight.dark else AsterUI.INK)
+	command_lift.room.refresh_previews()
+	_command_atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func commander_open() -> bool:
 	return tuning_open and terminal_page == TerminalPage.COMMANDER and player.alive and not lost and not paused
@@ -412,7 +389,7 @@ func recovery_targets() -> Array[Node3D]:
 	return damaged
 
 func purchase_recovery() -> bool:
-	if not terminal_allows(false, false, LogisticsTab.ENGINEERING) or recovery_left > 0.0 or command_points < balance.recovery_price:
+	if not commander_open() or recovery_left > 0.0 or command_points < balance.recovery_price:
 		return false
 	var damaged := recovery_targets()
 	if damaged.is_empty():
@@ -426,35 +403,42 @@ func purchase_recovery() -> bool:
 	return true
 
 func purchase_site(index: int) -> bool:
-	if not terminal_allows(false, false, LogisticsTab.BUILD) or logistics_tab != LogisticsTab.BUILD or index < 0 or index >= turret_sites.size():
+	if not base_tab_open(AsterTuningPanel.BaseTab.BUILD) or index < 0 or index >= turret_sites.size():
 		return false
 	var site := turret_sites[index]
 	var cost: int = balance.construction_prices[site.type]
-	if cost > command_points or not site.begin():
+	if cost > command_points or not site.can_build() or not site.begin():
 		return false
 	command_points -= cost
 	sound.play(&"purchase")
 	sound.emit_event(&"drone_load", site.global_position + Vector3.UP * 0.6)
 	return true
 
-func purchase_engineer() -> bool:
-	return terminal_allows(false, false, LogisticsTab.ENGINEERING) and logistics_tab == LogisticsTab.ENGINEERING and buy_engineer_order(0)
+func base_tab_open(tab: AsterTuningPanel.BaseTab) -> bool:
+	return tuning_open and terminal_page == TerminalPage.BASE and not lost and not paused and player.alive and hud._tuning.base_tab == tab
 
-func buy_engineer_order(reserve: int) -> bool:
-	if lost or not engineering.enqueue(command_points - reserve):
-		return false
-	command_points -= roundi(engineering.station_tuning.stat(AsterEngineeringTuning.Station.PRICE))
-	sound.play(&"lock")
-	return true
+func purchase_engineer() -> bool:
+	return base_tab_open(AsterTuningPanel.BaseTab.DRONES) and hud._tuning.drone_tab == AsterTuningPanel.DroneTab.TECHNICAL and _queue_robot(engineering)
 
 func purchase_drone() -> bool:
-	if logistics_tab != LogisticsTab.DRONES or not terminal_allows(false, false, LogisticsTab.DRONES):
+	return base_tab_open(AsterTuningPanel.BaseTab.DRONES) and hud._tuning.drone_tab == AsterTuningPanel.DroneTab.RELOAD and _queue_robot(ammo_fleet)
+
+func _queue_robot(fleet: Node3D) -> bool:
+	if not fleet.enqueue(command_points):
 		return false
-	if command_points < balance.drone_price or not ammo_fleet.add_drone():
-		return false
-	command_points -= balance.drone_price
+	command_points -= roundi(fleet.station_tuning.stat(AsterEngineeringTuning.Station.PRICE))
 	sound.play(&"lock")
 	return true
+
+func _tick_fleet(delta: float) -> void:
+	if fleet_tuning.upgrade_level(0) == 0:
+		return
+	_auto_fleet_left -= delta
+	if _auto_fleet_left > 0.0:
+		return
+	_auto_fleet_left = 0.5
+	_queue_robot(engineering)
+	_queue_robot(ammo_fleet)
 
 func closest_support(point: Vector3, radius: float, include_engineers := true) -> Node3D:
 	var closest: Node3D
@@ -470,11 +454,13 @@ func closest_support(point: Vector3, radius: float, include_engineers := true) -
 	return closest
 
 func purchase_ammo(kind: int, quantity: int) -> bool:
-	if not terminal_allows(false, false, LogisticsTab.SUPPLY) or logistics_tab != LogisticsTab.SUPPLY:
+	if not commander_open() or hud._command_panel.current_tab != AsterCommandPanel.Tab.STOCK:
 		return false
 	return _order_ammo(kind, quantity)
 
 func _order_ammo(kind: int, quantity: int, automatic := false) -> bool:
+	if daylight.storm_active():
+		return false
 	var cost := warehouse.order(kind, quantity, command_points)
 	if cost <= 0:
 		return false
@@ -484,7 +470,10 @@ func _order_ammo(kind: int, quantity: int, automatic := false) -> bool:
 	return true
 
 func _tick_supply(delta: float) -> void:
+	warehouse.fleet_ready = not daylight.storm_active()
 	warehouse.advance_orders(delta)
+	if not warehouse.fleet_ready:
+		return
 	if warehouse.upgrade_level(AsterSupply.Path.AUTOMATION) == 0:
 		return
 	_auto_supply_left -= delta

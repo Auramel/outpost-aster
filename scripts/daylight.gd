@@ -12,6 +12,7 @@ var storm_strength := 0.0
 var _weather: AsterBalance
 var _weather_rng := RandomNumberGenerator.new()
 var _storm_wait := 0.0
+var _clear_duration := 0.0
 var _storm_left := 0.0
 var _storm_duration := 0.0
 var _view_distance := 180.0
@@ -86,6 +87,7 @@ func setup_weather(balance: AsterBalance) -> void:
 	_weather = balance
 	_weather_rng.randomize()
 	_storm_wait = _weather_rng.randf_range(balance.first_storm_delay.x, balance.first_storm_delay.y)
+	_clear_duration = _storm_wait
 
 func advance(delta: float) -> bool:
 	elapsed += delta
@@ -104,6 +106,7 @@ func _advance_weather(delta: float) -> bool:
 		storm_strength = smoothstep(0.0, 5.0, minf(_storm_left, _storm_duration - _storm_left))
 		if _storm_left == 0.0:
 			_storm_wait = _weather_rng.randf_range(_weather.storm_clear_time.x, _weather.storm_clear_time.y)
+			_clear_duration = _storm_wait
 			_update_left = 0.0
 		return false
 	_storm_wait -= delta
@@ -144,6 +147,12 @@ func _apply_fixture_quality(fixture: Light3D) -> void:
 
 func storm_active() -> bool:
 	return _storm_left > 0.0
+
+func storm_countdown() -> Vector2:
+	return Vector2(_storm_left, _storm_duration) if storm_active() else Vector2(maxf(0.0, _storm_wait), _clear_duration)
+
+func phase_remaining() -> float:
+	return PHASE_LENGTH - fposmod(elapsed, PHASE_LENGTH)
 
 func turret_detection_range(rated_range: float) -> float:
 	if _weather == null or storm_strength <= 0.0:

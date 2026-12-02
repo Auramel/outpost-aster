@@ -1,8 +1,8 @@
 extends AsterOutpost
 
 const MAIN_MENU := "res://scenes/main_menu.tscn"
-const INK := Color("#f1f5f8")
-const MUTED := Color("#aebdc9")
+const INK := AsterUI.INK
+const MUTED := AsterUI.MUTED
 const PIN_LIFT := Vector3(0, 0.33, 0)
 
 var _camera := Camera3D.new()
@@ -21,6 +21,8 @@ var _empty: Label
 var _point: Label
 var _comment: TextEdit
 var _save: Button
+var _delete: Button
+var _confirm_delete: ConfirmationDialog
 var _status: Label
 
 func _ready() -> void:
@@ -39,14 +41,17 @@ func _ready() -> void:
 	_camera.look_at(Vector3(0, 2, 6))
 	_camera.make_current()
 	_build_interface()
+	var arguments := OS.get_cmdline_user_args()
+	var notes_file := arguments.find("--map-notes-file")
+	if "--automated" in arguments and notes_file >= 0 and notes_file + 1 < arguments.size():
+		_notes = AsterMapNotes.new(arguments[notes_file + 1])
 	_load_error = _notes.load_notes()
 	if _load_error != OK:
 		_set_status("Не удалось прочитать заметки (%s)" % error_string(_load_error))
 	for note in _notes.notes:
-		_pins.append(_pin(note, _pins.size(), AsterArt.AMBER))
+		_pins.append(_pin(note, _pins.size(), AsterUI.INK))
 	_refresh_list()
 	get_window().focus_exited.connect(_end_flight)
-	var arguments := OS.get_cmdline_user_args()
 	var capture := arguments.find("--capture-map")
 	if capture >= 0:
 		if capture + 1 == arguments.size() or DisplayServer.get_name() == "headless":
@@ -111,6 +116,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
 		AsterSettings.toggle_display(get_window())
 		get_viewport().set_input_as_handled()
+	if event.is_action_pressed(&"ui_cancel") and _editing >= 0 and not _confirm_delete.visible:
+		_close_edit()
+		get_viewport().set_input_as_handled()
+		return
 	if _editing >= 0 or not event is InputEventMouseButton or not event.pressed:
 		return
 	if event.button_index == MOUSE_BUTTON_RIGHT:
@@ -148,7 +157,7 @@ func _pick_point(screen: Vector2) -> void:
 	hit["camera_position"] = _camera.position
 	hit["camera_rotation_degrees"] = _camera.rotation_degrees
 	hit["comment"] = ""
-	_preview = _pin(hit, _notes.notes.size(), AsterArt.CYAN)
+	_preview = _pin(hit, _notes.notes.size(), AsterUI.MUTED)
 	_begin_edit(_notes.notes.size(), hit)
 
 func _pin(note: Dictionary, index: int, color: Color) -> Node3D:
@@ -179,6 +188,7 @@ func _begin_edit(index: int, note: Dictionary) -> void:
 	_list_panel.hide()
 	_edit_panel.show()
 	_comment.text = note.comment
+	_delete.visible = index < _notes.notes.size()
 	_update_save()
 	_comment.grab_focus()
 
@@ -192,10 +202,26 @@ func _save_note() -> void:
 		_set_status("Файл изменился. Скопируйте текст и откройте разметку заново." if error == ERR_BUSY else "Не удалось сохранить заметку (%s)" % error_string(error))
 		return
 	if _editing == _pins.size():
-		_pins.append(_pin(_draft, _editing, AsterArt.AMBER))
+		_pins.append(_pin(_draft, _editing, AsterUI.INK))
 	_close_edit()
 	_set_status("Метка сохранена")
 	_refresh_list()
+
+func _delete_note() -> void:
+	var index := _editing
+	var error := _notes.remove_note(index)
+	if error != OK:
+		_set_status("Файл изменился. Откройте разметку заново." if error == ERR_BUSY else "Не удалось удалить метку (%s)" % error_string(error), AsterUI.DANGER)
+		return
+	for pin in _pins:
+		remove_child(pin)
+		pin.queue_free()
+	_pins.clear()
+	for note in _notes.notes:
+		_pins.append(_pin(note, _pins.size(), INK))
+	_close_edit()
+	_refresh_list()
+	_set_status("Метка удалена")
 
 func _close_edit() -> void:
 	if is_instance_valid(_preview):
@@ -223,7 +249,8 @@ func _refresh_list() -> void:
 func _update_save() -> void:
 	_save.disabled = _comment.text.strip_edges().is_empty()
 
-func _set_status(words: String) -> void:
+func _set_status(words: String, color := MUTED) -> void:
+	_status.add_theme_color_override(&"font_color", color)
 	_status.text = words
 	_status.visible = not words.is_empty()
 
@@ -236,7 +263,7 @@ func _build_interface() -> void:
 	var guide := VBoxContainer.new()
 	guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hints.add_child(guide)
-	_label(guide, "РАЗМЕТКА КАРТЫ", 22, AsterArt.AMBER)
+	_label(guide, "РАЗМЕТКА КАРТЫ", 22, AsterUI.INK)
 	_label(guide, "Удерж. ПКМ · Обзор и полёт     WASD · Движение\nПробел / Ctrl · Вверх / вниз     Shift · Быстрее\nЛКМ · Поставить или открыть метку", 18, INK)
 	var panel := _panel(layer)
 	panel.anchor_left = 1.0
@@ -266,7 +293,7 @@ func _build_interface() -> void:
 	_edit_panel = VBoxContainer.new()
 	_edit_panel.add_theme_constant_override(&"separation", 10)
 	content.add_child(_edit_panel)
-	_point = _label(_edit_panel, "", 20, AsterArt.AMBER)
+	_point = _label(_edit_panel, "", 20, AsterUI.INK)
 	_comment = TextEdit.new()
 	_comment.custom_minimum_size.y = 155.0
 	_comment.placeholder_text = "Комментарий к месту"
@@ -277,27 +304,27 @@ func _build_interface() -> void:
 	_edit_panel.add_child(actions)
 	_save = _button(actions, "Сохранить")
 	_save.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_save.add_theme_color_override(&"font_color", AsterArt.AMBER)
+	_save.add_theme_color_override(&"font_color", AsterUI.INK)
 	_save.pressed.connect(_save_note)
 	_button(actions, "Отмена").pressed.connect(_close_edit)
+	_delete = _button(_edit_panel, "Удалить метку")
+	_delete.pressed.connect(func() -> void: _confirm_delete.popup_centered(Vector2i(430, 145)))
+	_confirm_delete = ConfirmationDialog.new()
+	_confirm_delete.title = "Удалить метку"
+	_confirm_delete.dialog_text = "Удалить эту метку и её комментарий?"
+	_confirm_delete.ok_button_text = "Удалить"
+	_confirm_delete.cancel_button_text = "Отмена"
+	_confirm_delete.confirmed.connect(_delete_note)
+	content.add_child(_confirm_delete)
 	_comment.text_changed.connect(_update_save)
 	_edit_panel.hide()
-	_status = _label(content, "", 18, AsterArt.AMBER)
+	_status = _label(content, "", 18, AsterUI.INK)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.hide()
 
 func _panel(parent: CanvasLayer) -> PanelContainer:
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#14202bea")
-	style.border_color = Color("#a98463")
-	style.border_width_left = 3
-	style.border_width_bottom = 1
-	style.content_margin_left = 20
-	style.content_margin_right = 20
-	style.content_margin_top = 15
-	style.content_margin_bottom = 15
-	panel.add_theme_stylebox_override(&"panel", style)
+	panel.add_theme_stylebox_override(&"panel", AsterUI.box(AsterUI.BACKGROUND, AsterUI.FRAME, 17))
 	parent.add_child(panel)
 	return panel
 

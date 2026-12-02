@@ -6,7 +6,7 @@ const WAREHOUSE_LANDING := Vector3(0, 0.020, 2.43)
 const WAREHOUSE_CLEARANCE := Vector3(1.96, 2.0, 1.42)
 const OBSERVATION_BAYS := [0, 1, 5, 6]
 const STINGER_SECTIONS := [3, 1, 5]
-const TERMINAL_TITLES := ["Боевой терминал", "Командный терминал", "Командирский терминал"]
+const TERMINAL_TITLES := ["Боевой терминал", "Терминал базы", "Терминал командира"]
 const THRESHER_POSITIONS := [-8.0, 8.0, -12.0, 12.0, -4.0, 4.0]
 
 @export var balance: AsterBalance
@@ -27,7 +27,8 @@ var command_lift := AsterCommandLift.new()
 var supply := Node3D.new()
 var tuning_terminal := Node3D.new()
 var terminals: Array[Node3D] = [tuning_terminal, Node3D.new(), Node3D.new()]
-var _command_screens: Array[Label3D] = []
+var _command_screens: Array[AsterCommandDisplay] = []
+var _command_atlas := SubViewport.new()
 var _command_screen_left := 0.0
 var field_hospital := Node3D.new()
 var daylight := AsterDaylight.new()
@@ -59,7 +60,7 @@ func _build_base(mounts: AsterTerrain.TurretMounts) -> void:
 	core = AsterStructure.new()
 	core.position = AsterTerrain.BUNKER_GATE
 	add_child(core)
-	core.setup(balance, "Ворота бункера")
+	core.setup(balance, "Гермозатвор бункера")
 	core.setup_fortification(fortification_tuning)
 	var section_count := roundi(AsterTerrain.FRONT_HALF_WIDTH * 2.0 / AsterStructure.WALL_LENGTH)
 	for slot in range(section_count):
@@ -83,7 +84,7 @@ func _build_base(mounts: AsterTerrain.TurretMounts) -> void:
 	for site in turret_sites:
 		if site.ordinal <= balance.initial_turrets[site.type]:
 			_install_turret(site)
-	_mount_command_terminal()
+	command_lift.room.mount_stations(self)
 	_build_field_hospital()
 
 func _build_outworks() -> void:
@@ -155,8 +156,13 @@ func _build_supply() -> void:
 	supply.position = Vector3(0.85, 0.018, -2.30)
 	add_child(supply)
 	AsterArt.collider(supply, Vector3(2.45, 1.30, 1.48), Vector3(0, 0.65, 0), AsterArt.ACCESS | AsterArt.SOLID | AsterArt.TARGET, supply)
-	AsterModels.attach(supply, &"supply")
-	AsterTerrain.task_light(supply, Vector3(0, 1.49, .55), 1.12, 6.2, 2.45)
+	AsterModels.attach(supply, &"logistics_station")
+	var plate := AsterArt.lettering(supply, "СКЛАД БК", Vector3(0, 1.155, .711), 27, AsterUI.INK)
+	plate.pixel_size = .0028
+	for marker: Array in [[-.80, "ВЫДАЧА"], [.80, "ПРИЁМ"]]:
+		var tag := AsterArt.lettering(supply, marker[1], Vector3(marker[0], .52, .75), 22, AsterUI.MUTED)
+		tag.pixel_size = .0023
+	AsterTerrain.task_light(supply, Vector3(0, 1.23, .57), .77, 6.2, 2.45)
 	var landing := AsterModels.attach(supply, &"warehouse_pad", WAREHOUSE_LANDING - Vector3.UP * 0.168)
 	landing.name = "CargoLandingPad"
 
@@ -180,45 +186,3 @@ func _build_field_hospital() -> void:
 		AsterArt.collider(field_hospital, Vector3(0.77, 2.30, 2.61), Vector3(side * 1.51, 1.15, -0.01), AsterArt.SOLID)
 	AsterArt.collider(field_hospital, Vector3(3.7, 2.26, 0.31), Vector3(0, 1.13, -1.20), AsterArt.SOLID)
 	AsterArt.collider(field_hospital, Vector3(3.87, 0.34, 2.87), Vector3(0, 2.42, 0), AsterArt.SOLID)
-
-func _mount_command_terminal() -> void:
-	var desk := Node3D.new()
-	desk.name = "CommandDesk"
-	desk.position = Vector3(0, AsterCommandLift.FLOOR_Y, -8.15)
-	add_child(desk)
-	AsterArt.box(desk, Vector3(7.44, .14, 1.15), Vector3(0, .91, 0), AsterArt.METAL).material_override = AsterModels.deck_finish()
-	AsterArt.box(desk, Vector3(7.39, .075, .13), Vector3(0, .81, -.53), AsterArt.DARK)
-	AsterArt.box(desk, Vector3(7.18, .015, .025), Vector3(0, .825, -.603), AsterArt.CYAN, true)
-	AsterArt.box(desk, Vector3(7.12, .59, .42), Vector3(0, .46, .18), AsterArt.DARK)
-	AsterArt.collider(desk, Vector3(7.44, .98, 1.15), Vector3(0, .49, 0), AsterArt.SOLID)
-	for x: float in [-3.39, -1.21, 1.21, 3.39]:
-		AsterArt.box(desk, Vector3(.22, .77, .70), Vector3(x, .41, -.04), AsterArt.METAL).material_override = AsterModels.deck_finish()
-		for vent in range(3):
-			AsterArt.box(desk, Vector3(.14, .022, .014), Vector3(x, .51 - vent * .066, -.400), AsterArt.PALE)
-	for page in range(terminals.size()):
-		var terminal := terminals[page]
-		terminal.name = ["ArmoryTerminal", "BaseTerminal", "CommanderTerminal"][page]
-		terminal.position = Vector3([2.46, -2.46, 0.0][page], .38, .24)
-		terminal.rotation.y = PI
-		desk.add_child(terminal)
-		var accent: Color = [AsterArt.AMBER, Color("#81deb5"), AsterArt.CYAN][page]
-		AsterModels.attach(terminal, &"wall_terminal", Vector3.ZERO, Vector3(1.02, .82, .79)).name = "station"
-		AsterArt.collider(terminal, Vector3(1.70, .89, .48), Vector3(0, .91, .24), AsterArt.ACCESS | AsterArt.TARGET, terminal)
-		var nameplate := AsterArt.lettering(terminal, TERMINAL_TITLES[page].to_upper(), Vector3(0, 1.48, .53), 28, accent)
-		nameplate.pixel_size = .0042
-		AsterArt.box(terminal, Vector3(1.55, .025, .035), Vector3(0, .61, .70), accent, true)
-		for key in range(8):
-			var center := Vector3((key % 4 - 1.5) * .14, .621, .53 + floori(key / 4.0) * .11)
-			AsterArt.box(terminal, Vector3(.105, .025, .085), center, accent if key == 0 else AsterArt.METAL, key == 0)
-	for x: float in [-3.48, -2.32, -1.16, 0.0, 1.16, 2.32, 3.48]:
-		var screen := Node3D.new()
-		desk.add_child(screen)
-		screen.position = Vector3(x, 2.42, .41)
-		screen.rotation = Vector3(-.15, PI, 0)
-		AsterArt.box(screen, Vector3(1.08, .54, .12), Vector3.ZERO, AsterArt.METAL)
-		AsterArt.box(screen, Vector3(.99, .45, .030), Vector3(0, 0, .069), Color("#0e2437"), true)
-		AsterArt.box(screen, Vector3(.81, .009, .016), Vector3(0, .045, .089), Color("#335b71"), true)
-		var label := AsterArt.lettering(screen, "", Vector3(0, .009, .088), 25, AsterArt.CYAN)
-		label.pixel_size = .005
-		label.line_spacing = 4.0
-		_command_screens.append(label)

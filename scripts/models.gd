@@ -160,6 +160,8 @@ const PARTS := {
 	&"wall_mount": preload("res://assets/art/models/fixture_wall_mount.glb"),
 	&"engineer_garage": preload("res://assets/art/models/engineer_garage.glb"),
 	&"roof_drone_deck": preload("res://assets/art/models/roof_drone_deck.glb"),
+	&"logistics_station": preload("res://assets/art/models/logistics_station.glb"),
+	&"command_room_deck": preload("res://assets/art/models/command_room_deck.glb"),
 	&"warehouse_pad": preload("res://assets/art/models/warehouse_cargo_pad.glb"),
 	&"orbital_cruiser": preload("res://assets/art/models/aster_orbital_cruiser.glb"),
 	&"orbital_escort": preload("res://assets/art/models/aster_orbital_escort.glb"),
@@ -243,6 +245,11 @@ static func deck_finish() -> StandardMaterial3D:
 		_deck_material.uv1_scale = Vector3(2.0, 2.0, 1.0)
 	return _deck_material
 
+static func perimeter_deck() -> StandardMaterial3D:
+	var finish := deck_finish().duplicate() as StandardMaterial3D
+	finish.resource_name = "BunkerArmor"
+	return _perimeter_finish(finish)
+
 static func refinish_perimeter(instance: MeshInstance3D) -> void:
 	var original := instance.mesh as ArrayMesh
 	if not _perimeter_meshes.has(original):
@@ -316,6 +323,18 @@ static func _finish(original: StandardMaterial3D) -> StandardMaterial3D:
 			material.ao_enabled = false
 			material.ao_on_uv2 = false
 		match finish:
+			"AsterWarehouseArmor", "AsterWarehouseSteel", "AsterCommandDeck", "AsterCommandFasteners":
+				_set_maps(material, CANYON_ARMOR, CANYON_ARMOR_NORMAL, .68, CANYON_ARMOR_ROUGHNESS)
+				if finish.begins_with("AsterCommand"):
+					material.roughness_texture = null
+					material.roughness = .88
+					material.metallic_specular = .20
+			"AsterWarehouseFrame", "AsterCommandSubfloor":
+				_set_maps(material, PARKERIZED, PARKERIZED_NORMAL, .55, PARKERIZED_ROUGHNESS)
+			"AsterWarehouseHatch":
+				_set_maps(material, PAINTED, PAINTED_NORMAL, .78, PAINTED_ROUGHNESS)
+			"AsterWarehouseSeals":
+				_set_maps(material, POLYMER, POLYMER_NORMAL, .55, POLYMER_ROUGHNESS)
 			"Graphite", "Black", "Steel":
 				var tone := 0.79 if finish == "Graphite" else (0.60 if finish == "Black" else 1.0)
 				material.albedo_color = Color(tone, tone, tone)

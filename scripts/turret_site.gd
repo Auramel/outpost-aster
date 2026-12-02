@@ -57,7 +57,7 @@ func fortified_health() -> float:
 	return AsterTurret.base_health(_balance, type) * _fortification.turret_hp_factor()
 
 func _upgrade_fortification(path: int, _level: int) -> void:
-	if building and path == AsterFortificationTuning.Path.HP:
+	if building and path == AsterFortificationTuning.branch(AsterFortificationTuning.Kind.TURRET, AsterFortificationTuning.Path.HP):
 		_update_health()
 
 func _update_health() -> void:

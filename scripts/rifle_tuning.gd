@@ -1,12 +1,11 @@
 class_name AsterRifleTuning
 extends AsterTuning
 
-enum Path { RATE, DAMAGE, ACCURACY, RECOIL, PENETRATION, MAGAZINE, RELOAD }
+enum Path { RATE, DAMAGE, ACCURACY, RECOIL, PENETRATION, MAGAZINE, RESERVE }
 
 const ARMOUR := Color("#536477")
 const STEEL := Color("#a3aeb8")
 const GRAPHITE := Color("#323c46")
-const MAGAZINE_WELL := Vector3(0, -0.099, -0.268)
 
 var _modules: Array[Node3D] = []
 var _rank_parts: Array = []
@@ -50,16 +49,14 @@ func setup(balance: AsterBalance, rifle: Node3D, magazine: MeshInstance3D) -> vo
 	for rank in range(MAX_LEVEL):
 		_rank_parts[Path.MAGAZINE].append(_box(extension, Vector3(0.010, 0.013, 0.028), Vector3(-0.089, -0.184 - rank * 0.011, -0.017), STEEL))
 
-	var magwell := _module(rifle, MAGAZINE_WELL)
-	_viewmodel(AsterModels.attach(magwell, &"carbine_magwell", Vector3.ZERO, Vector3.ONE, false))
-	for rank in range(MAX_LEVEL):
-		_rank_parts[Path.RELOAD].append(_box(magwell, Vector3(0.008, 0.009, 0.016), Vector3(-0.131, -0.011, -0.058 + rank * 0.026), AsterArt.CYAN, true))
 
 func upgrade_price(path: int) -> int:
 	var base := super.upgrade_price(path)
 	return roundi(base * _balance.rifle_price_factors[path]) if base > 0 else 0
 
 func _show_upgrade(path: int, level: float) -> void:
+	if path == Path.RESERVE:
+		return
 	_modules[path].visible = level > 0.0
 	_modules[path].scale.y = lerpf(0.25, 1.0, smoothstep(0.0, 1.0, level))
 	if path == Path.MAGAZINE:
@@ -79,7 +76,7 @@ func stat(path: int, preview_level: int = -1) -> float:
 		Path.RECOIL: return factor * _balance.rifle_recoil_reduction
 		Path.PENETRATION: return _balance.rifle_penetration * (1.0 + factor * _balance.rifle_penetration_gain)
 		Path.MAGAZINE: return roundf(_balance.rifle_magazine * (1.0 + factor * _balance.rifle_magazine_gain))
-		Path.RELOAD: return _balance.rifle_reload * (1.0 - factor * _balance.rifle_reload_reduction)
+		Path.RESERVE: return _balance.rifle_reserve + roundi(factor * _balance.rifle_reserve_gain)
 	return 0.0
 
 func _module(parent: Node3D, at: Vector3) -> Node3D:

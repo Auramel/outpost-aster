@@ -3,7 +3,7 @@ extends AsterTuning
 
 enum Type { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT }
 enum Path { RATE, DAMAGE, RANGE, CAPACITY, STABILITY, SPECIAL_AMMO }
-enum StingerPath { PENETRATION, DAMAGE, RANGE, CAPACITY, ACCURACY }
+enum StingerPath { PENETRATION, DAMAGE, RANGE, CAPACITY }
 enum BulbaPath { SALVO_PAUSE, DAMAGE, RANGE, CAPACITY, BLAST_RADIUS, SPECIAL_AMMO, SALVO_SIZE }
 enum SupportPath { SALVOS, DAMAGE, RANGE, BLAST_RADIUS }
 enum Payload { STANDARD, INCENDIARY, PIERCING, FRAGMENTATION, CLUSTER }
@@ -32,6 +32,8 @@ func upgrade_price(path: int) -> int:
 	return roundi(super.upgrade_price(path) * _balance.turret_price_factors[type])
 
 func level_cap(path: int) -> int:
+	if type == Type.STINGER and path == Path.STABILITY:
+		return 0
 	if type == Type.BULBA and path == BulbaPath.SALVO_SIZE:
 		return _balance.bulba_salvo_prices.size()
 	return 1 if path == Path.SPECIAL_AMMO else super.level_cap(path)
@@ -59,7 +61,7 @@ func rocket_radius(preview_level: int = -1) -> float:
 	return stat(BulbaPath.BLAST_RADIUS, preview_level) * (_balance.cluster_radius_factor if payload() == Payload.CLUSTER else 1.0)
 
 func stat(path: int, preview_level: int = -1) -> float:
-	if path < 0 or path >= path_count() or path == Path.SPECIAL_AMMO:
+	if path < 0 or path >= path_count() or path == Path.SPECIAL_AMMO or level_cap(path) == 0:
 		return 0.0
 	var level := upgrade_level(path) if preview_level < 0 else preview_level
 	var gain := _balance.tuning_gain(level)

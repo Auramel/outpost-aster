@@ -282,7 +282,7 @@ static func _barrage_slider(row: Container, title: String, initial: float) -> HS
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(column)
 	var caption := Label.new()
-	caption.add_theme_color_override(&"font_color", Color("#aebdc9"))
+	caption.add_theme_color_override(&"font_color", AsterUI.MUTED)
 	caption.text = "%s · %d%%" % [title, roundi(initial * 100.0)]
 	column.add_child(caption)
 	var slider := HSlider.new()

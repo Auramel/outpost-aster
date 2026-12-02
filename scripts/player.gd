@@ -179,7 +179,7 @@ func look(relative: Vector2) -> void:
 
 func move_speed() -> float:
 	var stance_factor := _balance.crouch_speed_factor if crouching else (_balance.sprint_speed_factor if sprinting else 1.0)
-	return operator_tuning.stat(OperatorPath.SPEED) * stance_factor * lerpf(1.0, _balance.aim_speed_factor, aim_amount)
+	return _balance.player_speed * stance_factor * lerpf(1.0, _balance.aim_speed_factor, aim_amount)
 
 func magazine_capacity() -> int:
 	return roundi(rifle_tuning.stat(RiflePath.MAGAZINE))
@@ -250,8 +250,8 @@ func _physics_process(delta: float) -> void:
 	eye.h_offset = _jolt * cos(_jolt_phase * 1.53) * 0.63
 	eye.v_offset = _jolt * sin(_jolt_phase)
 	_walk_phase += delta * AsterArt.horizontal(velocity).length() * 1.25
-	if reserve < _balance.rifle_reserve and global_position.distance_squared_to(_game.supply.global_position) < 3.15 * 3.15:
-		reserve += _game.warehouse.take(AsterSupply.Ammo.RIFLE, _balance.rifle_reserve - reserve)
+	if reserve < reserve_capacity() and global_position.distance_squared_to(_game.supply.global_position) < 3.15 * 3.15:
+		reserve += _game.warehouse.take(AsterSupply.Ammo.RIFLE, reserve_capacity() - reserve)
 	if reload_left > 0.0:
 		_advance_reload(delta)
 	_update_bolt()
@@ -441,11 +441,14 @@ func set_tool(slot: int) -> void:
 	_rifle.visible = slot == 1
 	_repair_tool.visible = slot == 2
 
+func reserve_capacity() -> int:
+	return roundi(rifle_tuning.stat(RiflePath.RESERVE))
+
 func reload_rifle() -> void:
 	var capacity := magazine_capacity()
 	if reload_left <= 0.0 and magazine < capacity and reserve > 0:
 		_reload_capacity = capacity
-		_reload_duration = rifle_tuning.stat(RiflePath.RELOAD)
+		_reload_duration = _balance.rifle_reload
 		reload_left = _reload_duration
 		_game.sound.reload_foley(AsterSound.ReloadCue.CATCH)
 
@@ -572,10 +575,10 @@ func respawn(spawn: Vector3, initial := false) -> void:
 	interaction.cancel()
 	if initial:
 		magazine = magazine_capacity()
-		reserve = _balance.rifle_reserve
+		reserve = reserve_capacity()
 	else:
 		magazine = _game.warehouse.take(AsterSupply.Ammo.RIFLE, magazine_capacity())
-		reserve = _game.warehouse.take(AsterSupply.Ammo.RIFLE, _balance.rifle_reserve)
+		reserve = _game.warehouse.take(AsterSupply.Ammo.RIFLE, reserve_capacity())
 	alive = true
 	reload_left = 0.0
 	_step_remaining = 0.70

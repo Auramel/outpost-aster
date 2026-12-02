@@ -19,7 +19,7 @@ static func in_map(at: Vector2) -> bool:
 	return at.is_finite() and absf(at.x) <= AsterTerrain.ARENA_EDGE 		and at.y >= -AsterTerrain.ARENA_EDGE and at.y <= AsterTerrain.FAR_EDGE
 
 func start(at: Vector2) -> bool:
-	if cooldown > 0.0 or point.is_finite() or not in_map(at):
+	if game.daylight.storm_active() or cooldown > 0.0 or point.is_finite() or not in_map(at):
 		return false
 	point = at
 	cooldown = game.balance.orbital_cooldown
@@ -43,6 +43,10 @@ func start(at: Vector2) -> bool:
 	return true
 
 func tick(delta: float) -> void:
+	if point.is_finite() and game.daylight.storm_active():
+		for bolt in _bolts:
+			bolt.hide()
+		return
 	cooldown = maxf(0.0, cooldown - delta)
 	if not point.is_finite():
 		return

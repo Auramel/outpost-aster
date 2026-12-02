@@ -25,7 +25,10 @@ func _run() -> void:
 	if destination >= 0 and destination + 1 < flags.size():
 		_capture_directory = flags[destination + 1]
 		DirAccess.make_dir_recursive_absolute(_capture_directory)
-	if "--isolated-settings" not in flags or not ProjectSettings.get_setting("application/config/use_custom_user_dir"):
+	var profile := flags.find("--settings-file")
+	if profile >= 0 and profile + 1 < flags.size():
+		AsterSettings.config_path = flags[profile + 1]
+	elif "--isolated-settings" not in flags or not ProjectSettings.get_setting("application/config/use_custom_user_dir"):
 		printerr("Graphics checks require a separate user profile")
 		tree.quit(2)
 		return
@@ -42,7 +45,7 @@ func _settings_migration() -> void:
 	legacy.set_value("display", "view_distance", 160)
 	legacy.set_value("audio", "volume", .62)
 	legacy.set_value("external", "keep", "untouched")
-	_check(legacy.save(AsterSettings.FILE) == OK, "legacy test fixture was written")
+	_check(legacy.save(AsterSettings.config_path) == OK, "legacy test fixture was written")
 	AsterSettings.load_from_disk()
 	_check(AsterSettings.display_mode == Mode.WINDOWED and AsterSettings.graphics_quality == Quality.HIGH
 		and AsterSettings.view_distance == 160 and is_equal_approx(AsterSettings.volume, .62), "legacy values migrate")
@@ -57,7 +60,7 @@ func _settings_migration() -> void:
 	_check(AsterSettings.display_mode == Mode.BORDERLESS and AsterSettings.window_resolution == Vector2i(2560, 1080), "display choices survive reload")
 	_check(AsterSettings.profile().scale == 75 and AsterSettings.profile().particles == Quality.LOW
 		and AsterSettings.preset_title() == "Пользовательская", "manual render profile survives reload")
-	_check(AsterSettings.frame_limit == 90 and not AsterSettings.vsync and legacy.load(AsterSettings.FILE) == OK
+	_check(AsterSettings.frame_limit == 90 and not AsterSettings.vsync and legacy.load(AsterSettings.config_path) == OK
 		and legacy.get_value("external", "keep") == "untouched", "sync, frame cap and unrelated config keys survive reload")
 	var malformed := AsterGraphics.valid_overrides({&"scale": 16, &"aa": 55, &"ao": 20, &"shadows": -2, &"unknown": 7})
 	_check(malformed == {&"scale": 50, &"ao": 4, &"shadows": Quality.LOW}, "invalid saved overrides are bounded")
@@ -89,7 +92,7 @@ func _native_checks(frames_only: bool) -> void:
 	_check(menu.scene_file_path == MENU and AsterDisplay.active_mode(root) != Mode.WINDOWED, "normal loading screen applies saved fullscreen mode")
 	var desktop := DisplayServer.screen_get_size(AsterDisplay.screen_id(root))
 	_check(root.get_texture().get_image().get_size() == root.size and root.size == desktop, "fullscreen viewport renders at drawable size")
-	var panel: AsterGraphicsPanel = menu._graphics_options
+	var panel: AsterGraphicsPanel = menu._settings.graphics
 	menu._options.pressed.emit()
 	await _settle(2)
 	_check(root.get_visible_rect().encloses(menu._settings.get_global_rect()) and panel._resolution.disabled,
@@ -193,7 +196,7 @@ func _in_game_controls(menu: Node) -> void:
 	var game := get_tree().current_scene
 	game.set_paused(true)
 	await _settle(12)
-	var panel: AsterGraphicsPanel = game.hud._graphics_options
+	var panel: AsterGraphicsPanel = game.hud._settings.graphics
 	panel._set_override(Quality.LOW, &"shadows")
 	panel._set_override(Quality.LOW, &"lighting")
 	panel._set_override(Quality.HIGH, &"effects")

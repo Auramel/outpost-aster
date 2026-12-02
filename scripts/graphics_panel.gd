@@ -1,7 +1,7 @@
 class_name AsterGraphicsPanel
 extends VBoxContainer
 
-const CAPTION := Color("#aebdc9")
+const CAPTION := AsterUI.MUTED
 const QUALITY_FIELDS := {
 	&"texture": "Текстуры", &"shadows": "Тени", &"lighting": "Освещение и свечение",
 	&"effects": "Визуальные эффекты", &"particles": "Частицы", &"models": "Детализация моделей"
@@ -113,15 +113,21 @@ func _label(parent: Control, description: String, points: int) -> Label:
 	return label
 
 func _option(parent: Control, description: String) -> OptionButton:
-	_label(parent, description, 19)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 9)
+	parent.add_child(row)
+	var title := _label(row, description, 18)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.tooltip_text = description
 	var option := OptionButton.new()
-	option.custom_minimum_size.y = 34
+	option.custom_minimum_size = Vector2(220, 37)
 	option.fit_to_longest_item = false
 	option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	option.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	option.add_theme_font_size_override(&"font_size", 19)
+	option.add_theme_font_size_override(&"font_size", 18)
 	option.get_popup().add_theme_font_size_override(&"font_size", 19)
-	parent.add_child(option)
+	row.add_child(option)
 	return option
 
 func _slider(parent: Control, low: int, high: int, step: int) -> HSlider:

@@ -36,7 +36,7 @@ func setup(game: Node, index: int, number: int) -> void:
 	upgrades = game.drone_tuning
 	_warehouse = game.warehouse
 	parking_slot = index
-	title = "ДС-%02d" % number
+	title = "ЗД-%02d" % number
 	max_hp = upgrades.stat(AsterDroneTuning.Path.HP)
 	hp = max_hp
 	AsterArt.collider(self, Vector3(.94, .48, .83), Vector3.ZERO, AsterArt.TARGET, self, true)
@@ -170,8 +170,14 @@ func attack_position() -> Vector3:
 func closest_point(point: Vector3) -> Vector3:
 	return global_position + (point - global_position).limit_length(.37)
 
+func servicing() -> bool:
+	return flight == Flight.PARKED and hp < max_hp
+
 func tick(delta: float) -> void:
 	if flight == Flight.PARKED:
+		if servicing():
+			var rate: float = _game.ammo_fleet.station_tuning.stat(AsterEngineeringTuning.Station.HEAL)
+			repair(rate * delta)
 		return
 	for index in range(_rotors.size()):
 		_rotors[index].rotate_y(delta * (17.0 if index % 2 == 0 else -17.0))
@@ -183,7 +189,7 @@ func tick(delta: float) -> void:
 			if _advance(delta):
 				flight = Flight.LOADING
 				_game.sound.emit_event(&"drone_land", global_position, 0.77)
-				_loading = _warehouse.stat(AsterSupply.Path.LOADING)
+				_loading = _game.ammo_fleet.station_tuning.stat(AsterEngineeringTuning.Station.LOADING)
 		Flight.LOADING:
 			_loading -= delta
 			if _loading <= 0.0:

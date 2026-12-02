@@ -11,20 +11,17 @@ const VERTICAL_APPROACHES: Array[Vector3] = [
 	Vector3.LEFT * 2.4, Vector3.RIGHT * 2.4, Vector3.BACK * 5.3,
 	Vector3(3.9, 0, 3.9), Vector3(-3.9, 0, 3.9),
 ]
-const STATION_MODULES := [&"turret_cartridge", &"station", &"turret_cartridge", &"drone"]
+const STATION_MODULES := [&"turret_cartridge", &"station", &"turret_cartridge"]
 const STATION_LOCATIONS := [Vector3(1.69, 0.26, -0.77), Vector3(-1.66, 0.0, -0.79),
-	Vector3(1.69, 0.63, -0.78), Vector3(0.96, 2.39, -0.74)]
+	Vector3(1.69, 0.63, -0.78)]
 const STATION_SCALES := [Vector3(1.07, 1.18, 1.35), Vector3(0.45, 0.50, 0.50),
-	Vector3(1.05, 1.16, 1.21), Vector3(0.70, 0.53, 0.86)]
+	Vector3(1.05, 1.16, 1.21)]
 
 var station_tuning: AsterEngineeringTuning
 var robot_tuning: AsterEngineeringTuning
 var robots: Array[AsterEngineer] = []
 var orders: Array[float] = []
 var production_left := 0.0
-var auto_enabled := false
-var auto_target := 1
-var auto_reserve := 0
 var _game: Node
 var _balance: AsterBalance
 var _plan_left := 0.0
@@ -113,8 +110,6 @@ func tick(delta: float) -> void:
 	if _plan_left <= 0.0:
 		_plan_left = 0.42
 		_update_orders()
-		if auto_enabled and station_tuning.upgrade_level(Station.AUTOMATION) > 0 and population() < auto_target:
-			_game.buy_engineer_order(auto_reserve)
 	for robot in robots:
 		robot.tick(delta)
 

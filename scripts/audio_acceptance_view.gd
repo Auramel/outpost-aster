@@ -38,12 +38,6 @@ func _ready() -> void:
 	play = UI.add_button(_options, "▶   Воспроизвести", func() -> void: play_requested.emit())
 	play.custom_minimum_size.y = 72.0
 	play.add_theme_font_size_override(&"font_size", 25)
-	play.add_theme_color_override(&"font_color", Color("#161b1f"))
-	play.add_theme_color_override(&"font_hover_color", Color("#161b1f"))
-	play.add_theme_color_override(&"font_pressed_color", Color("#161b1f"))
-	play.add_theme_stylebox_override(&"normal", UI.box(UI.AMBER, UI.AMBER, 1, 13))
-	play.add_theme_stylebox_override(&"hover", UI.box(Color("#ffd09d"), Color("#ffd09d"), 1, 13))
-	play.add_theme_stylebox_override(&"pressed", UI.box(Color("#d89859"), UI.AMBER, 1, 13))
 	var transport := UI.hbox(_options, 10)
 	for button in [
 		UI.add_button(transport, "Остановить", func() -> void: stop_requested.emit()),

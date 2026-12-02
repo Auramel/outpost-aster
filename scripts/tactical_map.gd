@@ -1,0 +1,228 @@
+class_name AsterTacticalMap
+extends Control
+
+signal selected(point: Vector2)
+signal scale_changed
+
+const BOUNDS := Rect2(Vector2(-AsterTerrain.ARENA_EDGE, -AsterTerrain.ARENA_EDGE),
+	Vector2(AsterTerrain.ARENA_EDGE * 2.0, AsterTerrain.ARENA_EDGE + AsterTerrain.FAR_EDGE))
+const GRID := Color("#d0d0d025")
+const BASE := Color("#c1c3c5")
+const CONTACT := Color("#ff807d")
+const DESIGNATION := Color("#ffc375")
+const FOOTPRINT := Color("#d7d7d739")
+static var _base_layer: ImageTexture
+
+var game: Node
+var contacts: Array[AsterBug] = []
+var designation := Vector2.INF
+var targeting := false
+var zoom := 1.0
+var marker_scale := 1.0
+var _offset := Vector2.ZERO
+var _drag_start := Vector2.INF
+var _dragged := false
+var _static_outlines: Array[Rect2] = []
+
+func _ready() -> void:
+	clip_contents = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	resized.connect(func() -> void:
+		_clamp_pan()
+		queue_redraw())
+
+func _plot() -> Rect2:
+	var inside := size - Vector2(26, 26)
+	var landscape := Vector2(BOUNDS.size.y, BOUNDS.size.x)
+	var factor := minf(inside.x / landscape.x, inside.y / landscape.y)
+	var dimensions := landscape * maxf(0.0, factor * zoom)
+	return Rect2((size - dimensions) * 0.5 + _offset, dimensions)
+
+func _pixel(at: Vector2, plot: Rect2) -> Vector2:
+	var relative := (at - BOUNDS.position) / BOUNDS.size
+	return plot.position + Vector2(relative.y, relative.x) * plot.size
+
+func _world(at: Vector2, plot: Rect2) -> Vector2:
+	var relative := (at - plot.position) / plot.size
+	return BOUNDS.position + Vector2(relative.y, relative.x) * BOUNDS.size
+
+func pixels_per_metre() -> float:
+	return _plot().size.x / BOUNDS.size.y
+
+func reset_view() -> void:
+	zoom = 1.0
+	_offset = Vector2.ZERO
+	scale_changed.emit()
+	queue_redraw()
+
+func step_zoom(up: bool) -> void:
+	_zoom_at(1.25 if up else 0.8, size * 0.5)
+
+func _zoom_at(factor: float, cursor: Vector2) -> void:
+	var previous := zoom
+	zoom = clampf(zoom * factor, 1.0, 7.0)
+	_offset = (size * 0.5 + _offset - cursor) * zoom / previous + cursor - size * 0.5
+	_clamp_pan()
+	scale_changed.emit()
+	queue_redraw()
+
+func _clamp_pan() -> void:
+	var limit := ((_plot().size - size) * 0.5).max(Vector2.ZERO)
+	_offset = _offset.clamp(-limit, limit)
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			_zoom_at(1.25 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8, event.position)
+			accept_event()
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_drag_start = event.position
+				_dragged = false
+			elif _drag_start.is_finite():
+				var plot := _plot()
+				if targeting and not _dragged and plot.has_point(event.position):
+					selected.emit(_world(event.position, plot))
+				_drag_start = Vector2.INF
+			accept_event()
+	elif event is InputEventMouseMotion and _drag_start.is_finite():
+		_dragged = _dragged or event.position.distance_squared_to(_drag_start) >= 25.0
+		if _dragged:
+			_offset += event.relative
+			_clamp_pan()
+			queue_redraw()
+		accept_event()
+
+func _draw() -> void:
+	if not is_instance_valid(game):
+		return
+	var plot := _plot()
+	if plot.size.x <= 0.0:
+		return
+	if _base_layer == null:
+		_base_layer = _terrain_image()
+	if _static_outlines.is_empty():
+		_build_outlines()
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#101112"))
+	draw_texture_rect(_base_layer, plot, false)
+	draw_rect(plot, AsterUI.FRAME, false, 1.0)
+	for x in range(-75, 76, 25):
+		var row := _pixel(Vector2(x, BOUNDS.position.y), plot)
+		draw_line(row, Vector2(plot.end.x, row.y), GRID, 1.0)
+	for z in range(-75, 176, 25):
+		var column := _pixel(Vector2(BOUNDS.end.x, z), plot)
+		draw_line(column, Vector2(column.x, plot.position.y), GRID, 1.0)
+	for outline in _static_outlines:
+		_draw_bounds(outline, plot, FOOTPRINT, AsterUI.MUTED)
+	for wall: AsterStructure in game.walls:
+		var depth := AsterStructure.WALL_DEPTH if not wall.is_gate else AsterStructure.GATE_PANEL_DEPTH
+		var point := _horizontal(wall.global_position) + Vector2(0, 0 if wall.is_gate else AsterStructure.WALL_CENTER)
+		var bounds := Rect2(point - Vector2(AsterStructure.WALL_LENGTH, depth) * 0.5, Vector2(AsterStructure.WALL_LENGTH, depth))
+		_draw_bounds(bounds, plot, FOOTPRINT, BASE if wall.blocking else CONTACT)
+	var scale := pixels_per_metre()
+	var bar := plot.position.max(Vector2(0, 0)) + Vector2(16, 29)
+	draw_line(bar, bar + Vector2(25.0 * scale, 0), BASE, 2.0)
+	draw_line(bar - Vector2(0, 4), bar + Vector2(0, 4), BASE, 1.0)
+	draw_line(bar + Vector2(25.0 * scale, -4), bar + Vector2(25.0 * scale, 4), BASE, 1.0)
+	draw_string(AsterUI.font(), bar + Vector2(2, -8), "25 м", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, BASE)
+	var fort := _pixel(Vector2(-AsterTerrain.FRONT_HALF_WIDTH - 6, -30), plot)
+	draw_string(AsterUI.font(&"UIHeading"), fort, "ФОРПОСТ АСТЕР", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, BASE)
+	_draw_units(plot)
+	if designation.is_finite():
+		_draw_designation(plot)
+
+func _horizontal(at: Vector3) -> Vector2:
+	return Vector2(at.x, at.z)
+
+func _draw_bounds(bounds: Rect2, plot: Rect2, fill: Color, edge: Color) -> void:
+	var rectangle := Rect2(_pixel(bounds.position, plot), Vector2.ZERO)
+	rectangle = rectangle.expand(_pixel(bounds.end, plot))
+	draw_rect(rectangle, fill)
+	draw_rect(rectangle, edge, false, 1.0)
+
+func _build_outlines() -> void:
+	for path in ["FortressBuildings", "FieldHospital", "Supply"]:
+		var part: Node3D = game.get_node_or_null(path)
+		if part == null:
+			continue
+		for child in part.get_children():
+			if child is MeshInstance3D:
+				var outline: AABB = child.global_transform * child.get_aabb()
+				if outline.size.x > 0.45 and outline.size.z > 0.45:
+					_static_outlines.append(Rect2(_horizontal(outline.position), _horizontal(outline.size)))
+	var room := AsterCommandLift.INTERIOR
+	_static_outlines.append(Rect2(_horizontal(room.position), _horizontal(room.size)))
+	var at := _horizontal(game.core.global_position)
+	var half := _horizontal(AsterStructure.CORE_HALF)
+	_static_outlines.append(Rect2(at - half, half * 2.0))
+
+func _draw_units(plot: Rect2) -> void:
+	for mount: AsterTurret in game.turrets:
+		_draw_turret(mount.global_position, mount.tuning.type + 1, CONTACT if mount.rebuilding else BASE, plot)
+	for gun: AsterDreadnought in game.dreadnoughts:
+		_draw_turret(gun.global_position, 5, BASE, plot)
+	for bug in contacts:
+		if not is_instance_valid(bug) or bug.hp <= 0.0:
+			continue
+		var at := _horizontal(bug.global_position)
+		if AsterOrbitalStrike.in_map(at):
+			_draw_enemy(bug, _pixel(at, plot))
+	var player := game.get("player") as AsterPlayer
+	if is_instance_valid(player) and player.is_inside_tree():
+		var own := _pixel(_horizontal(player.global_position), plot)
+		draw_circle(own, 5.0 * marker_scale, Color("#101112"), true, -1.0, true)
+		draw_arc(own, 5.3 * marker_scale, 0.0, TAU, 22, Color.WHITE, 2.0 * marker_scale, true)
+
+func _draw_turret(at: Vector3, family: int, color: Color, plot: Rect2) -> void:
+	var center := _pixel(_horizontal(at), plot)
+	var corner := Vector2(4, 4) * marker_scale
+	draw_rect(Rect2(center - corner, corner * 2.0), color, false, 1.5 * marker_scale)
+	if zoom >= 1.5:
+		draw_string(AsterUI.font(&"UIValue"), center + Vector2(6, -4), "Т-%d" % family, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
+
+func _draw_enemy(bug: AsterBug, at: Vector2) -> void:
+	if bug.kind == AsterBug.Kind.SUPER_TANK:
+		var rim := PackedVector2Array()
+		for index in range(7):
+			rim.append(at + Vector2.from_angle(PI * (float(index) / 3.0 - 0.5)) * 8.0)
+		draw_polyline(rim, CONTACT, 2.1, true)
+		draw_circle(at, 2.5, CONTACT)
+	elif bug.kind in [AsterBug.Kind.TANK, AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT]:
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6), at + Vector2(-6, 0)]), CONTACT)
+	elif bug.is_airborne():
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(5, 4), at + Vector2(-5, 4)]), CONTACT)
+	else:
+		draw_circle(at, 3.5, CONTACT, true, -1.0, true)
+
+func _draw_designation(plot: Rect2) -> void:
+	var center := _pixel(designation, plot)
+	var radius: float = game.balance.orbital_radius * pixels_per_metre()
+	var disk := PackedVector2Array()
+	for index in range(97):
+		disk.append(center + Vector2.from_angle(index * TAU / 96.0) * radius)
+	var outline := PackedVector2Array([plot.position, Vector2(plot.end.x, plot.position.y),
+		plot.end, Vector2(plot.position.x, plot.end.y)])
+	for band in Geometry2D.intersect_polygons(disk, outline):
+		draw_colored_polygon(band, Color("#ffc37522"))
+	for index in range(disk.size() - 1):
+		if plot.has_point(disk[index]) and plot.has_point(disk[index + 1]):
+			draw_line(disk[index], disk[index + 1], DESIGNATION, 1.4, true)
+	draw_arc(center, 9.0, 0.0, TAU, 24, DESIGNATION, 2.0, true)
+	draw_line(center - Vector2(16, 0), center + Vector2(16, 0), DESIGNATION, 1.0)
+	draw_line(center - Vector2(0, 16), center + Vector2(0, 16), DESIGNATION, 1.0)
+
+static func _terrain_image() -> ImageTexture:
+	var image := Image.create_empty(320, 204, false, Image.FORMAT_RGB8)
+	var shade := Color("#1c1d1d")
+	var ridge := Color("#565653")
+	for y in range(image.get_height()):
+		var local_x := BOUNDS.position.x + y * BOUNDS.size.x / (image.get_height() - 1)
+		for x in range(image.get_width()):
+			var z := BOUNDS.position.y + x * BOUNDS.size.y / (image.get_width() - 1)
+			var height := AsterTerrain.surface_height(local_x, z)
+			var neighbor := AsterTerrain.surface_height(local_x + 1.0, z + 1.0)
+			var color := shade.lerp(ridge, smoothstep(-3.0, 24.0, height) * 0.88)
+			if floori(height / 2.25) != floori(neighbor / 2.25):
+				color = color.lightened(0.12)
+			image.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(image)

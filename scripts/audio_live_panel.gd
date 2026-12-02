@@ -37,7 +37,7 @@ func _ready() -> void:
 	card.offset_right = -24.0
 	card.offset_top = 24.0
 	card.offset_bottom = -24.0
-	card.add_theme_stylebox_override(&"panel", UI.box(Color("#111b24f7"), UI.LINE, 1, 16))
+	card.add_theme_stylebox_override(&"panel", UI.box(AsterUI.BACKGROUND, UI.LINE, 1, 16))
 	var content := UI.vbox(card, 13)
 	var header := UI.hbox(content)
 	UI.add_label(header, "Аудиодиагностика", 30).size_flags_horizontal = SIZE_EXPAND_FILL

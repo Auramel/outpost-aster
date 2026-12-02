@@ -357,7 +357,7 @@ static func _wall_surface(meshes: Array[MeshInstance3D], at: Vector3, outward: V
 	return nearest
 
 static func floodlight(parent: Node3D, at: Vector3, outward: Vector3, target: Vector3, energy: float, reach := 26.0, angle := 32.0, size := 1.0) -> void:
-	var mount := AsterModels.attach(parent, &"wall_mount", at - outward * 0.045, Vector3.ONE * size)
+	var mount := AsterModels.attach(parent, &"wall_mount", at - outward * (0.075 * size), Vector3.ONE * size)
 	mount.name = "SearchlightWallMount"
 	mount.rotation.y = atan2(outward.x, outward.z)
 	var lamp := Node3D.new()
@@ -401,15 +401,19 @@ static func task_light(parent: Node3D, at: Vector3, width: float, reach: float, 
 	parent.add_child(lamp)
 	AsterDaylight.fixture(lamp, lens)
 
+static func _mount_task_light(parent: Node3D, foot: Vector3, outward: Vector3) -> void:
+	var holder := Node3D.new()
+	holder.position = foot
+	holder.rotation.y = atan2(outward.x, outward.z)
+	parent.add_child(holder)
+	AsterModels.attach(holder, &"wall_mount", Vector3(0, .09, -.035), Vector3(1.10, .45, .70))
+	task_light(holder, Vector3(0, -.025, .27), 1.03, 7.9, 2.1, true)
+
 static func _build_night_lighting(world: Node3D) -> void:
 	var fixtures := Node3D.new()
 	fixtures.name = "BaseServiceLighting"
 	world.add_child(fixtures)
 	for side in [-1.0, 1.0]:
-		for z in [-8.0, -1.5, 4.8]:
-			floodlight(fixtures, Vector3(side * 12.74, 5.30, z), Vector3.LEFT * side,
-				Vector3(side * 4.3, .35, z + .5), 7.8, 19.0, 50.0, .82)
-			task_light(fixtures, Vector3(side * 12.77, 2.35, z + .4), 1.26, 7.9, 2.1, true)
 		for x in [3.9, 8.0, 11.65]:
 			var at := Vector3(side * x, AsterStructure.WALL_HEIGHT + .24, 9.18)
 			var post := AsterArt.box(fixtures, Vector3(.18, .58, .21), at + Vector3.UP * .045, AsterArt.DARK)
@@ -436,12 +440,12 @@ static func _build_night_lighting(world: Node3D) -> void:
 			_roof_mast(fixtures, Vector3(x, 5.2, z - 3.6), 16.2, true)
 
 static func _roof_mast(parent: Node3D, at: Vector3, reach: float, warm := false) -> void:
-	var height := 5.2 if warm else 1.38
+	var height := at.y - surface_height(at.x, at.z) + 0.06 if warm else 1.44
 	AsterArt.box(parent, Vector3(.14, height, .16), at - Vector3.UP * height * .5, AsterArt.METAL)
 	task_light(parent, at, .65 if warm else .45, reach, 5.4 if warm else 3.2, warm)
 
 static func _sky_searchlight(parent: Node3D, at: Vector3, side: float) -> void:
-	AsterArt.box(parent, Vector3(.81, 1.25, .76), at - Vector3.UP * .68, AsterArt.METAL)
+	AsterArt.box(parent, Vector3(.81, 1.33, .76), at - Vector3.UP * .66, AsterArt.METAL)
 	var holder := Node3D.new()
 	holder.position = at
 	holder.rotation.z = side * .19
@@ -655,6 +659,13 @@ static func _build_fortifications(world: Node3D, mounts: TurretMounts) -> void:
 		var at := Vector3(side * 6.13, 5.25, rear + 0.53)
 		var foot := _wall_surface(facades, at, Vector3.BACK)
 		floodlight(walls, foot, Vector3.BACK, Vector3(side * 6.0, 0.25, -6.0), 5.4, 22.0, 43.0, 0.74)
+	for side: float in [-1.0, 1.0]:
+		var outward := Vector3.LEFT * side
+		for z in [-8.0, -1.5, 4.8]:
+			var high := _wall_surface(facades, Vector3(side * 13.72, 5.30, z), outward)
+			floodlight(walls, high, outward, Vector3(side * 4.3, .35, z + .5), 7.8, 19.0, 50.0, .82)
+			var low := _wall_surface(facades, Vector3(side * 13.72, 2.35, z + .4), outward)
+			_mount_task_light(walls, low, outward)
 	_build_facade_balconies(walls, facades)
 	AsterBaseExtension.build_freight_yard(world, toe)
 

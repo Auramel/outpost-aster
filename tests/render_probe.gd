@@ -105,6 +105,10 @@ func _measure() -> void:
 	var player: AsterPlayer = game.player
 	player.rotation.y = PI + 0.25
 	player.eye.rotation.x = -0.19
+	if "--command-room" in arguments:
+		player.global_position = Vector3(0, AsterCommandLift.FLOOR_Y + .06, -11.38)
+		player.rotation.y = PI
+		player.eye.rotation.x = -.028
 	var count_by_kind := PackedInt32Array()
 	count_by_kind.resize(Kind.size())
 	const LANES := 18
@@ -200,7 +204,7 @@ func _measure() -> void:
 		game.combat_points = 500
 		player.global_position = game.tuning_terminal.global_position + game.tuning_terminal.global_basis.z * 1.9
 		game.set_tuning(true)
-		game.hud._tuning._rifle_tab.pressed.emit()
+		game.hud._tuning.select_armory(5)
 		await _capture("aster-rifle-tuning")
 		game.set_tuning(false)
 		player.global_position = game.tuning_terminal.global_position + game.tuning_terminal.global_basis.z * 1.9

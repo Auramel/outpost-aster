@@ -1,27 +1,37 @@
 class_name AsterFortificationTuning
 extends AsterTuning
 
-enum Kind { WALL, GATE, CORE }
+enum Kind { WALL, GATE, CORE, TURRET }
 enum Path { HP, ARMOR }
 
+const GROUPS := ["Стены", "Ворота периметра", "Гермозатвор бункера", "Турели Т-1 — Т-4"]
+const FIELDS := ["Прочность", "Броня"]
+
 func _init(balance: AsterBalance) -> void:
-	configure(balance, Path.size())
+	configure(balance, Kind.size() * Path.size())
+
+static func branch(kind: Kind, field: Path) -> int:
+	return kind * Path.size() + field
 
 func upgrade_currency(_path: int) -> Currency:
 	return Currency.COMMAND
 
+func upgrade_price(path: int) -> int:
+	var price := super.upgrade_price(path)
+	return maxi(1, roundi(price * _balance.fortification_price_share)) if price > 0 else 0
+
 func turret_hp_factor(preview_level := -1) -> float:
-	var level := upgrade_level(Path.HP) if preview_level < 0 else preview_level
-	return 1.0 + _balance.turret_fortification_hp_gain * _balance.tuning_gain(level)
+	return stat_for(Kind.TURRET, Path.HP, preview_level)
 
 func turret_armor(preview_level := -1) -> float:
-	var level := upgrade_level(Path.ARMOR) if preview_level < 0 else preview_level
-	return _balance.turret_armor + _balance.turret_fortification_armor_gain * _balance.tuning_gain(level)
+	return stat_for(Kind.TURRET, Path.ARMOR, preview_level)
 
-func stat_for(kind: Kind, path: int, preview_level := -1) -> float:
-	var level := upgrade_level(path) if preview_level < 0 else preview_level
+func stat_for(kind: Kind, field: Path, preview_level := -1) -> float:
+	var level := upgrade_level(branch(kind, field)) if preview_level < 0 else preview_level
 	var gain := _balance.tuning_gain(level)
-	if path == Path.HP:
+	if kind == Kind.TURRET:
+		return 1.0 + _balance.turret_fortification_hp_gain * gain if field == Path.HP else _balance.turret_armor + gain * _balance.turret_fortification_armor_gain
+	if field == Path.HP:
 		var base := _balance.core_hp if kind == Kind.CORE else _balance.wall_hp
 		return base * (1.0 + gain * _balance.fortification_hp_gain[kind])
 	var armor := [_balance.wall_armor, _balance.gate_armor, _balance.core_armor]

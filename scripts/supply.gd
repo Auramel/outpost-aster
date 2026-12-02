@@ -5,11 +5,9 @@ signal shipment_arrived(kind: int, quantity: int)
 
 # Turret types use the same indices as their ammunition.
 enum Ammo { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT, RIFLE }
-enum Path { CAPACITY, PRICE, DELIVERY, LOADING, AUTOMATION }
+enum Path { CAPACITY, PRICE, AUTOMATION }
 const TITLES := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут", "Автомат Астер"]
 const MILLI_PER_POINT := 1000
-const LANDING_UNLOAD_TIME := 1.15
-const RETURN_TIME := 4.25
 
 class Shipment:
 	var kind: int
@@ -17,17 +15,23 @@ class Shipment:
 	var ordered_at: float
 	var departure: float
 	var arrival: float
+	var unload_time: float
+	var limit: int
 
+var transport: AsterOrbitalTuning
+var fleet_ready := true
 var _stock: PackedInt32Array
 var _barrage_hold := 0
 var _reserved := PackedInt32Array([0, 0, 0, 0, 0, 0])
 var _orders: Array[Shipment] = []
 var _clock := 0.0
 var _next_takeoff := 0.0
+var _returned_at := 0.0
 
 func _init(balance: AsterBalance) -> void:
 	configure(balance, Path.size())
 	_stock = balance.supply_capacity.duplicate()
+	transport = AsterOrbitalTuning.new(balance)
 
 func upgrade_currency(_path: int) -> Currency:
 	return Currency.COMMAND
@@ -52,12 +56,19 @@ func stat(path: int, preview_level := -1) -> float:
 	match path:
 		Path.CAPACITY: return gain * _balance.supply_capacity_gain
 		Path.PRICE: return gain * _balance.ammo_discount
-		Path.DELIVERY: return lerpf(_balance.supply_delivery_time, _balance.supply_delivery_min, gain)
-		Path.LOADING: return lerpf(_balance.drone_loading_time, _balance.drone_loading_min, gain)
 	return 0.0
 
+func physical_stock(kind: int) -> int:
+	return _stock[kind]
+
 func stock(kind: int) -> int:
-	return _stock[kind] - (_barrage_hold if kind == Ammo.DREADNOUGHT else 0)
+	return physical_stock(kind) - (_barrage_hold if kind == Ammo.DREADNOUGHT else 0)
+
+func fill_fraction() -> float:
+	var total := 0.0
+	for kind in range(Ammo.size()):
+		total += float(physical_stock(kind)) / capacity(kind)
+	return clampf(total / Ammo.size(), 0.0, 1.0)
 
 func held_barrage() -> int:
 	return _barrage_hold
@@ -109,56 +120,89 @@ func affordable(kind: int, funds: int) -> int:
 	return mini(free_space(kind), units)
 
 func order(kind: int, quantity: int, funds: int) -> int:
-	if kind < 0 or kind >= Ammo.size() or quantity <= 0 or quantity > affordable(kind, funds):
+	if not fleet_ready or kind < 0 or kind >= Ammo.size() or quantity <= 0 or quantity > affordable(kind, funds):
 		return 0
 	_reserved[kind] += quantity
+	var remaining := quantity
 	var bundle := _same_order(kind)
 	if bundle != null:
-		bundle.quantity += quantity
-		return price(kind, quantity)
-	var shipment := Shipment.new()
-	shipment.kind = kind
-	shipment.quantity = quantity
-	shipment.ordered_at = _clock
-	shipment.departure = maxf(_clock, _next_takeoff)
-	shipment.arrival = shipment.departure + stat(Path.DELIVERY)
-	_next_takeoff = shipment.arrival + RETURN_TIME
-	_orders.append(shipment)
+		var carried := mini(remaining, bundle.limit - bundle.quantity)
+		bundle.quantity += carried
+		remaining -= carried
+	while remaining > 0:
+		var shipment := Shipment.new()
+		shipment.kind = kind
+		shipment.limit = transport.load_limit(kind)
+		shipment.quantity = mini(remaining, shipment.limit)
+		shipment.ordered_at = _clock
+		shipment.departure = maxf(_clock, _next_takeoff)
+		shipment.unload_time = transport.stat(AsterOrbitalTuning.Path.UNLOAD)
+		shipment.arrival = shipment.departure + transport.stat(AsterOrbitalTuning.Path.FLIGHT) + shipment.unload_time
+		_next_takeoff = shipment.arrival + _balance.orbital_return_time
+		_orders.append(shipment)
+		remaining -= shipment.quantity
 	return price(kind, quantity)
 
 func _same_order(kind: int) -> Shipment:
-	for shipment in _orders:
-		if shipment.kind == kind and is_equal_approx(shipment.ordered_at, _clock):
-			return shipment
+	if not _orders.is_empty():
+		var final: Shipment = _orders.back()
+		if final.kind == kind and is_equal_approx(final.ordered_at, _clock):
+			return final
 	return null
+
+func shipments() -> Array[Shipment]:
+	return _orders
 
 func next_delivery() -> Shipment:
 	return _orders.front() if not _orders.is_empty() else null
 
-func booking_delay(kind: int) -> float:
+func booking_delay(kind: int, quantity := 1) -> float:
 	var bundle := _same_order(kind)
-	return time_until(bundle) if bundle != null else maxf(0.0, _next_takeoff - _clock) + stat(Path.DELIVERY)
+	var remaining := quantity - (bundle.limit - bundle.quantity if bundle != null else 0)
+	if remaining <= 0 and bundle != null:
+		return time_until(bundle)
+	var flights := maxi(1, ceili(float(remaining) / transport.load_limit(kind)))
+	var trip := transport.stat(AsterOrbitalTuning.Path.FLIGHT) + transport.stat(AsterOrbitalTuning.Path.UNLOAD)
+	return maxf(0.0, _next_takeoff - _clock) + trip * flights + _balance.orbital_return_time * (flights - 1)
 
 func next_shipment(kind: int) -> Shipment:
-	var first: Shipment
 	for shipment in _orders:
-		if shipment.kind == kind and (first == null or shipment.arrival < first.arrival):
-			first = shipment
-	return first
+		if shipment.kind == kind:
+			return shipment
+	return null
+
+func shipment_in_progress(shipment: Shipment) -> bool:
+	return _clock >= shipment.departure and return_left() <= 0.00001
 
 func time_until(shipment: Shipment) -> float:
-	return shipment.arrival - _clock
+	return maxf(0.0, shipment.arrival - _clock)
+
+func return_left() -> float:
+	return maxf(0.0, _returned_at - _clock)
+
+func flight_phase() -> String:
+	if not fleet_ready:
+		return "Приостановлен" if next_delivery() != null or return_left() > 0.0 else "Недоступен"
+	if return_left() > 0.00001:
+		return "Возврат"
+	var shipment := next_delivery()
+	if shipment == null or _clock < shipment.departure:
+		return "Ожидание"
+	return "Разгрузка" if time_until(shipment) <= shipment.unload_time else "Доставка"
 
 func advance_orders(delta: float) -> void:
+	if not fleet_ready:
+		return
 	_clock += delta
-	while not _orders.is_empty() and time_until(_orders[0]) <= 0.00001:
+	while not _orders.is_empty() and _orders[0].arrival <= _clock + 0.00001:
 		var shipment: Shipment = _orders.pop_front()
 		_reserved[shipment.kind] -= shipment.quantity
 		_stock[shipment.kind] += shipment.quantity
+		_returned_at = shipment.arrival + _balance.orbital_return_time
 		shipment_arrived.emit(shipment.kind, shipment.quantity)
 
 func automatic_order(funds: int) -> Vector2i:
-	if upgrade_level(Path.AUTOMATION) == 0 or funds <= 0 or not _orders.is_empty():
+	if not fleet_ready or upgrade_level(Path.AUTOMATION) == 0 or funds <= 0 or not _orders.is_empty():
 		return Vector2i(-1, 0)
 	var choice := Vector2i(-1, 0)
 	var lowest_fill := 1.0

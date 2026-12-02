@@ -75,7 +75,7 @@ func start() -> void:
 		return
 	_pending = usable
 	var base: float = game.balance.gate_access_time if usable == game.gate else game.balance.terminal_access_time
-	access_left = base * player.operator_tuning.stat(AsterPlayerTuning.Path.INTERACTION)
+	access_left = base
 
 func cancel() -> void:
 	_pending = null
@@ -111,7 +111,7 @@ func action_hint() -> String:
 	if usable == game.gate:
 		return "E · Управление воротами"
 	if usable == game.core:
-		return "E · Лифт на командный балкон"
+		return "E · Лифт в командный пункт"
 	if usable == game.command_lift.upper_door:
 		return "E · Лифт во двор"
 	if aimed is AsterTurret:

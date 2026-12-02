@@ -19,7 +19,7 @@ var _unload_at: Vector3
 var _cargo_offset: Vector3
 var _shipment: AsterSupply.Shipment
 var _touchdown := false
-var _return_left := 0.0
+var _returning := false
 
 func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 	_game = game
@@ -27,7 +27,7 @@ func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 	_build_fleet(station.global_position + Vector3(66, 390, 253))
 	_release = _cruiser.to_global(Vector3(0, -3.05, 5.2))
 	_landing = station.to_global(AsterOutpost.WAREHOUSE_LANDING)
-	_unload_at = station.to_global(Vector3(0.36, 0.37, 0.76))
+	_unload_at = station.to_global(Vector3(0.0, 0.377, 0.54))
 	_courier.name = "OrbitalCargoDrone"
 	add_child(_courier)
 	AsterModels.attach(_courier, &"cargo_drone", Vector3.ZERO, Vector3.ONE, false)
@@ -44,7 +44,7 @@ func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 		var crate := AsterModels.attach(station, &"turret_cartridge", Vector3(1.52 + (rank % 2) * 0.85, 0.15 + floori(rank / 2.0) * 0.27, -0.32))
 		crate.hide()
 		_extension_crates.append(crate)
-	_display = AsterArt.lettering(station, "", Vector3(0, 1.47, 0.81), 20, AsterArt.CYAN)
+	_display = AsterArt.lettering(station, "", Vector3(0, 1.345, 0.65), 20, AsterUI.INK)
 	_display.pixel_size = 0.004
 	_update_rack(0, 0)
 	_warehouse.upgraded.connect(_update_rack)
@@ -97,16 +97,8 @@ func _show_rack(path: int, rank: float) -> void:
 		AsterTuning.reveal_piece(_extension_crates[index], clampf(rank - index, 0.0, 1.0))
 
 func _update_rack(_path: int, _level: int) -> void:
-	_display.visible = (
-		_warehouse.upgrade_level(AsterSupply.Path.PRICE) > 0
-		or _warehouse.upgrade_level(AsterSupply.Path.DELIVERY) > 0
-		or _warehouse.upgrade_level(AsterSupply.Path.LOADING) > 0
-	)
-	_display.text = "ЦЕНА −%d%%  ·  ПРИЁМ %.1f с  ·  ПОГРУЗКА %.2f с" % [
-		roundi(_warehouse.stat(AsterSupply.Path.PRICE) * 100.0),
-		_warehouse.stat(AsterSupply.Path.DELIVERY),
-		_warehouse.stat(AsterSupply.Path.LOADING),
-	]
+	_display.visible = _warehouse.upgrade_level(AsterSupply.Path.PRICE) > 0
+	_display.text = "СКИДКА %d%%" % roundi(_warehouse.stat(AsterSupply.Path.PRICE) * 100.0)
 
 func _park_on_ship() -> void:
 	_courier.global_position = _release
@@ -130,7 +122,7 @@ func _depart(_kind: int, _quantity: int) -> void:
 	_game.sound.emit_event(&"drone_load", _unload_at, 1.05, 0.75)
 	_crate.hide()
 	_shipment = null
-	_return_left = AsterSupply.RETURN_TIME
+	_returning = true
 
 func tick(delta: float) -> void:
 	_fleet.visible = _game.daylight.storm_strength < .71
@@ -138,18 +130,24 @@ func tick(delta: float) -> void:
 		_night = _game.daylight.dark
 		for hull in _hulls:
 			hull.emission_energy_multiplier = .14 if _night else .23
-	if _return_left > 0.0:
-		_return_left = maxf(0.0, _return_left - delta)
-		if _return_left > 0.0:
-			_fly(1.0 - _return_left / AsterSupply.RETURN_TIME, false, delta)
+	if not _warehouse.fleet_ready:
+		for jet in _jets:
+			jet.hide()
+		_game.sound.end_motion(AsterSound.emitter_key(self))
+		return
+	if _returning:
+		var remaining := _warehouse.return_left()
+		if remaining > 0.00001:
+			_fly(1.0 - remaining / _game.balance.orbital_return_time, false, delta)
 			return
+		_returning = false
 		_park_on_ship()
 	var shipment := _warehouse.next_delivery()
 	if shipment == null:
 		return
 	var remaining := _warehouse.time_until(shipment)
 	var duration := shipment.arrival - shipment.departure
-	if remaining > duration:
+	if not _warehouse.shipment_in_progress(shipment):
 		return
 	if _shipment != shipment:
 		_shipment = shipment
@@ -158,7 +156,7 @@ func tick(delta: float) -> void:
 		_courier.rotation = Vector3(0, PI, 0)
 		_courier.show()
 		_crate.show()
-	var unload_time := minf(AsterSupply.LANDING_UNLOAD_TIME, duration * 0.45)
+	var unload_time := shipment.unload_time
 	if remaining > unload_time:
 		var progress := 1.0 - (remaining - unload_time) / (duration - unload_time)
 		_fly(progress, true, delta)

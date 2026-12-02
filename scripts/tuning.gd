@@ -29,6 +29,9 @@ func upgrade_level(path: int) -> int:
 func upgrade_currency(_path: int) -> Currency:
 	return Currency.COMBAT
 
+func stat(_path: int, _preview_level := -1) -> float:
+	return 0.0
+
 func level_cap(_path: int) -> int:
 	return MAX_LEVEL
 

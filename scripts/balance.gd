@@ -11,6 +11,7 @@ const COMMAND_PRICE_CAP := 5000
 @export var jump_speed: float = 5.5
 @export var rifle_magazine: int = 100
 @export var rifle_reserve: int = 500
+@export var rifle_reserve_gain: int = 500
 @export var rifle_damage: float = 24.0
 @export var rifle_rate: float = 9.0
 @export var rifle_range: float = 65.0
@@ -58,13 +59,10 @@ const COMMAND_PRICE_CAP := 5000
 @export var rifle_recoil_reduction: float = 0.65
 @export var rifle_penetration_gain: float = 1.0
 @export var rifle_magazine_gain: float = 1.0
-@export_range(0.0, 0.95) var rifle_reload_reduction: float = 0.40
 
 @export_group("Экипировка игрока")
-@export var operator_speed_gain: float = 0.25
 @export var operator_hp_gain: float = 0.50
 @export var operator_armor_gain: float = 8.0
-@export_range(0.0, 0.95) var operator_access_reduction: float = 0.55
 @export var repair_rate_gain: float = 0.75
 @export var repair_range_gain: float = 0.40
 @export var area_repair_price: int = 10000
@@ -76,7 +74,8 @@ const COMMAND_PRICE_CAP := 5000
 @export_group("Специализированные турели")
 ## Для каждого параметра указаны базовое значение и максимальная прибавка.
 @export var stinger_rate := 0.52
-@export var stinger_stats: Array[Vector2] = [Vector2(0, 18), Vector2(83, 93), Vector2(72, 43), Vector2(64, 96), Vector2(0, 0.81)]
+@export var stinger_stats: Array[Vector2] = [Vector2(0, 18), Vector2(83, 93), Vector2(72, 43), Vector2(64, 96)]
+@export var stinger_spread := 0.00076
 @export var dragonfly_stats: Array[Vector2] = [Vector2(12, 12), Vector2(7, 11), Vector2(64, 50), Vector2(1350, 2150)]
 @export var bulba_stats: Array[Vector2] = [Vector2(13.75, -4.25), Vector2(67, 55), Vector2(83, 64), Vector2(12, 24), Vector2(4.2, 1.2)]
 @export var bulba_stock_salvo := 3
@@ -240,6 +239,13 @@ const COMMAND_PRICE_CAP := 5000
 @export_range(0.0, 0.95) var ammo_discount := 0.40
 @export var supply_delivery_time := 10.0
 @export var supply_delivery_min := 5.0
+@export var orbital_unload_time := 1.15
+@export var orbital_unload_min := 0.45
+@export var orbital_return_time := 4.25
+@export var orbital_load_units := 500
+@export var orbital_load_gain := 500
+## Rounds per unit of cargo for T-1 through rifle.
+@export var orbital_rounds_per_unit := PackedInt32Array([100, 5, 100, 1, 1, 10])
 @export var drone_loading_time := 0.65
 @export var drone_loading_min := 0.22
 @export var auto_supply_price := 5000
@@ -280,8 +286,8 @@ const COMMAND_PRICE_CAP := 5000
 @export var service_healing_gain := 24.0
 @export var service_production_times := PackedFloat32Array([15.0, 14.0, 12.5, 10.5, 8.0, 5.0])
 @export_range(0.0, 0.95) var service_cost_reduction := 0.40
-@export var engineer_auto_price := COMMAND_PRICE_CAP
-@export var engineer_auto_time := 15.0
+@export var fleet_auto_price := COMMAND_PRICE_CAP
+@export var fleet_auto_time := 15.0
 @export var manual_construction_command_points := 8
 @export var repair_hp_per_command_point := 150.0
 ## Perimeter walls, perimeter gate, bunker door.
@@ -289,6 +295,19 @@ const COMMAND_PRICE_CAP := 5000
 @export var fortification_armor_gain := PackedFloat32Array([12.0, 14.0, 20.0])
 @export var turret_fortification_hp_gain := 0.50
 @export var turret_fortification_armor_gain := 6.0
+@export var fortification_price_share := 0.25
+
+@export_group("Индекс угрозы")
+@export var threat_period := 0.8
+@export var threat_approach_distance := 135.0
+@export var threat_armor_reference := 55.0
+@export var threat_attack_gain := 0.55
+@export var threat_turret_dps_unit := 28.0
+@export var threat_barrier_weight := 0.95
+@export var threat_breach_gain := 0.42
+@export var threat_support_weight := 2.5
+@export var threat_warning := 0.70
+@export var threat_critical := 0.86
 
 @export_group("Emergency abilities")
 @export var barrage_price := 10000

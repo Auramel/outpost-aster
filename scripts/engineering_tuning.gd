@@ -2,29 +2,24 @@ class_name AsterEngineeringTuning
 extends AsterTuning
 
 enum Robot { SPEED, REPAIR, HP, ARMOR }
-enum Station { HEAL, PRODUCTION, PRICE, AUTOMATION }
+enum Station { HEAL, PRODUCTION, PRICE, LOADING }
 
 var station: bool
+var _reloader: bool
 
-func _init(balance: AsterBalance, is_station := false) -> void:
+func _init(balance: AsterBalance, is_station := false, reloader := false) -> void:
 	station = is_station
-	configure(balance, Station.size() if station else Robot.size())
+	_reloader = reloader
+	configure(balance, (Station.size() if reloader else Station.LOADING) if station else Robot.size())
 
 func upgrade_currency(_path: int) -> Currency:
 	return Currency.COMMAND
 
-func level_cap(path: int) -> int:
-	return 1 if station and path == Station.AUTOMATION else MAX_LEVEL
-
 func upgrade_price(path: int) -> int:
-	if station and path == Station.AUTOMATION:
-		return mini(_balance.engineer_auto_price, AsterBalance.COMMAND_PRICE_CAP) if upgrade_level(path) == 0 else 0
+	if _reloader and path == Station.LOADING:
+		var level := upgrade_level(path)
+		return _balance.supply_tuning_prices[level] if level >= 0 and level < MAX_LEVEL else 0
 	return super.upgrade_price(path)
-
-func upgrade_time(path: int) -> float:
-	if station and path == Station.AUTOMATION and upgrade_level(path) == 0:
-		return maxf(0.01, _balance.engineer_auto_time)
-	return super.upgrade_time(path)
 
 func stat(path: int, preview_level := -1) -> float:
 	var level := upgrade_level(path) if preview_level < 0 else preview_level
@@ -33,7 +28,10 @@ func stat(path: int, preview_level := -1) -> float:
 		match path:
 			Station.HEAL: return _balance.service_healing + _balance.service_healing_gain * gain
 			Station.PRODUCTION: return _balance.service_production_times[clampi(level, 0, MAX_LEVEL)]
-			Station.PRICE: return roundi(_balance.engineer_price * (1.0 - _balance.service_cost_reduction * gain))
+			Station.PRICE:
+				var base := _balance.drone_price if _reloader else _balance.engineer_price
+				return roundi(base * (1.0 - _balance.service_cost_reduction * gain))
+			Station.LOADING: return lerpf(_balance.drone_loading_time, _balance.drone_loading_min, gain)
 		return 0.0
 	var initial := _balance.engineer_armor
 	match path:

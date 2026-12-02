@@ -96,16 +96,21 @@ func setup_fortification(profile: AsterFortificationTuning) -> void:
 	profile.visual_rank_changed.connect(_show_fortification)
 
 func _upgrade_fortification(path: int, level: int) -> void:
-	if path == AsterFortificationTuning.Path.HP:
-		var increase := _fortification.stat_for(_fortification_kind, path, level) - _fortification.stat_for(_fortification_kind, path, level - 1)
+	if path == AsterFortificationTuning.branch(_fortification_kind, AsterFortificationTuning.Path.HP):
+		var field := AsterFortificationTuning.Path.HP
+		var increase := _fortification.stat_for(_fortification_kind, field, level) - _fortification.stat_for(_fortification_kind, field, level - 1)
 		max_hp += increase
 		if hp > 0.0 and not restoring:
 			hp += increase
 	_refresh()
 
-func _show_fortification(_path: int, _rank: float) -> void:
-	var armor := _fortification.visual_rank(AsterFortificationTuning.Path.ARMOR) / AsterTuning.MAX_LEVEL
-	var strength := _fortification.visual_rank(AsterFortificationTuning.Path.HP) / AsterTuning.MAX_LEVEL
+func _show_fortification(path: int, _rank: float) -> void:
+	var armor_path := AsterFortificationTuning.branch(_fortification_kind, AsterFortificationTuning.Path.ARMOR)
+	var hp_path := AsterFortificationTuning.branch(_fortification_kind, AsterFortificationTuning.Path.HP)
+	if path != armor_path and path != hp_path:
+		return
+	var armor := _fortification.visual_rank(armor_path) / AsterTuning.MAX_LEVEL
+	var strength := _fortification.visual_rank(hp_path) / AsterTuning.MAX_LEVEL
 	for mesh in _cladding:
 		for surface in range(mesh.mesh.get_surface_count()):
 			var base := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
@@ -141,7 +146,7 @@ func _build_gate() -> void:
 	# Keep the visual lintel below the turret platform where the decks overlap.
 	var deck_recess := Vector3.UP * 0.02
 	var lintel := AsterArt.box(self, lintel_size - deck_recess, lintel_center - deck_recess * 0.5, AsterArt.METAL)
-	lintel.material_override = AsterModels.deck_finish()
+	lintel.material_override = AsterModels.perimeter_deck()
 	AsterArt.collider(self, lintel_size, lintel_center, AsterArt.SOLID, self).set_meta(&"footstep_deck", true)
 	for side: float in [-1, 1]:
 		var leaf := AnimatableBody3D.new()
@@ -243,10 +248,13 @@ func closest_point(point: Vector3) -> Vector3:
 	return to_global(Vector3(clampf(local.x, -half_width, half_width), clampf(local.y, 0.0, ceiling),
 		clampf(local.z, center - half_depth, center + half_depth)))
 
+func armor_rating() -> float:
+	return _fortification.stat_for(_fortification_kind, AsterFortificationTuning.Path.ARMOR)
+
 func damage(amount: float, penetration := 0.0) -> void:
 	if hp <= 0.0 or amount <= 0.0:
 		return
-	var armor := _fortification.stat_for(_fortification_kind, AsterFortificationTuning.Path.ARMOR)
+	var armor := armor_rating()
 	var previous := hp
 	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, armor, penetration))
 	if audio and hp > 0.0 and ((previous > max_hp * 0.65 and hp <= max_hp * 0.65) or (previous > max_hp * 0.28 and hp <= max_hp * 0.28)):

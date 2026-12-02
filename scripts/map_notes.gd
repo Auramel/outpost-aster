@@ -44,16 +44,31 @@ func load_notes() -> Error:
 	return OK
 
 func save_note(index: int, note: Dictionary) -> Error:
-	if FileAccess.file_exists(path) != _has_file or (_has_file and FileAccess.get_file_as_string(path) != _stored_text):
-		return ERR_BUSY
-	var error := DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	if error != OK:
-		return error
+	if index < 0 or index > notes.size():
+		return ERR_INVALID_PARAMETER
 	var updated: Array[Dictionary] = notes.duplicate()
 	if index == notes.size():
 		updated.append(note)
 	else:
 		updated[index] = note
+	return _write_notes(updated)
+
+func remove_note(index: int) -> Error:
+	if index < 0 or index >= notes.size():
+		return ERR_INVALID_PARAMETER
+	var updated: Array[Dictionary] = notes.duplicate()
+	updated.remove_at(index)
+	return _write_notes(updated)
+
+func _current_file() -> bool:
+	return FileAccess.file_exists(path) == _has_file and (not _has_file or FileAccess.get_file_as_string(path) == _stored_text)
+
+func _write_notes(updated: Array[Dictionary]) -> Error:
+	if not _current_file():
+		return ERR_BUSY
+	var error := DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	if error != OK:
+		return error
 	var entries: Array[Dictionary] = []
 	for current: Dictionary in updated:
 		var entry := current.duplicate()
@@ -71,7 +86,7 @@ func save_note(index: int, note: Dictionary) -> Error:
 	error = file.get_error()
 	file.close()
 	if error == OK:
-		error = DirAccess.rename_absolute(temporary, path)
+		error = DirAccess.rename_absolute(temporary, path) if _current_file() else ERR_BUSY
 	if error != OK:
 		DirAccess.remove_absolute(temporary)
 		return error

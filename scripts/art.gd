@@ -101,6 +101,7 @@ static func lettering(parent: Node3D, words: String, center: Vector3, size: int,
 	var label := Label3D.new()
 	label.text = words
 	label.position = center
+	label.font = AsterUI.font(&"UIHeading")
 	label.font_size = size
 	label.pixel_size = 0.008
 	label.modulate = color

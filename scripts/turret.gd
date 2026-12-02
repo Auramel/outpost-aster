@@ -163,6 +163,11 @@ func _show_upgrade(path: int, rank: float) -> void:
 	elif path < _specialist_parts.size():
 		var piece := _specialist_parts[path]
 		AsterTurretMeshes.set_rank(piece, tuning.type, floori(rank))
+		if tuning.type == Type.STINGER:
+			var total := 0.0
+			for branch in range(Stinger.size()):
+				total += tuning.visual_rank(branch)
+			AsterTurretMeshes.set_rank(_base_model, tuning.type, floori(total / Stinger.size()))
 
 func _show_salvo_sequencers(rank: float) -> void:
 	if _salvo_sequencers.is_empty():
@@ -219,7 +224,7 @@ func _mount_ready() -> bool:
 	return not is_instance_valid(wall) or wall.supports_turret()
 
 func _upgrade_fortification(path: int, _level: int) -> void:
-	if path != AsterFortificationTuning.Path.HP:
+	if path != AsterFortificationTuning.branch(AsterFortificationTuning.Kind.TURRET, AsterFortificationTuning.Path.HP):
 		return
 	var previous := max_hp
 	max_hp = site.fortified_health()
@@ -363,8 +368,7 @@ func tick(delta: float, enemies: Array) -> void:
 			return
 	var stinger := tuning.type == Type.STINGER
 	var steadiness := 1.0 if stinger else 1.0 - tuning.stat(Path.STABILITY)
-	var accuracy := 1.0 - tuning.stat(Stinger.ACCURACY) if stinger else steadiness
-	var spread: float = [0.008, 0.004, 0.013][tuning.type] * accuracy
+	var spread: float = _game.balance.stinger_spread if stinger else [0.008, 0.0, 0.013][tuning.type] * steadiness
 	var aim := (intercept - tip).normalized()
 	aim = (aim + _head.global_basis.x * randf_range(-spread, spread) + Vector3.UP * randf_range(-spread, spread)).normalized()
 	var port := Vector3(side * CASE_PORT.x, CASE_PORT.y, CASE_PORT.z)

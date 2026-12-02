@@ -1,13 +1,18 @@
 class_name AsterHUD
 extends Control
 
-const INK := Color("#f1f5f8")
-const MUTED := Color("#aebdc9")
-const DIM := Color("#121e2ad9")
-const FRAME := Color("#536b81")
-const ACTIVE := Color("#8cddff")
-const AMBER := Color("#ffad64")
-const DANGER := Color("#ff807d")
+const INK := AsterUI.INK
+const MUTED := AsterUI.MUTED
+const DIM := Color("#171717d9")
+const FRAME := AsterUI.FRAME
+const ACTIVE := AsterUI.INK
+const AMBER := AsterUI.WARNING
+const DANGER := AsterUI.DANGER
+const TOOLS := {
+	1: preload("res://assets/ui/icons/rifle.png"),
+	2: preload("res://assets/ui/icons/repair.png"),
+	5: preload("res://assets/ui/icons/crosshair.svg"),
+}
 const NOTICE_TIME := 3.8
 const NOTICE_FADE := 0.45
 const KILL_FEED_LIMIT := 5
@@ -40,6 +45,7 @@ var _health_bar: ProgressBar
 var _health_fill: StyleBoxFlat
 var _respawns: Label
 var _weapon: Label
+var _weapon_icon: TextureRect
 var _rifle: Label
 var _feed: VBoxContainer
 var _work_line: Label
@@ -62,17 +68,13 @@ var _context: Label
 var _overlay: ColorRect
 var _menu_title: Label
 var _menu_detail: Label
-var _menu_controls: Label
-var _sensitivity: HSlider
-var _sensitivity_caption: Label
-var _view_distance: HSlider
-var _graphics_options: AsterGraphicsPanel
-var _settings_scroll: ScrollContainer
+var _pause_card: PanelContainer
+var _settings: AsterSettingsPanel
+var _confirm: ConfirmationDialog
 var _last_frame_usec := 0
 var _frame_ms := 0.0
-var _sound_options: VBoxContainer
-var _barrage_options: HBoxContainer
 var _resume: Button
+var _options: Button
 var _restart: Button
 var _main_menu: Button
 var _refresh := 0.0
@@ -92,21 +94,21 @@ func _ready() -> void:
 	_fps = _label(self, "", 17, ACTIVE)
 	_fps.position = Vector2(40, 210)
 	_fps.z_index = 1
-	_fps.add_theme_color_override(&"font_shadow_color", Color("#101922"))
+	_fps.add_theme_color_override(&"font_shadow_color", Color("#101010"))
 	_fps.add_theme_constant_override(&"shadow_offset_x", 1)
 	_fps.add_theme_constant_override(&"shadow_offset_y", 2)
 	_fps.hide()
-	var phase := _card(Vector2(0.5, 0), Vector2(-264, 30), 528, AMBER)
+	var phase := _card(Vector2(0.5, 0), Vector2(-264, 30), 528)
 	_phase = _label(phase, "", 25, INK)
 	_objective = _label(phase, "", 17, MUTED)
 	_phase.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_weather = _label(phase, "", 14, AMBER)
 	_weather.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var score_panel := _card(Vector2.ZERO, Vector2(36, 30), 219, AMBER)
-	_label(score_panel, "БОЕВЫЕ ОЧКИ", 15, AMBER)
+	var score_panel := _card(Vector2.ZERO, Vector2(36, 30), 219)
+	_label(score_panel, "БОЕВЫЕ ОЧКИ", 15, MUTED)
 	_score = _label(score_panel, "", 28, INK)
-	_label(score_panel, "КОМАНДНЫЕ ОЧКИ", 15, ACTIVE)
+	_label(score_panel, "КОМАНДНЫЕ ОЧКИ", 15, MUTED)
 	_command_score = _label(score_panel, "", 28, INK)
 	_build_kill_feed()
 	_build_operator_status()
@@ -118,10 +120,10 @@ func _ready() -> void:
 	_make_overlay()
 	_tuning = AsterTuningPanel.new()
 	add_child(_tuning)
-	_tuning.setup(game, self)
+	_tuning.setup(game)
 	_command_panel = AsterCommandPanel.new()
 	add_child(_command_panel)
-	_command_panel.setup(game, self)
+	_command_panel.setup(game)
 	_build_damage_vignette()
 	_update()
 
@@ -154,12 +156,16 @@ func _build_operator_status() -> void:
 	_respawns.offset_top = -64
 	_outline(_respawns)
 
-	var panel := _card(Vector2.ONE, Vector2(-284, -36), 248, ACTIVE)
+	var panel := _card(Vector2.ONE, Vector2(-284, -36), 248)
 	var frame := panel.get_parent() as Control
 	frame.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var finish := frame.get_theme_stylebox(&"panel") as StyleBoxFlat
-	finish.bg_color = Color("#14202bc4")
-	_weapon = _label(panel, "", 15, ACTIVE)
+	finish.bg_color = Color("#171717c4")
+	var weapon_row := HBoxContainer.new()
+	panel.add_child(weapon_row)
+	_weapon_icon = AsterUI.picture(weapon_row, Vector2(32, 18))
+	_weapon = _label(weapon_row, "", 15, ACTIVE)
+	_weapon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_rifle = _label(panel, "", 32, INK)
 	_rifle.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -172,9 +178,10 @@ func _build_operator_status() -> void:
 	_health_bar.custom_minimum_size.y = 4
 	_health_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_health_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_health_bar.add_theme_stylebox_override(&"background", _style(Color("#3d5262"), Color.TRANSPARENT, 0, 0))
+	_health_bar.add_theme_stylebox_override(&"background", _style(Color("#484848"), Color.TRANSPARENT, 0, 0))
 	_health_fill = _style(ACTIVE, Color.TRANSPARENT, 0, 0)
 	_health_bar.add_theme_stylebox_override(&"fill", _health_fill)
+	AsterUI.picture(health_row, Vector2(18, 18), preload("res://assets/ui/icons/heart.svg"))
 	health_row.add_child(_health_bar)
 	_health = _label(health_row, "", 20, INK)
 	_health.custom_minimum_size.x = 67
@@ -204,7 +211,7 @@ func _feed_label(font_size: int, color: Color) -> Label:
 	return line
 
 func _outline(line: Label) -> void:
-	line.add_theme_color_override(&"font_outline_color", Color("#0b131eee"))
+	line.add_theme_color_override(&"font_outline_color", Color("#101010ee"))
 	line.add_theme_constant_override(&"outline_size", 5)
 
 func post_notice(content: String) -> void:
@@ -311,7 +318,7 @@ func _build_damage_vignette() -> void:
 	_damage_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_damage_vignette.hide()
 
-func _card(anchor: Vector2, offset: Vector2, min_width: float, accent: Color = Color.TRANSPARENT) -> VBoxContainer:
+func _card(anchor: Vector2, offset: Vector2, min_width: float) -> VBoxContainer:
 	var box := PanelContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
@@ -323,11 +330,7 @@ func _card(anchor: Vector2, offset: Vector2, min_width: float, accent: Color = C
 	box.offset_top = offset.y
 	box.offset_right = offset.x + min_width
 	box.offset_bottom = offset.y
-	var trim := FRAME if accent == Color.TRANSPARENT else accent
-	var style := _style(DIM, trim, 0, 0, 19)
-	style.border_width_left = 3 if accent != Color.TRANSPARENT else 0
-	style.border_width_bottom = 1
-	box.add_theme_stylebox_override(&"panel", style)
+	box.add_theme_stylebox_override(&"panel", _style(DIM, FRAME, 1, 0, 15))
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override(&"separation", 4)
@@ -351,74 +354,72 @@ func _label(parent: Control, text: String, font_size: int, color: Color) -> Labe
 	line.text = text
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_font_size_override(&"font_size", font_size)
+	if font_size >= 25:
+		line.theme_type_variation = &"UIValue"
 	line.add_theme_color_override(&"font_color", color)
 	parent.add_child(line)
 	return line
 
 func _make_overlay() -> void:
 	_overlay = ColorRect.new()
-	_overlay.color = Color("#0b1523d9")
+	_overlay.color = AsterUI.WASH
 	add_child(_overlay)
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	_overlay.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 800
-	panel.add_theme_stylebox_override(&"panel", _style(Color("#172333"), FRAME, 1, 0, 36))
-	center.add_child(panel)
-	var options := VBoxContainer.new()
-	options.add_theme_constant_override(&"separation", 13)
-	panel.add_child(options)
-	_label(options, "АСТЕР  /  ФОРПОСТ", 17, ACTIVE)
-	_menu_title = _label(options, "", 51, INK)
-	_menu_detail = _label(options, "", 24, AMBER)
-	_settings_scroll = ScrollContainer.new()
-	_settings_scroll.custom_minimum_size.y = 565
-	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_settings_scroll.follow_focus = true
-	options.add_child(_settings_scroll)
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override(&"separation", 12)
-	_settings_scroll.add_child(content)
-	_menu_controls = _label(content, "WASD · Движение     Пробел · Прыжок\nCtrl · Присесть     Shift · Спринт вперёд\nМышь · Обзор     ПКМ · Прицеливание автоматом\nЛКМ · Стрельба или ремонт     E · Взаимодействие     Удерж. E · Обслуживание\n1 / 2 · Смена инструмента     5 · Бинокль (ЛКМ · зум)     R · Перезарядка\nL · Фонарик     F3 · Статистика рендера     F11 · Полный экран", 21, MUTED)
-	_sensitivity_caption = _label(content, "Чувствительность мыши", 20, MUTED)
-	_sensitivity = HSlider.new()
-	_sensitivity.min_value = 0.0006
-	_sensitivity.max_value = 0.008
-	_sensitivity.step = 0.00005
-	_sensitivity.value = game.player.sensitivity
-	_sensitivity.value_changed.connect(_change_sensitivity)
-	content.add_child(_sensitivity)
-	_graphics_options = AsterSettings.graphics_controls(content, game.apply_graphics, game.daylight.render_sample)
-	_view_distance = _graphics_options.view_distance_slider
-	_sound_options = AsterSettings.sound_controls(content)
-	_barrage_options = AsterSettings.barrage_controls(content)
-	_resume = _button(options, "Продолжить")
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_card = PanelContainer.new()
+	_pause_card.custom_minimum_size = Vector2(525, 427)
+	_pause_card.add_theme_stylebox_override(&"panel", AsterUI.box(AsterUI.BACKGROUND, FRAME, 31))
+	center.add_child(_pause_card)
+	var body := AsterUI.column(_pause_card, 12)
+	_menu_title = AsterUI.label(body, "Пауза", 47, INK, &"UIHeading")
+	_menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_detail = AsterUI.label(body, "", 19, MUTED)
+	_menu_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_resume = AsterUI.button(body, "Продолжить", 53)
 	_resume.pressed.connect(func() -> void: game.set_paused(false))
-	_restart = _button(options, "Начать заново")
-	_restart.pressed.connect(func() -> void: game.restart())
-	_main_menu = _button(options, "Главное меню")
-	_main_menu.pressed.connect(func() -> void: game.return_to_main_menu())
+	_options = AsterUI.button(body, "Настройки", 53)
+	_options.pressed.connect(func() -> void:
+		_pause_card.hide()
+		_settings.open())
+	_restart = AsterUI.button(body, "Начать заново", 53)
+	_restart.pressed.connect(_confirm_exit.bind(true))
+	_main_menu = AsterUI.button(body, "Главное меню", 53)
+	_main_menu.pressed.connect(_confirm_exit.bind(false))
+	_settings = AsterSettingsPanel.new()
+	_settings.apply_graphics = game.apply_graphics
+	_settings.sample = game.daylight.render_sample
+	_settings.sensitivity_changed = func(value: float) -> void: game.player.sensitivity = value
+	_settings.back_requested.connect(func() -> void:
+		_pause_card.show()
+		_options.grab_focus())
+	_overlay.add_child(_settings)
+	_settings.hide()
+	_confirm = ConfirmationDialog.new()
+	_confirm.title = "Прогресс партии будет потерян"
+	_confirm.cancel_button_text = "Отмена"
+	_confirm.confirmed.connect(func() -> void:
+		if _confirm.get_meta(&"restart"):
+			game.restart()
+		else:
+			game.return_to_main_menu())
+	add_child(_confirm)
 	_overlay.hide()
 
-func _change_sensitivity(value: float) -> void:
-	game.player.sensitivity = value
-	AsterSettings.sensitivity = value
-	_sensitivity_caption.text = "Чувствительность мыши   ·   %d%%" % roundi(value / 0.00255 * 100.0)
-
-func _button(parent: Control, text: String) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size.y = 54
-	button.add_theme_font_size_override(&"font_size", 22)
-	button.add_theme_color_override(&"font_color", INK)
-	button.add_theme_stylebox_override(&"normal", _style(Color("#293d52"), FRAME, 1, 0, 13))
-	button.add_theme_stylebox_override(&"hover", _style(Color("#36556e"), AMBER, 2, 0, 13))
-	button.add_theme_stylebox_override(&"pressed", _style(Color("#1d3147"), AMBER, 2, 0, 13))
-	parent.add_child(button)
-	return button
+func _confirm_exit(restarting: bool) -> void:
+	if game.lost:
+		if restarting:
+			game.restart()
+		else:
+			game.return_to_main_menu()
+		return
+	_confirm.set_meta(&"restart", restarting)
+	_confirm.ok_button_text = "Начать заново" if restarting else "В главное меню"
+	_confirm.dialog_text = "Начать новую партию?" if restarting else "Выйти из партии?"
+	_confirm.popup_centered(Vector2i(462, 141))
 
 func show_tuning(value: bool) -> void:
 	if not value:
@@ -431,21 +432,23 @@ func show_tuning(value: bool) -> void:
 
 func show_pause(value: bool) -> void:
 	_overlay.visible = value
+	_settings.hide()
+	_pause_card.show()
 	if value:
 		_menu_title.text = "Пауза"
-		_menu_detail.text = "Esc · Вернуться к обороне"
-		_settings_scroll.show()
+		_menu_detail.text = "Esc · Продолжить"
 		_resume.show()
-		_restart.hide()
+		_options.show()
 		_resume.grab_focus()
 
 func show_loss() -> void:
 	_overlay.show()
+	_settings.hide()
+	_pause_card.show()
 	_menu_title.text = "Форпост потерян"
-	_menu_detail.text = "%s\nОборона: %s  ·  Уничтожено: %d" % [game.loss_reason, _time_label(game.assault.elapsed), game.kills]
-	_settings_scroll.hide()
+	_menu_detail.text = "%s\nОборона %s  ·  Уничтожено %d" % [game.loss_reason, _time_label(game.assault.elapsed), game.kills]
 	_resume.hide()
-	_restart.show()
+	_options.hide()
 	_restart.grab_focus()
 
 func _input(event: InputEvent) -> void:
@@ -463,7 +466,12 @@ func _input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			if game.lost:
 				return
-			if game.tuning_open:
+			if _confirm.visible:
+				_confirm.hide()
+				(_restart if _confirm.get_meta(&"restart") else _main_menu).grab_focus()
+			elif _settings.is_visible_in_tree():
+				_settings.close()
+			elif game.tuning_open:
 				game.set_tuning(false)
 			else:
 				game.set_paused(not game.paused)
@@ -515,20 +523,22 @@ func _update() -> void:
 	if _fps.visible:
 		_update_render_stats()
 	_phase.text = "%s   /   %s" % ["ПОРАЖЕНИЕ" if game.lost else "ОСАДА", _time_label(assault.elapsed)]
-	_phase.add_theme_color_override(&"font_color", AMBER if assault.pressure() >= 0.7 else INK)
+	_phase.add_theme_color_override(&"font_color", DANGER if game.lost else INK)
 	_objective.text = "Уничтожено: %d   ·   На поле: %d/%d" % [game.kills, assault.enemies.size(), assault.active_cap()]
 	var daylight: AsterDaylight = game.daylight
 	_weather.text = "ПЕСЧАНАЯ БУРЯ" if daylight.storm_strength > 0.01 else ("НОЧЬ" if daylight.dark else "ДЕНЬ")
 	_weather.add_theme_color_override(&"font_color", AMBER if daylight.storm_strength > 0.01 else MUTED)
-	_score.text = str(game.combat_points)
-	_command_score.text = str(game.command_points)
-	_health.text = "+ %d" % ceili(player.hp)
+	_score.text = AsterUI.count(game.combat_points)
+	_command_score.text = AsterUI.count(game.command_points)
+	_health.text = str(ceili(player.hp))
 	_health_bar.max_value = player.max_hp
 	_health_bar.value = player.hp
 	var low_health := player.hp <= player.max_hp * 0.30
 	_health.add_theme_color_override(&"font_color", DANGER if low_health else INK)
 	_health_fill.bg_color = DANGER if low_health else ACTIVE
 	_respawns.text = "ВОЗРОЖДЕНИЯ  ×%d" % game.points
+	if _weapon_icon.texture != TOOLS.get(player.tool):
+		_weapon_icon.texture = TOOLS.get(player.tool)
 	match player.tool:
 		1: _weapon.text = "01  /  АВТОМАТ"
 		2: _weapon.text = "02  /  РЕМКОМПЛЕКТ"

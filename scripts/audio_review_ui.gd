@@ -1,35 +1,18 @@
 class_name AsterAudioReviewUI
 extends RefCounted
 
-const INK := Color("#f0e6d7")
-const MUTED := Color("#a6b0bb")
-const AMBER := Color("#efad69")
-const CYAN := Color("#9fc9cb")
-const LINE := Color("#34424e")
-const BACK := Color("#101820")
-const CARD := Color("#19242e")
+const INK := AsterUI.INK
+const MUTED := AsterUI.MUTED
+const AMBER := AsterUI.INK
+const CYAN := AsterUI.MUTED
+const LINE := AsterUI.FRAME
+const BACK := Color("#141414")
+const CARD := AsterUI.CARD
 
 static func make_theme() -> Theme:
-	var theme := Theme.new()
+	var theme := AsterUI.THEME.duplicate() as Theme
 	theme.default_font_size = 19
-	theme.set_color("font_color", "Label", INK)
-	theme.set_color("font_color", "Button", INK)
-	theme.set_color("font_hover_color", "Button", Color.WHITE)
-	theme.set_color("font_pressed_color", "Button", AMBER)
-	theme.set_color("font_color", "LineEdit", INK)
-	theme.set_color("font_color", "TextEdit", INK)
-	theme.set_color("font_color", "Tree", INK)
-	theme.set_color("font_color", "ItemList", INK)
-	theme.set_stylebox("panel", "PanelContainer", box(CARD, LINE, 1, 13))
-	theme.set_stylebox("normal", "Button", box(Color("#26343f"), LINE, 1, 8))
-	theme.set_stylebox("hover", "Button", box(Color("#354650"), AMBER, 1, 8))
-	theme.set_stylebox("pressed", "Button", box(Color("#473926"), AMBER, 1, 8))
-	theme.set_stylebox("normal", "LineEdit", box(BACK, LINE, 1, 7))
-	theme.set_stylebox("normal", "TextEdit", box(BACK, LINE, 1, 7))
-	theme.set_stylebox("panel", "ItemList", box(BACK, LINE, 1, 5))
-	theme.set_stylebox("selected_focus", "ItemList", box(Color("#423627"), AMBER, 1, 1))
-	theme.set_stylebox("selected", "ItemList", box(Color("#423627"), LINE, 1, 1))
-	theme.set_constant("v_separation", "ItemList", 6)
+	theme.set_constant(&"v_separation", &"ItemList", 6)
 	return theme
 
 static func box(color: Color, border: Color, width: int, margin: int) -> StyleBoxFlat:
@@ -37,7 +20,6 @@ static func box(color: Color, border: Color, width: int, margin: int) -> StyleBo
 	style.bg_color = color
 	style.border_color = border
 	style.set_border_width_all(width)
-	style.set_corner_radius_all(4)
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
 		style.set_content_margin(side, margin)
 	return style
