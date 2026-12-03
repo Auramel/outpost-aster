@@ -7,7 +7,6 @@ const ROCKET_LAUNCH_GAP := 0.27
 
 var player := AsterPlayer.new()
 var assault := AsterAssault.new()
-var sound := AsterSound.new()
 var effects := AsterEffects.new()
 var bug_fx := AsterBugFX.new()
 var ballistics := AsterBallistics.new()
@@ -37,28 +36,14 @@ var lost := false
 var paused := false
 var loss_reason := ""
 var automated := false
-var review_session := false
-var audio_panel: Control
-var _audio_layer: CanvasLayer
 var _rocket_launch_wait := 0.0
-var _audio_status_left := 0.0
-var _audio_contact_left := 0.0
-var _audio_giant_left := 0.0
-var _audio_healing := false
-var _audio_alarm_left := 0.0
 
 func _ready() -> void:
-	automated = review_session or OS.get_cmdline_user_args().has("--automated")
+	automated = OS.get_cmdline_user_args().has("--automated")
 	points = balance.respawn_points
 	_configure_input()
 	_build_map()
 	core.destroyed.connect(func(_structure: AsterStructure) -> void: defeat("Ворота бункера уничтожены"))
-	add_child(sound)
-	for structure: AsterStructure in walls + [core]:
-		structure.audio = sound
-	command_lift.audio = sound
-	for site in turret_sites:
-		site.finished.connect(_audio_construction_finished)
 	barrage.setup(self, dreadnoughts)
 	add_child(orbital)
 	orbital.game = self
@@ -90,8 +75,6 @@ func _ready() -> void:
 	_tunings.append(engineering.station_tuning)
 	_tunings.append(fortification_tuning)
 	_tunings.append(drone_tuning)
-	for tuning in _tunings:
-		tuning.upgraded.connect(_audio_upgrade)
 	warehouse.shipment_arrived.connect(_supply_arrived)
 	player.sensitivity = AsterSettings.sensitivity
 	daylight.setup_weather(balance)
@@ -152,8 +135,6 @@ func _physics_process(delta: float) -> void:
 	if daylight.advance(delta):
 		assault.ground_flyers_in_storm()
 		notify("Приближается песчаная буря")
-		sound.announce(&"storm")
-	_tick_audio(delta)
 	command_lift.tick(delta)
 	_tick_supply(delta)
 	_tick_fleet(delta)
@@ -179,72 +160,13 @@ func _physics_process(delta: float) -> void:
 	recovery_left = maxf(0.0, recovery_left - delta)
 	var healing := player.alive and player.hp < player.max_hp and HOSPITAL_INTERIOR.has_point(field_hospital.to_local(player.global_position))
 	if healing:
-		if not _audio_healing:
-			sound.play(&"player_heal")
 		player.hp = minf(player.max_hp, player.hp + balance.hospital_heal_rate * delta)
-	_audio_healing = healing
 	if not player.alive and respawn_left > 0.0:
 		respawn_left = maxf(0.0, respawn_left - delta)
 		if respawn_left == 0.0 and not lost:
 			points -= 1
 			player.respawn(SPAWN)
-			sound.play(&"player_respawn")
 			notify("Связь восстановлена")
-
-func audio_contact(kind: AsterBug.Kind) -> void:
-	_audio_contact_left = 15.0
-	sound.announce(&"contact")
-	if kind == AsterBug.Kind.SUPER_TANK:
-		_audio_giant_left = 22.0
-		sound.announce(&"supertank")
-	elif kind in [AsterBug.Kind.TANK, AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT]:
-		sound.announce(&"heavy")
-
-func _audio_construction_finished(site: AsterTurretSite) -> void:
-	sound.emit_event(&"work_done", site.global_position + Vector3.UP)
-
-func _audio_upgrade(_path: int, _level: int) -> void:
-	sound.play(&"upgrade_ui")
-	sound.announce(&"upgrade")
-
-func _tick_audio(delta: float) -> void:
-	_audio_contact_left = maxf(0.0, _audio_contact_left - delta)
-	_audio_giant_left = maxf(0.0, _audio_giant_left - delta)
-	_audio_alarm_left = maxf(0.0, _audio_alarm_left - delta)
-	_audio_status_left -= delta
-	if _audio_status_left > 0.0:
-		return
-	_audio_status_left = 0.28
-	var point := player.eye.global_position
-	var control_room := AsterCommandLift.INTERIOR.has_point(point)
-	var interior := control_room or HOSPITAL_INTERIOR.has_point(field_hospital.to_local(point))
-	var shelter := 1.0 if interior else 0.46 if point.z < AsterTerrain.FRONT_Z and point.y < 3.4 else 0.0
-	sound.set_environment(daylight.storm_strength, float(daylight.dark), interior, shelter)
-	sound.motion(&"vent", AsterSound.emitter_key(supply, 6), supply.global_position + Vector3.UP * 1.2, 0.55, 1.0, Vector3.ZERO, 0.44)
-	sound.motion(&"vent", AsterSound.emitter_key(command_lift, 6), Vector3(3.0, AsterCommandLift.FLOOR_Y + 2.35, -11.2), 0.55, 1.0, Vector3.ZERO, 0.44)
-	var gate_critical := core.hp <= core.max_hp * 0.30 or gate.hp <= gate.max_hp * 0.26
-	var perimeter_critical := false
-	for wall in walls:
-		if wall.hp <= wall.max_hp * 0.28:
-			perimeter_critical = true
-			break
-	if gate_critical or perimeter_critical:
-		sound.announce(&"gate" if gate_critical else &"perimeter")
-		if _audio_alarm_left <= 0.0:
-			sound.emit_event(&"siren", (core if gate_critical else gate).global_position + Vector3.UP * 3.6, 0.85)
-			_audio_alarm_left = 23.0
-	for ammo_type in AsterSupply.Ammo.values():
-		if warehouse.is_low(ammo_type):
-			sound.announce(&"low_ammo")
-			break
-	var state := AsterAudioScore.State.CALM
-	if gate_critical or perimeter_critical:
-		state = AsterAudioScore.State.CRITICAL
-	elif _audio_giant_left > 0.0:
-		state = AsterAudioScore.State.SUPER_TANK
-	elif _audio_contact_left > 0.0:
-		state = AsterAudioScore.State.SIEGE if assault.enemies.size() >= 28 else AsterAudioScore.State.CONTACT
-	sound.score.set_state(state)
 
 func _award_kill(point: Vector3, kind: AsterBug.Kind, source: Node3D) -> void:
 	if lost:
@@ -274,9 +196,7 @@ func set_tuning(opening: bool, page := TerminalPage.ARMORY) -> void:
 		return
 	tuning_open = opening
 	terminal_page = page
-	if opening:
-		sound.play(&"terminal")
-	else:
+	if not opening:
 		player.suppress_held_fire()
 	player.clear_aim()
 	if not automated:
@@ -303,14 +223,12 @@ func purchase_tuning(target: Variant, path: int) -> bool:
 	var price := tuning.upgrade_price(path)
 	var currency := tuning.upgrade_currency(path)
 	if currency != terminal_currency() or price <= 0 or price > funds(currency) or not tuning.queue_upgrade(path):
-		sound.play(&"error")
 		return false
 	if currency == AsterTuning.Currency.COMMAND:
 		command_points -= price
 	else:
 		combat_points -= price
 		command_points += balance.command_points_per_combat_upgrade
-	sound.play(&"purchase")
 	return true
 
 func purchase_support() -> bool:
@@ -398,7 +316,6 @@ func purchase_recovery() -> bool:
 	recovery_left = balance.recovery_cooldown
 	for target in damaged:
 		target.repair(target.max_hp * balance.recovery_fraction)
-	sound.play(&"lock")
 	notify("Аварийное восстановление · объектов: %d" % damaged.size())
 	return true
 
@@ -407,11 +324,9 @@ func purchase_site(index: int) -> bool:
 		return false
 	var site := turret_sites[index]
 	var cost: int = balance.construction_prices[site.type]
-	if cost > command_points or not site.can_build() or not site.begin():
+	if cost > command_points or not site.begin():
 		return false
 	command_points -= cost
-	sound.play(&"purchase")
-	sound.emit_event(&"drone_load", site.global_position + Vector3.UP * 0.6)
 	return true
 
 func base_tab_open(tab: AsterTuningPanel.BaseTab) -> bool:
@@ -427,7 +342,6 @@ func _queue_robot(fleet: Node3D) -> bool:
 	if not fleet.enqueue(command_points):
 		return false
 	command_points -= roundi(fleet.station_tuning.stat(AsterEngineeringTuning.Station.PRICE))
-	sound.play(&"lock")
 	return true
 
 func _tick_fleet(delta: float) -> void:
@@ -465,7 +379,6 @@ func _order_ammo(kind: int, quantity: int, automatic := false) -> bool:
 	if cost <= 0:
 		return false
 	command_points -= cost
-	sound.play(&"supply_radio")
 	notify("%s · %s · %d ед. · −%d КО" % ["Автозакупка" if automatic else "Заказ принят", AsterSupply.TITLES[kind], quantity, cost])
 	return true
 
@@ -485,7 +398,6 @@ func _tick_supply(delta: float) -> void:
 		_order_ammo(order.x, order.y, true)
 
 func _supply_arrived(kind: int, quantity: int) -> void:
-	sound.announce(&"supply")
 	notify("Снабжение · %s · доставлено %d ед." % [AsterSupply.TITLES[kind], quantity])
 
 func notify(text: String) -> void:
@@ -494,7 +406,6 @@ func notify(text: String) -> void:
 func repair_beams(from: Vector3, hits: PackedVector3Array) -> void:
 	for index in range(hits.size()):
 		effects.repair_beam(from, hits[index], index > 0)
-	sound.play(&"repair")
 
 func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3, ejection: Vector3, type := AsterTurretTuning.Type.THRESHER, source: Node3D = null, flash_origin := Vector3.INF) -> void:
 	var gauss := type == AsterTurretTuning.Type.STINGER
@@ -505,7 +416,6 @@ func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: fl
 	var visual := flash_origin if flash_origin.is_finite() else origin
 	if gauss:
 		effects.stinger_flash(visual, direction, payload == Payload.PIERCING)
-		sound.emit_event(&"t2_fire", visual, 1.0, 0.97 if payload == Payload.PIERCING else 1.0, direction, source)
 		return
 	var dragonfly := type == AsterTurretTuning.Type.DRAGONFLY
 	if heavy:
@@ -514,12 +424,6 @@ func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: fl
 			effects.thresher_flash(visual, direction, daylight.dark or daylight.storm_strength > .35)
 		else:
 			effects.flash(visual, direction, 0.70 if dragonfly else 1.0, tint)
-	if heavy:
-		sound.emit_event(AsterAudioCatalog.TURRET_FIRE[type], visual, 1.0, 1.0, direction, source)
-	elif source == player:
-		sound.play(&"rifle_local")
-	else:
-		sound.emit_event(&"rifle_remote", visual, 1.0, 1.0, direction, source)
 
 func fire_artillery(origin: Vector3, direction: Vector3, damage: float, radius: float, distance: float, source: AsterDreadnought) -> void:
 	ballistics.fire(origin, direction, distance, damage, true, Vector3.ZERO, Vector3.ZERO, radius, false, balance.turret_penetration[AsterTurretTuning.Type.DREADNOUGHT], AsterTurretTuning.Payload.STANDARD, source)
@@ -536,7 +440,6 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, source: AsterT
 	var launch := ballistics.fire_rocket(origin, target, damage, tuning.rocket_radius(), balance.turret_penetration[type], payload, source)
 	var visual := flash_origin if flash_origin.is_finite() else origin
 	effects.rocket_flash(visual, launch.normalized(), cluster)
-	sound.emit_event(&"t4_fire", visual, 1.0, 0.96 if cluster else 1.0, launch.normalized(), source)
 	return true
 
 func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: float, rocket := false, penetration := 0.0, payload := AsterTurretTuning.Payload.STANDARD, source: Node3D = null) -> void:
@@ -544,12 +447,8 @@ func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: fl
 		effects.rocket_impact(point, normal, radius)
 		if payload == AsterTurretTuning.Payload.CLUSTER:
 			effects.cluster_impact(point, normal, radius)
-			sound.special_impact(payload, point)
-		else:
-			sound.emit_event(&"rocket_impact", point + normal * 0.14, 1.0, 1.0, Vector3.ZERO, source)
 	else:
 		effects.barrage_impact(point, normal, radius)
-		sound.emit_event(&"shell_impact", point + normal * 0.14, 1.0, 1.0, Vector3.ZERO, source)
 	dust.artillery(point)
 	for bug: AsterBug in assault.enemies.duplicate():
 		var distance := bug.hit_point().distance_to(point)
@@ -577,15 +476,10 @@ func special_round_impact(payload: AsterTurretTuning.Payload, point: Vector3, no
 				if distance < radius and AsterArt.ray(get_world_3d(), point + normal * 0.08, contact, AsterArt.SOLID).is_empty():
 					var amount := damage * balance.fragmentation_damage_fraction * lerpf(1.0, 0.45, distance / radius)
 					bug.damage(amount, contact, point.direction_to(contact), penetration, -1, true, source)
-	sound.special_impact(payload, point)
 
-func projectile_impact(point: Vector3, normal: Vector3, collider: CollisionObject3D = null, audible := true) -> void:
+func projectile_impact(point: Vector3, normal: Vector3) -> void:
 	effects.impact(point, normal)
 	dust.impact(point)
-	if audible:
-		var material := AsterSound.surface(collider)
-		var cues := [&"impact_sand", &"impact_concrete", &"impact_metal"]
-		sound.emit_event(cues[material], point + normal * 0.10)
 
 func nearest_building(point: Vector3, include_core := true, from_ground := false) -> Node3D:
 	var chosen: Node3D
@@ -640,7 +534,6 @@ func defeat(reason: String) -> void:
 		return
 	set_tuning(false)
 	lost = true
-	sound.defeat()
 	loss_reason = reason
 	respawn_left = 0.0
 	player.clear_aim()
@@ -666,35 +559,6 @@ func _window_blurred() -> void:
 	if not automated and not lost:
 		set_tuning(false)
 		set_paused(true)
-
-func toggle_audio_diagnostics() -> bool:
-	if is_instance_valid(audio_panel):
-		close_audio_diagnostics()
-		return true
-	if not AsterAudioReviewCatalog.enabled() or paused or tuning_open or lost:
-		return false
-	_audio_layer = CanvasLayer.new()
-	_audio_layer.layer = 15
-	_audio_layer.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_audio_layer)
-	audio_panel = load("res://scripts/audio_live_panel.gd").new()
-	audio_panel.sound = sound
-	audio_panel.close_requested.connect(close_audio_diagnostics)
-	_audio_layer.add_child(audio_panel)
-	player.clear_aim()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	return true
-
-func close_audio_diagnostics() -> void:
-	if not is_instance_valid(audio_panel):
-		return
-	remove_child(_audio_layer)
-	_audio_layer.queue_free()
-	_audio_layer = null
-	audio_panel = null
-	player.suppress_held_fire()
-	if not automated and not (paused or tuning_open or lost):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func restart() -> void:
 	get_tree().paused = false

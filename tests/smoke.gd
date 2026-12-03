@@ -257,14 +257,11 @@ func _logistics() -> void:
 		has_ramp_sign = has_ramp_sign or (label.global_position.z >= 3.5 and "ПЛОЩАДКА" in label.text.to_upper())
 	_expect(not has_ramp_sign, "the two ramps remain without platform signs")
 	_expect(root.get_camera_3d() == player.eye, "first-person camera is active")
-	var steps_before: int = game.sound.event_counts.get(&"step_deck", 0)
 	await _frames(16)
-	_expect(int(game.sound.event_counts.get(&"step_deck", 0)) == steps_before and not game.sound.last_event.has(&"step_sand"), "standing still emits no footsteps")
 	var through_yard := await _go(Vector3(-2.6, 0, 4.80))
 	var rack: Vector3 = game.supply.global_position
 	_expect(absf(rack.x) < 2.0 and absf(rack.z) < 3.0 and through_yard and await _go(rack + Vector3.LEFT * 2.35),
 		"the player can walk from spawn to the central supply rack")
-	_expect(str(game.sound.last_event.get(&"step_deck", [""])[0]).begins_with("res://assets/audio/steps/deck_"), "walking the new steel yard plays a metal footstep")
 	var normal_speed := player.move_speed()
 	player.reserve = 0
 	var magazine_before := player.magazine
@@ -276,7 +273,6 @@ func _logistics() -> void:
 	_expect(player.magazine == magazine_before - 1, "rifle works at the supply rack")
 	await _press(&"reload", 85)
 	_expect(player.magazine == game.balance.rifle_magazine, "rifle reload works")
-	_expect(game.sound.last_event.get(&"reload_action", [""])[0] == "res://assets/audio/reload/action.wav", "rifle reload ends with the recorded action cue")
 	var right: AsterTurret = game.turrets[1]
 	_expect(right.site.get_node_or_null("ServicePoint") == null and not right.direct_ramp,
 		"the low wall turret is serviced directly from the deck")
@@ -461,7 +457,6 @@ func _rampart_access() -> void:
 	right.rounds = 0
 	await _frames(1000)
 	_expect(right.rounds > 0, "a fleet drone delivers a crate to the far end of the rampart")
-	_expect(game.sound.last_event.has(&"turret_seat"), "a successful drone reload also plays the turret completion cue")
 
 func _weapon_clearance() -> void:
 	_hold_fire()
@@ -1198,8 +1193,8 @@ func _engineer_construction() -> void:
 		"restoring a previously built unit is free, slower, and leaves an empty magazine")
 	var waiting_site: AsterTurretSite = game.turret_sites[2]
 	var foundation := waiting_site.wall
-	foundation.damage(foundation.max_hp * 0.53, INF)
 	waiting_site.begin()
+	foundation.damage(foundation.max_hp * 0.53, INF)
 	service._update_orders()
 	_expect(not waiting_site.can_build() and robot.assignment == foundation,
 		"engineers reinforce a blocked foundation before restoring a less urgent turret")
@@ -1213,8 +1208,8 @@ func _engineer_construction() -> void:
 	var before_thresher: int = game.command_points
 	construction._site_orders[Types.THRESHER].pressed.emit()
 	_expect(thresher.building and game.command_points == before_thresher - game.balance.construction_prices[Types.THRESHER]
-		and construction._site_orders[Types.THRESHER].disabled and construction._selected[Types.THRESHER] == thresher,
-		"the Thresher order charges once, starts the chosen site, and prevents placing a second order there")
+		and construction._selected[Types.THRESHER] != thresher and not thresher.can_order(),
+		"the Thresher order charges once, starts the chosen site, and moves selection away from that site")
 
 func _stinger_platforms() -> void:
 	const Type = AsterTurretTuning.Type
@@ -1629,9 +1624,7 @@ func _turret_specialists() -> void:
 	var flyer_health := flyer.hp
 	await _frames(180)
 	_expect(stinger.shots_fired == 1 and not is_instance_valid(farther) and near.hp == near_health, "Stinger fires on the sturdier target")
-	var gauss_recording := AsterSound.sample(game.sound.last_event.get(&"t2_fire", [""])[0])
-	_expect(gauss_recording != null and gauss_recording.get_length() > 1.0 and stinger.tuning.firing_rate() < 0.60,
-		"Stinger fires slowly with a long, dedicated positional discharge")
+	_expect(stinger.tuning.firing_rate() < 0.60, "Stinger fires slowly")
 	_expect(dragonfly.shots_fired > 0 and flyer.hp < flyer_health, "Dragonfly fires on the airborne target")
 	near.hp = 275
 	var aim: Vector3 = near.hit_point()
@@ -1695,7 +1688,7 @@ func _specialist_upgrade_paths() -> void:
 	var panel: AsterTuningPanel = game.hud._tuning
 	var stinger: AsterTurretTuning = game.turret_tunings[Type.STINGER]
 	panel.select_armory(Type.STINGER)
-	_expect(panel.card_for(stinger, Stinger.PENETRATION).caption.text == "Бронепробитие"
+	_expect(panel.card_for(stinger, Stinger.PENETRATION).caption.text == "Бронепробитие (ед.)"
 		and panel.card_for(stinger, AsterTurretTuning.Path.STABILITY) == null and panel._cards.size() == 5,
 		"Stinger retains four upgrade branches and special ammo with fixed accuracy")
 	var original_rate := stinger.firing_rate()
@@ -1719,19 +1712,19 @@ func _specialist_upgrade_paths() -> void:
 	var bulba: AsterTurret = game.turrets[9]
 	var rockets := bulba.tuning
 	var salvo_card := panel.card_for(rockets, Bulba.SALVO_SIZE)
-	var values := salvo_card.figures._rows[0]
-	var cards_correct := panel.card_for(rockets, Bulba.SALVO_PAUSE).caption.text == "Пауза между залпами"
-	cards_correct = cards_correct and panel.card_for(rockets, Bulba.BLAST_RADIUS).caption.text == "Радиус взрыва"
-	_expect(cards_correct and values.get_child(1).text == "3 шт." and values.get_child(2).text == "4 шт."
-		and values.get_child(3).text == "5 шт." and panel.card_for(rockets, Bulba.SPECIAL_AMMO).get_index() > salvo_card.get_index(),
+	var values := salvo_card.readout
+	var cards_correct := panel.card_for(rockets, Bulba.SALVO_PAUSE).caption.text == "Пауза между залпами (с)"
+	cards_correct = cards_correct and panel.card_for(rockets, Bulba.BLAST_RADIUS).caption.text == "Радиус взрыва (м)"
+	_expect(cards_correct and values[0].text == "3" and values[1].text == "4"
+		and values[2].text == "5" and salvo_card.caption.text == "Ракет в залпе (шт.)" and panel.card_for(rockets, Bulba.SPECIAL_AMMO).get_index() > salvo_card.get_index(),
 		"the Bulba panel shows six tuning paths with current, next and max figures followed by cluster ammunition")
 	var salvo_progresses := _buy_and_finish(rockets, Bulba.SALVO_SIZE)
 	var rack := bulba._salvo_sequencers
 	salvo_progresses = salvo_progresses and rack[0].visible and not rack[1].visible
 	salvo_progresses = salvo_progresses and _buy_and_finish(rockets, Bulba.SALVO_SIZE)
 	panel.refresh()
-	_expect(salvo_progresses and rack[1].visible and salvo_card.button.disabled and values.get_child(2).text == "—"
-		and values.get_child(1).text == "5 шт.", "each Bulba rack rank adds one rocket, with a cap of five")
+	_expect(salvo_progresses and rack[1].visible and salvo_card.button.disabled and values[1].text == "—"
+		and values[0].text == "5", "each Bulba rack rank adds one rocket, with a cap of five")
 	var default_pause := rockets.stat(Bulba.SALVO_PAUSE)
 	var default_radius := rockets.rocket_radius()
 	for path in [Bulba.SALVO_PAUSE, Bulba.BLAST_RADIUS]:
@@ -2208,8 +2201,7 @@ func _night_assault_and_storm() -> void:
 	cycle.set_clock(420.0)
 	_expect(cycle.dark and cycle._environment.fog_light_color.get_luminance() < day_dust * 0.15,
 		"a sandstorm does not light up the field at night")
-	_expect(game.hud._weather.text == "ПЕСЧАНАЯ БУРЯ"
-		and game.sound._weather[3].playing, "the HUD shows weather, with wind audible during the storm")
+	_expect(game.hud._weather.text == "ПЕСЧАНАЯ БУРЯ", "the HUD shows the sandstorm status")
 	_expect(cycle.storm_active() and storm_flyer._flight_disabled and not storm_flyer.is_airborne()
 		and is_equal_approx(storm_flyer.hp, hp_before * .5), "a live flyer is damaged on storm onset, lands and stops flying")
 	for kind: AsterBug.Kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER]:
@@ -2221,11 +2213,10 @@ func _night_assault_and_storm() -> void:
 		"every turret family including the Dreadnought caps detection at 50 metres during the storm")
 	_expect(safe_line and nominal > 50.0 and tuned._find_enemy([far], pivot) == null,
 		"a clear target outside 50 metres is acquired in clear weather and lost in the storm")
-	var full_wind_db: float = game.sound._weather[3].volume_db
 	cycle._storm_left = 0.03
 	await _frames(25)
 	_expect(cycle.storm_strength == 0.0 and is_equal_approx(cycle._environment.fog_depth_end, clear_range)
-		and cycle._storm_wait > 100.0 and game.sound._weather[3].volume_db < full_wind_db
+		and cycle._storm_wait > 100.0
 		and tuned.detection_range() == nominal and tuned._find_enemy([far], pivot) == far,
 		"the storm fades, restores turret detection and rolls a fresh clear interval")
 	_expect(cycle._horizon.visible, "the distant skyline returns as the sandstorm clears")
@@ -2313,10 +2304,6 @@ func _ballistics() -> void:
 	_expect(ballistics._cases.size() == 1, "casings remain briefly after their rounds impact")
 	await _frames(180)
 	_expect(ballistics._cases.is_empty() and ballistics._rounds.is_empty(), "expired casings and bullets are recycled")
-	var heavy := AsterSound.sample("t2_near_01.wav") as AudioStreamWAV
-	var light := AsterSound.sample("rifle_near_01.wav") as AudioStreamWAV
-	_expect(heavy != null and light != null and heavy.get_length() > light.get_length() and heavy.data != light.data,
-		"Stinger and rifle shots use distinct mastered recordings")
 	var turret: AsterTurret = game.turrets[0]
 	var shield := AsterArt.collider(game, Vector3(2.0, 2.0, 0.42), player.eye.global_position.lerp(target.hit_point(), 0.5), AsterArt.SOLID)
 	turret.rounds = 0
@@ -2346,16 +2333,12 @@ func _creature_combat() -> void:
 	var bug: AsterBug = game.assault.spawn_enemy(wall.global_position + Vector3(0.0, 0.045, 1.08))
 	bug.wall = wall
 	bug.state = &"approach"
-	bug._voice_left = 0.0
 	await _frames(2)
-	_expect(game.sound.last_event.has(&"bug_ground_call"), "nearby living creature plays a positional call")
 	var hp := wall.hp
 	await _frames(18)
-	_expect(bug._windup_left > 0.0 and wall.hp == hp and game.sound.last_event.has(&"bug_ground_attack"), "claws wind up with a cue before the strike deals damage")
+	_expect(bug._windup_left > 0.0 and wall.hp == hp, "claws wind up before the strike deals damage")
 	await _frames(16)
-	var strike_sound: Array = game.sound.last_event.get(&"impact_concrete", [])
-	_expect(wall.hp < hp and bug._strike_left > 0.0 and not strike_sound.is_empty(), "impact applies damage alongside the attack follow-through and sound")
-	_expect(not strike_sound.is_empty() and is_equal_approx(wall.to_local(strike_sound[1]).z, AsterStructure.OUTER_FACE), "the wall impact sound comes from the surface being hit")
+	_expect(wall.hp < hp and bug._strike_left > 0.0, "impact applies damage alongside the attack follow-through")
 	var patient: AsterBug = game.assault.spawn_enemy(Vector3(-5.05, 0.05, 26.2))
 	patient.set_physics_process(false)
 	await _warp(Vector3(-5.05, AsterTerrain.surface_height(-5.05, 22.0) + .06, 22.0))
@@ -2369,20 +2352,9 @@ func _creature_combat() -> void:
 	patient._bleed(0.08)
 	_expect(game.bug_fx._next_drop != drops, "a fresh wound continues to drip")
 	patient.damage(patient.hp, Vector3.INF, Vector3.UP, INF)
-	_expect(patient._death_left > 0.0 and patient not in game.assault.enemies and game.sound.last_event.has(&"bug_ground_death"), "death removes the enemy from play, begins its fall and plays a different cue")
+	_expect(patient._death_left > 0.0 and patient not in game.assault.enemies, "death removes the enemy from play and begins its fall")
 	await _frames(33)
 	_expect(not is_instance_valid(patient), "fallen enemies are released after their animation")
-	bug.set_physics_process(false)
-	player.alive = false
-	var walker: AsterBug = game.assault.spawn_enemy(Vector3(-5.4, AsterTerrain.surface_height(-5.4, 24.5) + .04, 24.5))
-	walker.set_entry_path(PackedVector3Array([walker.global_position + Vector3.RIGHT * 9.0]))
-	walker._step_travel = 0.75
-	var sound: AsterSound = game.sound
-	var step_cursor: int = sound.event_counts.get(&"bug_step_sand", 0)
-	await _frames(15)
-	var step: Array = sound.last_event.get(&"bug_step_sand", [])
-	_expect(int(sound.event_counts.get(&"bug_step_sand", 0)) > step_cursor and not step.is_empty() and step[1].distance_to(walker.global_position) < 1.0,
-		"a moving bug plays a localized claw step on sand")
 
 func _player_aggro() -> void:
 	_hold_fire()
@@ -2391,12 +2363,11 @@ func _player_aggro() -> void:
 	incoming.set_entry_path(PackedVector3Array([incoming.global_position + Vector3.RIGHT * 6.0]))
 	var hp := player.hp
 	var hud: AsterHUD = game.hud
-	var sound: AsterSound = game.sound
 	var feedback := false
 	for frame in range(65):
 		await physics_frame
-		feedback = feedback or (hud._damage_vignette.visible and hud._damage_vignette.modulate.a > 0.1 and sound.last_event.has(&"player_hurt"))
-	_expect(player.hp < hp and feedback, "enemy damage lights the HUD vignette and plays a dedicated local hit sound")
+		feedback = feedback or (hud._damage_vignette.visible and hud._damage_vignette.modulate.a > 0.1)
+	_expect(player.hp < hp and feedback, "enemy damage lights the HUD vignette")
 	_expect(player.hp < hp and incoming.state == &"incoming", "an incoming bug leaves its route to chase and hit a nearby player outside the walls")
 	await _frames(50)
 	hp = player.hp
@@ -2893,10 +2864,12 @@ func _navigation() -> void:
 	var at := side.global_position + side.outward * 7.0
 	at.y = AsterTerrain.surface_height(at.x, at.z) + .05
 	var ground: AsterBug = game.assault.spawn_enemy(at)
+	var turret_hp: float = game.turrets[2].hp
 	player.alive = false
 	await _frames(300)
-	_expect(ground.wall == side and side.hp < side.max_hp and inner.hp == inner.max_hp,
-		"ground bug stops and damages the low wall while the main wall still stands")
+	_expect(ground.wall == side and side.hp < side.max_hp and inner.hp == inner.max_hp
+		and ground.global_position.y < side.ceiling and game.turrets[2].hp == turret_hp,
+		"ground bug attacks the low wall from below and leaves its turret intact")
 	side.damage(side.hp, INF)
 	await _frames(270)
 	_expect(ground.wall == inner and inner.hp < inner.max_hp and ground.global_position.z > AsterTerrain.FRONT_Z,
@@ -2906,18 +2879,6 @@ func _navigation() -> void:
 	_expect(ground.state == &"inside" and ground.global_position.z < 11.8 and game.core.hp < game.core.max_hp,
 		"ground bug can cross both breaches and attack the bunker gate")
 	ground.damage(ground.hp, Vector3.INF, Vector3.UP, INF)
-	var climber: AsterBug = game.assault.spawn_enemy(left.wall.global_position + left.wall.outward * 7.0 + Vector3.UP * 0.04, AsterBug.Kind.CLIMBER)
-	var ascended := false
-	var fastest_rise := 0.0
-	var previous_height := climber.global_position.y
-	for index in range(240):
-		await physics_frame
-		fastest_rise = maxf(fastest_rise, climber.global_position.y - previous_height)
-		previous_height = climber.global_position.y
-		if previous_height > 0.6 and previous_height < 2.75:
-			ascended = true
-	_expect(ascended and fastest_rise < 0.12 and left.hp < left.max_hp and left.wall.blocking, "climber travels up a solid wall and attacks turret")
-	climber.damage(climber.hp, Vector3.INF, Vector3.UP, INF)
 	_expect(not right.direct_ramp and not game.has_node("OutworkAccess"),
 		"the low wall has no service ramp for ground units")
 	left.wall.damage(left.wall.hp, INF)
@@ -2991,13 +2952,11 @@ func _main_menu_flow() -> void:
 	_expect(flagship.mesh.position != old_position and orbit._planet_angle > old_angle,
 		"the orbit backdrop rotates the terrain and moves the flagship")
 	var original_sensitivity := AsterSettings.sensitivity
-	var original_volume := AsterSettings.volume
 	var original_view_distance := AsterSettings.view_distance
 	var original_graphics := AsterSettings.graphics_quality
 	var menu_view_distance := AsterSettings.MIN_VIEW_DISTANCE if original_view_distance > AsterSettings.MIN_VIEW_DISTANCE else AsterSettings.MIN_VIEW_DISTANCE + AsterSettings.VIEW_DISTANCE_STEP
 	menu._options.pressed.emit()
 	menu._settings.sensitivity.value = 0.0042
-	menu._settings.sound.get_meta(&"audio_sliders")[&"volume"].value = 0.63
 	menu._settings.graphics.view_distance_slider.value = menu_view_distance
 	const Quality := AsterGraphics.Quality
 	const Discrete := RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
@@ -3009,9 +2968,8 @@ func _main_menu_flow() -> void:
 	AsterSettings.graphics_quality = AsterGraphics.AUTO
 	AsterSettings.load_from_disk()
 	_expect(AsterSettings.graphics_quality == Quality.LOW, "a manual graphics selection overrides Auto and survives reload")
-	_expect(menu._settings.visible and is_equal_approx(AsterSettings.sensitivity, 0.0042) and is_equal_approx(AudioServer.get_bus_volume_db(0), linear_to_db(0.63)), "settings open and sliders reach the real input and audio state")
+	_expect(menu._settings.visible and is_equal_approx(AsterSettings.sensitivity, 0.0042), "settings open and the sensitivity slider updates the input setting")
 	menu._settings.sensitivity.value = original_sensitivity
-	menu._settings.sound.get_meta(&"audio_sliders")[&"volume"].value = original_volume
 	menu._settings._back.pressed.emit()
 	_expect(menu._home.visible and not menu._settings.visible, "settings return to the main menu")
 	AsterSettings.view_distance = AsterSettings.MAX_VIEW_DISTANCE
@@ -3040,20 +2998,14 @@ func _main_menu_flow() -> void:
 		and AsterGraphics.effective_quality(AsterSettings.graphics_quality) == AsterGraphics.recommended_quality(),
 		"Auto can be selected again after using a manual preset")
 	var shake_slider: HSlider = game.hud._settings.general.find_children("*", "HSlider", true, false)[0]
-	var volume_slider: HSlider = game.hud._settings.sound.get_meta(&"audio_sliders")[&"barrage"]
 	var shake := AsterSettings.barrage_shake
-	var audio := AsterSettings.barrage_audio
 	shake_slider.value = 0.21
-	volume_slider.value = 0.34
 	game.set_paused(false)
 	AsterSettings.barrage_shake = 0.0
-	AsterSettings.barrage_audio = 0.0
 	AsterSettings.load_from_disk()
-	_expect(is_equal_approx(AsterSettings.barrage_shake, 0.21) and is_equal_approx(AsterSettings.barrage_audio, 0.34),
-		"artillery shake and volume are independent persistent settings")
+	_expect(is_equal_approx(AsterSettings.barrage_shake, 0.21), "artillery shake persists across settings reload")
 	game.set_paused(true)
 	shake_slider.value = shake
-	volume_slider.value = audio
 	game.hud._settings.graphics.view_distance_slider.value = AsterSettings.MAX_VIEW_DISTANCE
 	_expect(is_equal_approx(game.daylight._environment.fog_depth_end, float(AsterSettings.MAX_VIEW_DISTANCE))
 		and game.player.eye.far > game.cargo_drops._release.length(), "the pause slider updates terrain visibility while keeping the fleet within the camera range")

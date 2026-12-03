@@ -750,65 +750,6 @@ def cuticle_loft(model, sections, *, sides=10, up=(0, 1, 0), axis=None,
         model.face(finish, rings[index], face_direction, uv=cap_uv)
 
 
-def beetle():
-    model = Model("dune_beetle", 1.9)
-    # The carapace widens from a narrow brow to two swept-back shoulder points.
-    cuticle_loft(model, [
-        ((0, .552, -1.093), .006, .006), ((0, .570, -1.013), .097, .053),
-        ((0, .595, -.816), .190, .140), ((0, .626, -.532), .302, .233),
-        ((0, .661, -.220), .420, .325), ((0, .700, .110), .544, .406),
-        ((0, .749, .360), .611, .455), ((0, .746, .446), .630, .371),
-        ((0, .718, .512), .551, .235), ((0, .686, .625), .368, .129),
-        ((0, .681, .741), .190, .075),
-    ], sides=16, axis=(0, 0, 1), lip=True, ridged=True, uv_span=(.02, .98))
-    model.ellipsoid("DuneSinew", (0, .518, .051), (.395, .239, .653), sides=16, rows=8)
-    model.ellipsoid("DuneSinew", (0, .477, -.667), (.251, .143, .301), sides=12, rows=6)
-    for side in (-1, 1):
-        # The flank plates sit under the lip so the triangular brow stays continuous.
-        cuticle_loft(model, [
-            ((side * .210, .496, -.711), .032, .034),
-            ((side * .322, .535, -.415), .074, .072),
-            ((side * .413, .574, -.052), .097, .122),
-            ((side * .478, .620, .287), .105, .133),
-            ((side * .523, .679, .497), .073, .086),
-            ((side * .640, .756, .581), .002, .003),
-        ], sides=8, uv_span=(.11, .86), lip=True, ridged=True)
-        for index in range(5):
-            z = -.51 + index * .219
-            x = .261 + index * .032
-            cuticle_loft(model, [
-                ((side * x, .338, z + .042), .034, .028),
-                ((side * (x + .091), .414, z + .017), .064, .048),
-                ((side * (x + .110), .508, z + .084), .061, .045),
-                ((side * (x + .099), .574, z + .178), .014, .014),
-            ], sides=8, uv_span=(.30 + index * .077, .64 + index * .052))
-        for x, y, z in ((.260, .538, -.535), (.315, .579, -.155), (.295, .573, .403)):
-            model.ellipsoid("DuneSinew", (side * x, y - .023, z), (.121, .115, .125), sides=10, rows=5)
-        # A narrow amber eye sits between the brow and hooked mandibles.
-        a = (side * .135, .533, -.938)
-        b = (side * .203, .565, -.786)
-        model.tube("DuneSinew", a, b, .034, .040, 8, section=(.83, .66))
-        cuticle_loft(model, [
-            ((side * .150, .541, -.940), .003, .003),
-            ((side * .185, .543, -.880), .013, .014),
-            ((side * .215, .553, -.817), .020, .013),
-            ((side * .225, .562, -.788), .004, .004),
-        ], sides=8, finish="DuneEyeLamp")
-        for inset in (0.0, .069):
-            cuticle_loft(model, [
-                ((side * (.247 - inset), .469, -.702), .060, .068),
-                ((side * (.244 - inset), .430, -.806), .060, .055),
-                ((side * (.211 - inset), .392, -.904), .048, .043),
-                ((side * (.161 - inset * .77), .344 + inset * .33, -1.006), .028, .027),
-                ((side * (.085 - inset * .52), .297 + inset, -1.127 + inset), .002, .004),
-            ], sides=8, uv_span=(.34, .87), lip=True, ridged=True)
-    cuticle_loft(model, [
-        ((0, .467, -.814), .062, .059), ((0, .403, -.941), .050, .034),
-        ((0, .323, -1.049), .027, .028), ((0, .299, -1.096), .002, .003),
-    ], sides=8, uv_span=(.32, .80))
-    return model
-
-
 def beetle_leg(side, foreclaw=False):
     suffix = "left" if side < 0 else "right"
     part = "claw" if foreclaw else "leg"
@@ -1378,7 +1319,7 @@ def scrub():
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     models = (rifle(), rifle_bolt(), rifle_magazine(), rifle_hand(True), rifle_hand(False), repair_tool(), turret_base(), turret_head(), turret_emitters(), *(turret_emitters(part) for part in ("mount", "left", "right")), turret_cartridge(), turret_wreck(),
-              beetle(), beetle_leg(-1), beetle_leg(1), beetle_leg(-1, foreclaw=True), beetle_leg(1, foreclaw=True),
+              beetle_leg(-1), beetle_leg(1), beetle_leg(-1, foreclaw=True), beetle_leg(1, foreclaw=True),
               beetle_tail(), beetle_tail(upper=True), flying_beetle(), flying_beetle_tail(), flying_beetle_wing(),
               wall(), blocker(), gate_panels(), relay(), station(),
               supply_rack(), drone(), breach(), scrub(), approach_bastion(), *(canyon_formation(i) for i in range(3)), *(boulder(i) for i in range(1, 4)))

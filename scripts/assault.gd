@@ -130,7 +130,6 @@ func _try_super_tank() -> bool:
 		giant.set_entry_path(route.slice(1))
 		_next_super_tank = elapsed + _special_rng.randf_range(_balance.super_tank_interval.x, _balance.super_tank_interval.y)
 		_game.notify("В долине замечен сверхтанк")
-		_game.audio_contact(AsterBug.Kind.SUPER_TANK)
 		return true
 	return false
 
@@ -170,7 +169,7 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 		return null
 	var bug: AsterBug
 	match kind:
-		AsterBug.Kind.GROUND, AsterBug.Kind.CLIMBER:
+		AsterBug.Kind.GROUND:
 			bug = AsterBug.new()
 		AsterBug.Kind.FLYER:
 			bug = AsterFlyingBug.new()

@@ -18,8 +18,6 @@ var _modules: Array[MeshInstance3D] = []
 var _base_model: MeshInstance3D
 var _red_glow: OmniLight3D
 var _kick := 0.0
-var _drive_motion := false
-var _drive_left := 0.0
 
 var ordinal: int
 
@@ -67,8 +65,6 @@ func tick(delta: float, alert: float) -> void:
 		lens.visible = alert > 0.12
 	_red_glow.visible = alert > 0.12
 	_red_glow.light_energy = alert * 1.55
-	var old_yaw := _head.rotation.y
-	var old_pitch := _elevation.rotation.x
 	if not aim_point.is_finite():
 		_head.rotation.y = rotate_toward(_head.rotation.y, PI, delta * 0.39)
 		_elevation.rotation.x = move_toward(_elevation.rotation.x, 0.04, delta * 0.39)
@@ -76,17 +72,6 @@ func tick(delta: float, alert: float) -> void:
 		var direction := _elevation.global_position.direction_to(aim_point)
 		_head.rotation.y = rotate_toward(_head.rotation.y, atan2(-direction.x, -direction.z), delta * 0.72)
 		_elevation.rotation.x = move_toward(_elevation.rotation.x, asin(direction.y), delta * 0.56)
-	var moving := absf(angle_difference(old_yaw, _head.rotation.y)) + absf(old_pitch - _elevation.rotation.x) > 0.0012
-	_drive_left = 0.14 if moving else maxf(0.0, _drive_left - delta)
-	if moving:
-		if not _drive_motion:
-			_game.sound.emit_event(&"servo_start", _elevation.global_position, 1.16, 0.75, Vector3.ZERO, self)
-		_drive_motion = true
-		_game.sound.mechanism(&"servo_battery", self, 0, _elevation.global_position, 1.0)
-	elif _drive_motion and _drive_left <= 0.0:
-		_drive_motion = false
-		_game.sound.end_motion(AsterSound.emitter_key(self))
-		_game.sound.emit_event(&"servo_stop", _elevation.global_position, 1.16, 0.74, Vector3.ZERO, self)
 
 func aligned() -> bool:
 	if not aim_point.is_finite():
@@ -114,8 +99,6 @@ func fire_salvo() -> void:
 		_game.fire_artillery(tip, tip.direction_to(aim_point), damage, radius, tip.distance_to(aim_point) + 1.1, self)
 	_kick = 1.05
 	shots_fired += 1
-	var muzzle := _barrels.to_global(Vector3(0.0, MUZZLE.y, MUZZLE.z))
-	_game.sound.emit_event(&"t5_fire", muzzle, 1.0, 1.0, muzzle.direction_to(aim_point), self)
 
 func effect_strength(point: Vector3) -> float:
 	return 1.0 - smoothstep(5.0, 105.0, point.distance_to(global_position))

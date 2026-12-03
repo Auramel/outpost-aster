@@ -27,8 +27,6 @@ class Round:
 	var gauss := false
 	var payload := Payload.STANDARD
 	var source: Node3D
-	var audio_key := 0
-	var passed_listener := false
 
 class Casing:
 	var position: Vector3
@@ -38,8 +36,6 @@ class Casing:
 	var spin: float
 	var size: float
 	var life := CASE_LIFE
-	var contacted := false
-	var origin_id := 0
 
 var _rounds: Array[Round] = []
 var _cases: Array[Casing] = []
@@ -49,7 +45,6 @@ var _round_mesh: MultiMesh
 var _case_mesh: MultiMesh
 var _gauss_mesh: MultiMesh
 var _game: Node
-var _audio_serial := 0
 
 func setup(game: Node) -> void:
 	_game = game
@@ -100,7 +95,7 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 	bullet.payload = payload
 	bullet.source = source
 	if blast_radius <= 0.0 and not gauss:
-		_eject(port, ejection, heavy, source)
+		_eject(port, ejection, heavy)
 
 static func rocket_duration(origin: Vector3, target: Vector3) -> float:
 	var distance := AsterArt.horizontal(target - origin).length()
@@ -118,22 +113,17 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float,
 	rocket.payload = payload
 	rocket.source = source
 	rocket.trail_left = 0.0
-	_audio_serial -= 1
-	rocket.audio_key = _audio_serial
 	return velocity
 
 func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: float, heavy: bool, blast_radius: float, penetration: float) -> Round:
 	var bullet: Round
 	if _rounds.size() == MAX_ROUNDS:
 		bullet = _rounds.pop_front()
-		_game.sound.end_motion(bullet.audio_key)
 	elif _free_rounds.is_empty():
 		bullet = Round.new()
 	else:
 		bullet = _free_rounds.pop_back()
 	bullet.position = origin
-	bullet.audio_key = 0
-	bullet.passed_listener = false
 	bullet.traveled = 0.0
 	bullet.direction = direction.normalized()
 	bullet.remaining = remaining
@@ -144,7 +134,7 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 	_rounds.append(bullet)
 	return bullet
 
-func _eject(port: Vector3, ejection: Vector3, heavy: bool, source: Node3D = null) -> void:
+func _eject(port: Vector3, ejection: Vector3, heavy: bool) -> void:
 	var casing: Casing
 	if _cases.size() == MAX_CASES:
 		casing = _cases.pop_front()
@@ -161,8 +151,6 @@ func _eject(port: Vector3, ejection: Vector3, heavy: bool, source: Node3D = null
 	casing.spin = randf_range(11.0, 23.0)
 	casing.size = 1.0 if heavy else 0.68
 	casing.life = CASE_LIFE
-	casing.contacted = false
-	casing.origin_id = source.get_instance_id() if is_instance_valid(source) else 0
 	_cases.append(casing)
 
 static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs := true) -> Dictionary:
@@ -170,7 +158,6 @@ static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs 
 
 func tick(delta: float) -> void:
 	var world := get_world_3d()
-	var listener: Vector3 = _game.sound.listener_position()
 	for index in range(_rounds.size() - 1, -1, -1):
 		var bullet := _rounds[index]
 		var speed := GAUSS_SPEED if bullet.gauss else TURRET_SPEED if bullet.heavy else RIFLE_SPEED
@@ -189,15 +176,6 @@ func tick(delta: float) -> void:
 		if not bullet.heavy:
 			mask |= AsterArt.ACCESS
 		var hit := trace(world, bullet.position, endpoint, mask, not rocket and bullet.blast_radius <= 0.0)
-		if rocket:
-			_game.sound.motion(&"rocket_flight", bullet.audio_key, bullet.position, 0.95, 1.0, bullet.velocity)
-		elif not bullet.passed_listener and bullet.source != _game.player and listener.is_finite():
-			var travel: Vector3 = hit.get("position", endpoint)
-			var nearest := Geometry3D.get_closest_point_to_segment(listener, bullet.position, travel)
-			var radius_squared := 49.0 if bullet.blast_radius > 0.0 or bullet.gauss else 9.0
-			if bullet.traveled > 5.0 and listener.distance_squared_to(nearest) < radius_squared:
-				bullet.passed_listener = true
-				_game.sound.emit_event(&"pass_shell" if radius_squared > 9.0 else &"pass_round", nearest, 0.87, 1.0, Vector3.ZERO, bullet.source)
 		if not hit.is_empty():
 			if bullet.blast_radius > 0.0:
 				_game.artillery_impact(hit.position, hit.normal, bullet.damage, bullet.blast_radius, rocket, bullet.penetration, bullet.payload, bullet.source)
@@ -210,13 +188,10 @@ func tick(delta: float) -> void:
 					if not bullet.heavy and _game.player.alive:
 						_game.player.hit_flash = 0.16
 						_game.player.hit_armored = glanced
-						if not glanced:
-							_game.sound.play(&"hit")
 				elif bug == null:
-					_game.projectile_impact(hit.position, hit.normal, collider, bullet.payload == Payload.STANDARD)
+					_game.projectile_impact(hit.position, hit.normal)
 				if bullet.payload != Payload.STANDARD:
 					_game.special_round_impact(bullet.payload, hit.position, hit.normal, bullet.damage, bullet.penetration, bug, glanced, bullet.source)
-			_game.sound.end_motion(bullet.audio_key)
 			_free_rounds.append(bullet)
 			_rounds.remove_at(index)
 		else:
@@ -226,7 +201,6 @@ func tick(delta: float) -> void:
 			if bullet.remaining <= 0.0:
 				if bullet.blast_radius > 0.0:
 					_game.artillery_impact(endpoint, -bullet.direction, bullet.damage, bullet.blast_radius, rocket, bullet.penetration, bullet.payload, bullet.source)
-				_game.sound.end_motion(bullet.audio_key)
 				_free_rounds.append(bullet)
 				_rounds.remove_at(index)
 
@@ -243,10 +217,6 @@ func tick(delta: float) -> void:
 			casing.angle += casing.spin * delta
 			if casing.position.y < casing.floor_height and casing.velocity.y < 0.0:
 				casing.position.y = casing.floor_height
-				if not casing.contacted:
-					casing.contacted = true
-					var origin := AsterSound._origin_from_id(casing.origin_id)
-					_game.sound.emit_event(&"casing", casing.position, casing.size, 1.0, Vector3.ZERO, origin)
 				casing.velocity *= Vector3(0.64, -0.24, 0.64)
 				casing.spin *= 0.42
 				if casing.velocity.y < 0.41:

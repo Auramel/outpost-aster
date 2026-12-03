@@ -1,12 +1,12 @@
 class_name AsterFaunaModels
 extends RefCounted
 
-# Slots follow AsterBug.Kind. The scenario-only climber keeps its existing assets.
-const FAMILIES := ["ground", "", "flyer", "tank", "catapult", "kamikaze",
+# Slots follow AsterBug.Kind.
+const FAMILIES := ["ground", "flyer", "tank", "catapult", "kamikaze",
 	"transporter", "ram", "shooter", "super_tank"]
 const DIRECTORY := "res://assets/art/models/fauna"
 const JAWS := [
-	Vector3(.141, .427, -.793), Vector3.ZERO, Vector3(.114, .433, -.668),
+	Vector3(.141, .427, -.793), Vector3(.114, .433, -.668),
 	Vector3(.315, .585, -1.43), Vector3(.151, .393, -.831),
 	Vector3(.104, .407, -.573), Vector3(.222, .464, -1.027),
 	Vector3(.209, .331, -1.04), Vector3(.146, .396, -.776), Vector3(.315, .585, -1.43),

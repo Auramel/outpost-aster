@@ -15,7 +15,7 @@ const AMMO_TITLES := ["Зажигательные патроны", "Бронеб
 const AMMO_EFFECTS := ["Поджигают жука после пробития", "Пробивают более толстую броню",
 	"Задевают соседние воздушные цели", "Увеличивают радиус поражения ракеты"]
 const TURRET_FIELDS := ["Скорострельность", "Урон", "Дальность обнаружения", "Боезапас", "Стабилизация"]
-const TURRET_UNITS := ["выстр./с", "ед.", "м", "ед.", "%"]
+const TURRET_UNITS := ["выстр./с", "ед.", "м", "шт.", "%"]
 const RIFLE_FIELDS := ["Скорострельность", "Урон", "Точность", "Компенсация отдачи", "Бронепробитие", "Ёмкость магазина", "Переносимый боезапас"]
 const RIFLE_UNITS := ["выстр./с", "ед.", "%", "%", "ед.", "патр.", "патр."]
 
@@ -116,17 +116,21 @@ func select_base(tab: int) -> void:
 			_engineering_panel = AsterEngineeringPanel.new()
 			_page_body.add_child(_engineering_panel)
 			_engineering_panel.setup(_game)
+			_engineering_panel.order_placed.connect(refresh)
 		BaseTab.ECONOMY:
 			for path in range(2):
 				_add(_game.economy_tuning, path, ["Боевая экономика", "Командная экономика"][path], "Бонус к награде за уничтожение жуков",
-					_economy_value.bind(path))
+					_economy_value.bind(path), null, "%")
 		BaseTab.FORTIFICATIONS:
 			for kind in AsterFortificationTuning.Kind.values():
 				AsterUI.label(_page_body, AsterFortificationTuning.GROUPS[kind], 23, AsterUI.INK, &"UIHeading")
 				_new_grid()
 				for field in AsterFortificationTuning.Path.values():
+					var health: bool = field == AsterFortificationTuning.Path.HP
+					var shared_health: bool = kind == AsterFortificationTuning.Kind.TURRET and health
 					_add(_game.fortification_tuning, AsterFortificationTuning.branch(kind, field), AsterFortificationTuning.FIELDS[field],
-						"", _fortification_value.bind(kind, field))
+						"Множитель к базовой прочности" if shared_health else "", _fortification_value.bind(kind, field),
+						null, "%" if shared_health else "HP" if health else "ед.")
 		BaseTab.STOCK:
 			var warehouse: AsterSupply = _game.warehouse
 			_add_stat(warehouse, AsterSupply.Path.CAPACITY, "Вместимость", "%", 100.0, 100.0)
@@ -146,8 +150,7 @@ func select_drone(tab: int) -> void:
 		_add_stat(tuning, AsterOrbitalTuning.Path.UNLOAD, "Время разгрузки", "с")
 	else:
 		_add_fleet(drone_tab == DroneTab.RELOAD)
-	var automation := _add(_game.fleet_tuning, 0, "Автопополнение парка", "Заказывает заряжающих и технических дронов до полного состава за КО.", Callable(), _fleet_footer)
-	automation.custom_minimum_size.y = 112
+	_add(_game.fleet_tuning, 0, "Автопополнение парка", "Заказывает заряжающих и технических дронов до полного состава за КО.", Callable(), _fleet_footer)
 	refresh()
 
 func _start_page(drones: bool) -> void:
@@ -172,32 +175,51 @@ func _new_grid() -> void:
 	_grid.add_theme_constant_override(&"h_separation", 12)
 	_grid.add_theme_constant_override(&"v_separation", 12)
 	_page_body.add_child(_grid)
+	_grid.sort_children.connect(_match_card_sizes.bind(_grid), CONNECT_DEFERRED)
 
-func _add(target: AsterTuning, path: int, title: String, description := "", values := Callable(), parent: Control = null) -> AsterUpgradeCard:
+func _match_card_sizes(grid: GridContainer) -> void:
+	if not is_instance_valid(grid) or not grid.is_inside_tree():
+		return
+	var cards := grid.get_children()
+	var header_height := 0.0
+	for card: AsterUpgradeCard in cards:
+		header_height = maxf(header_height, card._header.get_minimum_size().y)
+	var minimum := Vector2.ZERO
+	for card: AsterUpgradeCard in cards:
+		if not is_equal_approx(card._header.custom_minimum_size.y, header_height):
+			card._header.custom_minimum_size.y = header_height
+		minimum = minimum.max(card.content_minimum())
+	minimum = minimum.ceil()
+	for card: AsterUpgradeCard in cards:
+		if card.custom_minimum_size != minimum:
+			card.custom_minimum_size = minimum
+
+func _add(target: AsterTuning, path: int, title: String, description := "", values := Callable(),
+		parent: Control = null, unit := "", parameter_title := "Параметр") -> AsterUpgradeCard:
 	if parent == null:
 		if _grid == null:
 			_new_grid()
 		parent = _grid
 	var card := AsterUpgradeCard.new()
 	parent.add_child(card)
-	card.setup(_game, target, path, title, description, values)
+	var heading := title if unit.is_empty() else "%s (%s)" % [title, unit]
+	card.setup(_game, target, path, heading, description, values, parameter_title)
 	_cards.append(card)
 	return card
 
 func _add_stat(target: AsterTuning, path: int, title: String, unit: String, scale := 1.0, offset := 0.0, caption := "") -> void:
-	_add(target, path, title, caption, _number.bind(target, path, unit, scale, offset))
+	_add(target, path, title, caption, _number.bind(target, path, scale, offset), null, unit)
 
-func _number(level: int, target: AsterTuning, path: int, unit: String, scale: float, offset: float) -> Array:
-	var value: float = target.stat(path, level) * scale + offset
-	return [["Значение", "%s%s" % [AsterUI.amount(value), "%" if unit == "%" else " " + unit]]]
+func _number(level: int, target: AsterTuning, path: int, scale: float, offset: float) -> Array:
+	return [["", AsterUI.amount(target.stat(path, level) * scale + offset)]]
 
 func _economy_value(level: int, path: int) -> Array:
-	return [["Награда", "+%d%%" % _game.economy_tuning.income_bonus(path, level)]]
+	return [["", "+%s" % AsterUI.count(_game.economy_tuning.income_bonus(path, level))]]
 
 func _fortification_value(level: int, kind: int, field: int) -> Array:
 	var value: float = _game.fortification_tuning.stat_for(kind, field, level)
 	var shared := kind == AsterFortificationTuning.Kind.TURRET and field == AsterFortificationTuning.Path.HP
-	return [["Множитель HP" if shared else "Значение", "%s%s" % [AsterUI.amount(value * 100.0 if shared else value), "%" if shared else " HP" if field == AsterFortificationTuning.Path.HP else " ед."]]]
+	return [["", AsterUI.amount(value * 100.0 if shared else value)]]
 
 func _add_turret(tuning: AsterTurretTuning) -> void:
 	var titles: Array = TURRET_FIELDS.duplicate()
@@ -251,7 +273,7 @@ func _add_fleet(reloading: bool) -> void:
 		refresh())
 	if reloading:
 		var tuning: AsterDroneTuning = _game.drone_tuning
-		_add(tuning, AsterDroneTuning.Path.PAYLOAD, "Грузоподъёмность", "", _payload.bind(tuning))
+		_add(tuning, AsterDroneTuning.Path.PAYLOAD, "Грузоподъёмность", "", _payload.bind(tuning), null, "шт.", "Калибр")
 		_add_stat(tuning, AsterDroneTuning.Path.SPEED, "Скорость полёта", "м/с")
 		_add_stat(tuning, AsterDroneTuning.Path.RELOAD, "Скорость перезарядки турели", "%", 100.0, 0.0, "Сокращение времени замены кассеты")
 		_add_stat(tuning, AsterDroneTuning.Path.HP, "Прочность", "HP")
@@ -272,7 +294,7 @@ func _add_fleet(reloading: bool) -> void:
 func _payload(level: int, tuning: AsterDroneTuning) -> Array:
 	var rows: Array = []
 	for kind in range(AsterTurretTuning.Type.DREADNOUGHT):
-		rows.append(["Т-%d" % (kind + 1), "%s ед." % AsterUI.count(tuning.payload_for(kind, level))])
+		rows.append(["Т-%d" % (kind + 1), AsterUI.count(tuning.payload_for(kind, level))])
 	return rows
 
 func accepts(target: AsterTuning, path: int) -> bool:

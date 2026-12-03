@@ -96,11 +96,10 @@ static func _build_yard_deck(world: Node3D) -> void:
 	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var surface := AsterArt.collider(world, Vector3(28, 0.14, 22.90), deck.position + Vector3.DOWN * 0.07, AsterArt.SOLID)
 	surface.name = "SteelCourtyard"
-	surface.set_meta(&"footstep_deck", true)
 	var ramp := Vector3(0, 0.006, 10.79)
 	var size := Vector3(3.99, 0.018, 3.16)
 	AsterArt.box(world, size, ramp, AsterArt.METAL).material_override = AsterModels.deck_finish()
-	AsterArt.collider(world, size, ramp, AsterArt.SOLID).set_meta(&"footstep_deck", true)
+	AsterArt.collider(world, size, ramp, AsterArt.SOLID)
 
 static func _height_profile(x: float, z: float) -> float:
 	var apron := smoothstep(18.5, 34.0, z)
@@ -311,7 +310,7 @@ static func _balcony(world: Node3D, facades: Array[MeshInstance3D], at: Vector3,
 	balcony.rotation.y = yaw
 	world.add_child(balcony)
 	AsterArt.box(balcony, Vector3(width, 0.26, 2.05), Vector3(0, 0, 0.52), AsterArt.METAL).material_override = AsterModels.deck_finish()
-	AsterArt.collider(balcony, Vector3(width, 0.26, 2.05), Vector3(0, 0, 0.52), AsterArt.SOLID).set_meta(&"footstep_deck", true)
+	AsterArt.collider(balcony, Vector3(width, 0.26, 2.05), Vector3(0, 0, 0.52), AsterArt.SOLID)
 	AsterArt.box(balcony, Vector3(width - 0.16, 1.88, 0.64), Vector3(0, 0.88, -0.31), AsterArt.METAL).material_override = AsterModels.deck_finish()
 	AsterArt.box(balcony, Vector3(0.90, 1.47, 0.13), Vector3(-width * 0.22, 0.74, 0.03), AsterArt.DARK)
 	AsterArt.box(balcony, Vector3(0.10, 0.10, 0.04), Vector3(-width * 0.22 + 0.30, 0.74, 0.11), AsterArt.AMBER, true)
@@ -687,7 +686,7 @@ static func _build_rear_roof(parent: Node3D) -> void:
 	AsterArt.box(roof, size, shell, AsterArt.METAL).material_override = AsterModels.deck_finish()
 	AsterArt.collider(roof, size, shell, AsterArt.SOLID)
 	AsterArt.collider(roof, Vector3(size.x, .62, depth), center - Vector3.UP * .31,
-		AsterArt.SOLID).set_meta(&"footstep_deck", true)
+		AsterArt.SOLID)
 	var strip := AsterModels.attach(roof, &"roof_drone_deck", DRONE_STRIP, AMMO_PAD_SCALE)
 	strip.name = "AmmoDroneDeck"
 	for zone in range(5):
@@ -707,7 +706,7 @@ static func _build_flank_roof(parent: Node3D, side: float, toe: float, mounts: T
 	var center := Vector3(side * (first_x + (FLANK_BAY_COUNT - 1) * FLANK_BAY_SPACING * 0.5), FLANK_ROOF_HEIGHT, deck_z)
 	var slab := Vector3(width, .69, 3.93)
 	AsterArt.box(parent, slab, center - Vector3.UP * .47, AsterArt.METAL).material_override = AsterModels.deck_finish()
-	AsterArt.collider(parent, Vector3(width, .84, 3.95), center - Vector3.UP * .42, AsterArt.SOLID).set_meta(&"footstep_deck", true)
+	AsterArt.collider(parent, Vector3(width, .84, 3.95), center - Vector3.UP * .42, AsterArt.SOLID)
 	for bay in range(FLANK_BAY_COUNT):
 		var x := side * (first_x + bay * FLANK_BAY_SPACING)
 		_facade(parent, Vector3(x, 0, toe), 0.0, 0.92)
@@ -897,7 +896,6 @@ static func _sand(world: Node3D) -> void:
 		terrain.add_child(tile)
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "CanyonWalkableSurface"
-	floor_body.set_meta(&"audio_sand", true)
 	floor_body.collision_layer = AsterArt.SOLID
 	floor_body.collision_mask = 0
 	var collision := CollisionShape3D.new()
@@ -1028,6 +1026,5 @@ static func walkable_strip(world: Node3D, points: Array, half_widths: Array, wid
 	var body := StaticBody3D.new()
 	body.collision_layer = AsterArt.ACCESS
 	body.collision_mask = 0
-	body.set_meta(&"footstep_deck", true)
 	body.add_child(collision)
 	world.add_child(body)

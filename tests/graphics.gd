@@ -43,12 +43,11 @@ func _settings_migration() -> void:
 	legacy.set_value("display", "fullscreen", false)
 	legacy.set_value("display", "graphics_quality", Quality.HIGH)
 	legacy.set_value("display", "view_distance", 160)
-	legacy.set_value("audio", "volume", .62)
 	legacy.set_value("external", "keep", "untouched")
 	_check(legacy.save(AsterSettings.config_path) == OK, "legacy test fixture was written")
 	AsterSettings.load_from_disk()
 	_check(AsterSettings.display_mode == Mode.WINDOWED and AsterSettings.graphics_quality == Quality.HIGH
-		and AsterSettings.view_distance == 160 and is_equal_approx(AsterSettings.volume, .62), "legacy values migrate")
+		and AsterSettings.view_distance == 160, "legacy values migrate")
 	AsterSettings.display_mode = Mode.BORDERLESS
 	AsterSettings.window_resolution = Vector2i(2560, 1080)
 	AsterSettings.graphics_overrides = {&"scale": 75, &"texture": Quality.ULTRA, &"particles": Quality.LOW}

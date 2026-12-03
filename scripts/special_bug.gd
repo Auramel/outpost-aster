@@ -197,7 +197,6 @@ func _move(delta: float) -> void:
 		super._move(delta)
 		return
 	_action_left = maxf(0.0, _action_left - delta)
-	var previous := global_position
 	match kind:
 		Kind.RAM:
 			if _engage_player(delta):
@@ -208,7 +207,6 @@ func _move(delta: float) -> void:
 			_move_catapult(delta)
 		Kind.SHOOTER:
 			_move_shooter(delta)
-	_step_on_surface(previous)
 
 func _move_ram(delta: float) -> void:
 	if not _valid_target(_target):
@@ -239,13 +237,10 @@ func _move_ram(delta: float) -> void:
 				_charge_speed = _speed
 				state = &"ram_charge"
 				_action_left = 1.35
-				_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point(), kind, self)
 		&"ram_charge":
 			if reachable and distance <= 1.53 and _clear_ram_contact(contact):
 				_target.damage(_power, _balance.ram_penetration)
 				_game.dust.impact(contact)
-				_game.sound.emit_event(&"ram_hit", contact)
-				_game.audio_contact(kind)
 				_strike_left = STRIKE_TIME
 				_stop(delta)
 				_ram_retreat()
@@ -360,7 +355,6 @@ func _move_catapult(delta: float) -> void:
 				state = &"catapult_dig"
 				_action_left = DIG_TIME
 				_stop(delta)
-				_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point(), kind, self)
 			else:
 				state = &"catapult_search"
 		_:
@@ -378,7 +372,6 @@ func _catapult_attack(aim: Vector3, delta: float) -> void:
 	if state == &"catapult_dig":
 		if _action_left <= DIG_TIME * 0.58 and not _rock.visible:
 			_rock.show()
-			_game.sound.emit_event(&"rock_pickup", to_global(Vector3(0.39, 0.07, -1.02)))
 			_game.dust.impact(to_global(Vector3(0.39, 0.07, -1.02)))
 		if _action_left <= 0.0:
 			state = &"catapult_throw"
@@ -388,8 +381,6 @@ func _catapult_attack(aim: Vector3, delta: float) -> void:
 		var from := _scoop_socket.global_position
 		if _arc_clear(from, aim):
 			_game.throw_rock(from, aim, self)
-			_game.sound.emit_event(&"rock_throw", from)
-			_game.audio_contact(kind)
 			_cooldown = _balance.catapult_period
 			state = &"catapult_retreat"
 		else:
@@ -471,8 +462,6 @@ func _move_shooter(delta: float) -> void:
 			if _target is AsterPlayer or _target is AsterEngineer or _target is AsterAmmoDrone:
 				point += _target.velocity * (from.distance_to(point) / AsterBugProjectile.QUILL_SPEED * 0.70)
 			_game.fire_quill(from, point, self)
-			_game.sound.emit_event(&"quill_shot", from)
-			_game.audio_contact(kind)
 			_strike_left = STRIKE_TIME
 			_quills_left -= 1
 			if _quills_left > 0:
@@ -488,7 +477,6 @@ func _move_shooter(delta: float) -> void:
 			state = &"shooter_aim"
 			_action_left = SHOOT_WINDUP
 			_quills_left = _balance.shooter_burst
-			_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point(), kind, self)
 			return
 		_cooldown = 0.18
 	super._move(delta)

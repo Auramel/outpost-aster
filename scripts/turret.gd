@@ -43,8 +43,6 @@ var _kit: AsterTurretKit
 var _cartridge: MeshInstance3D
 var _stinger_magazine: Node3D
 var _stinger_muzzle: Node3D
-var _drive_until_still := 0.0
-var _drive_motion := false
 var _special_magazine: MeshInstance3D
 var _salvo_sequencers: Array[Node3D] = []
 var _specialist_parts: Array[MeshInstance3D] = []
@@ -193,7 +191,6 @@ func start_drone_reload(amount: int) -> int:
 	_reload_rounds = clampi(capacity() - rounds, 0, amount)
 	if _reload_rounds > 0:
 		reload_left = _game.drone_tuning.reload_time(float(_reload_rounds) / capacity())
-		_game.sound.emit_event(&"turret_reload", service_position(), 1.0, 1.0, Vector3.ZERO, self)
 	return _reload_rounds
 
 func _advance_reload(delta: float) -> void:
@@ -205,7 +202,6 @@ func _advance_reload(delta: float) -> void:
 		has_box = true
 		rounds = mini(capacity(), rounds + _reload_rounds)
 		_reload_rounds = 0
-		_game.sound.play_service(&"turret_seat", service_position(), self)
 
 func attack_position() -> Vector3:
 	return global_position + Vector3.UP * 0.58
@@ -238,13 +234,8 @@ func damage(amount: float, penetration := 0.0) -> void:
 	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, armor, penetration))
 	if hp == 0.0:
 		destroy()
-	else:
-		_game.sound.emit_event(&"structure_crack", attack_position(), 0.70, 1.2, Vector3.ZERO, self)
 
 func destroy() -> void:
-	if not rebuilding:
-		_game.sound.emit_event(&"machine_break", attack_position(), 1.0, 1.0, Vector3.ZERO, self)
-		_game.sound.end_motion(AsterSound.emitter_key(self))
 	hp = 0.0
 	rebuilding = true
 	if _fire_cover != null:
@@ -269,7 +260,6 @@ func repair(amount: float) -> bool:
 	hp = minf(max_hp, hp + amount)
 	if rebuilding and hp >= max_hp:
 		rebuilding = false
-		_game.sound.emit_event(&"work_done", service_position(), 1.0, 1.0, Vector3.ZERO, self)
 		if _fire_cover != null:
 			_fire_cover.set_deferred(&"collision_layer", AsterArt.TURRET_FIRE_COVER)
 		_wreck.hide()
@@ -289,11 +279,6 @@ func _refresh_visual() -> void:
 			_cartridge.visible = has_box
 
 func tick(delta: float, enemies: Array) -> void:
-	_drive_until_still = maxf(0.0, _drive_until_still - delta)
-	if _drive_motion and _drive_until_still <= 0.0:
-		_drive_motion = false
-		_game.sound.emit_event(&"servo_stop", _elevation.global_position, 1.0, 1.0, Vector3.ZERO, self)
-		_game.sound.end_motion(AsterSound.emitter_key(self))
 	_shot_timer = maxf(-delta, _shot_timer - delta)
 	_kick = maxf(0.0, _kick - delta * 2.6)
 	_carriage.position.z = _kick
@@ -338,18 +323,8 @@ func tick(delta: float, enemies: Array) -> void:
 	var pitch := asin(direction.y)
 	var turn_speed: float = _balance.turret_turn_speed * [1.0, 0.50, 1.47, 0.68][tuning.type]
 	var tolerance := 0.055 if tuning.type == Type.STINGER else 0.16
-	var old_yaw := _head.rotation.y
-	var old_pitch := _elevation.rotation.x
-	_head.rotation.y = rotate_toward(old_yaw, yaw, turn_speed * delta)
-	_elevation.rotation.x = move_toward(old_pitch, pitch, turn_speed * delta)
-	var travel := absf(angle_difference(old_yaw, _head.rotation.y)) + absf(old_pitch - _elevation.rotation.x)
-	if travel > 0.0025:
-		if not _drive_motion:
-			_game.sound.emit_event(&"servo_start", _elevation.global_position, 1.0, 1.0, Vector3.ZERO, self)
-		_drive_motion = true
-		_drive_until_still = 0.13
-		var drive_load := clampf(travel / maxf(turn_speed * delta, 0.001), 0.08, 1.0)
-		_game.sound.mechanism(AsterAudioCatalog.TURRET_SERVOS[tuning.type], self, 0, _elevation.global_position, 0.44 + drive_load * 0.50, 0.89 + drive_load * 0.21)
+	_head.rotation.y = rotate_toward(_head.rotation.y, yaw, turn_speed * delta)
+	_elevation.rotation.x = move_toward(_elevation.rotation.x, pitch, turn_speed * delta)
 	if _shot_timer > 0.0 or absf(angle_difference(_head.rotation.y, yaw)) > tolerance or absf(_elevation.rotation.x - pitch) > tolerance:
 		return
 	if indirect:
@@ -375,7 +350,6 @@ func tick(delta: float, enemies: Array) -> void:
 	if tuning.type == Type.DRAGONFLY:
 		port = Vector3(side * 0.98, 0.22, -0.03)
 	_shot_timer += 1.0 / tuning.firing_rate()
-	_game.audio_contact(target.kind)
 	_game.fire_round(tip, aim, detection + 3.0, tuning.stat(Path.DAMAGE), true, _carriage.to_global(port), _carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)))
 	_record_shot(steadiness, 0.058 if stinger else 0.13)
 	if tuning.type == Type.THRESHER:
@@ -395,8 +369,6 @@ func _launch_bulba(detection: float) -> void:
 		return
 	if not _game.fire_rocket(tip, aim, tuning.stat(Path.DAMAGE), self, _carriage.to_global(_visual_muzzle(side))):
 		return
-	if is_instance_valid(target):
-		_game.audio_contact(target.kind)
 	_salvo_started = true
 	_salvo_left -= 1
 	_record_shot(1.0, 0.13)
@@ -411,8 +383,6 @@ func _finish_bulba_salvo() -> void:
 
 func _record_shot(steadiness: float, recoil: float) -> void:
 	rounds -= 1
-	if rounds == 0:
-		_game.sound.emit_event(&"turret_empty", service_position(), 1.0, 1.0, Vector3.ZERO, self)
 	shots_fired += 1
 	_kick = minf(_kick + recoil * steadiness, 0.21)
 	_carriage.position.z = _kick

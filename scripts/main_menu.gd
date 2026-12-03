@@ -3,28 +3,18 @@ extends Control
 const OUTPOST := "res://scenes/outpost.tscn"
 const MAP_REVIEW := "res://scenes/map_review.tscn"
 const LOADING := "res://scenes/loading.tscn"
-const AUDIO_TESTER := "res://scenes/audio_tester.tscn"
 @onready var _orbit := $Orbit
 var _home: VBoxContainer
 var _actions: VBoxContainer
 var _settings := AsterSettingsPanel.new()
 var _start: Button
 var _map_review: Button
-var _audio_tester: Button
 var _options: Button
 var _exit: Button
-var _interface_sound := AudioStreamPlayer.new()
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AsterSettings.load_from_disk()
-	_interface_sound.bus = AsterAudioMix.INTERFACE
-	_interface_sound.volume_db = -17.0
-	_interface_sound.stream = AsterAudioCatalog.load_sample("ui_button_01.wav")
-	add_child(_interface_sound)
-	var soundtrack := AsterAudioScore.new()
-	add_child(soundtrack)
-	soundtrack.set_state(AsterAudioScore.State.MENU)
 	_apply_graphics()
 	_make_home()
 	_settings.apply_graphics = _apply_graphics
@@ -34,8 +24,6 @@ func _ready() -> void:
 	_show_settings(false)
 	if OS.get_cmdline_user_args().has("--capture-map"):
 		_open_map_review.call_deferred()
-	elif _audio_tester != null and OS.get_cmdline_user_args().has("--open-audio-tester"):
-		_open_audio_tester.call_deferred()
 
 func _make_home() -> void:
 	var margin := MarginContainer.new()
@@ -72,9 +60,6 @@ func _make_home() -> void:
 	_start.pressed.connect(_start_game)
 	_map_review = _button("Разметка карты")
 	_map_review.pressed.connect(_open_map_review)
-	if AsterAudioReviewCatalog.tester_enabled():
-		_audio_tester = _button("Аудиотестер")
-		_audio_tester.pressed.connect(_open_audio_tester)
 	_options = _button("Настройки")
 	_options.pressed.connect(_show_settings.bind(true))
 	_exit = _button("Выход")
@@ -102,9 +87,6 @@ func _start_game() -> void:
 
 func _open_map_review() -> void:
 	get_tree().change_scene_to_file(MAP_REVIEW)
-
-func _open_audio_tester() -> void:
-	get_tree().change_scene_to_file(AUDIO_TESTER)
 
 func _quit_game() -> void:
 	AsterSettings.save()
@@ -150,7 +132,4 @@ func _button(words: String) -> Button:
 	button.focus_entered.connect(marker.show)
 	button.focus_exited.connect(marker.hide)
 	button.mouse_entered.connect(button.grab_focus)
-	button.pressed.connect(func() -> void:
-		if _interface_sound.stream != null:
-			_interface_sound.play())
 	return button

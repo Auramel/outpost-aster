@@ -97,12 +97,8 @@ const COMMAND_PRICE_CAP := 5000
 
 @export_group("Жуки и осада")
 @export var ground_hp: float = 156.0
-@export var climber_hp: float = 57.0
 @export var ground_speed: float = 3.75
-@export var climber_speed: float = 5.4
-@export var climb_speed: float = 3.3
 @export var ground_damage: float = 14.0
-@export var climber_damage: float = 17.0
 @export var flyer_hp: float = 94.0
 @export var flyer_speed: float = 7.6
 @export var downed_flyer_speed := 1.10

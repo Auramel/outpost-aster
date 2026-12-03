@@ -39,7 +39,6 @@ func start(at: Vector2) -> bool:
 		var index := _impacts.size() - 1
 		var origin: Vector3 = game.cargo_drops.orbital_origin(index)
 		_bolts[index].global_basis = Basis.looking_at(origin.direction_to(_impacts[index]))
-	game.sound.announce(&"orbital")
 	return true
 
 func tick(delta: float) -> void:
@@ -50,10 +49,7 @@ func tick(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
 	if not point.is_finite():
 		return
-	var before := _elapsed
 	_elapsed += delta
-	if before < FLIGHT_TIME - 1.05 and _elapsed >= FLIGHT_TIME - 1.05:
-		game.sound.emit_event(&"orbital_pass", _impacts[0] + Vector3.UP * 36.0, 1.0, 1.0, Vector3.DOWN)
 	for index in range(_next_impact, _impacts.size()):
 		var phase := (_elapsed - index * SHOT_INTERVAL) / FLIGHT_TIME
 		var bolt := _bolts[index]
@@ -72,7 +68,6 @@ func _impact(index: int) -> void:
 	var target := _impacts[index]
 	game.effects.barrage_impact(target, Vector3.UP, 24.0 if index == 0 else 13.0)
 	if index in [0, 3, 6]:
-		game.sound.emit_event(&"orbital_impact", target + Vector3.UP * 0.5, 1.0 if index == 0 else 0.72)
 		game.player.barrage_jolt(1.0 - smoothstep(12.0, 128.0, game.player.global_position.distance_to(target)))
 	if index != 0:
 		return

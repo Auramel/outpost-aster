@@ -7,6 +7,7 @@ const MUTED := Color("#bebfc1")
 const BACKGROUND := Color("#161719f5")
 const CARD := Color("#222324")
 const FRAME := Color("#505255")
+const RULE := Color("#3a3b3d")
 const WASH := Color("#0808089c")
 const DANGER := Color("#ff807d")
 const WARNING := Color("#ffc375")
@@ -98,7 +99,11 @@ static func count(value: int) -> String:
 	return ("−" if value < 0 else "") + formatted
 
 static func amount(value: float, precision := 2) -> String:
-	var formatted := String.num(value, precision)
-	if "." in formatted:
-		formatted = formatted.rstrip("0").trim_suffix(".")
-	return formatted.replace(".", ",")
+	var parts := String.num(value, precision).split(".", false, 1)
+	var whole := count(int(parts[0]))
+	var decimal := parts[1].rstrip("0") if parts.size() > 1 else ""
+	if decimal.is_empty():
+		return whole
+	if whole == "0" and parts[0].begins_with("-"):
+		whole = "−0"
+	return whole + "," + decimal

@@ -101,8 +101,6 @@ func _pickup() -> Vector3:
 	return _supply.global_position + _pickup_offset
 
 func _depart(destination: Vector3, next: Flight) -> void:
-	if flight == Flight.PARKED or flight == Flight.LOADING:
-		_game.sound.emit_event(&"drone_depart", global_position)
 	flight = next
 	_route = PackedVector3Array([
 		Vector3(global_position.x, _altitude, global_position.z),
@@ -118,11 +116,7 @@ func _advance(delta: float) -> bool:
 	if horizontal.length_squared() > 0.045:
 		var yaw := atan2(-horizontal.x, -horizontal.z)
 		rotation.y = rotate_toward(rotation.y, yaw, delta * 7.0)
-	var before := global_position
 	global_position = global_position.move_toward(point, upgrades.stat(AsterDroneTuning.Path.SPEED) * delta)
-	var motion := (global_position - before) / maxf(delta, 0.001)
-	var load := clampf(motion.length() / 20.0, 0.0, 1.0)
-	_game.sound.motion(&"drone_flight", AsterSound.emitter_key(self), global_position, 0.54 + 0.46 * load, 0.89 + 0.21 * load, motion)
 	if global_position.distance_squared_to(point) < 0.0001:
 		_waypoint += 1
 	return _waypoint >= _route.size()
@@ -153,8 +147,6 @@ func damage(amount: float, penetration := 0.0) -> void:
 		payload = 0
 		_release_target()
 		_game.effects.impact(global_position, Vector3.UP)
-		_game.sound.end_motion(AsterSound.emitter_key(self))
-		_game.sound.emit_event(&"machine_break", global_position, 0.76, 1.0, Vector3.ZERO, self)
 		destroyed.emit(self)
 		queue_free()
 
@@ -188,7 +180,6 @@ func tick(delta: float) -> void:
 		Flight.OUTBOUND:
 			if _advance(delta):
 				flight = Flight.LOADING
-				_game.sound.emit_event(&"drone_land", global_position, 0.77)
 				_loading = _game.ammo_fleet.station_tuning.stat(AsterEngineeringTuning.Station.LOADING)
 		Flight.LOADING:
 			_loading -= delta
@@ -200,11 +191,9 @@ func tick(delta: float) -> void:
 					cancel_delivery()
 					return
 				_crate.show()
-				_game.sound.emit_event(&"drone_load", global_position)
 				_depart(_turret_dock(), Flight.INBOUND)
 		Flight.INBOUND:
 			if _advance(delta):
-				_game.sound.emit_event(&"drone_land", global_position)
 				if turret.start_drone_reload(payload) > 0:
 					flights_completed += 1
 				payload = 0
@@ -214,6 +203,4 @@ func tick(delta: float) -> void:
 		Flight.RETURNING:
 			if _advance(delta):
 				flight = Flight.PARKED
-				_game.sound.end_motion(AsterSound.emitter_key(self))
-				_game.sound.emit_event(&"drone_land", global_position)
 				rotation.y = PI

@@ -106,7 +106,6 @@ const PARTS := {
 	&"approach_boulder": preload("res://assets/art/models/boulder_01.glb"),
 	&"flank_ledge": preload("res://assets/art/models/namaqualand_cliff_02.glb"),
 	&"turret_wreck": preload("res://assets/art/models/priority_1/turret_wreck.glb"),
-	&"bug": preload("res://assets/art/models/priority_1/dune_beetle.glb"),
 	&"leg_left": preload("res://assets/art/models/priority_1/beetle_leg_left.glb"),
 	&"leg_right": preload("res://assets/art/models/priority_1/beetle_leg_right.glb"),
 	&"claw_left": preload("res://assets/art/models/priority_1/beetle_claw_left.glb"),
@@ -191,6 +190,7 @@ static var _deck_material: StandardMaterial3D
 static func attach(parent: Node3D, part: StringName, center := Vector3.ZERO, size := Vector3.ONE, casts_shadow := true) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = String(part)
+	instance.set_meta(&"model_part", part)
 	instance.mesh = _get_mesh(part)
 	instance.position = center
 	instance.scale = size
@@ -211,6 +211,7 @@ static func scatter(parent: Node3D, part: StringName, placements: Array[Transfor
 		batch.set_instance_transform(index, placements[index])
 	var instances := MultiMeshInstance3D.new()
 	instances.name = String(part)
+	instances.set_meta(&"model_part", part)
 	instances.multimesh = batch
 	instances.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instances)

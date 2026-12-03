@@ -170,7 +170,6 @@ func _pick_up(delta: float) -> void:
 	var clear := _clear_to(passenger_point)
 	if offset.length_squared() < 0.90 and clear:
 		_passenger.begin_carry()
-		_game.sound.emit_event(&"carry_grab", passenger_point)
 		_drop_site = _choose_drop_site()
 		return
 	if AsterArt.horizontal(offset).length_squared() > 13.0 or not clear:
@@ -213,7 +212,6 @@ func _release(stun: float) -> void:
 		return
 	if _passenger.hp > 0.0 and _passenger.state == &"carried":
 		var momentum := AsterArt.horizontal(velocity).limit_length(3.1) if stun > 1.0 else Vector3.ZERO
-		_game.sound.emit_event(&"carry_drop", _passenger.hit_point(), 0.80)
 		_passenger.release_from_transport(momentum, stun)
 	else:
 		_passenger.transport = null
@@ -223,8 +221,6 @@ func _on_death() -> void:
 	if kind == Kind.KAMIKAZE:
 		var point := hit_point()
 		_game.effects.kamikaze_impact(point, _balance.kamikaze_radius)
-		_game.sound.emit_event(&"kamikaze_blast", point)
-		_game.audio_contact(kind)
 		_game.bug_blast(point, _balance.kamikaze_damage, _balance.kamikaze_radius, false, _balance.kamikaze_penetration)
 		_look.hide()
 	else:

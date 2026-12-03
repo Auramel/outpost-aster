@@ -74,13 +74,12 @@ var flashlight := SpotLight3D.new()
 var _shot_timer := 0.0
 var _reload_duration := 1.0
 var _reload_capacity := 0
-var _repair_beep := 0.0
+var _repair_effect_left := 0.0
 var _recoil := 0.0
 var _view_kick := 0.0
 var _jolt := 0.0
 var _jolt_phase := 0.0
 var _walk_phase := 0.0
-var _step_remaining := 0.70
 var _firing_visual := 0.0
 var _await_fire_release := false
 var _native_mouse := false
@@ -192,13 +191,11 @@ func _operator_upgraded(path: int, _level: int) -> void:
 	if alive:
 		hp = clampf(hp + max_hp - previous, 0.0, max_hp)
 
-var _fall_audible := false
-var _exertion := 0.0
 
 func _physics_process(delta: float) -> void:
 	if not alive or not input_enabled or _game.lost:
 		return
-	var using_terminal: bool = _game.tuning_open or _game.audio_panel != null
+	var using_terminal: bool = _game.tuning_open
 	var buttons := _combat_mouse_buttons()
 	var firing := (buttons & MOUSE_BUTTON_MASK_LEFT) != 0
 	var aiming := (buttons & MOUSE_BUTTON_MASK_RIGHT) != 0
@@ -215,26 +212,13 @@ func _physics_process(delta: float) -> void:
 	var was_grounded := is_on_floor()
 	if not using_terminal and Input.is_action_just_pressed(&"jump") and was_grounded and not crouching:
 		velocity.y = _balance.jump_speed
-		_game.sound.play(&"player_jump")
 	elif not is_on_floor():
 		velocity.y -= 18.0 * delta
-	var drop := -velocity.y
 	move_and_slide()
-	if not was_grounded and is_on_floor():
-		if drop > 2.0:
-			_game.sound.land(_foot_surface(), clampf((drop - 2.0) / 8.0, 0.0, 1.0))
-		_fall_audible = false
-	elif not is_on_floor() and drop > 5.2 and not _fall_audible:
-		_fall_audible = true
-		_game.sound.play(&"player_fall")
-	_exertion = move_toward(_exertion, 1.0 if sprinting and axis.length_squared() > 0.1 else 0.0, delta * (0.50 if sprinting else 0.30))
-	if _exertion > 0.38:
-		_game.sound.play(&"breath", 0.45 + _exertion * 0.48)
-	_update_footsteps()
 	damage_flash = maxf(0.0, damage_flash - delta * 1.65)
 	hit_flash = maxf(0.0, hit_flash - delta)
 	_shot_timer = maxf(-delta, _shot_timer - delta)
-	_repair_beep = maxf(0.0, _repair_beep - delta)
+	_repair_effect_left = maxf(0.0, _repair_effect_left - delta)
 	_firing_visual = maxf(0.0, _firing_visual - delta)
 	_gun_flash.visible = _firing_visual > 0.0
 	_flash_light.visible = _gun_flash.visible
@@ -291,24 +275,6 @@ func _combat_mouse_buttons() -> int:
 
 func suppress_held_fire() -> void:
 	_await_fire_release = (_combat_mouse_buttons() & MOUSE_BUTTON_MASK_LEFT) != 0
-
-func _update_footsteps() -> void:
-	var distance := AsterArt.horizontal(get_position_delta()).length()
-	if not is_on_floor() or distance < 0.011:
-		_step_remaining = minf(_step_remaining, 0.70)
-		return
-	_step_remaining -= distance
-	if _step_remaining > 0.0:
-		return
-	_step_remaining += 1.85 if crouching else (3.10 if sprinting else 2.45)
-	_game.sound.step(_foot_surface(), -7.0 if crouching else (2.5 if sprinting else 0.0))
-	if not crouching:
-		_game.sound.play(&"gear", 1.0 if sprinting else 0.57)
-
-func _foot_surface() -> int:
-	var foot := global_position
-	var hit := AsterArt.ray(get_world_3d(), foot + Vector3.UP * 0.24, foot - Vector3.UP * 0.44, AsterArt.SOLID | AsterArt.ACCESS)
-	return AsterSound.surface(hit.get("collider"))
 
 func _update_stance(delta: float, axis: Vector2, using_mouse: bool) -> void:
 	var wants_crouch := Input.is_action_pressed(&"crouch")
@@ -450,20 +416,9 @@ func reload_rifle() -> void:
 		_reload_capacity = capacity
 		_reload_duration = _balance.rifle_reload
 		reload_left = _reload_duration
-		_game.sound.reload_foley(AsterSound.ReloadCue.CATCH)
 
 func _advance_reload(delta: float) -> void:
-	var previous := reload_left
 	reload_left = maxf(0.0, reload_left - delta)
-	var removal := _reload_duration * 0.68
-	var seating := _reload_duration * 0.18
-	if previous > removal and reload_left <= removal:
-		_game.sound.reload_foley(AsterSound.ReloadCue.MAG_OUT)
-	if previous > seating and reload_left <= seating:
-		_game.sound.reload_foley(AsterSound.ReloadCue.MAG_IN)
-	var action := _reload_duration * 0.07
-	if previous > action and reload_left <= action:
-		_game.sound.reload_foley(AsterSound.ReloadCue.ACTION)
 	if reload_left == 0.0:
 		var amount := mini(_reload_capacity - magazine, reserve)
 		magazine += amount
@@ -476,7 +431,6 @@ func fire_rifle() -> void:
 		reload_rifle()
 		if reload_left == 0.0:
 			_shot_timer = 0.3
-			_game.sound.play(&"empty")
 		return
 	magazine -= 1
 	_bolt_left = BOLT_CYCLE
@@ -530,8 +484,8 @@ func repair_target(delta: float) -> void:
 			_game.hud.show_work(false, job.hp / job.max_hp, false)
 	elif area_target != null:
 		_game.hud.show_work(false, area_target.hp / area_target.max_hp, true)
-	if _repair_beep <= 0.0 and not beams.is_empty():
-		_repair_beep = 0.13
+	if _repair_effect_left <= 0.0 and not beams.is_empty():
+		_repair_effect_left = 0.13
 		_game.repair_beams(_repair_tool.to_global(REPAIR_TIP), PackedVector3Array(beams))
 
 func reticle_gap() -> float:
@@ -549,10 +503,7 @@ func damage(amount: float, penetration := 0.0) -> void:
 	var received := AsterDamage.after_armor(amount, armor, penetration)
 	hp = maxf(0.0, hp - received)
 	damage_flash = maxf(damage_flash, lerpf(0.64, 1.0, clampf(received / 30.0, 0.0, 1.0)))
-	if hp > 0.0:
-		_game.sound.player_damage(received)
-	else:
-		_game.sound.play(&"player_death")
+	if hp <= 0.0:
 		alive = false
 		clear_aim()
 		interaction.cancel()
@@ -581,9 +532,6 @@ func respawn(spawn: Vector3, initial := false) -> void:
 		reserve = _game.warehouse.take(AsterSupply.Ammo.RIFLE, reserve_capacity())
 	alive = true
 	reload_left = 0.0
-	_step_remaining = 0.70
-	_fall_audible = false
-	_exertion = 0.0
 	_shot_timer = 0.0
 	_recoil = 0.0
 	_firing_visual = 0.0

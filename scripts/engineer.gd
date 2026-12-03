@@ -108,9 +108,6 @@ func damage(amount: float, penetration := 0.0) -> void:
 		return
 	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, _tuning.stat(RB.ARMOR), penetration))
 	if hp == 0.0:
-		_game.sound.end_motion(AsterSound.emitter_key(self))
-		_game.sound.end_motion(AsterSound.emitter_key(self, 1))
-		_game.sound.emit_event(&"machine_break", attack_position(), 1.0, 1.0, Vector3.ZERO, self)
 		set_deferred(&"collision_layer", 0)
 		remove_from_group(&"wall_occupants")
 		destroyed.emit(self)
@@ -129,20 +126,11 @@ func closest_point(point: Vector3) -> Vector3:
 func attack_position() -> Vector3:
 	return global_position + Vector3.UP * 0.48
 
-var _audible_flight := false
 
 func tick(delta: float) -> void:
 	if hp <= 0.0:
 		return
 	var flying := is_traveling() or working or global_position.distance_squared_to(_game.engineering._parking_spot(parking_slot)) > .05
-	if flying != _audible_flight:
-		_audible_flight = flying
-		_game.sound.emit_event(&"drone_depart" if flying else &"drone_land", attack_position(), 0.85, 0.79, Vector3.ZERO, self)
-		if not flying:
-			_game.sound.end_motion(AsterSound.emitter_key(self))
-	if flying:
-		var load := clampf(velocity.length() / 10.0, 0.0, 1.0)
-		_game.sound.motion(&"engineer_flight", AsterSound.emitter_key(self), attack_position(), 0.60 + load * 0.40, 0.91 + load * 0.18, velocity)
 	for rotor in _rotors:
 		if flying:
 			rotor.rotate_y(delta * 22.0)
@@ -154,14 +142,12 @@ func tick(delta: float) -> void:
 		var rate: float = _game.balance.engineer_work if assignment is AsterTurretSite else _tuning.stat(RB.REPAIR)
 		working = _game.engineering.work(assignment, rate * delta, false)
 		if working:
-			_game.sound.mechanism(&"engineer_tool", self, 1, attack_position(), 0.80)
 			_work_left -= delta
 			if _work_left <= 0.0:
 				_work_left = 0.26
 				_game.effects.repair_beam(attack_position(), _game.engineering.work_contact(self, assignment))
 	elif servicing and global_position.distance_squared_to(_game.engineering._parking_spot(parking_slot)) < .25:
-		if repair(_game.engineering.station_tuning.stat(AsterEngineeringTuning.Station.HEAL) * delta):
-			_game.sound.mechanism(&"engineer_tool", self, 1, attack_position(), 0.45, 0.82)
+		repair(_game.engineering.station_tuning.stat(AsterEngineeringTuning.Station.HEAL) * delta)
 
 func _follow_path(delta: float) -> void:
 	var direction := _route[_step] - global_position

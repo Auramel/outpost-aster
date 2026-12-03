@@ -16,7 +16,7 @@ const TOOLS := {
 const NOTICE_TIME := 3.8
 const NOTICE_FADE := 0.45
 const KILL_FEED_LIMIT := 5
-const BUG_NAMES := ["Обычный жук", "Жук-скалолаз", "Летун", "Танк", "Катапульта", "Камикадзе",
+const BUG_NAMES := ["Обычный жук", "Летун", "Танк", "Катапульта", "Камикадзе",
 	"Транспортировщик", "Таран", "Стреляющий жук", "Сверхтанк"]
 
 class Notice:
@@ -453,14 +453,6 @@ func show_loss() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or AsterSettings.display_pending(get_window()):
-		return
-	if event.keycode == KEY_F10 and game.toggle_audio_diagnostics():
-		get_viewport().set_input_as_handled()
-		return
-	if is_instance_valid(game.audio_panel):
-		if event.keycode == KEY_ESCAPE:
-			game.close_audio_diagnostics()
-			get_viewport().set_input_as_handled()
 		return
 	match event.keycode:
 		KEY_ESCAPE:

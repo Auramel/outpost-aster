@@ -12,7 +12,6 @@ var _penetration := 0.0
 var _radius := 0.0
 var _left := 0.0
 var _source: RID
-var _audio_passed := false
 
 static func flight_time(origin: Vector3, target: Vector3) -> float:
 	return 0.82 + AsterArt.horizontal(target - origin).length() / 20.0
@@ -73,15 +72,8 @@ func _physics_process(delta: float) -> void:
 	if hit.is_empty():
 		global_position = ahead
 		if _radius > 0.0:
-			_game.sound.motion(&"rock_flight", AsterSound.emitter_key(self), ahead, 0.9, 1.0, _velocity)
 			rotate_object_local(Vector3(0.8, 0.2, 0.56).normalized(), delta * 7.4)
-		elif not _audio_passed:
-			var ear: Vector3 = _game.sound.listener_position()
-			if ear.distance_squared_to(ahead) < 14.0:
-				_audio_passed = true
-				_game.sound.emit_event(&"quill_pass", ahead)
 		if _left <= 0.0:
-			_game.sound.end_motion(AsterSound.emitter_key(self))
 			queue_free()
 		return
 	var point: Vector3 = hit.position
@@ -89,14 +81,11 @@ func _physics_process(delta: float) -> void:
 	if _radius > 0.0:
 		_game.effects.artillery_impact(point, normal)
 		_game.dust.artillery(point)
-		_game.sound.end_motion(AsterSound.emitter_key(self))
-		_game.sound.emit_event(&"rock_impact", point + normal * 0.15)
 		_game.bug_blast(point, _damage, _radius, true, _penetration)
 	else:
 		var obstacle: CollisionObject3D = hit.collider
 		var victim: Node = obstacle if obstacle is AsterPlayer else AsterArt.hit_target(obstacle)
 		if victim is AsterPlayer or victim is AsterStructure or victim is AsterTurret or victim is AsterTurretSite or victim is AsterEngineer or victim is AsterAmmoDrone:
 			victim.damage(_damage, _penetration)
-		_game.projectile_impact(point, normal, obstacle, false)
-		_game.sound.emit_event(&"quill_impact", point + normal * 0.15, 1.0 if victim is AsterPlayer else 0.78)
+		_game.projectile_impact(point, normal)
 	queue_free()

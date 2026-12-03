@@ -127,7 +127,6 @@ func _fall_with_wing_damage(delta: float) -> void:
 	velocity.y = maxf(velocity.y - 18.0 * delta, -17.0)
 	move_and_slide()
 	if is_on_floor():
-		_game.sound.emit_event(&"wing_fall", global_position + Vector3.UP * 0.18, 1.0, 1.0, Vector3.ZERO, self)
 		velocity = Vector3.ZERO
 		_speed = _balance.downed_flyer_speed
 		_resume_ground_assault()

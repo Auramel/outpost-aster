@@ -54,7 +54,10 @@ func _build_map() -> void:
 		add_child(artillery)
 		artillery.setup(self, turret_tunings[AsterTurretTuning.Type.DREADNOUGHT])
 		dreadnoughts.append(artillery)
+	AsterEnvironmentCanyon.install(self)
+	AsterEnvironmentInfrastructure.install(self)
 	daylight.bind_fixtures(self)
+	AsterEnvironmentFortifications.install(self)
 
 func _build_base(mounts: AsterTerrain.TurretMounts) -> void:
 	core = AsterStructure.new()

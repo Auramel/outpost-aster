@@ -31,7 +31,7 @@ GROUPS = {
         "bulba_reserve", "bulba_expansion", "bulba_salvo_cell",
     ),
     "Beetles": (
-        "dune_beetle", "flying_beetle", "tank_shell", "ram_shell", "catapult_shell",
+        "flying_beetle", "tank_shell", "ram_shell", "catapult_shell",
         "kamikaze_shell", "transporter_shell",
         "beetle_leg_left", "beetle_leg_right", "beetle_claw_left", "beetle_claw_right",
         "beetle_tail", "beetle_sting", "siege_leg", "siege_claw", "catapult_tail",
@@ -188,8 +188,9 @@ def initialize(legacy_dir):
 
 def export_models(directory):
     directory.mkdir(parents=True, exist_ok=True)
+    filenames = {f"{name}.glb" for names in GROUPS.values() for name in names}
     for obj in bpy.context.scene.objects:
-        if "game_asset" not in obj:
+        if obj.get("game_asset") not in filenames:
             continue
         select(obj)
         placement = obj.location.copy()

@@ -3,7 +3,7 @@ extends PanelContainer
 
 signal back_requested
 
-const TABS := ["Графика", "Звук", "Управление", "Общее"]
+const TABS := ["Графика", "Управление", "Общее"]
 const CONTROLS := [
 	["WASD", "Движение"], ["Пробел", "Прыжок"], ["Ctrl", "Присесть"], ["Shift", "Спринт вперёд"],
 	["Мышь", "Обзор"], ["ПКМ", "Прицеливание"], ["ЛКМ", "Огонь, ремонт или зум бинокля"],
@@ -16,7 +16,6 @@ var apply_graphics: Callable
 var sensitivity_changed: Callable
 var sample: AsterGraphics.BufferSample
 var graphics: AsterGraphicsPanel
-var sound: VBoxContainer
 var sensitivity: HSlider
 var general: HBoxContainer
 var _tabs: Array[Button]
@@ -45,9 +44,8 @@ func _ready() -> void:
 		scroller.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_pages.append(scroller)
 	graphics = AsterSettings.graphics_controls(AsterUI.column(_pages[0]), apply_graphics, sample)
-	sound = AsterSettings.sound_controls(AsterUI.column(_pages[1]), 2)
-	_make_controls(AsterUI.column(_pages[2], 12))
-	general = AsterSettings.barrage_controls(AsterUI.column(_pages[3]))
+	_make_controls(AsterUI.column(_pages[1], 12))
+	general = AsterSettings.barrage_controls(AsterUI.column(_pages[2]))
 	var footer := HBoxContainer.new()
 	body.add_child(footer)
 	var hint := AsterUI.label(footer, "Esc · Назад", 17, AsterUI.MUTED)

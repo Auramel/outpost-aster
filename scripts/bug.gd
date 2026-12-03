@@ -3,7 +3,7 @@ extends CharacterBody3D
 
 signal died(bug: AsterBug)
 
-enum Kind { GROUND, CLIMBER, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER, SUPER_TANK }
+enum Kind { GROUND, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER, SUPER_TANK }
 
 const Zone = AsterDamage.Zone
 
@@ -31,7 +31,6 @@ var killed_by: Node3D
 var _burn_source: Node3D
 var _burn_left := 0.0
 var _burn_tick_left := 0.0
-var climber: bool
 var state: StringName = &"front"
 var wall: AsterStructure
 var _power: float
@@ -57,23 +56,16 @@ var _shell: MeshInstance3D
 var _tail := Node3D.new()
 var _sting: Node3D
 var _phase := 0.0
-var _step_travel := 0.0
-var _step_side := 1.0
 var _flash := 0.0
 var _hit_recoil := Vector3.ZERO
 var _stride_phase := 0.0
 var _stride_weight := 0.0
-var _wing_sounding := false
-var _body_contact := false
-var _hurt_audio_left := 0.0
-var _voice_left := 0.0
 var _death_left := 0.0
 var _fall_time := FALL_TIME
 var _wounds: Array[MeshInstance3D] = []
 var _next_wound := 0
 var _bleed_time := 0.0
 var _drip_timer := 0.0
-var _climb_pitch := 0.0
 var _ground_tilt := Vector2.ZERO
 var _windup_left := 0.0
 var _strike_left := 0.0
@@ -95,13 +87,12 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	_game = game
 	_balance = game.balance
 	kind = enemy_kind
-	climber = kind == Kind.CLIMBER
 	_zone_armor = _balance.bug_armor(kind)
 	_formation_offset = formation_offset
-	max_hp = _balance.climber_hp if climber else _balance.ground_hp
+	max_hp = _balance.ground_hp
 	hp = max_hp
-	_power = _balance.climber_damage if climber else _balance.ground_damage
-	_speed = _balance.climber_speed if climber else _balance.ground_speed
+	_power = _balance.ground_damage
+	_speed = _balance.ground_speed
 	collision_layer = AsterArt.ENEMY
 	collision_mask = AsterArt.SOLID | AsterArt.TANK
 	floor_snap_length = 0.20
@@ -111,8 +102,6 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	_build_shell()
 	_phase = float(get_instance_id() % 37)
 	_stride_phase = fmod(_phase * 0.27, 1.0)
-	_step_travel = randf_range(0.0, 0.58)
-	_voice_left = randf_range(1.9, 12.8)
 	_sight_left = fmod(_phase, 7.0) * 0.018
 
 func _build_hitbox() -> void:
@@ -125,20 +114,17 @@ func _build_hitbox() -> void:
 	add_child(hitbox)
 
 func _build_shell() -> void:
-	_shell = AsterModels.attach(_look, &"bug") if climber else _new_part(_look, &"Body", &"bug")
-	if not climber:
-		_build_jaws()
+	_shell = _new_part(_look, &"Body", &"bug")
+	_build_jaws()
 	_shell.lod_bias = 0.76
 	_tail.position = Vector3(0.0, 0.67, 0.57)
 	_look.add_child(_tail)
-	var tail_model := AsterModels.attach(_tail, &"bug_tail", Vector3.ZERO, Vector3.ONE, false) if climber \
-		else _new_part(_tail, &"Tail", &"bug_tail", Vector3.ZERO, Vector3.ONE, false, &"bug_tail")
+	var tail_model := _new_part(_tail, &"Tail", &"bug_tail", Vector3.ZERO, Vector3.ONE, false, &"bug_tail")
 	tail_model.lod_bias = 0.78
 	_sting = Node3D.new()
 	_sting.position = Vector3(0.0, 0.48, 0.51)
 	_tail.add_child(_sting)
-	var sting_model := AsterModels.attach(_sting, &"bug_sting", Vector3.ZERO, Vector3.ONE, false) if climber \
-		else _new_part(_sting, &"Sting", &"bug_sting", Vector3.ZERO, Vector3.ONE, false, &"bug_sting")
+	var sting_model := _new_part(_sting, &"Sting", &"bug_sting", Vector3.ZERO, Vector3.ONE, false, &"bug_sting")
 	sting_model.lod_bias = 0.78
 	_register_organ(Zone.TAIL, _balance.tail_hp, [tail_model, sting_model])
 	for side: float in [-1.0, 1.0]:
@@ -156,8 +142,7 @@ func _build_shell() -> void:
 			_legs.append(joint)
 			var part := claw_mesh if index == 0 else foot_mesh
 			var module: StringName = [&"Fore", &"Mid", &"Hind"][index]
-			var limb := AsterModels.attach(joint, part, Vector3.ZERO, Vector3.ONE, false) if climber \
-				else _new_part(joint, module, part, Vector3.ZERO, Vector3(side, 1, 1), false, part)
+			var limb := _new_part(joint, module, part, Vector3.ZERO, Vector3(side, 1, 1), false, part)
 			limb.lod_bias = 0.72
 			_register_organ(Zone.LEG, _balance.leg_hp, [limb])
 
@@ -257,22 +242,15 @@ func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP, penetration
 		if glanced:
 			var contact := _shell_contact(hit, normal) if organ == null else hit
 			_game.effects.ricochet(contact, normal)
-			_game.sound.bug_cue(AsterSound.BugCue.ARMOR_HIT, contact, kind, self)
 		else:
 			_flash = 0.16
 			_hit_recoil = -(global_basis.transposed() * normal)
 			if organ == null:
 				_add_wound(hit, normal)
-			if not area_damage:
-				_game.sound.emit_event(&"bug_flesh", hit + normal * 0.06, 1.0, 1.0, Vector3.ZERO, self)
 			_game.bug_fx.spray(hit + normal * 0.036, normal, hp == 0.0)
 	if hp > 0.0 and organ != null and organ.hp > 0.0:
 		_damage_organ(organ, dealt)
-	if hp > 0.0:
-		if not glanced and _hurt_audio_left <= 0.0:
-			_hurt_audio_left = 0.62
-			_game.sound.bug_cue(AsterSound.BugCue.HURT, hit_point(), kind, self)
-	else:
+	if hp <= 0.0:
 		killed_by = source
 		_finish_death()
 	return glanced
@@ -300,7 +278,6 @@ func _damage_organ(organ: Organ, amount: float) -> void:
 	_organ_hit(organ)
 	if organ.hp > 0.0:
 		return
-	_game.sound.emit_event(&"bug_organ", hit_point(), 1.0, 1.0, Vector3.ZERO, self)
 	for visual in organ.visuals:
 		visual.hide()
 	for hitbox in organ.hitboxes:
@@ -324,9 +301,6 @@ func _finish_death() -> void:
 		_fall_time = 1.2
 	_death_left = _fall_time
 	set_physics_process(true)
-	_game.sound.end_motion(AsterSound.emitter_key(self))
-	if kind != Kind.KAMIKAZE:
-		_game.sound.bug_cue(AsterSound.BugCue.DEATH, hit_point(), kind, self)
 	_on_death()
 	died.emit(self)
 
@@ -337,7 +311,6 @@ func begin_carry() -> void:
 	state = &"carried"
 	velocity = Vector3.ZERO
 	wall = null
-	_climb_pitch = 0.0
 
 func release_from_transport(carry_velocity: Vector3, stun: float) -> void:
 	transport = null
@@ -356,24 +329,13 @@ func _add_wound(hit: Vector3, normal: Vector3) -> void:
 	# Keep the decal on the visible body in local space as the actor flinches.
 	var contact := _look.to_local(_shell_contact(hit, normal))
 	var outward := (_look.global_basis.inverse() * normal).normalized()
-	var lift := .017
-	if climber:
-		var local := _look.to_local(hit)
-		var center := Vector3(0, .591, -.64) if local.z < -.40 else Vector3(0, .700, .10)
-		var span := Vector3(.307, .147, .40) if local.z < -.40 else Vector3(.481, .267, .66)
-		var radial := ((local - center) / span).normalized()
-		if radial.is_zero_approx():
-			radial = Vector3.UP
-		contact = center + radial * span
-		outward = (radial / span).normalized()
-		lift = .021
 	if outward.is_zero_approx():
 		outward = Vector3.UP
 	var up := Vector3.RIGHT if absf(outward.y) > 0.92 else Vector3.UP
 	var size := randf_range(0.24, 0.38)
 	patch.transform = Transform3D(
 		Basis.looking_at(-outward, up).rotated(outward, randf_range(-PI, PI)).scaled_local(Vector3.ONE * size),
-		contact + outward * lift)
+		contact + outward * .017)
 	_bleed_time = 1.30
 	_drip_timer = 0.065
 
@@ -418,7 +380,6 @@ func _physics_process(delta: float) -> void:
 		return
 	if _game.lost:
 		return
-	_hurt_audio_left = maxf(0.0, _hurt_audio_left - delta)
 	_tick_burn(delta)
 	if hp <= 0.0:
 		return
@@ -427,25 +388,9 @@ func _physics_process(delta: float) -> void:
 	_strike_left = maxf(0.0, _strike_left - delta)
 	_attack_contact = false
 	_flash = maxf(0.0, _flash - delta)
-	_voice_left -= delta
-	if _voice_left <= 0.0:
-		_voice_left = randf_range(6.3, 15.6)
-		_game.sound.bug_cue(AsterSound.BugCue.CALL, hit_point(), kind, self)
 	_bleed(delta)
 	_update_player_sight(delta)
 	_move(delta)
-	if AsterAudioCatalog.WINGS.has(kind):
-		var flying := is_airborne() and state != &"falling" and (state != &"launch" or velocity.length_squared() > 0.25)
-		if flying != _wing_sounding:
-			_wing_sounding = flying
-			if flying:
-				_game.sound.emit_event(&"wing_lift", hit_point(), 0.75, 1.0, Vector3.ZERO, self)
-			else:
-				_game.sound.end_motion(AsterSound.emitter_key(self))
-		if flying:
-			var rate := clampf(velocity.length() / 20.0, 0.0, 1.0)
-			var approach := 1.22 if state == &"dive" else 1.0
-			_game.sound.motion(AsterAudioCatalog.WINGS[kind], AsterSound.emitter_key(self), hit_point(), (0.50 + rate * 0.60) * approach, (0.88 + rate * 0.23) * approach, velocity)
 	if not _attack_contact:
 		_attack_target = null
 		_windup_left = 0.0
@@ -489,9 +434,6 @@ func _update_fall(delta: float) -> void:
 		velocity.y -= 18.0 * delta
 		move_and_slide()
 	var fall := 1.0 - _death_left / _fall_time
-	if fall > 0.62 and not _body_contact and kind != Kind.KAMIKAZE:
-		_body_contact = true
-		_game.sound.emit_event(&"bug_body", global_position + Vector3.UP * 0.2, 1.35 if is_tank() else 0.72, 1.0, Vector3.ZERO, self)
 	_look.rotation.z = fall * fall * 1.39
 	_look.position.y = -fall * 0.36
 	_tail.rotation.x = move_toward(_tail.rotation.x, 0.48, delta * 2.8)
@@ -503,9 +445,6 @@ func _move(delta: float) -> void:
 	if state == &"transport_fall" or state == &"transport_stun":
 		_land_from_transport(delta)
 		return
-	var step_origin := global_position
-	if state == &"ledge":
-		_climb_pitch = move_toward(_climb_pitch, 0.0, delta * 7.0)
 	if not _engage_player(delta) and not (state == &"inside" and _engage_engineer(delta)):
 		match state:
 			&"incoming":
@@ -516,8 +455,6 @@ func _move(delta: float) -> void:
 				_approach_wall(delta)
 			&"cross":
 				_cross_wall(delta)
-			&"climb":
-				_climb(delta)
 			&"ledge":
 				_ledge(delta)
 			&"drop":
@@ -526,7 +463,6 @@ func _move(delta: float) -> void:
 				_attack_core(delta)
 			&"ramp":
 				_attack_platform(delta)
-	_step_on_surface(step_origin)
 
 func _land_from_transport(delta: float) -> void:
 	if state == &"transport_fall":
@@ -535,7 +471,6 @@ func _land_from_transport(delta: float) -> void:
 		if not is_on_floor():
 			return
 		state = &"transport_stun"
-		_game.sound.emit_event(&"carry_drop", global_position + Vector3.UP * 0.13, 0.67)
 		velocity = Vector3.ZERO
 		return
 	_landing_stun = maxf(0.0, _landing_stun - delta)
@@ -552,25 +487,6 @@ func _resume_ground_assault() -> void:
 			if section != null and not section.is_core:
 				wall = section
 				state = &"ledge"
-
-func _step_on_surface(previous: Vector3) -> void:
-	var climbing := state == &"climb"
-	var on_rampart := climbing or state == &"ledge" or state == &"ramp"
-	if state == &"drop" or (not is_on_floor() and not on_rampart):
-		return
-	var distance := previous.distance_to(global_position)
-	if distance < 0.003:
-		return
-	_step_travel += distance
-	var stride := 0.92 if climber else 0.79
-	if _step_travel < stride:
-		return
-	_step_travel -= stride
-	_step_side = -_step_side
-	var contact := global_position + global_basis.x * (_step_side * 0.33)
-	if climbing:
-		contact -= global_basis.z * 0.44
-	_game.sound.bug_step(contact, on_rampart or global_position.y > AsterTerrain.surface_height(global_position.x, global_position.z) + 0.20, kind, self)
 
 func _follow_entry(delta: float) -> void:
 	var goal := _entry[_entry_index]
@@ -596,11 +512,7 @@ func _choose_wall(inner_only := false) -> AsterStructure:
 		if kind == Kind.SUPER_TANK and section.is_gate and section.gate_open and section.hp > 0.0:
 			cost += 70.0
 		if section.blocking:
-			if climber:
-				var mount: AsterTurret = section.support
-				cost += -3.5 if is_instance_valid(mount) and mount.hp > 0.0 else 3.0
-			else:
-				cost += 7.0 + 3.5 * section.hp / section.max_hp
+			cost += 7.0 + 3.5 * section.hp / section.max_hp
 		if cost < best:
 			best = cost
 			chosen = section
@@ -637,7 +549,7 @@ func _wall_point(depth: float) -> Vector3:
 	return point
 
 func _approach_wall(delta: float) -> void:
-	if not climber and wall.blocking:
+	if wall.blocking:
 		_updated -= delta
 		if _updated <= 0.0:
 			_updated = 0.44
@@ -652,11 +564,9 @@ func _approach_wall(delta: float) -> void:
 		_walk(_wall_waypoint(outside), delta)
 		return
 	if not wall.blocking:
-		if wall.hp > 0.0 and not climber and not wall.gate_open:
+		if wall.hp > 0.0 and not wall.gate_open:
 			_hit(wall)
 		state = &"cross"
-	elif climber:
-		state = &"climb"
 	else:
 		_turn(-wall.outward, delta)
 		_stop(delta)
@@ -676,21 +586,9 @@ func _cross_wall(delta: float) -> void:
 			wall = _choose_wall(true)
 		_updated = 0.0
 		return
-	if not climber and wall.hp > 0.0 and not wall.gate_open and not wall.blocking and global_position.distance_to(wall.global_position) < 1.2:
+	if wall.hp > 0.0 and not wall.gate_open and not wall.blocking and global_position.distance_to(wall.global_position) < 1.2:
 		_hit(wall)
 	_walk(inside, delta)
-
-func _climb(delta: float) -> void:
-	if not wall.blocking:
-		state = &"drop" if global_position.y > 0.2 else &"cross"
-		return
-	var face := _wall_point(0.89)
-	var top := face + Vector3.UP * (wall.ceiling + 0.035)
-	global_position = global_position.move_toward(top, _balance.climb_speed * _leg_speed_factor() * delta)
-	_turn(-wall.outward, delta)
-	_climb_pitch = lerpf(_climb_pitch, PI * 0.46, delta * 9.0)
-	if global_position.distance_to(top) < 0.07:
-		state = &"ledge"
 
 func _ledge(delta: float) -> void:
 	var turret: AsterTurret = wall.support
@@ -703,18 +601,10 @@ func _ledge(delta: float) -> void:
 		inside.z = AsterTerrain.MAIN_WALL_APPROACH
 	global_position = global_position.move_toward(inside, _speed * _leg_speed_factor() * delta)
 	if global_position.distance_to(inside) < 0.10:
-		if wall.is_outwork:
-			var inner := _choose_wall(true)
-			_past_outwork = true
-			if inner.blocking:
-				wall = inner
-				state = &"climb"
-				return
 		state = &"drop"
 
 func _drop(delta: float) -> void:
 	global_position.y = move_toward(global_position.y, 0.035, delta * 6.2)
-	_climb_pitch = move_toward(_climb_pitch, 0.0, delta * 6.0)
 	if global_position.y <= 0.04:
 		if (global_position - wall.global_position).dot(wall.outward) < 0.0:
 			state = &"front" if wall.is_outwork else &"inside"
@@ -723,7 +613,7 @@ func _drop(delta: float) -> void:
 			state = &"approach"
 
 func _attack_core(delta: float) -> void:
-	if not climber and _find_nearby_platform():
+	if _find_nearby_platform():
 		return
 	var core: AsterStructure = _game.core
 	var face := core.global_position + Vector3(clampf(global_position.x - core.global_position.x, -1.8, 1.8), 0, AsterStructure.CORE_HALF.z)
@@ -790,7 +680,7 @@ func _engage_player(delta: float) -> bool:
 		return false
 	offset.y = 0.0
 	var distance := offset.length_squared()
-	var on_platform := state in [&"ramp", &"ledge", &"climb", &"drop"]
+	var on_platform := state in [&"ramp", &"ledge", &"drop"]
 	var reach := _melee_reach()
 	if _player_visible and distance <= reach * reach and _can_see_player(reach + 1.1):
 		_turn(offset, delta)
@@ -806,7 +696,7 @@ func _engage_player(delta: float) -> bool:
 	return true
 
 func _engage_engineer(delta: float) -> bool:
-	if kind != Kind.GROUND and kind != Kind.CLIMBER:
+	if kind != Kind.GROUND:
 		return false
 	var robot: Node3D = _game.closest_support(global_position, ENGINEER_NOTICE_RANGE)
 	if robot == null or absf(robot.global_position.y - global_position.y) > 1.2:
@@ -848,14 +738,6 @@ func _hit(target_node: Node) -> void:
 				local_contact.z = AsterStructure.GATE_PANEL_DEPTH * (0.5 if outside else -0.5)
 			contact = section.to_global(local_contact)
 		var on_player := target_node is AsterPlayer
-		var cue := AsterSound.BugCue.PLAYER_HIT if on_player else AsterSound.BugCue.STRUCTURE_HIT
-		if section != null and (section.is_gate or section.is_core):
-			_game.sound.emit_event(&"impact_metal", contact, 1.0, 1.0, Vector3.ZERO, self)
-		elif target_node is AsterTurret or target_node is AsterAmmoDrone or target_node is AsterEngineer:
-			_game.sound.emit_event(&"impact_metal", contact, 1.0, 1.0, Vector3.ZERO, self)
-		else:
-			_game.sound.bug_cue(cue, contact, kind, self)
-		_game.audio_contact(kind)
 		if not on_player:
 			_game.dust.impact(contact)
 		return
@@ -867,7 +749,6 @@ func _hit(target_node: Node) -> void:
 	_attack_target = target_node
 	_windup_left = WINDUP_TIME
 	_attack = maxf(_balance.bug_attack_period, WINDUP_TIME + STRIKE_TIME)
-	_game.sound.bug_cue(AsterSound.BugCue.WINDUP, hit_point(), kind, self)
 
 func _stop(delta: float) -> void:
 	_walk(global_position, delta)
@@ -936,7 +817,7 @@ func _turn(direction: Vector3, delta: float) -> void:
 		rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), 10.0 * delta)
 
 func _update_pose(delta: float) -> void:
-	var moving := velocity.length_squared() > 0.3 or state == &"climb" or state == &"ledge" or state == &"ramp"
+	var moving := velocity.length_squared() > 0.3 or state == &"ledge" or state == &"ramp"
 	var step := AsterArt.horizontal(get_position_delta()).length() if kind == Kind.GROUND else 0.0
 	if kind == Kind.GROUND:
 		_stride_phase = fmod(_stride_phase + step / 1.36, 1.0)
@@ -950,7 +831,7 @@ func _update_pose(delta: float) -> void:
 	var strike := smoothstep(0.0, 1.0, _strike_left / STRIKE_TIME)
 	var flinch := _flash / 0.16
 	var slope_tilt := Vector2.ZERO
-	if is_on_floor() and state != &"climb" and absf(_climb_pitch) < 0.16:
+	if is_on_floor():
 		var up := global_basis.transposed() * get_floor_normal()
 		slope_tilt = Vector2(atan2(up.z, up.y), -atan2(up.x, up.y)).limit_length(0.59)
 	_ground_tilt = _ground_tilt.lerp(slope_tilt, minf(1.0, delta * 8.5))
@@ -961,7 +842,7 @@ func _update_pose(delta: float) -> void:
 		sway = lerpf(sway, sin(_stride_phase * TAU), _stride_weight)
 	_look.position = Vector3(0.0, heave * _chassis_lift + windup * 0.086,
 		windup * 0.11 - strike * 0.23)
-	_look.rotation.x = _climb_pitch + _ground_tilt.x + windup * 0.19 - strike * 0.28
+	_look.rotation.x = _ground_tilt.x + windup * 0.19 - strike * 0.28
 	_look.rotation.z = _ground_tilt.y + sway * _chassis_lift * 0.87
 	if kind == Kind.GROUND:
 		_look.position += _hit_recoil * flinch * .062

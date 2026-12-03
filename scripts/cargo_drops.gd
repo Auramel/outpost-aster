@@ -114,12 +114,9 @@ func _arrive() -> void:
 	for jet in _jets:
 		jet.hide()
 	_game.dust.impact(_landing)
-	_game.sound.end_motion(AsterSound.emitter_key(self))
-	_game.sound.emit_event(&"cargo_land", _landing)
 
 func _depart(_kind: int, _quantity: int) -> void:
 	_arrive()
-	_game.sound.emit_event(&"drone_load", _unload_at, 1.05, 0.75)
 	_crate.hide()
 	_shipment = null
 	_returning = true
@@ -133,7 +130,6 @@ func tick(delta: float) -> void:
 	if not _warehouse.fleet_ready:
 		for jet in _jets:
 			jet.hide()
-		_game.sound.end_motion(AsterSound.emitter_key(self))
 		return
 	if _returning:
 		var remaining := _warehouse.return_left()
@@ -180,8 +176,6 @@ func _fly(progress: float, inbound: bool, delta: float) -> void:
 	else:
 		var descent := smoothstep(0.0, 1.0, (approach - 0.64) / 0.36)
 		next = overhead.lerp(_landing, descent)
-	var velocity := (next - _courier.global_position) / maxf(delta, 0.001)
-	_game.sound.motion(&"cargo_flight", AsterSound.emitter_key(self), next, 0.78, 0.89 + minf(velocity.length() / 200.0, 0.24), velocity)
 	var movement := AsterArt.horizontal(next - _courier.global_position)
 	var yaw := atan2(-movement.x, -movement.z) if movement.length_squared() > 0.001 else PI
 	_courier.rotation.y = rotate_toward(_courier.rotation.y, yaw, delta * 3.9)

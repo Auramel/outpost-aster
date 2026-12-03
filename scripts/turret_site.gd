@@ -68,8 +68,11 @@ func _update_health() -> void:
 func can_build() -> bool:
 	return not is_instance_valid(wall) or wall.supports_turret()
 
+func can_order() -> bool:
+	return not building and not is_instance_valid(turret) and can_build()
+
 func begin() -> bool:
-	if building or is_instance_valid(turret):
+	if not can_order():
 		return false
 	building = true
 	progress = 0.0

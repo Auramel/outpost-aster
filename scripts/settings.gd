@@ -2,8 +2,6 @@ class_name AsterSettings
 extends RefCounted
 
 const FILE := "user://settings.cfg"
-const AUDIO = preload("res://scripts/audio_mix.gd")
-const DEFAULT_BARRAGE_AUDIO := 0.72
 const DEFAULT_SENSITIVITY := 0.00255
 const MIN_VIEW_DISTANCE := 120
 const MAX_VIEW_DISTANCE := 240
@@ -14,9 +12,6 @@ const DISPLAY_PREVIEW := NodePath("AsterDisplayPreview")
 
 static var config_path := FILE
 static var sensitivity := DEFAULT_SENSITIVITY
-static var volume := 1.0
-static var barrage_audio := DEFAULT_BARRAGE_AUDIO
-static var audio_levels: Array = AUDIO.DEFAULTS.duplicate()
 static var barrage_shake := 0.70
 static var view_distance := DEFAULT_VIEW_DISTANCE
 static var graphics_quality := AsterGraphics.AUTO
@@ -30,10 +25,6 @@ static func load_from_disk() -> void:
 	var config := ConfigFile.new()
 	config.load(config_path)
 	sensitivity = clampf(float(config.get_value("controls", "sensitivity", DEFAULT_SENSITIVITY)), 0.0006, 0.008)
-	volume = _audio_value(config.get_value("audio", "volume", 1.0), 1.0)
-	barrage_audio = _audio_value(config.get_value("audio", "barrage", DEFAULT_BARRAGE_AUDIO), DEFAULT_BARRAGE_AUDIO)
-	for index in AUDIO.KEYS.size():
-		audio_levels[index] = _audio_value(config.get_value("audio", AUDIO.KEYS[index], AUDIO.DEFAULTS[index]), AUDIO.DEFAULTS[index])
 	barrage_shake = clampf(float(config.get_value("display", "barrage_shake", 0.70)), 0.0, 1.0)
 	var legacy := AsterDisplay.Mode.FULLSCREEN if bool(config.get_value("display", "fullscreen", true)) else AsterDisplay.Mode.WINDOWED
 	var saved_mode: Variant = config.get_value("display", "mode", legacy)
@@ -48,16 +39,11 @@ static func load_from_disk() -> void:
 	frame_limit = int(config.get_value("graphics", "frame_limit", 0))
 	if frame_limit not in FRAME_LIMITS:
 		frame_limit = 0
-	apply_volume()
 
 static func save() -> void:
 	var config := ConfigFile.new()
 	config.load(config_path)
 	config.set_value("controls", "sensitivity", sensitivity)
-	config.set_value("audio", "volume", volume)
-	config.set_value("audio", "barrage", barrage_audio)
-	for index in AUDIO.KEYS.size():
-		config.set_value("audio", AUDIO.KEYS[index], audio_levels[index])
 	config.set_value("display", "barrage_shake", barrage_shake)
 	config.set_value("display", "fullscreen", display_mode != AsterDisplay.Mode.WINDOWED)
 	config.set_value("display", "mode", display_mode)
@@ -73,25 +59,6 @@ static func save() -> void:
 		error = DirAccess.rename_absolute(temporary, config_path)
 	if error != OK:
 		push_warning("Не удалось сохранить настройки (%s)" % error_string(error))
-
-static func _audio_value(value: Variant, fallback: float) -> float:
-	if (value is float or value is int) and is_finite(float(value)):
-		return clampf(float(value), 0.0, 1.0)
-	return fallback
-
-static func apply_volume() -> void:
-	AUDIO.ensure()
-	AUDIO.set_level(AUDIO.MASTER, volume)
-	for index in AUDIO.CATEGORIES.size():
-		AUDIO.set_level(AUDIO.CATEGORIES[index], audio_levels[index])
-	AUDIO.set_level(AUDIO.BARRAGE, barrage_audio)
-
-static func reset_audio() -> void:
-	volume = 1.0
-	barrage_audio = DEFAULT_BARRAGE_AUDIO
-	audio_levels = AUDIO.DEFAULTS.duplicate()
-	apply_volume()
-	save()
 
 static func profile() -> Dictionary:
 	return AsterGraphics.profile(graphics_quality, graphics_overrides)
@@ -206,70 +173,6 @@ class DisplayPreview extends ConfirmationDialog:
 			Input.mouse_mode = _mouse
 		queue_free()
 
-static func sound_controls(parent: Control, columns := 3) -> VBoxContainer:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 7)
-	parent.add_child(box)
-	var title := Label.new()
-	title.text = "Звук"
-	title.add_theme_font_size_override(&"font_size", 22)
-	box.add_child(title)
-	var rows := GridContainer.new()
-	rows.columns = columns
-	rows.add_theme_constant_override(&"h_separation", 16)
-	rows.add_theme_constant_override(&"v_separation", 5)
-	box.add_child(rows)
-	var save_delay := Timer.new()
-	save_delay.one_shot = true
-	save_delay.wait_time = 0.24
-	save_delay.timeout.connect(save)
-	box.add_child(save_delay)
-	var sliders: Dictionary = {}
-	sliders[&"volume"] = _barrage_slider(rows, "Общая громкость", volume)
-	sliders[&"volume"].value_changed.connect(func(value: float) -> void:
-		volume = value
-		apply_volume()
-		save_delay.start())
-	for index in AUDIO.KEYS.size():
-		var slider := _barrage_slider(rows, AUDIO.TITLES[index], audio_levels[index])
-		sliders[AUDIO.KEYS[index]] = slider
-		slider.value_changed.connect(func(value: float) -> void:
-			audio_levels[index] = value
-			AUDIO.set_level(AUDIO.CATEGORIES[index], value)
-			save_delay.start())
-	sliders[&"barrage"] = _barrage_slider(rows, "Звук залпа", barrage_audio)
-	sliders[&"barrage"].value_changed.connect(func(value: float) -> void:
-		barrage_audio = value
-		AUDIO.set_level(AUDIO.BARRAGE, value)
-		save_delay.start())
-	box.set_meta(&"audio_sliders", sliders)
-	var actions := HBoxContainer.new()
-	box.add_child(actions)
-	var reset := Button.new()
-	reset.text = "Сбросить звук"
-	reset.pressed.connect(func() -> void:
-		reset_audio()
-		_set_slider_display(sliders[&"volume"], volume)
-		_set_slider_display(sliders[&"barrage"], barrage_audio)
-		for index in AUDIO.KEYS.size():
-			_set_slider_display(sliders[AUDIO.KEYS[index]], audio_levels[index]))
-	actions.add_child(reset)
-	var credits := Button.new()
-	credits.text = "Авторы звука и музыки"
-	actions.add_child(credits)
-	var details := AcceptDialog.new()
-	details.title = credits.text
-	details.min_size = Vector2i(610, 285)
-	details.dialog_text = FileAccess.get_file_as_string("res://assets/audio/CREDITS.txt")
-	box.add_child(details)
-	credits.pressed.connect(details.popup_centered)
-	return box
-
-static func _set_slider_display(slider: HSlider, value: float) -> void:
-	slider.set_value_no_signal(value)
-	var caption: Label = slider.get_meta(&"caption")
-	caption.text = "%s · %d%%" % [slider.accessibility_name, roundi(value * 100.0)]
-
 static func barrage_controls(parent: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
@@ -287,7 +190,6 @@ static func _barrage_slider(row: Container, title: String, initial: float) -> HS
 	column.add_child(caption)
 	var slider := HSlider.new()
 	slider.accessibility_name = title
-	slider.set_meta(&"caption", caption)
 	slider.custom_minimum_size = Vector2(145, 22)
 	slider.max_value = 1.0
 	slider.step = 0.01

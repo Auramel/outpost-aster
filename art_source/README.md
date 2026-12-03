@@ -52,7 +52,7 @@ blender -b -t 4 --python-exit-code 1 --python art_source/fauna/build.py -- \
 
 ### Источники прежних ресурсов
 
-Прежние меши жуков и старые генераторы `build_models.py`, `build_special_beetles.py` и `bake_chitin.py` сохранены. Скалолаз использует прежний комплект. Действующий художественный комплект описан ниже.
+Прежние меши жуков и старые генераторы `build_models.py`, `build_special_beetles.py` и `bake_chitin.py` сохранены. Действующий художественный комплект описан ниже.
 
 В игре используются оригинальные модели glTF из `assets/art/models` и материалы из `assets/art/materials`. Геометрия оружия, базы, турелей и жуков собрана специально для проекта. Импортированные меши используются как визуальные узлы над существующей физикой, а модель каждой турели разделена на основание, поворотный блок и наклоняемое оружие. В Godot включены упрощённые уровни детализации мешей. Для фактур используются карты нормалей, мип-уровни и VRAM-сжатие.
 
@@ -125,21 +125,6 @@ blender -b -t 4 --python-exit-code 1 --python art_source/fauna/build.py -- \
 
 - [Concrete Wall 007](https://polyhaven.com/a/concrete_wall_007), Charlotte Baglioni, Dario Barresi и Rico Cilliers, CC0.
 - [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate), Rob Tuytel, CC0.
-
-## Шаги игрока
-
-Шаги по стали и песку взяты из полевых записей под CC0. Записи разделены на отдельные шаги, сведены в моно и выровнены по громкости.
-
-- [Steps boots on metal surface, RFCaldas](https://freesound.org/people/RFCaldas/sounds/749711/)
-- [Footsteps wearing sneakers walking on sand gravel pathway in the desert, Félix Blume](https://freesound.org/people/felix.blume/sounds/705745/)
-
-## Перезарядка автомата
-
-Щелчок фиксатора, снятие и посадка магазина и движение затвора собраны из коротких фрагментов записей металлических механизмов под CC0. Фрагменты сведены в моно, подрезаны и смешаны с изменением высоты тона.
-
-- [Closing the metal drawer 006, AudioPapkin](https://freesound.org/people/AudioPapkin/sounds/816652/)
-- [Metal Latching_1-2.aif, lucaslara](https://freesound.org/people/lucaslara/sounds/154447/)
-- [Metal_Hatch_Small_Fumble_Close_01, Rudmer_Rotteveel](https://freesound.org/people/Rudmer_Rotteveel/sounds/718442/)
 
 ## Орбитальная доставка
 

@@ -10,7 +10,6 @@ const MIXED_AIR := [Kind.FLYER, Kind.FLYER, Kind.KAMIKAZE, Kind.FLYER, Kind.TRAN
 
 var game: Node
 var directory: String
-var audio_capture: Node
 
 func _initialize() -> void:
 	call_deferred(&"_measure")
@@ -25,7 +24,6 @@ func _measure() -> void:
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 		print("ASTER DISPLAY mode=", root.mode, " size=", root.size, " screen=", AsterDisplay.screen_pixels(AsterDisplay.screen_id(root)))
 	var mixed := "--mixed-beetles" in arguments
-	var capture_audio := arguments.find("--capture-audio")
 	directory = arguments[arguments.find("--capture-dir") + 1] if "--capture-dir" in arguments else OS.get_temp_dir()
 	var quality_option := arguments.find("--graphics")
 	if quality_option >= 0 and quality_option + 1 < arguments.size():
@@ -48,12 +46,6 @@ func _measure() -> void:
 	if max_all or "--max-turrets" in arguments:
 		game.balance.initial_turrets = PackedInt32Array([6, 3, 6, 6])
 	root.add_child(game)
-	if "--mute-audio" in arguments:
-		AsterAudioMix.set_level(AsterAudioMix.MASTER, 0.0)
-	if capture_audio >= 0 and capture_audio + 1 < arguments.size():
-		audio_capture = load("res://tests/audio_capture.gd").new()
-		root.add_child(audio_capture)
-		audio_capture.start(arguments[capture_audio + 1])
 	if max_all or "--max-turrets" in arguments:
 		var families: Array = game.turret_tunings if max_all else [game.turret_tuning]
 		for tuning: AsterTurretTuning in families:
@@ -196,10 +188,6 @@ func _measure() -> void:
 		for gun: AsterDreadnought in game.dreadnoughts:
 			salvos += gun.shots_fired
 		print("ASTER RENDER artillery salvos=", salvos)
-	if audio_capture:
-		audio_capture.stop()
-	print("ASTER MIXER ", JSON.stringify(game.sound.stats), " | output_latency_ms=", AudioServer.get_output_latency() * 1000.0)
-	print("ASTER AUDIO EVENTS ", JSON.stringify(game.sound.event_counts))
 	if "--capture-tuning" in arguments:
 		game.combat_points = 500
 		player.global_position = game.tuning_terminal.global_position + game.tuning_terminal.global_basis.z * 1.9

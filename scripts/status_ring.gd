@@ -5,17 +5,29 @@ var fraction := 0.0
 var value := ""
 var ink := AsterUI.INK
 var text_size := 27
+var _fill_tween: Tween
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func update_value(fill: float, words: String, color := AsterUI.INK) -> void:
+func update_value(fill: float, words: String, color := AsterUI.INK, animate := false) -> void:
 	fill = clampf(fill, 0.0, 1.0)
 	if is_equal_approx(fraction, fill) and value == words and ink == color:
 		return
-	fraction = fill
+	if _fill_tween != null:
+		_fill_tween.kill()
+		_fill_tween = null
 	value = words
 	ink = color
+	if animate and is_inside_tree() and not is_equal_approx(fraction, fill):
+		_fill_tween = create_tween()
+		_fill_tween.tween_method(_set_fraction, fraction, fill, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		queue_redraw()
+	else:
+		_set_fraction(fill)
+
+func _set_fraction(fill: float) -> void:
+	fraction = fill
 	queue_redraw()
 
 func _draw() -> void:
