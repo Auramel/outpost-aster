@@ -62,11 +62,24 @@ godot --headless --editor --path . --import
 godot --headless --path . --script res://tests/turret_art.gd -- --family 3
 ```
 
+## Т‑4 «Бульба»
+
+`turrets/t4_bulba/T4-Bulba.blend` — редактируемый исходник утверждённого комплекта `T4-Bulba-3D.zip` по `references/turrets/T-4.png`. Ранги задаются пользовательскими свойствами объекта «Уровни тюнинга». `T4-variants.glb` содержит все детали комплекта и побайтно совпадает с моделью внутри `T4-Viewer.html`.
+
+Игровой экспорт `assets/art/models/turrets/bulba_t4.glb` объединяет 327 исходных деталей в 32 меша с 71 поверхностью по материалу, подвижному узлу и условию видимости. Девять PBR-материалов и эмиссия сохранены из комплекта. Экспортёр переносит детали в локальные координаты основания, поворотного корпуса и каретки, сохраняет масштаб 0,43 и разворачивает геометрию на 180° вокруг вертикали. Экспорт также сохраняет ось цапф и двенадцать центров передних колец для эффектов. При импорте в Godot включено создание LOD и теневых мешей. Ревизия сверки архивного комплекта `f9f52a7`. Интеграция от 3 декабря 2026 года выполнена на `3a42008ab0c6f96814f9e51b0873a067c07ec6c6`.
+
+```sh
+python3 art_source/turrets/t4_bulba/export_bulba_t4.py \
+  art_source/turrets/t4_bulba/T4-variants.glb assets/art/models/turrets/bulba_t4.glb
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tests/turret_art.gd -- --family 4
+```
+
 ## Пять корабельных семейств турелей
 
 Модели из комплекта Outpost-Aster-Turrets-Codex обновлены 3 декабря 2026 года. Цветные ориентиры лежат в `references/turrets/`, приложенные листы базовой комплектации — в `references/turrets/model-sheets/`. Листы использовались для разбора объёма. Геометрия, разметка и запечённые карты сделаны для «Форпоста Астер». Материалы используют существующий слой Blue Metal Plate (Rob Tuytel, Poly Haven, CC0). [Лицензированный источник микрофактуры](https://polyhaven.com/a/blue_metal_plate).
 
-В действующей игре Т‑1–Т‑3 загружаются из `thresher_v2.glb`, `stinger_zhalo.glb` и `dragonfly_strekoza.glb`. Игровые Т‑4 и Т‑5 используют GLB из `assets/art/models/turrets/fleet/`. Там же хранятся предыдущие корабельные варианты Т‑1–Т‑3.
+В действующей игре Т‑1–Т‑4 загружаются из `thresher_v2.glb`, `stinger_zhalo.glb`, `dragonfly_strekoza.glb` и `bulba_t4.glb`. Игровая Т‑5 использует GLB из `assets/art/models/turrets/fleet/`. Там же хранятся предыдущие корабельные варианты Т‑1–Т‑4.
 
 Исходники Blender 5.3.0 лежат в `art_source/turrets/fleet/`. Коллекция `Editable design` хранит геометрию, модификаторы и материалы. Коллекции `Rank 0`–`Rank 5` в `Assembled baked variants` хранят игровые меши, оси наведения, отката и точки выстрела. Смешанные варианты собираются из деталей разных рангов. Архивные сборки Т‑1 и игровые ресурсы стройки, повреждений и специальных боеприпасов сохранены.
 

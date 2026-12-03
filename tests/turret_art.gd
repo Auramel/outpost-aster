@@ -4,8 +4,10 @@ extends SceneTree
 const Game := preload("res://scenes/outpost.tscn")
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
+const Bulba = AsterTurretTuning.BulbaPath
 const STINGER_BRANCHES := ["penetration", "damage", "range", "ammo"]
 const DRAGONFLY_BRANCHES := ["rate", "damage", "range", "ammo", "stability"]
+const BULBA_BRANCHES := ["pause", "damage", "range", "ammo", "radius", "cluster", "salvo"]
 var _game: Node
 var _camera: Camera3D
 var _failures := 0
@@ -71,6 +73,9 @@ func _exercise(kind: int) -> void:
 		return
 	if kind == Type.DRAGONFLY:
 		await _exercise_dragonfly(mount)
+		return
+	if kind == Type.BULBA:
+		await _exercise_bulba(mount)
 		return
 	var initial := _geometry(mount)
 	_check(initial.size() >= 3, "stock turret has separately mounted shells")
@@ -483,6 +488,241 @@ func _check_dragonfly_fire(mount: AsterTurret) -> void:
 	_check(flash_error < .004 and ballistic_error < .004, "live flashes and ballistic origins follow their respective barrel sequences")
 	print("DRAGONFLY FIRE | %d rounds | flash error %.4f m | ballistic origin error %.4f m" % [shots, flash_error, ballistic_error])
 
+func _exercise_bulba(mount: AsterTurret) -> void:
+	_check(mount._bulba_kit != null and mount.site.turret == mount and mount._base_model.get_parent() == mount
+		and mount.global_position.is_equal_approx(mount.site.global_position), "Bulba sits on its original emplacement")
+	if mount._bulba_kit == null:
+		return
+	var tuning := mount.tuning
+	var pieces := _ranked_pieces(mount, "cluster")
+	var stock := _geometry(mount)
+	_check_bulba_visibility(tuning, pieces)
+	_check_bulba_motion(mount)
+	await _capture(mount, Type.BULBA, "stock")
+
+	for target: Array in [[2, 3, 1, 2, 4, 0, 1], [4, 4, 2, 3, 4, 1, 2], [5, 5, 5, 5, 5, 1, 2]]:
+		for path in range(tuning.path_count()):
+			while tuning.upgrade_level(path) < target[path]:
+				var rank := tuning.upgrade_level(path) + 1
+				var label := "%s rank %d" % [BULBA_BRANCHES[path], rank]
+				if (path == Bulba.BLAST_RADIUS and rank == 1) or path == Bulba.SPECIAL_AMMO:
+					if not tuning.queue_upgrade(path):
+						_check(false, "Bulba queues " + label)
+						return
+					var duration := tuning.upgrade_time(path)
+					tuning.advance_upgrades(duration * .5)
+					_check_bulba_visibility(tuning, pieces)
+					tuning.advance_upgrades(duration)
+				elif not tuning.apply_upgrade(path):
+					_check(false, "Bulba installs " + label)
+					return
+				_check(tuning.upgrade_level(path) == rank, "Bulba installs " + label)
+				_check_bulba_visibility(tuning, pieces)
+		if target[Bulba.SALVO_SIZE] == 1:
+			await _capture(mount, Type.BULBA, "mixed-standard")
+		elif target[Bulba.SALVO_PAUSE] == 4:
+			await _capture(mount, Type.BULBA, "mixed-cluster")
+
+	var left := mount._visual_carriage.get_node_or_null(^"up_salvo_1_carriage") as MeshInstance3D
+	var right := mount._visual_carriage.get_node_or_null(^"up_salvo_2_carriage") as MeshInstance3D
+	_check(left != null and right != null and left.position.x + left.get_aabb().get_center().x > 0.0
+		and right.position.x + right.get_aabb().get_center().x < 0.0, "Bulba adds the left block first and the right block second")
+	var marking := false
+	for cassette: MeshInstance3D in pieces.get("rank_cluster_1", []):
+		for surface in range(cassette.mesh.get_surface_count()):
+			var finish := cassette.mesh.surface_get_material(surface) as StandardMaterial3D
+			marking = marking or (finish != null and "CLST" in finish.resource_name and finish.emission_enabled)
+	_check(marking, "the cluster cassette has its emissive CLST marking")
+	_check_bulba_motion(mount)
+	await _capture(mount, Type.BULBA, "max")
+	await _check_bulba_fire(mount)
+
+	var upgraded := _geometry(mount)
+	mount.damage(mount.max_hp * .25, mount.max_hp)
+	_check(is_equal_approx(mount.hp, mount.max_hp * .75) and upgraded == _geometry(mount),
+		"damage leaves Bulba's intact assembly and installed parts visible")
+	mount.damage(mount.max_hp * 2.0, mount.max_hp)
+	_check(mount._wreck.is_visible_in_tree() and not mount._head.is_visible_in_tree()
+		and not mount._base_model.is_visible_in_tree(), "Bulba wreck replaces the moving assembly and base")
+	_check(mount.site.repair(mount.max_hp) and mount._base_model.is_visible_in_tree()
+		and not mount._wreck.is_visible_in_tree(), "repair through the original emplacement restores Bulba")
+	mount._refresh_visual()
+	_check_bulba_visibility(tuning, pieces)
+	_check(upgraded == _geometry(mount), "repair restores the fully upgraded assembly and CLST cassette")
+	print("TURRET T-4 | %d stock meshes | %d upgraded meshes | 28 rank transitions" % [stock.size(), upgraded.size()])
+
+func _check_bulba_visibility(tuning: AsterTurretTuning, pieces: Dictionary[String, Array]) -> void:
+	var ranks: Array[int] = []
+	var expected := {"fixed": true}
+	for path in range(tuning.path_count()):
+		var rank := tuning.upgrade_level(path)
+		ranks.append(rank)
+		if path == Bulba.SPECIAL_AMMO:
+			expected["rank_cluster_0"] = rank == 0
+			expected["rank_cluster_1"] = rank == 1
+		else:
+			for index in range(1, tuning.level_cap(path) + 1):
+				expected["up_%s_%d" % [BULBA_BRANCHES[path], index]] = index <= rank
+	var errors: Array[String] = []
+	for group: String in expected:
+		if not pieces.has(group):
+			errors.append(group + " is missing")
+			continue
+		for visual: MeshInstance3D in pieces[group]:
+			if visual.is_visible_in_tree() != expected[group]:
+				errors.append(String(visual.name))
+	_check(errors.is_empty() and tuning.stat(Bulba.SALVO_SIZE) == 3.0 + ranks[Bulba.SALVO_SIZE],
+		"Bulba visibility and salvo size at %s: %s" % [ranks, errors])
+
+func _bulba_rim_centers(mount: AsterTurret, markers: Array[Marker3D]) -> Array[Vector3]:
+	var carriage := mount._visual_carriage
+	var vertices := PackedVector3Array()
+	for piece: MeshInstance3D in carriage.find_children("*", "MeshInstance3D", true, false):
+		if not piece.is_visible_in_tree():
+			continue
+		var transform := carriage.global_transform.affine_inverse() * piece.global_transform
+		for surface in range(piece.mesh.get_surface_count()):
+			var finish := piece.mesh.surface_get_material(surface)
+			if finish == null or "Сатинированный сплав" not in finish.resource_name:
+				continue
+			for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				vertices.append(transform * vertex)
+	var centres: Array[Vector3] = []
+	var radius := markers[0].position.distance_to(markers[2].position) * .49
+	for marker in markers:
+		var center := marker.position
+		var vertices_near_rim := PackedVector3Array()
+		var front := INF
+		for vertex in vertices:
+			if Vector2(vertex.x - center.x, vertex.y - center.y).length() < radius and absf(vertex.z - center.z) < .02:
+				vertices_near_rim.append(vertex)
+				front = minf(front, vertex.z)
+		var low := Vector3(INF, INF, front)
+		var high := Vector3(-INF, -INF, front)
+		for vertex in vertices_near_rim:
+			if vertex.z <= front + .001:
+				low.x = minf(low.x, vertex.x)
+				low.y = minf(low.y, vertex.y)
+				high.x = maxf(high.x, vertex.x)
+				high.y = maxf(high.y, vertex.y)
+		if vertices_near_rim.is_empty():
+			return []
+		centres.append((low + high) * .5)
+	return centres
+
+func _check_bulba_motion(mount: AsterTurret) -> void:
+	var markers: Array[Marker3D] = []
+	var carriage := mount._visual_carriage
+	for shot in range(12):
+		var side := 1.0 if shot % 2 == 0 else -1.0
+		var marker := mount._bulba_kit.muzzle(side, shot / 2)
+		if marker != null and marker.get_parent() == carriage and marker not in markers:
+			markers.append(marker)
+	_check(markers.size() == 12 and carriage.get_parent() == mount._visual_elevation
+		and mount._visual_elevation.get_parent() == mount._head, "Bulba has twelve individual muzzle markers on its pitching carriage")
+	if markers.size() != 12:
+		return
+	var rims := _bulba_rim_centers(mount, markers)
+	_check(rims.size() == 12, "both Bulba cassettes have six open rims at the muzzle plane")
+	if rims.size() != 12:
+		return
+	var previous_yaw := mount._head.rotation.y
+	var previous_pitch := mount._elevation.rotation.x
+	var previous_shots := mount.shots_fired
+	var maximum_error := 0.0
+	var poses := 0
+	for yaw: float in [0.0, PI * .5, PI, PI * 1.5]:
+		mount._head.rotation.y = yaw
+		for pitch: float in [0.0, 30.0, 45.0, 56.0, 70.0, 85.0, 90.0]:
+			mount._set_elevation(deg_to_rad(pitch))
+			for travel: float in [0.0, .13, .21]:
+				mount._pose_recoil(mount._carriage, travel)
+				mount._pose_recoil(carriage, travel)
+				for shot in range(rims.size()):
+					mount.shots_fired = shot
+					var side := 1.0 if shot % 2 == 0 else -1.0
+					var flash := mount._carriage.to_global(mount._visual_muzzle(side))
+					maximum_error = maxf(maximum_error, flash.distance_to(carriage.to_global(rims[shot])))
+					poses += 1
+	_check(maximum_error < .004, "Bulba flash origins match all twelve visible rims, error %.4f m" % maximum_error)
+	print("BULBA MOTION | %d muzzle poses | rim error %.4f m" % [poses, maximum_error])
+	mount._head.rotation.y = previous_yaw
+	mount._set_elevation(previous_pitch)
+	mount._pose_recoil(mount._carriage, mount._kick)
+	mount._pose_recoil(carriage, mount._kick)
+	mount.shots_fired = previous_shots
+
+func _check_bulba_fire(mount: AsterTurret) -> void:
+	var daylight: AsterDaylight = _game.daylight
+	var storm := daylight.storm_strength
+	daylight.storm_strength = 0.0
+	var start_yaw := mount._head.rotation.y
+	var start_pitch := mount._elevation.rotation.x
+	var start_visual_pitch := mount._visual_elevation.rotation.x
+	var x := mount.global_position.x - 22.0
+	var z := AsterTerrain.FRONT_APPROACH_Z + 66.0
+	var target: AsterBug = _game.assault.spawn_enemy(Vector3(x, AsterTerrain.surface_height(x, z), z))
+	target.set_physics_process(false)
+	target.hp = 10000.0
+	for turret: AsterTurret in _game.turrets:
+		turret.rounds = 0
+	mount.rounds = 7
+	var pause := mount.tuning.stat(Bulba.SALVO_PAUSE)
+	_game.assault.set_physics_process(false)
+	_game.ammo_fleet.process_mode = Node.PROCESS_MODE_DISABLED
+	_game.process_mode = Node.PROCESS_MODE_INHERIT
+	var shots := 0
+	var flash_error := 0.0
+	var ballistic_error := 0.0
+	var valid_payload := true
+	var complete_salvo := false
+	var first_salvo_end := -1
+	var second_salvo_start := -1
+	for frame in range(960):
+		var pre_kick := maxf(0.0, mount._kick - 2.6 / Engine.physics_ticks_per_second)
+		await physics_frame
+		if mount.shots_fired == shots:
+			continue
+		var side := 1.0 if shots % 2 == 0 else -1.0
+		var cell := (shots / 2) % 6
+		var marker := mount._bulba_kit.muzzle(side, cell)
+		var original_muzzle := Vector3(side * .61 + (.12 if cell % 2 == 0 else -.12), .37 - .24 * float(cell / 2), -.79)
+		mount._pose_recoil(mount._carriage, pre_kick)
+		mount._pose_recoil(mount._visual_carriage, pre_kick)
+		var origin := mount._carriage.to_global(original_muzzle)
+		var visual_origin := marker.global_position
+		mount._pose_recoil(mount._carriage, mount._kick)
+		mount._pose_recoil(mount._visual_carriage, mount._kick)
+		var rocket: AsterBallistics.Round = _game.ballistics._rounds.back()
+		var effects: AsterEffects = _game.effects
+		var flash := effects._muzzles[posmod(effects._next - 1, AsterEffects.COUNT)]
+		flash_error = maxf(flash_error, flash.global_position.distance_to(visual_origin + rocket.direction * .16))
+		ballistic_error = maxf(ballistic_error, rocket.position.distance_to(origin))
+		valid_payload = valid_payload and rocket.source == mount and rocket.payload == AsterTurretTuning.Payload.CLUSTER \
+			and is_equal_approx(rocket.blast_radius, mount.tuning.rocket_radius())
+		shots = mount.shots_fired
+		if shots == 5:
+			complete_salvo = mount.rounds == 2 and is_equal_approx(mount._shot_timer, pause)
+			first_salvo_end = frame
+		elif shots == 6:
+			second_salvo_start = frame
+		elif shots == 7:
+			break
+	_game.process_mode = Node.PROCESS_MODE_DISABLED
+	daylight.storm_strength = storm
+	var yaw_change := absf(angle_difference(start_yaw, mount._head.rotation.y))
+	var pitch_change := absf(start_pitch - mount._elevation.rotation.x)
+	var visual_pitch_change := absf(start_visual_pitch - mount._visual_elevation.rotation.x)
+	_check(yaw_change > .1 and pitch_change > .025 and visual_pitch_change > .005,
+		"Bulba yaws and elevates while tracking a ground target in the game scene")
+	_check(complete_salvo and shots == 7 and mount.rounds == 0 and valid_payload
+		and second_salvo_start - first_salvo_end >= floori(pause * Engine.physics_ticks_per_second),
+		"Bulba fires a complete five-rocket salvo and a partial two-rocket salvo with the post-launch pause")
+	_check(flash_error < .004 and ballistic_error < .004, "live Bulba flashes follow their rims and rockets retain their original origins")
+	print("BULBA FIRE | %d rounds | yaw %.1f° | pitch %.1f° | visual pitch %.1f° | flash error %.4f m | ballistic origin error %.4f m" %
+		[shots, rad_to_deg(yaw_change), rad_to_deg(pitch_change), rad_to_deg(visual_pitch_change), flash_error, ballistic_error])
+	target.queue_free()
+
 func _check_thresher(mount: AsterTurret) -> void:
 	var left: MeshInstance3D = mount._barrels[0]
 	var right: MeshInstance3D = mount._barrels[1]
@@ -542,6 +782,9 @@ func _capture(mount: Node3D, kind: int, state: String) -> void:
 	if kind == Type.DRAGONFLY:
 		await _capture_dragonfly(mount, state)
 		return
+	if kind == Type.BULBA:
+		await _capture_bulba(mount, state)
+		return
 	var scale := 2.25 if kind == Type.DREADNOUGHT else 1.0
 	var facing := Vector3.BACK if kind == Type.DREADNOUGHT else (mount as AsterTurret).facing
 	var center := mount.global_position + Vector3.UP * 0.88 * scale + facing * 0.42
@@ -581,6 +824,24 @@ func _capture_dragonfly(mount: AsterTurret, state: String) -> void:
 	for view: String in cameras:
 		_camera.look_at_from_position(center + cameras[view], center)
 		await _save_capture("t3-%s-%s.png" % [state, view])
+
+func _capture_bulba(mount: AsterTurret, state: String) -> void:
+	var facing := mount.facing
+	var side := Vector3.UP.cross(facing).normalized()
+	var center := mount.global_position + Vector3.UP * .80
+	var cameras := {
+		"front": facing * 4.0 + Vector3.UP * 1.67,
+		"three-quarter": facing * 2.98 + side * 3.02 + Vector3.UP * 1.88,
+		"rear": facing * -3.76 + side * .24 + Vector3.UP * 1.65,
+	}
+	var prior_fov := _camera.fov
+	_camera.fov = 36.0
+	for view: String in cameras:
+		if state.begins_with("mixed") and view == "front":
+			continue
+		_camera.look_at_from_position(center + cameras[view], center)
+		await _save_capture("t4-%s-%s.png" % [state, view])
+	_camera.fov = prior_fov
 
 func _save_capture(name: String) -> void:
 	for frame in range(3):

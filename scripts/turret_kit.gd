@@ -6,7 +6,6 @@ const DRONE_PAD := Vector3(0.74, 0.46, -1.04)
 const KIND := AsterTurretTuning.Type.THRESHER
 const Path = AsterTurretTuning.Path
 const BRANCHES := ["rate", "damage", "range", "ammo", "stability", "incendiary"]
-const PAYLOAD_MARKS := ["", "INC", "AP", "FRAG", "CLST"]
 const CARRIAGE_CLEARANCE := 0.1705
 
 var _ranked: Dictionary[int, Array] = {}
@@ -44,16 +43,6 @@ func setup(head: Node3D, mount: Node3D, base: MeshInstance3D, elevation: Node3D,
 	_dock = AsterTurretMeshes.attach(mount, KIND, &"thresher_dock", DRONE_PAD)
 	_dock.hide()
 	set_loaded(true, 1.0)
-
-static func mark_cartridge(crate: Node3D, payload: AsterTurretTuning.Payload, progress: float) -> void:
-	var label := crate.get_node_or_null(^"AmmoMark") as Label3D
-	if label == null:
-		label = AsterArt.lettering(crate, PAYLOAD_MARKS[payload], Vector3(0, 0.062, 0.280), 32, AsterTurretTuning.PAYLOAD_COLORS[payload])
-		label.name = "AmmoMark"
-		label.pixel_size = 0.0019
-		label.outline_size = 3
-		label.outline_modulate = Color("#15171a")
-	label.modulate.a = clampf(progress, 0.0, 1.0)
 
 func set_loaded(loaded: bool, fraction: float) -> void:
 	_mounted_box.visible = loaded

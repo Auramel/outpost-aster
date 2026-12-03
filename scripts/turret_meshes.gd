@@ -6,12 +6,14 @@ const DETAIL_DIRECTORY := "res://assets/art/materials/fleet"
 const THRESHER_V2 := "res://assets/art/models/turrets/thresher_v2.glb"
 const STINGER_ZHALO := "res://assets/art/models/turrets/stinger_zhalo.glb"
 const DRAGONFLY_STREKOZA := "res://assets/art/models/turrets/dragonfly_strekoza.glb"
+const BULBA_T4 := "res://assets/art/models/turrets/bulba_t4.glb"
 const FILES := ["thresher_naval", "stinger", "dragonfly", "bulba", "dreadnought"]
 const FLEET := ["thresher", "stinger", "dragonfly", "bulba", "dreadnought"]
 const THRESHER_SERVICE := ["thresher_dock", "thresher_wreck", "turret_damage_light", "turret_damage_heavy"]
 static var _families: Dictionary[int, Dictionary] = {}
 static var _service_parts: Dictionary[int, Dictionary] = {}
 static var _dragonfly_muzzles: Dictionary[StringName, Vector3] = {}
+static var _bulba_markers: Dictionary[StringName, Vector3] = {}
 
 static func _load_meshes(path: String, allowed: Array = []) -> Dictionary:
 	var scene := (load(path) as PackedScene).instantiate()
@@ -23,6 +25,10 @@ static func _load_meshes(path: String, allowed: Array = []) -> Dictionary:
 	if path == DRAGONFLY_STREKOZA:
 		for marker: Node3D in scene.find_children("muzzle_*", "Node3D", true, false):
 			_dragonfly_muzzles[marker.name] = marker.position
+	elif path == BULBA_T4:
+		for marker: Node3D in scene.find_children("muzzle_*", "Node3D", true, false):
+			_bulba_markers[marker.name] = marker.position
+		_bulba_markers[&"pitch_pivot"] = (scene.get_node(^"pitch_pivot") as Node3D).position
 	scene.free()
 	return meshes
 
@@ -70,6 +76,8 @@ static func _family_meshes(kind: int) -> Dictionary:
 				_families[kind] = _load_meshes(STINGER_ZHALO)
 			AsterTurretTuning.Type.DRAGONFLY:
 				_families[kind] = _load_meshes(DRAGONFLY_STREKOZA)
+			AsterTurretTuning.Type.BULBA:
+				_families[kind] = _load_meshes(BULBA_T4)
 			_:
 				_families[kind] = _load_fleet(kind)
 	return _families[kind]
@@ -85,6 +93,12 @@ static func dragonfly_parts() -> Array:
 
 static func dragonfly_muzzle(name: StringName) -> Vector3:
 	return _dragonfly_muzzles[name]
+
+static func bulba_parts() -> Array:
+	return _family_meshes(AsterTurretTuning.Type.BULBA).keys()
+
+static func bulba_marker(name: StringName) -> Vector3:
+	return _bulba_markers[name]
 
 static func get_mesh(kind: int, part: StringName) -> Mesh:
 	var family := _family_meshes(kind)

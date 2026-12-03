@@ -1755,11 +1755,12 @@ func _specialist_upgrade_paths() -> void:
 		and values[2].text == "5" and salvo_card.caption.text == "Ракет в залпе (шт.)" and panel.card_for(rockets, Bulba.SPECIAL_AMMO).get_index() > salvo_card.get_index(),
 		"the Bulba panel shows six tuning paths with current, next and max figures followed by cluster ammunition")
 	var salvo_progresses := _buy_and_finish(rockets, Bulba.SALVO_SIZE)
-	var rack := bulba._salvo_sequencers
-	salvo_progresses = salvo_progresses and rack[0].visible and not rack[1].visible
+	var left_block := bulba._visual_carriage.get_node(^"up_salvo_1_carriage") as MeshInstance3D
+	var right_block := bulba._visual_carriage.get_node(^"up_salvo_2_carriage") as MeshInstance3D
+	salvo_progresses = salvo_progresses and left_block.visible and not right_block.visible
 	salvo_progresses = salvo_progresses and _buy_and_finish(rockets, Bulba.SALVO_SIZE)
 	panel.refresh()
-	_expect(salvo_progresses and rack[1].visible and salvo_card.button.disabled and values[1].text == "—"
+	_expect(salvo_progresses and right_block.visible and salvo_card.button.disabled and values[1].text == "—"
 		and values[0].text == "5", "each Bulba rack rank adds one rocket, with a cap of five")
 	var default_pause := rockets.stat(Bulba.SALVO_PAUSE)
 	var default_radius := rockets.rocket_radius()
@@ -1768,7 +1769,8 @@ func _specialist_upgrade_paths() -> void:
 			_buy_and_finish(rockets, path)
 	var pause := rockets.stat(Bulba.SALVO_PAUSE)
 	var radius := rockets.rocket_radius()
-	_expect(pause < default_pause and radius > default_radius and "_r5" in bulba._specialist_parts[Bulba.BLAST_RADIUS].mesh.resource_name,
+	var base_rank := bulba._base_model.get_node(^"up_radius_5_base") as MeshInstance3D
+	_expect(pause < default_pause and radius > default_radius and base_rank.visible,
 		"Bulba cooldown and blast upgrades improve their own stats and install visible components")
 	panel.select_armory(Type.DREADNOUGHT)
 	_expect(panel._cards.size() == 4,

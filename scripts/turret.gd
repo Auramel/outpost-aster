@@ -11,6 +11,7 @@ const DRAGONFLY_MUZZLE := Vector3(0.72, 0.12, -1.69)
 const DRAGONFLY_VISUAL_PIVOT := Vector3(0, -0.16484, 0.06996)
 const DRAGONFLY_VISUAL_SLIDE := 0.34
 const BULBA_MUZZLE := Vector3(0.61, 0.37, -0.79)
+const BULBA_VISUAL_RECOIL := 0.076
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
 const Bulba = AsterTurretTuning.BulbaPath
@@ -18,7 +19,7 @@ const MODEL_PARTS := [
 	[&"turret_base", &"turret_head", &"thresher_mount", &"thresher_cartridge", &"thresher_wreck"],
 	[&"fixed_base", &"fixed_head", &"fixed_carriage", &"rank_ap_0_magazine", &"stinger_wreck"],
 	[&"fixed_base", &"fixed_head", &"fixed_left", &"rank_frag_0_magazine", &"dragonfly_wreck"],
-	[&"bulba_base", &"bulba_head", &"bulba_pods", &"bulba_cartridge", &"bulba_wreck"],
+	[&"fixed_base", &"fixed_head", &"fixed_carriage", &"rank_cluster_0_magazine", &"bulba_wreck"],
 ]
 const HEAD_HEIGHTS := [0.79, 0.97, 1.04, 0.97]
 const REST_ELEVATIONS := [0.0, 0.0, 15.0, 56.0]
@@ -48,12 +49,9 @@ var _visual_carriage: Node3D
 var _kit: AsterTurretKit
 var _stinger_kit: AsterStingerKit
 var _dragonfly_kit: AsterDragonflyKit
-var _cartridge: MeshInstance3D
+var _bulba_kit: AsterBulbaKit
 var _stinger_magazine: Node3D
 var _stinger_muzzle: Node3D
-var _special_magazine: MeshInstance3D
-var _salvo_sequencers: Array[Node3D] = []
-var _specialist_parts: Array[MeshInstance3D] = []
 var _base_model: MeshInstance3D
 var _kick := 0.0
 var _barrels: Array[MeshInstance3D] = []
@@ -99,7 +97,7 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 	var parts: Array = MODEL_PARTS[tuning.type]
 	_elevation.add_child(_carriage)
 	_base_model = AsterTurretMeshes.attach(self, tuning.type, parts[0])
-	var head_model := AsterTurretMeshes.attach(_head, tuning.type, parts[1])
+	AsterTurretMeshes.attach(_head, tuning.type, parts[1])
 	if tuning.type == Type.THRESHER:
 		_base_model.rotation.y = _head.rotation.y
 		_setup_visual_pivots(THRESHER_VISUAL_PIVOT)
@@ -130,13 +128,12 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 		_setup_visual_pivots(DRAGONFLY_VISUAL_PIVOT)
 		_dragonfly_kit = AsterDragonflyKit.new()
 		_dragonfly_kit.setup(_base_model, _head, _visual_carriage)
-	else:
-		var weapon := AsterTurretMeshes.attach(_carriage, tuning.type, parts[2])
-		var family: String = AsterTurretMeshes.FLEET[tuning.type]
-		var optic := AsterTurretMeshes.attach(_head, tuning.type, StringName(family + "_optic"))
-		_cartridge = AsterTurretMeshes.attach(_head, tuning.type, StringName(family + "_supply"),
-			Vector3(0, 0.02, 0.74))
-		_specialist_parts.assign([head_model, weapon, optic, _cartridge, _base_model])
+	elif tuning.type == Type.BULBA:
+		_base_model.rotation.y = _head.rotation.y
+		_setup_visual_pivots(AsterTurretMeshes.bulba_marker(&"pitch_pivot"))
+		_bulba_kit = AsterBulbaKit.new()
+		_bulba_kit.setup(_base_model, _head, _visual_carriage)
+		_set_elevation(_elevation.rotation.x)
 	if tuning.type != Type.THRESHER:
 		AsterArt.collider(self, Vector3(1.86, 1.71, 1.72), Vector3(0, 0.85, 0), AsterArt.TARGET, self, true)
 		if not is_instance_valid(wall) and position.y < 1.0:
@@ -151,6 +148,10 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 		tuning.upgraded.connect(_dragonfly_kit.update_rank)
 		for path in range(tuning.path_count()):
 			_dragonfly_kit.update_rank(path, tuning.upgrade_level(path))
+	elif _bulba_kit != null:
+		tuning.upgraded.connect(_bulba_kit.update_rank)
+		for path in range(tuning.path_count()):
+			_bulba_kit.update_rank(path, tuning.upgrade_level(path))
 	else:
 		tuning.visual_rank_changed.connect(_show_upgrade)
 		for path in range(tuning.path_count()):
@@ -177,34 +178,9 @@ func _show_stinger_upgrade(_path: int, _level: int) -> void:
 	_stinger_kit.update_ranks(tuning)
 
 func _show_upgrade(path: int, rank: float) -> void:
-	if _kit != null:
-		_kit.update_rank(path, rank, tuning.level_cap(path))
-		if path == Path.CAPACITY:
-			_kit.set_loaded(has_box, float(rounds) / capacity())
-	elif path == Path.SPECIAL_AMMO:
-		var payload: AsterTurretTuning.Payload = AsterTurretTuning.SPECIAL_PAYLOADS[tuning.type]
-		if _special_magazine == null:
-			var name := StringName(AsterTurretMeshes.FILES[tuning.type] + "_payload")
-			_special_magazine = AsterTurretMeshes.attach(_cartridge, tuning.type, name)
-		AsterTuning.reveal_piece(_special_magazine, rank)
-		AsterTurretKit.mark_cartridge(_cartridge, payload, rank)
-	elif tuning.type == Type.BULBA and path == Bulba.SALVO_SIZE:
-		_show_salvo_sequencers(rank)
-	elif path < _specialist_parts.size():
-		var piece := _specialist_parts[path]
-		AsterTurretMeshes.set_rank(piece, tuning.type, floori(rank))
-
-func _show_salvo_sequencers(rank: float) -> void:
-	if _salvo_sequencers.is_empty():
-		for side: float in [-1, 1]:
-			var sequencer := Node3D.new()
-			sequencer.position = Vector3(side * 0.61, 0.43, 0.43)
-			_carriage.add_child(sequencer)
-			AsterArt.box(sequencer, Vector3(0.24, 0.085, 0.19), Vector3.ZERO, AsterArt.DARK)
-			AsterArt.box(sequencer, Vector3(0.13, 0.023, 0.11), Vector3(0, 0.052, 0), AsterArt.AMBER, true)
-			_salvo_sequencers.append(sequencer)
-	for index in range(_salvo_sequencers.size()):
-		AsterTuning.reveal_piece(_salvo_sequencers[index], rank - index)
+	_kit.update_rank(path, rank, tuning.level_cap(path))
+	if path == Path.CAPACITY:
+		_kit.set_loaded(has_box, float(rounds) / capacity())
 
 func capacity() -> int:
 	return roundi(tuning.stat(AsterTurretTuning.Path.CAPACITY))
@@ -301,8 +277,6 @@ func _refresh_visual() -> void:
 		_damage_heavy.visible = hp < max_hp * 0.46
 	elif _stinger_magazine != null:
 		_stinger_magazine.visible = has_box
-	elif _cartridge != null:
-		_cartridge.visible = has_box
 
 func tick(delta: float, enemies: Array) -> void:
 	_shot_timer = maxf(-delta, _shot_timer - delta)
@@ -388,7 +362,13 @@ func _set_elevation(pitch: float) -> void:
 	_elevation.rotation.x = pitch
 	if _visual_elevation != null:
 		_visual_elevation.rotation.x = pitch
-		if _dragonfly_kit != null:
+		if _bulba_kit != null:
+			# The hinge guides lift the casings over the shoulder of the turntable.
+			var angle := lerpf(11.0, 24.0, smoothstep(deg_to_rad(8.0), deg_to_rad(90.0), pitch))
+			var lift := 0.004 + maxf(0.0, angle - 15.0) * 0.007
+			_visual_elevation.position.y = AsterTurretMeshes.bulba_marker(&"pitch_pivot").y + lift
+			_visual_elevation.rotation.x = deg_to_rad(angle)
+		if _dragonfly_kit != null or _bulba_kit != null:
 			_pose_recoil(_visual_carriage, _kick)
 	if _kit != null:
 		_kit.set_pitch(pitch)
@@ -402,6 +382,8 @@ func _pose_recoil(pivot: Node3D, travel: float) -> void:
 		var rise := clampf(inverse_lerp(rest, deg_to_rad(35.0), pitch), 0.0, 1.0)
 		slide = DRAGONFLY_VISUAL_SLIDE * rise * (2.0 - rise)
 		travel *= lerpf(1.0, 0.15, smoothstep(deg_to_rad(4.0), rest, pitch))
+	elif _bulba_kit != null and pivot == _visual_carriage:
+		travel *= BULBA_VISUAL_RECOIL
 	pivot.position.z = travel - slide
 	pivot.rotation.x = travel * 0.56
 
@@ -436,7 +418,7 @@ func _record_shot(steadiness: float, recoil: float) -> void:
 	shots_fired += 1
 	_kick = minf(_kick + recoil * steadiness, 0.21)
 	_pose_recoil(_carriage, _kick)
-	if _dragonfly_kit != null:
+	if _dragonfly_kit != null or _bulba_kit != null:
 		_pose_recoil(_visual_carriage, _kick)
 
 func _muzzle(side: float) -> Vector3:
@@ -469,7 +451,7 @@ func _visual_muzzle(side: float) -> Vector3:
 			return _carriage.to_local(_dragonfly_kit.muzzle(side, upper).global_position)
 		Type.BULBA:
 			var cell := (shots_fired / 2) % 6
-			return Vector3(side * BULBA_MUZZLE.x + 0.208 * (cell % 3 - 1), 0.132 + (0.121 if cell >= 3 else -0.121), BULBA_MUZZLE.z)
+			return _carriage.to_local(_bulba_kit.muzzle(side, cell).global_position)
 	return STINGER_MUZZLE
 
 func _clear_shot_path(world: World3D, pivot: Vector3, tip: Vector3, point: Vector3) -> bool:
