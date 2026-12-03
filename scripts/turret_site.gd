@@ -39,7 +39,7 @@ func setup(balance: AsterBalance, kind: AsterTurretTuning.Type, number: int, ind
 	if is_instance_valid(wall):
 		wall.destroyed.connect(_support_lost)
 	_frame = Node3D.new()
-	if type == Type.THRESHER or type == Type.STINGER:
+	if type in [Type.THRESHER, Type.STINGER, Type.DRAGONFLY]:
 		var facing := wall.outward if is_instance_valid(wall) else Vector3.BACK
 		_frame.rotation.y = atan2(-facing.x, -facing.z)
 	add_child(_frame)

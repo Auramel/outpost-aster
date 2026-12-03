@@ -8,6 +8,8 @@ const THRESHER_MUZZLE_FAIRING_Z := -1.30735
 const CASE_PORT := Vector3(0.552, 0.077, -0.223)
 const STINGER_MUZZLE := Vector3(0, 0.015, -2.61)
 const DRAGONFLY_MUZZLE := Vector3(0.72, 0.12, -1.69)
+const DRAGONFLY_VISUAL_PIVOT := Vector3(0, -0.16484, 0.06996)
+const DRAGONFLY_VISUAL_SLIDE := 0.34
 const BULBA_MUZZLE := Vector3(0.61, 0.37, -0.79)
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
@@ -15,7 +17,7 @@ const Bulba = AsterTurretTuning.BulbaPath
 const MODEL_PARTS := [
 	[&"turret_base", &"turret_head", &"thresher_mount", &"thresher_cartridge", &"thresher_wreck"],
 	[&"fixed_base", &"fixed_head", &"fixed_carriage", &"rank_ap_0_magazine", &"stinger_wreck"],
-	[&"dragonfly_base", &"dragonfly_head", &"dragonfly_guns", &"dragonfly_cartridge", &"dragonfly_wreck"],
+	[&"fixed_base", &"fixed_head", &"fixed_left", &"rank_frag_0_magazine", &"dragonfly_wreck"],
 	[&"bulba_base", &"bulba_head", &"bulba_pods", &"bulba_cartridge", &"bulba_wreck"],
 ]
 const HEAD_HEIGHTS := [0.79, 0.97, 1.04, 0.97]
@@ -45,6 +47,7 @@ var _visual_elevation: Node3D
 var _visual_carriage: Node3D
 var _kit: AsterTurretKit
 var _stinger_kit: AsterStingerKit
+var _dragonfly_kit: AsterDragonflyKit
 var _cartridge: MeshInstance3D
 var _stinger_magazine: Node3D
 var _stinger_muzzle: Node3D
@@ -99,11 +102,7 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 	var head_model := AsterTurretMeshes.attach(_head, tuning.type, parts[1])
 	if tuning.type == Type.THRESHER:
 		_base_model.rotation.y = _head.rotation.y
-		_visual_elevation = Node3D.new()
-		_visual_elevation.position = THRESHER_VISUAL_PIVOT
-		_head.add_child(_visual_elevation)
-		_visual_carriage = Node3D.new()
-		_visual_elevation.add_child(_visual_carriage)
+		_setup_visual_pivots(THRESHER_VISUAL_PIVOT)
 		AsterTurretMeshes.attach(_visual_elevation, Type.THRESHER, parts[2])
 		_barrels.append(AsterTurretMeshes.attach(_visual_carriage, Type.THRESHER, &"thresher_left"))
 		_barrels.append(AsterTurretMeshes.attach(_visual_carriage, Type.THRESHER, &"thresher_right"))
@@ -126,6 +125,11 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 		_carriage.add_child(_stinger_muzzle)
 		_stinger_kit = AsterStingerKit.new()
 		_stinger_kit.setup(_base_model, _head, _elevation, _carriage, _stinger_magazine)
+	elif tuning.type == Type.DRAGONFLY:
+		_base_model.rotation.y = _head.rotation.y
+		_setup_visual_pivots(DRAGONFLY_VISUAL_PIVOT)
+		_dragonfly_kit = AsterDragonflyKit.new()
+		_dragonfly_kit.setup(_base_model, _head, _visual_carriage)
 	else:
 		var weapon := AsterTurretMeshes.attach(_carriage, tuning.type, parts[2])
 		var family: String = AsterTurretMeshes.FLEET[tuning.type]
@@ -143,6 +147,10 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 	if _stinger_kit != null:
 		tuning.upgraded.connect(_show_stinger_upgrade)
 		_stinger_kit.update_ranks(tuning)
+	elif _dragonfly_kit != null:
+		tuning.upgraded.connect(_dragonfly_kit.update_rank)
+		for path in range(tuning.path_count()):
+			_dragonfly_kit.update_rank(path, tuning.upgrade_level(path))
 	else:
 		tuning.visual_rank_changed.connect(_show_upgrade)
 		for path in range(tuning.path_count()):
@@ -152,6 +160,14 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 	AsterTurretMeshes.attach(_wreck, tuning.type, parts[4])
 	_wreck.hide()
 	_refresh_visual()
+
+func _setup_visual_pivots(offset: Vector3) -> void:
+	_visual_elevation = Node3D.new()
+	_visual_elevation.position = offset
+	_visual_elevation.rotation.x = _elevation.rotation.x
+	_head.add_child(_visual_elevation)
+	_visual_carriage = Node3D.new()
+	_visual_elevation.add_child(_visual_carriage)
 
 func _show_drone_dock(path: int, rank: float) -> void:
 	if path == AsterDroneTuning.Path.RELOAD:
@@ -283,11 +299,10 @@ func _refresh_visual() -> void:
 		_kit.set_loaded(has_box, float(rounds) / capacity())
 		_damage_light.visible = hp < max_hp * 0.83
 		_damage_heavy.visible = hp < max_hp * 0.46
-	else:
-		if _stinger_magazine != null:
-			_stinger_magazine.visible = has_box
-		else:
-			_cartridge.visible = has_box
+	elif _stinger_magazine != null:
+		_stinger_magazine.visible = has_box
+	elif _cartridge != null:
+		_cartridge.visible = has_box
 
 func tick(delta: float, enemies: Array) -> void:
 	_shot_timer = maxf(-delta, _shot_timer - delta)
@@ -373,10 +388,21 @@ func _set_elevation(pitch: float) -> void:
 	_elevation.rotation.x = pitch
 	if _visual_elevation != null:
 		_visual_elevation.rotation.x = pitch
+		if _dragonfly_kit != null:
+			_pose_recoil(_visual_carriage, _kick)
+	if _kit != null:
 		_kit.set_pitch(pitch)
 
 func _pose_recoil(pivot: Node3D, travel: float) -> void:
-	pivot.position.z = travel
+	var slide := 0.0
+	if _dragonfly_kit != null and pivot == _visual_carriage:
+		# Lift the aft shells clear of the foundation along the gondola guides.
+		var pitch := _visual_elevation.rotation.x
+		var rest := deg_to_rad(REST_ELEVATIONS[Type.DRAGONFLY])
+		var rise := clampf(inverse_lerp(rest, deg_to_rad(35.0), pitch), 0.0, 1.0)
+		slide = DRAGONFLY_VISUAL_SLIDE * rise * (2.0 - rise)
+		travel *= lerpf(1.0, 0.15, smoothstep(deg_to_rad(4.0), rest, pitch))
+	pivot.position.z = travel - slide
 	pivot.rotation.x = travel * 0.56
 
 func _set_barrel_travel(index: int, offset: float) -> void:
@@ -410,6 +436,8 @@ func _record_shot(steadiness: float, recoil: float) -> void:
 	shots_fired += 1
 	_kick = minf(_kick + recoil * steadiness, 0.21)
 	_pose_recoil(_carriage, _kick)
+	if _dragonfly_kit != null:
+		_pose_recoil(_visual_carriage, _kick)
 
 func _muzzle(side: float) -> Vector3:
 	match tuning.type:
@@ -438,7 +466,7 @@ func _visual_muzzle(side: float) -> Vector3:
 			return _stinger_muzzle.position
 		Type.DRAGONFLY:
 			var upper := (shots_fired / 2) % 2 == 1
-			return Vector3(side * DRAGONFLY_MUZZLE.x, 0.44 if upper else 0.12, -1.63 if upper else -1.69)
+			return _carriage.to_local(_dragonfly_kit.muzzle(side, upper).global_position)
 		Type.BULBA:
 			var cell := (shots_fired / 2) % 6
 			return Vector3(side * BULBA_MUZZLE.x + 0.208 * (cell % 3 - 1), 0.132 + (0.121 if cell >= 3 else -0.121), BULBA_MUZZLE.z)

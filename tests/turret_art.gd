@@ -5,6 +5,7 @@ const Game := preload("res://scenes/outpost.tscn")
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
 const STINGER_BRANCHES := ["penetration", "damage", "range", "ammo"]
+const DRAGONFLY_BRANCHES := ["rate", "damage", "range", "ammo", "stability"]
 var _game: Node
 var _camera: Camera3D
 var _failures := 0
@@ -67,6 +68,9 @@ func _exercise(kind: int) -> void:
 		return
 	if kind == Type.STINGER:
 		await _exercise_stinger(mount)
+		return
+	if kind == Type.DRAGONFLY:
+		await _exercise_dragonfly(mount)
 		return
 	var initial := _geometry(mount)
 	_check(initial.size() >= 3, "stock turret has separately mounted shells")
@@ -134,7 +138,7 @@ func _exercise_stinger(mount: AsterTurret) -> void:
 	var tuning := mount.tuning
 	var ranks: Array[int] = [0, 0, 0, 0]
 	var stock_meshes := _geometry(mount).size()
-	var pieces := _stinger_pieces(mount)
+	var pieces := _ranked_pieces(mount, "ap")
 	_check(mount.site.turret == mount and mount._base_model.get_parent() == mount
 		and mount.global_position.is_equal_approx(mount.site.global_position), "Stinger sits on its original emplacement")
 	_check_stinger_visibility(pieces, ranks, 0)
@@ -187,7 +191,7 @@ func _exercise_stinger(mount: AsterTurret) -> void:
 	_check(mount.repair(mount.max_hp) and mount._base_model.is_visible_in_tree(), "repair restores the upgraded Stinger installation")
 	print("TURRET T-2 | %d stock meshes | %d upgraded meshes" % [stock_meshes, _geometry(mount).size()])
 
-func _stinger_pieces(mount: AsterTurret) -> Dictionary[String, Array]:
+func _ranked_pieces(mount: AsterTurret, payload: String) -> Dictionary[String, Array]:
 	var pieces: Dictionary[String, Array] = {}
 	for visual: MeshInstance3D in mount.find_children("*", "MeshInstance3D", true, false):
 		var name := String(visual.name)
@@ -195,7 +199,7 @@ func _stinger_pieces(mount: AsterTurret) -> Dictionary[String, Array]:
 			if not pieces.has("fixed"):
 				pieces["fixed"] = []
 			pieces["fixed"].append(visual)
-		elif name.begins_with("up_") or name.begins_with("rank_ap_"):
+		elif name.begins_with("up_") or name.begins_with("rank_%s_" % payload):
 			var group := "_".join(name.split("_").slice(0, 3))
 			if not pieces.has(group):
 				pieces[group] = []
@@ -281,6 +285,204 @@ func _check_stinger_motion(mount: AsterTurret) -> void:
 	mount._set_elevation(previous_pitch)
 	mount._pose_recoil(mount._carriage, mount._kick)
 
+func _exercise_dragonfly(mount: AsterTurret) -> void:
+	var tuning := mount.tuning
+	var ranks: Array[int] = [0, 0, 0, 0, 0, 0]
+	var pieces := _ranked_pieces(mount, "frag")
+	var stock_meshes := _geometry(mount).size()
+	_check(mount.site.turret == mount and mount._base_model.get_parent() == mount
+		and mount.global_position.is_equal_approx(mount.site.global_position), "Dragonfly sits on its original emplacement")
+	_check_dragonfly_visibility(pieces, ranks)
+	_check_dragonfly_motion(mount)
+	await _capture(mount, Type.DRAGONFLY, "stock")
+
+	_check(tuning.queue_upgrade(Path.STABILITY), "Dragonfly queues its first stability upgrade")
+	tuning.advance_upgrades(tuning.upgrade_time(Path.STABILITY) * .5)
+	_check_dragonfly_visibility(pieces, ranks)
+	tuning.advance_upgrades(tuning.upgrade_time(Path.STABILITY))
+	ranks[Path.STABILITY] = 1
+	_check(tuning.upgrade_level(Path.STABILITY) == 1, "Dragonfly completes the first stability upgrade")
+	_check_dragonfly_visibility(pieces, ranks)
+	var mixed: Array[int] = [2, 3, 1, 1, 4, 0]
+	_dragonfly_upgrade_to(tuning, pieces, ranks, mixed)
+	await _capture(mount, Type.DRAGONFLY, "mixed-standard")
+
+	_check(tuning.queue_upgrade(Path.SPECIAL_AMMO), "Dragonfly queues its FRAG upgrade in a mixed configuration")
+	tuning.advance_upgrades(tuning.upgrade_time(Path.SPECIAL_AMMO) * .5)
+	_check_dragonfly_visibility(pieces, ranks)
+	tuning.advance_upgrades(tuning.upgrade_time(Path.SPECIAL_AMMO))
+	ranks[Path.SPECIAL_AMMO] = 1
+	_check(tuning.upgrade_level(Path.SPECIAL_AMMO) == 1, "Dragonfly completes the FRAG upgrade")
+	_check_dragonfly_visibility(pieces, ranks)
+	var green_mark := false
+	for cassette: MeshInstance3D in pieces.get("rank_frag_1", []):
+		for surface in range(cassette.mesh.get_surface_count()):
+			var finish := cassette.mesh.surface_get_material(surface) as StandardMaterial3D
+			green_mark = green_mark or (finish != null and finish.emission_enabled
+				and finish.albedo_color.g > .75 and finish.albedo_color.b < .5)
+	_check(green_mark, "the FRAG cassette has its light green marking")
+	mixed = [4, 3, 5, 2, 4, 1]
+	_dragonfly_upgrade_to(tuning, pieces, ranks, mixed)
+	await _capture(mount, Type.DRAGONFLY, "mixed-frag")
+
+	var full: Array[int] = [5, 5, 5, 5, 5, 1]
+	_dragonfly_upgrade_to(tuning, pieces, ranks, full)
+	_check_dragonfly_motion(mount)
+	await _capture(mount, Type.DRAGONFLY, "max")
+	await _check_dragonfly_fire(mount)
+	var upgraded := _geometry(mount)
+	mount.destroy()
+	_check(mount._wreck.is_visible_in_tree() and not mount._head.is_visible_in_tree()
+		and not mount._base_model.is_visible_in_tree(), "the Dragonfly wreck replaces the moving assembly and base")
+	_check(mount.site.repair(mount.max_hp) and mount._base_model.is_visible_in_tree()
+		and not mount._wreck.is_visible_in_tree(), "repair through the original emplacement restores the Dragonfly")
+	mount._refresh_visual()
+	_check_dragonfly_visibility(pieces, ranks)
+	_check(upgraded == _geometry(mount), "repair restores the fully upgraded Dragonfly geometry and FRAG cassette")
+	print("TURRET T-3 | %d stock meshes | %d upgraded meshes | %d rank transitions" % [stock_meshes, upgraded.size(), ranks.reduce(func(sum: int, rank: int) -> int: return sum + rank, 0)])
+
+func _dragonfly_upgrade_to(tuning: AsterTurretTuning, pieces: Dictionary[String, Array], ranks: Array[int], destination: Array[int]) -> void:
+	for path in range(DRAGONFLY_BRANCHES.size()):
+		while ranks[path] < destination[path]:
+			ranks[path] += 1
+			_check(tuning.apply_upgrade(path), "Dragonfly installs %s rank %d" % [DRAGONFLY_BRANCHES[path], ranks[path]])
+			_check_dragonfly_visibility(pieces, ranks)
+
+func _check_dragonfly_visibility(pieces: Dictionary[String, Array], ranks: Array[int]) -> void:
+	var frag := ranks[Path.SPECIAL_AMMO]
+	var expected := {"fixed": true, "rank_frag_0": frag == 0, "rank_frag_1": frag == 1}
+	for path in range(DRAGONFLY_BRANCHES.size()):
+		for rank in range(1, AsterTuning.MAX_LEVEL + 1):
+			expected["up_%s_%d" % [DRAGONFLY_BRANCHES[path], rank]] = rank <= ranks[path]
+	var errors: Array[String] = []
+	for group: String in expected:
+		if not pieces.has(group):
+			errors.append(group + " is missing")
+			continue
+		for visual: MeshInstance3D in pieces[group]:
+			if visual.is_visible_in_tree() != expected[group]:
+				errors.append(String(visual.name))
+	_check(errors.is_empty(), "Dragonfly visibility at %s: %s" % [ranks, errors])
+
+func _check_dragonfly_motion(mount: AsterTurret) -> void:
+	var wings: Array[Node3D] = []
+	var lips: Array[Vector3] = []
+	for side: float in [-1.0, 1.0]:
+		var wing := mount._dragonfly_kit.muzzle(side, false).get_parent() as Node3D
+		var name := ^"fixed_left" if side < 0.0 else ^"fixed_right"
+		var shell := wing.get_node_or_null(name) as MeshInstance3D
+		_check(shell != null and wing.get_parent() == mount._visual_carriage,
+			"each Dragonfly gondola and its two bores have a common moving pivot")
+		if shell == null:
+			return
+		wings.append(wing)
+		var faces := shell.mesh.get_faces()
+		var depth := shell.get_aabb().position.z
+		var tip := AABB()
+		var has_tip := false
+		for vertex in faces:
+			if vertex.z <= depth + .001:
+				tip = tip.expand(vertex) if has_tip else AABB(vertex, Vector3.ZERO)
+				has_tip = true
+		var rings: Array[AABB] = [AABB(), AABB()]
+		var has_ring: Array[bool] = [false, false]
+		for vertex in faces:
+			if vertex.z <= depth + .001:
+				var row := int(vertex.y > tip.get_center().y)
+				rings[row] = rings[row].expand(vertex) if has_ring[row] else AABB(vertex, Vector3.ZERO)
+				has_ring[row] = true
+		_check(has_ring[0] and has_ring[1], "each Dragonfly gondola has two vertical muzzle rings")
+		for ring in rings:
+			lips.append(shell.transform * ring.get_center())
+	_check(wings[0] != wings[1] and mount._visual_carriage.get_parent() == mount._visual_elevation
+		and mount._visual_elevation.get_parent() == mount._head, "both gondolas follow yaw, elevation and recoil")
+	var previous_yaw := mount._head.rotation.y
+	var previous_pitch := mount._elevation.rotation.x
+	var previous_shots := mount.shots_fired
+	var maximum_error := 0.0
+	var muzzle_poses := 0
+	for yaw: float in [0.0, PI * .5, PI, PI * 1.5]:
+		mount._head.rotation.y = yaw
+		for pitch: float in [-25.0, 0.0, 15.0, 35.0, 65.0, 75.0, 85.0, 90.0]:
+			mount._set_elevation(deg_to_rad(pitch))
+			for travel: float in [0.0, .058, .21]:
+				mount._pose_recoil(mount._carriage, travel)
+				mount._pose_recoil(mount._visual_carriage, travel)
+				for shot in range(4):
+					mount.shots_fired = shot
+					var wing := 1 - shot % 2
+					var expected := wings[wing].to_global(lips[2 * wing + shot / 2])
+					var flash := mount._carriage.to_global(mount._visual_muzzle(1.0 if wing == 1 else -1.0))
+					maximum_error = maxf(maximum_error, flash.distance_to(expected))
+					muzzle_poses += 1
+	_check(maximum_error < .004, "Dragonfly flash origins match all four visible bores, error %.4f m" % maximum_error)
+	print("DRAGONFLY MOTION | %d muzzle poses | bore error %.4f m" % [muzzle_poses, maximum_error])
+	mount._head.rotation.y = previous_yaw
+	mount._set_elevation(previous_pitch)
+	mount._pose_recoil(mount._carriage, mount._kick)
+	mount._pose_recoil(mount._visual_carriage, mount._kick)
+	mount.shots_fired = previous_shots
+
+func _check_dragonfly_fire(mount: AsterTurret) -> void:
+	var daylight: AsterDaylight = _game.daylight
+	var storm := daylight.storm_strength
+	daylight.storm_strength = 0.0
+	var start_yaw := mount._head.rotation.y
+	var start_pitch := mount._elevation.rotation.x
+	var side := Vector3.UP.cross(mount.facing).normalized()
+	var target := mount.global_position + mount.facing * 22.0 + side * 8.0 + Vector3.UP * 14.0
+	var flyer: AsterBug = _game.assault.spawn_enemy(target, AsterBug.Kind.FLYER)
+	_check(flyer != null, "spawned a flyer for the Dragonfly firing check")
+	if flyer == null:
+		daylight.storm_strength = storm
+		return
+	flyer.set_physics_process(false)
+	flyer.hp = 10000.0
+	for turret: AsterTurret in _game.turrets:
+		turret.rounds = 0
+	mount.rounds = 6
+	_game.assault.set_physics_process(false)
+	_game.ammo_fleet.process_mode = Node.PROCESS_MODE_DISABLED
+	_game.process_mode = Node.PROCESS_MODE_INHERIT
+	var effects: AsterEffects = _game.effects
+	var ballistics: AsterBallistics = _game.ballistics
+	var shots := 0
+	var flash_error := 0.0
+	var ballistic_error := 0.0
+	var valid_payload := true
+	for frame in range(90):
+		var pre_kick := maxf(0.0, mount._kick - 2.6 / Engine.physics_ticks_per_second)
+		await physics_frame
+		if mount.shots_fired == shots:
+			continue
+		var shot_side := 1.0 if shots % 2 == 0 else -1.0
+		var upper := shots / 2 % 2 == 1
+		var ballistic_row := shots / 2 % 3
+		var muzzle := Vector3(shot_side * .72, .12 + .16 * ballistic_row, -1.69 + .06 * ballistic_row)
+		var marker := mount._dragonfly_kit.muzzle(shot_side, upper)
+		mount._pose_recoil(mount._carriage, pre_kick)
+		mount._pose_recoil(mount._visual_carriage, pre_kick)
+		var round_origin := mount._carriage.to_global(muzzle)
+		var flash_origin := marker.global_position
+		mount._pose_recoil(mount._carriage, mount._kick)
+		mount._pose_recoil(mount._visual_carriage, mount._kick)
+		var bullet: AsterBallistics.Round = ballistics._rounds.back()
+		var flash := effects._muzzles[posmod(effects._next - 1, AsterEffects.COUNT)]
+		flash_error = maxf(flash_error, flash.global_position.distance_to(flash_origin + bullet.direction * .16))
+		ballistic_error = maxf(ballistic_error, bullet.position.distance_to(round_origin))
+		valid_payload = (valid_payload and bullet.source == mount and bullet.payload == AsterTurretTuning.Payload.FRAGMENTATION
+			and flash.modulate.is_equal_approx(AsterTurretTuning.PAYLOAD_COLORS[bullet.payload]))
+		shots = mount.shots_fired
+		if shots == 6:
+			break
+	_game.process_mode = Node.PROCESS_MODE_DISABLED
+	daylight.storm_strength = storm
+	_check(absf(angle_difference(start_yaw, mount._head.rotation.y)) > .1 and absf(start_pitch - mount._elevation.rotation.x) > .1,
+		"Dragonfly yaws and elevates while tracking a flying beetle in the game scene")
+	_check(shots == 6 and mount.rounds == 0 and valid_payload, "Dragonfly fires its complete six-shot cycle with FRAG rounds")
+	_check(flash_error < .004 and ballistic_error < .004, "live flashes and ballistic origins follow their respective barrel sequences")
+	print("DRAGONFLY FIRE | %d rounds | flash error %.4f m | ballistic origin error %.4f m" % [shots, flash_error, ballistic_error])
+
 func _check_thresher(mount: AsterTurret) -> void:
 	var left: MeshInstance3D = mount._barrels[0]
 	var right: MeshInstance3D = mount._barrels[1]
@@ -337,6 +539,9 @@ func _capture(mount: Node3D, kind: int, state: String) -> void:
 	if kind == Type.STINGER:
 		await _capture_stinger(mount, state)
 		return
+	if kind == Type.DRAGONFLY:
+		await _capture_dragonfly(mount, state)
+		return
 	var scale := 2.25 if kind == Type.DREADNOUGHT else 1.0
 	var facing := Vector3.BACK if kind == Type.DREADNOUGHT else (mount as AsterTurret).facing
 	var center := mount.global_position + Vector3.UP * 0.88 * scale + facing * 0.42
@@ -363,6 +568,19 @@ func _capture_stinger(mount: AsterTurret, state: String) -> void:
 		_camera.look_at_from_position(center + cameras[view], center)
 		await _save_capture("t2-%s-%s.png" % [state, view])
 	_game.daylight.set_clock(previous_clock)
+
+func _capture_dragonfly(mount: AsterTurret, state: String) -> void:
+	var facing := mount.facing
+	var side := Vector3.UP.cross(facing).normalized()
+	var center := mount.global_position + Vector3.UP * 1.06 + facing * .26
+	var cameras := {
+		"front": facing * 4.65 + Vector3.UP * 1.65,
+		"three-quarter": facing * 3.40 + side * 3.45 + Vector3.UP * 1.92,
+		"rear": facing * -4.18 + side * .66 + Vector3.UP * 1.63,
+	}
+	for view: String in cameras:
+		_camera.look_at_from_position(center + cameras[view], center)
+		await _save_capture("t3-%s-%s.png" % [state, view])
 
 func _save_capture(name: String) -> void:
 	for frame in range(3):

@@ -348,8 +348,11 @@ func _special_ammunition() -> void:
 	for type in range(Type.DREADNOUGHT):
 		var tuning: AsterTurretTuning = game.turret_tunings[type]
 		ready = ready and tuning.payload() == AsterTurretTuning.SPECIAL_PAYLOADS[type] and not tuning.queue_upgrade(Path)
-	_expect(ready and _thresher_rank_visible(game.turrets[0], Path, 1) and game.turrets[2]._cartridge.has_node("AmmoMark")
-		and game.turrets[2]._special_magazine.visible,
+	var dragonfly: AsterTurret = game.turrets[2]
+	var frag := dragonfly.find_child("rank_frag_1_magazine", true, false) as MeshInstance3D
+	var standard := dragonfly.find_child("rank_frag_0_magazine", true, false) as MeshInstance3D
+	_expect(ready and _thresher_rank_visible(game.turrets[0], Path, 1) and frag != null and frag.is_visible_in_tree()
+		and standard != null and not standard.is_visible_in_tree(),
 		"all four upgrades finish after the timer and show special ammunition markings on compatible turrets")
 	game.command_points = 5000
 	panel = await _construction_terminal()
