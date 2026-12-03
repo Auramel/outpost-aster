@@ -5,9 +5,11 @@ const Game := preload("res://scenes/outpost.tscn")
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
 const Bulba = AsterTurretTuning.BulbaPath
+const Support = AsterTurretTuning.SupportPath
 const STINGER_BRANCHES := ["penetration", "damage", "range", "ammo"]
 const DRAGONFLY_BRANCHES := ["rate", "damage", "range", "ammo", "stability"]
 const BULBA_BRANCHES := ["pause", "damage", "range", "ammo", "radius", "cluster", "salvo"]
+const DREADNOUGHT_BRANCHES := ["Salvos", "Damage", "Range", "Radius"]
 var _game: Node
 var _camera: Camera3D
 var _failures := 0
@@ -77,6 +79,9 @@ func _exercise(kind: int) -> void:
 	if kind == Type.BULBA:
 		await _exercise_bulba(mount)
 		return
+	if kind == Type.DREADNOUGHT:
+		await _exercise_dreadnought(mount)
+		return
 	var initial := _geometry(mount)
 	_check(initial.size() >= 3, "stock turret has separately mounted shells")
 	var baked := 0
@@ -88,7 +93,7 @@ func _exercise(kind: int) -> void:
 		if finish and finish.albedo_texture and finish.normal_enabled and finish.roughness_texture \
 				and finish.metallic_texture and finish.ao_enabled and finish.ao_texture:
 			baked += 1
-		var recoil: Node3D = mount._carriage if kind != Type.DREADNOUGHT else mount._barrels
+		var recoil: Node3D = mount._carriage
 		if kind == Type.THRESHER:
 			recoil = mount._visual_carriage
 		if visual.get_parent() == recoil:
@@ -98,7 +103,7 @@ func _exercise(kind: int) -> void:
 	if kind == Type.THRESHER:
 		_check_thresher(mount)
 	await _capture(mount, kind, "stock")
-	var ammo := -1 if kind == Type.DREADNOUGHT else Path.SPECIAL_AMMO
+	var ammo := Path.SPECIAL_AMMO
 	for rank in range(1, AsterTuning.MAX_LEVEL + 1):
 		for path in range(tuning.path_count()):
 			if path == ammo or rank > tuning.level_cap(path):
@@ -114,30 +119,152 @@ func _exercise(kind: int) -> void:
 		var before := _geometry(mount)
 		_check(tuning.apply_upgrade(ammo) and before != _geometry(mount), "special ammunition changes the cassette")
 	await process_frame
-	if kind == Type.DREADNOUGHT:
-		var guns := mount._barrels.get_node("dreadnought_barrels") as MeshInstance3D
-		_check(absf(guns.get_aabb().position.z - AsterDreadnought.MUZZLE.z) < .02, "artillery barrels retain both muzzle origins")
-		var cradle := mount._elevation.get_node_or_null(^"dreadnought_cradle") as MeshInstance3D
-		_check(cradle != null and cradle.mesh != null and cradle.is_visible_in_tree()
-			and mount._barrels.get_parent() == cradle.get_parent(), "dreadnought guide shares elevation without taking recoil")
-		if cradle != null and cradle.mesh != null:
-			var guide := cradle.get_aabb()
-			var slides := guns.get_aabb()
-			_check(guide.position.z + .05 < slides.end.z and guide.end.z > slides.position.z + 1.05,
-				"dreadnought barrel and guide spans overlap through the recoil stroke")
-	elif kind != Type.THRESHER:
+	if kind != Type.THRESHER:
 		var part: StringName = AsterTurret.MODEL_PARTS[kind][2]
 		var weapon := mount._carriage.get_node(NodePath(part)) as MeshInstance3D
 		_check(absf(weapon.get_aabb().position.z - mount._visual_muzzle(-1.0).z) <= .085, "turret barrel retains muzzle depth")
 	else:
 		_check_thresher(mount)
 	await _capture(mount, kind, "max")
-	if kind != Type.DREADNOUGHT:
-		mount.destroy()
-		_check(mount._wreck.is_visible_in_tree() and not mount._head.is_visible_in_tree(),
-			"wreck replaces the intact moving assembly")
-		_check(mount.repair(mount.max_hp) and mount._base_model.is_visible_in_tree(), "repair restores its upgraded installation")
+	mount.destroy()
+	_check(mount._wreck.is_visible_in_tree() and not mount._head.is_visible_in_tree(),
+		"wreck replaces the intact moving assembly")
+	_check(mount.repair(mount.max_hp) and mount._base_model.is_visible_in_tree(), "repair restores its upgraded installation")
 	print("TURRET T-%d | %d stock meshes | %d upgraded meshes" % [kind + 1, initial.size(), _geometry(mount).size()])
+
+func _exercise_dreadnought(mount: AsterDreadnought) -> void:
+	var tuning := mount.tuning
+	var ranks: Array[int] = [0, 0, 0, 0]
+	var stock_meshes := _geometry(mount).size()
+	var pivots_match: bool = _game.dreadnoughts.size() == 6
+	var warnings_match := true
+	for gun: AsterDreadnought in _game.dreadnoughts:
+		pivots_match = pivots_match and gun.tuning == tuning and gun._head.get_parent() == gun \
+			and gun._elevation.get_parent() == gun._head and gun._barrels.get_parent() == gun._elevation
+		var lenses := gun._kit._warning
+		gun.tick(0.0, .6)
+		warnings_match = warnings_match and gun._red_glow.is_visible_in_tree() and lenses != null \
+			and lenses.is_visible_in_tree() and lenses.material_override == AsterArt.material(AsterArt.RED, true)
+		gun.tick(0.0, 0.0)
+		warnings_match = warnings_match and not gun._red_glow.is_visible_in_tree() and lenses.material_override == null
+	_check(pivots_match, "all six Dreadnoughts share tuning and keep separate yaw, elevation and recoil pivots")
+	_check(warnings_match, "both warning lenses and the red glow on every Dreadnought follow the battery alert")
+	_check_dreadnought_visibility(ranks)
+	await _capture(mount, Type.DREADNOUGHT, "stock")
+	_check_dreadnought_fire(mount, false)
+
+	for destination: Array in [[1, 3, 0, 2], [4, 3, 5, 2], [5, 5, 5, 5]]:
+		for path in range(ranks.size()):
+			while ranks[path] < destination[path]:
+				var duration := tuning.upgrade_time(path)
+				_check(tuning.queue_upgrade(path), "Dreadnought queues %s rank %d" % [DREADNOUGHT_BRANCHES[path], ranks[path] + 1])
+				tuning.advance_upgrades(duration * .5)
+				_check_dreadnought_visibility(ranks)
+				tuning.advance_upgrades(duration)
+				ranks[path] += 1
+				_check(tuning.upgrade_level(path) == ranks[path], "Dreadnought installs %s rank %d" % [DREADNOUGHT_BRANCHES[path], ranks[path]])
+				_check_dreadnought_visibility(ranks)
+		await _capture(mount, Type.DREADNOUGHT, "max" if ranks[Support.DAMAGE] == 5 else "mixed-%d" % ranks[Support.SALVOS])
+	_check_dreadnought_fire(mount, true)
+	print("TURRET T-5 | %d stock meshes | %d upgraded meshes | 20 rank transitions on 6 mounts" % [stock_meshes, _geometry(mount).size()])
+
+func _check_dreadnought_visibility(ranks: Array[int]) -> void:
+	var errors: Array[String] = []
+	for gun: AsterDreadnought in _game.dreadnoughts:
+		var mounts: Array[Node3D] = [gun, gun._head, gun._elevation, gun._barrels]
+		var fixed := ["FixedRing", "FixedHead", "FixedElevation", "FixedRecoil"]
+		for index in range(fixed.size()):
+			var part := mounts[index].get_node_or_null(NodePath(fixed[index])) as MeshInstance3D
+			if part == null or part.mesh == null or not part.is_visible_in_tree():
+				errors.append("%d/%s" % [gun.ordinal, fixed[index]])
+		var parents: Array[Node3D] = [gun._head, gun._barrels, gun._head, gun._head, gun]
+		var suffixes := ["Head", "Recoil", "Head", "Head", "Ring"]
+		for index in range(parents.size()):
+			var path := index if index < ranks.size() else Support.SALVOS
+			for rank in range(1, AsterTuning.MAX_LEVEL + 1):
+				var label := "%s%02d%s" % [DREADNOUGHT_BRANCHES[path], rank, suffixes[index]]
+				var part := parents[index].get_node_or_null(NodePath(label)) as MeshInstance3D
+				if part == null or part.mesh == null or part.is_visible_in_tree() != (rank <= ranks[path]):
+					errors.append("%d/%s" % [gun.ordinal, label])
+	_check(errors.is_empty(), "Dreadnought visibility on six mounts at %s: %s" % [ranks, errors])
+
+func _dreadnought_rims(mount: AsterDreadnought, part: MeshInstance3D) -> PackedVector3Array:
+	var rims := PackedVector3Array()
+	if part == null or part.mesh == null:
+		return rims
+	var points := PackedVector3Array()
+	var depth := INF
+	for vertex in part.mesh.get_faces():
+		var point := mount._barrels.to_local(part.to_global(vertex))
+		points.append(point)
+		depth = minf(depth, point.z)
+	for side: float in [-1.0, 1.0]:
+		var low := Vector3(INF, INF, depth)
+		var high := Vector3(-INF, -INF, depth)
+		for point in points:
+			if point.x * side > 0.0 and point.z <= depth + .008:
+				low.x = minf(low.x, point.x)
+				low.y = minf(low.y, point.y)
+				high.x = maxf(high.x, point.x)
+				high.y = maxf(high.y, point.y)
+		if high.x - low.x > .46 and high.y - low.y > .40:
+			rims.append((low + high) * .5)
+	return rims
+
+func _check_dreadnought_fire(mount: AsterDreadnought, upgraded: bool) -> void:
+	var part := mount._barrels.get_node_or_null(^"Damage05Recoil" if upgraded else ^"FixedRecoil") as MeshInstance3D
+	var rims := _dreadnought_rims(mount, part)
+	_check(rims.size() == 2, "both Dreadnought barrels have thick, separate muzzle rims")
+	if rims.size() != 2:
+		return
+	var original_yaw := mount._head.rotation.y
+	var original_pitch := mount._elevation.rotation.x
+	var original_shots := mount.shots_fired
+	mount._head.rotation.y = 0.0
+	mount._elevation.rotation.x = 0.0
+	var neutral := mount.to_local(mount._barrels.to_global(rims[0]))
+	_check(absf(neutral.z + (5.199 if upgraded else 5.17)) < .004 and absf(neutral.y - 1.28) < .004
+		and absf(rims[0].distance_to(rims[1]) - 1.46) < .004, "Dreadnought muzzle reach, height and spacing match the bastion fit")
+	var ballistics: AsterBallistics = _game.ballistics
+	var effects: AsterEffects = _game.effects
+	var flash_error := 0.0
+	var ballistic_error := 0.0
+	var recoil_returns := true
+	var cradle := mount._elevation.get_node_or_null(^"FixedElevation") as MeshInstance3D
+	var barrels := mount._barrels.get_node_or_null(^"FixedRecoil") as MeshInstance3D
+	var sleeve := cradle.transform * cradle.get_aabb() if cradle != null else AABB()
+	var minimum_overlap := INF
+	for pose: Vector3 in [Vector3(PI, 0.0, 0.0), Vector3(PI + .5, -.11, .52), Vector3(PI - .38, .28, 1.05)]:
+		mount._head.rotation.y = pose.x
+		mount._elevation.rotation.x = pose.y
+		mount.aim_point = mount._elevation.to_global(Vector3(0, 0, -55.0))
+		mount._kick = pose.z
+		mount.tick(0.0, 0.0)
+		var slide := mount._barrels.transform * barrels.transform * barrels.get_aabb() if barrels != null else AABB()
+		minimum_overlap = minf(minimum_overlap, minf(sleeve.end.z, slide.end.z) - maxf(sleeve.position.z, slide.position.z))
+		var flash_start := effects._next
+		mount.fire_salvo()
+		for index in range(rims.size()):
+			var shell: AsterBallistics.Round = ballistics._rounds[ballistics._rounds.size() - rims.size() + index]
+			var flash := effects._muzzles[(flash_start + index) % AsterEffects.COUNT]
+			var rim := mount._barrels.to_global(rims[index])
+			var muzzle := AsterDreadnought.MUZZLE
+			muzzle.x = signf(rims[index].x) * muzzle.x
+			flash_error = maxf(flash_error, flash.global_position.distance_to(rim + rim.direction_to(mount.aim_point) * .44))
+			ballistic_error = maxf(ballistic_error, shell.position.distance_to(mount._barrels.to_global(muzzle)))
+		mount.tick(0.0, 0.0)
+		recoil_returns = recoil_returns and is_equal_approx(mount._barrels.position.z, 1.05)
+		mount.tick(1.0, 0.0)
+		recoil_returns = recoil_returns and is_zero_approx(mount._barrels.position.z)
+	_check(flash_error < .004 and ballistic_error < .004, "Dreadnought flashes track the rims while the original projectile origins hold through yaw, pitch and recoil")
+	_check(recoil_returns and minimum_overlap > .05, "the Dreadnought barrels stay engaged through 1.05 m of recoil and return on the stock travel curve")
+	print("DREADNOUGHT FIRE | %s | flash error %.4f m | ballistic origin error %.4f m | guide overlap %.3f m" %
+		["max" if upgraded else "stock", flash_error, ballistic_error, minimum_overlap])
+	effects._process(3.0)
+	mount.aim_point = Vector3.INF
+	mount._head.rotation.y = original_yaw
+	mount._elevation.rotation.x = original_pitch
+	mount.shots_fired = original_shots
 
 func _exercise_stinger(mount: AsterTurret) -> void:
 	var tuning := mount.tuning

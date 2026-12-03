@@ -2112,10 +2112,13 @@ func _daylight_support_and_hospital() -> void:
 		_buy_and_finish(tuning, path)
 	var built_modules := 0
 	for mount: AsterDreadnought in game.dreadnoughts:
-		for module in mount._modules:
-			if module.is_visible_in_tree() and "_r1" in module.mesh.resource_name:
+		var modules := [mount.get_node_or_null(^"Salvos01Ring"), mount._head.get_node_or_null(^"Salvos01Head"),
+			mount._barrels.get_node_or_null(^"Damage01Recoil"), mount._head.get_node_or_null(^"Range01Head"),
+			mount._head.get_node_or_null(^"Radius01Head")]
+		for module: MeshInstance3D in modules:
+			if module != null and module.is_visible_in_tree():
 				built_modules += 1
-	_expect(built_modules == 24, "all four upgrades add equipment to each of the six bastions")
+	_expect(built_modules == 30, "all four upgrades add equipment to each of the six bastions, including both salvo assemblies")
 	game.combat_points = 10000
 	await _reach_station(AsterTuningPanel.Page.COMMANDER)
 	_expect(game.purchase_support(), "a new cycle may prepare once the previous cooldown elapsed")

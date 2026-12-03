@@ -425,9 +425,10 @@ func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: fl
 		else:
 			effects.flash(visual, direction, 0.70 if dragonfly else 1.0, tint)
 
-func fire_artillery(origin: Vector3, direction: Vector3, damage: float, radius: float, distance: float, source: AsterDreadnought) -> void:
+func fire_artillery(origin: Vector3, direction: Vector3, damage: float, radius: float, distance: float,
+		source: AsterDreadnought, flash_origin: Vector3) -> void:
 	ballistics.fire(origin, direction, distance, damage, true, Vector3.ZERO, Vector3.ZERO, radius, false, balance.turret_penetration[AsterTurretTuning.Type.DREADNOUGHT], AsterTurretTuning.Payload.STANDARD, source)
-	effects.artillery_flash(origin, direction)
+	effects.artillery_flash(flash_origin, direction)
 
 func fire_rocket(origin: Vector3, target: Vector3, damage: float, source: AsterTurret = null, flash_origin := Vector3.INF) -> bool:
 	if _rocket_launch_wait > 0.0:

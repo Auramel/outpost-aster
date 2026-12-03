@@ -2,6 +2,7 @@ class_name AsterDreadnought
 extends Node3D
 
 const MUZZLE := Vector3(0.73, 0.0, -4.70)
+const MUZZLE_SHROUD_EXTENSION := Vector3(0, 0, -0.0281)
 const BARRELS := 2
 const Support = AsterTurretTuning.SupportPath
 const KIND := AsterTurretTuning.Type.DREADNOUGHT
@@ -13,41 +14,30 @@ var _game: Node
 var _head := Node3D.new()
 var _elevation := Node3D.new()
 var _barrels := Node3D.new()
-var _lights: Array[MeshInstance3D] = []
-var _modules: Array[MeshInstance3D] = []
-var _base_model: MeshInstance3D
+var _kit := AsterDreadnoughtKit.new()
 var _red_glow: OmniLight3D
 var _kick := 0.0
+var _muzzle_extension := Vector3.ZERO
 
 var ordinal: int
 
 func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 	_game = game
 	tuning = upgrades
-	_base_model = AsterTurretMeshes.attach(self, KIND, &"dreadnought_ring")
 	add_child(_head)
 	_head.position.y = 0.72
 	_head.rotation.y = PI
-	var housing := AsterTurretMeshes.attach(_head, KIND, &"dreadnought_housing")
 	_head.add_child(_elevation)
 	_elevation.position = Vector3(0, 0.56, -0.47)
-	AsterTurretMeshes.attach(_elevation, KIND, &"dreadnought_cradle")
 	_elevation.add_child(_barrels)
-	var guns := AsterTurretMeshes.attach(_barrels, KIND, &"dreadnought_barrels")
-	var optic := AsterTurretMeshes.attach(_head, KIND, &"dreadnought_optic")
-	var supply := AsterTurretMeshes.attach(_head, KIND, &"dreadnought_supply", Vector3(0, 0.51, 1.77))
+	_kit.setup(self, _head, _elevation, _barrels)
 	AsterTerrain.headlight(_elevation, Vector3(0, 0.19, -1.34), Vector3(0, -0.2, -10), 2.7, 12.5, 24.0, 0.44, false)
-	for side: float in [-1, 1]:
-		var lens := AsterArt.box(_head, Vector3(0.15, 0.09, 0.28), Vector3(side * 1.82, 1.25, 0.81), AsterArt.RED, true)
-		lens.hide()
-		_lights.append(lens)
 	_red_glow = OmniLight3D.new()
 	_red_glow.light_color = Color("#ff3a21")
 	_red_glow.omni_range = 4.9
 	_red_glow.position = Vector3(0, 2.35, 0.30)
 	_head.add_child(_red_glow)
 	_red_glow.hide()
-	_modules.assign([supply, guns, optic, housing])
 	for path in range(Support.size()):
 		_update_module(path, tuning.visual_rank(path))
 	tuning.visual_rank_changed.connect(_update_module)
@@ -55,16 +45,17 @@ func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 
 func _update_module(path: int, level: float) -> void:
 	var rank := floori(level)
-	AsterTurretMeshes.set_rank(_modules[path], KIND, rank)
-	if path == Support.SALVOS:
-		AsterTurretMeshes.set_rank(_base_model, KIND, rank)
+	_kit.update_rank(path, rank)
+	if path == Support.DAMAGE:
+		_muzzle_extension = MUZZLE_SHROUD_EXTENSION if rank == 5 else Vector3.ZERO
 
 func tick(delta: float, alert: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 1.6)
 	_barrels.position.z = _kick
-	for lens in _lights:
-		lens.visible = alert > 0.12
-	_red_glow.visible = alert > 0.12
+	var warning := alert > 0.12
+	if _red_glow.visible != warning:
+		_kit.set_warning(warning)
+		_red_glow.visible = warning
 	_red_glow.light_energy = alert * 1.55
 	if not aim_point.is_finite():
 		_head.rotation.y = rotate_toward(_head.rotation.y, PI, delta * 0.39)
@@ -96,8 +87,10 @@ func fire_salvo() -> void:
 	var damage := tuning.stat(AsterTurretTuning.SupportPath.DAMAGE)
 	var radius := tuning.stat(AsterTurretTuning.SupportPath.BLAST_RADIUS)
 	for side: float in [-1, 1]:
-		var tip := _barrels.to_global(Vector3(side * MUZZLE.x, MUZZLE.y, MUZZLE.z))
-		_game.fire_artillery(tip, tip.direction_to(aim_point), damage, radius, tip.distance_to(aim_point) + 1.1, self)
+		var muzzle := Vector3(side * MUZZLE.x, MUZZLE.y, MUZZLE.z)
+		var tip := _barrels.to_global(muzzle)
+		var flash := _barrels.to_global(muzzle + _muzzle_extension)
+		_game.fire_artillery(tip, tip.direction_to(aim_point), damage, radius, tip.distance_to(aim_point) + 1.1, self, flash)
 	_kick = 1.05
 	shots_fired += 1
 

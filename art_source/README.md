@@ -75,15 +75,29 @@ godot --headless --editor --path . --import
 godot --headless --path . --script res://tests/turret_art.gd -- --family 4
 ```
 
+## Т‑5 «Дредноут» v2
+
+`turrets/t5_dreadnought/T5-Dreadnought.blend` — редактируемый исходник комплекта `T5-Dreadnought-3D-v2.zip` по `references/turrets/T-5.png`. Ранги задаются пользовательскими свойствами объекта «Уровни тюнинга». Из `T5-base.glb` берётся постоянная геометрия. Из `T5-max.glb`, который совпадает со встроенной моделью `T5-Viewer-v2.html`, берутся накопительные детали всех четырёх веток.
+
+Игровой экспорт `assets/art/models/turrets/dreadnought_t5.glb` объединяет 559 исходных деталей в 30 мешей с 73 поверхностями по материалу, подвижному узлу и порогу ранга. Сохранены восемь PBR-материалов и эмиссия комплекта. Экспорт сохраняет масштаб 1:1 и переводит геометрию в местные координаты погона, каземата, люльки и каретки отдачи. При импорте в Godot включено создание LOD и теневых мешей. Ревизия сверки архивного комплекта `f9f52a7`. Интеграция от 3 декабря 2026 года выполнена на `c1f75684072f804e2ae9d69e2e3eb242f9e95adf`.
+
+```sh
+python3 art_source/turrets/t5_dreadnought/export_dreadnought_t5.py \
+  art_source/turrets/t5_dreadnought/T5-base.glb art_source/turrets/t5_dreadnought/T5-max.glb \
+  assets/art/models/turrets/dreadnought_t5.glb
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tests/turret_art.gd -- --family 5
+```
+
 ## Пять корабельных семейств турелей
 
 Модели из комплекта Outpost-Aster-Turrets-Codex обновлены 3 декабря 2026 года. Цветные ориентиры лежат в `references/turrets/`, приложенные листы базовой комплектации — в `references/turrets/model-sheets/`. Листы использовались для разбора объёма. Геометрия, разметка и запечённые карты сделаны для «Форпоста Астер». Материалы используют существующий слой Blue Metal Plate (Rob Tuytel, Poly Haven, CC0). [Лицензированный источник микрофактуры](https://polyhaven.com/a/blue_metal_plate).
 
-В действующей игре Т‑1–Т‑4 загружаются из `thresher_v2.glb`, `stinger_zhalo.glb`, `dragonfly_strekoza.glb` и `bulba_t4.glb`. Игровая Т‑5 использует GLB из `assets/art/models/turrets/fleet/`. Там же хранятся предыдущие корабельные варианты Т‑1–Т‑4.
+Предыдущие корабельные варианты Т‑1–Т‑5 хранятся в `assets/art/models/turrets/fleet/`. Действующие игровые экспорты перечислены в разделах семейств выше.
 
 Исходники Blender 5.3.0 лежат в `art_source/turrets/fleet/`. Коллекция `Editable design` хранит геометрию, модификаторы и материалы. Коллекции `Rank 0`–`Rank 5` в `Assembled baked variants` хранят игровые меши, оси наведения, отката и точки выстрела. Смешанные варианты собираются из деталей разных рангов. Архивные сборки Т‑1 и игровые ресурсы стройки, повреждений и специальных боеприпасов сохранены.
 
-Файл Т‑5 содержит общую для всех рангов деталь `dreadnought_cradle`. У неё родитель `Elevation`. Наклоняемые направляющие остаются на оси тангажа, а `dreadnought_barrels` и его ранги входят в группу `Recoil`.
+Корабельный файл Т‑5 содержит общую для всех рангов деталь `dreadnought_cradle`. У неё родитель `Elevation`. Наклоняемые направляющие остаются на оси тангажа, а `dreadnought_barrels` и его ранги входят в группу `Recoil`.
 
 `fleet_geometry.py` задаёт имена компонентов и общие сборочные примитивы. Каждый набор трёхмерных профилей вынесен в `fleet_<имя>.py`, материалы — в `fleet_coatings.py`. Экспортёр заново разворачивает сетки, переносит фаски в нормали и запекает карты. Основные PNG лежат в `fleet/textures/<имя>/` и упакованы в соответствующий GLB и Blender-исходник. Имена для экспорта в порядке Т‑1–Т‑5 — `thresher`, `stinger`, `dragonfly`, `bulba`, `dreadnought`.
 
