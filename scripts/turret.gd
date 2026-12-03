@@ -2,17 +2,19 @@ class_name AsterTurret
 extends Node3D
 
 const MUZZLE := Vector3(0.410, 0.014, -1.617)
+const THRESHER_VISUAL_PIVOT := Vector3(0.0, 0.0, -0.3575)
+const THRESHER_VISUAL_MUZZLE := Vector3(0.14465, 0.0, -1.2529)
+const THRESHER_MUZZLE_FAIRING_Z := -1.30735
 const CASE_PORT := Vector3(0.552, 0.077, -0.223)
 const STINGER_MUZZLE := Vector3(0, 0.015, -2.61)
 const DRAGONFLY_MUZZLE := Vector3(0.72, 0.12, -1.69)
 const BULBA_MUZZLE := Vector3(0.61, 0.37, -0.79)
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
-const Stinger = AsterTurretTuning.StingerPath
 const Bulba = AsterTurretTuning.BulbaPath
 const MODEL_PARTS := [
 	[&"turret_base", &"turret_head", &"thresher_mount", &"thresher_cartridge", &"thresher_wreck"],
-	[&"stinger_base", &"stinger_head", &"stinger_barrel", &"stinger_cartridge", &"stinger_wreck"],
+	[&"fixed_base", &"fixed_head", &"fixed_carriage", &"rank_ap_0_magazine", &"stinger_wreck"],
 	[&"dragonfly_base", &"dragonfly_head", &"dragonfly_guns", &"dragonfly_cartridge", &"dragonfly_wreck"],
 	[&"bulba_base", &"bulba_head", &"bulba_pods", &"bulba_cartridge", &"bulba_wreck"],
 ]
@@ -39,7 +41,10 @@ var _balance: AsterBalance
 var _head := Node3D.new()
 var _elevation := Node3D.new()
 var _carriage := Node3D.new()
+var _visual_elevation: Node3D
+var _visual_carriage: Node3D
 var _kit: AsterTurretKit
+var _stinger_kit: AsterStingerKit
 var _cartridge: MeshInstance3D
 var _stinger_magazine: Node3D
 var _stinger_muzzle: Node3D
@@ -92,47 +97,58 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 	_elevation.add_child(_carriage)
 	_base_model = AsterTurretMeshes.attach(self, tuning.type, parts[0])
 	var head_model := AsterTurretMeshes.attach(_head, tuning.type, parts[1])
-	var weapon := AsterTurretMeshes.attach(_carriage, tuning.type, parts[2])
 	if tuning.type == Type.THRESHER:
-		_barrels.append(AsterTurretMeshes.attach(_carriage, Type.THRESHER, &"thresher_left"))
-		_barrels.append(AsterTurretMeshes.attach(_carriage, Type.THRESHER, &"thresher_right"))
+		_base_model.rotation.y = _head.rotation.y
+		_visual_elevation = Node3D.new()
+		_visual_elevation.position = THRESHER_VISUAL_PIVOT
+		_head.add_child(_visual_elevation)
+		_visual_carriage = Node3D.new()
+		_visual_elevation.add_child(_visual_carriage)
+		AsterTurretMeshes.attach(_visual_elevation, Type.THRESHER, parts[2])
+		_barrels.append(AsterTurretMeshes.attach(_visual_carriage, Type.THRESHER, &"thresher_left"))
+		_barrels.append(AsterTurretMeshes.attach(_visual_carriage, Type.THRESHER, &"thresher_right"))
 		if is_instance_valid(wall) and wall.is_outwork:
 			_fire_cover = AsterArt.collider(self, Vector3(1.54, 1.18, 1.68), Vector3(0, .76, -.04), AsterArt.TURRET_FIRE_COVER)
 			_tracking_exclusions.append(_fire_cover.get_rid())
 			_muzzle_exclusions.append(_fire_cover.get_rid())
 		_kit = AsterTurretKit.new()
-		_kit.setup(_head, _complete, _base_model, head_model, weapon, _barrels)
-		_kit.update_rank(AsterTurretKit.DRONE_DOCK, 0, AsterTurretTuning.MAX_LEVEL)
+		_kit.setup(_head, _complete, _base_model, _visual_elevation, _barrels)
 		_damage_light = AsterTurretMeshes.attach(_head, Type.THRESHER, &"turret_damage_light")
 		_damage_heavy = AsterTurretMeshes.attach(_head, Type.THRESHER, &"turret_damage_heavy")
 		AsterTerrain.headlight(_elevation, Vector3(0, 0.065, -0.46), Vector3(0, 0.0, -8), 2.15, 10.5, 23.0, 0.17)
 		AsterArt.collider(self, Vector3(1.74, 1.55, 1.61), Vector3(0, 0.73, 0), AsterArt.TARGET, self, true)
+	elif tuning.type == Type.STINGER:
+		_base_model.rotation.y = _head.rotation.y
+		_stinger_magazine = Node3D.new()
+		_head.add_child(_stinger_magazine)
+		_stinger_muzzle = Marker3D.new()
+		_stinger_muzzle.position = STINGER_MUZZLE
+		_carriage.add_child(_stinger_muzzle)
+		_stinger_kit = AsterStingerKit.new()
+		_stinger_kit.setup(_base_model, _head, _elevation, _carriage, _stinger_magazine)
 	else:
-		_stinger_magazine = Node3D.new() if tuning.type == Type.STINGER else null
-		var magazine_pivot := _head
-		if _stinger_magazine != null:
-			_head.add_child(_stinger_magazine)
-			magazine_pivot = _stinger_magazine
-			AsterTurretMeshes.attach(_elevation, Type.STINGER, &"stinger_breech")
-			_stinger_muzzle = Marker3D.new()
-			_stinger_muzzle.position = STINGER_MUZZLE
-			_carriage.add_child(_stinger_muzzle)
+		var weapon := AsterTurretMeshes.attach(_carriage, tuning.type, parts[2])
 		var family: String = AsterTurretMeshes.FLEET[tuning.type]
 		var optic := AsterTurretMeshes.attach(_head, tuning.type, StringName(family + "_optic"))
-		_cartridge = AsterTurretMeshes.attach(magazine_pivot, tuning.type, StringName(family + "_supply"),
+		_cartridge = AsterTurretMeshes.attach(_head, tuning.type, StringName(family + "_supply"),
 			Vector3(0, 0.02, 0.74))
 		_specialist_parts.assign([head_model, weapon, optic, _cartridge, _base_model])
+	if tuning.type != Type.THRESHER:
 		AsterArt.collider(self, Vector3(1.86, 1.71, 1.72), Vector3(0, 0.85, 0), AsterArt.TARGET, self, true)
 		if not is_instance_valid(wall) and position.y < 1.0:
 			AsterArt.collider(self, Vector3(1.74, 0.50, 1.62), Vector3(0, 0.25, 0), AsterArt.SOLID, self)
 	if _kit != null:
 		_game.drone_tuning.visual_rank_changed.connect(_show_drone_dock)
 		_show_drone_dock(AsterDroneTuning.Path.RELOAD, _game.drone_tuning.visual_rank(AsterDroneTuning.Path.RELOAD))
-	tuning.visual_rank_changed.connect(_show_upgrade)
-	for path in range(tuning.path_count()):
-		var rank := tuning.visual_rank(path)
-		if rank > 0.0:
-			_show_upgrade(path, rank)
+	if _stinger_kit != null:
+		tuning.upgraded.connect(_show_stinger_upgrade)
+		_stinger_kit.update_ranks(tuning)
+	else:
+		tuning.visual_rank_changed.connect(_show_upgrade)
+		for path in range(tuning.path_count()):
+			var rank := tuning.visual_rank(path)
+			if rank > 0.0:
+				_show_upgrade(path, rank)
 	AsterTurretMeshes.attach(_wreck, tuning.type, parts[4])
 	_wreck.hide()
 	_refresh_visual()
@@ -141,31 +157,26 @@ func _show_drone_dock(path: int, rank: float) -> void:
 	if path == AsterDroneTuning.Path.RELOAD:
 		_kit.update_rank(AsterTurretKit.DRONE_DOCK, rank, AsterTuning.MAX_LEVEL)
 
+func _show_stinger_upgrade(_path: int, _level: int) -> void:
+	_stinger_kit.update_ranks(tuning)
+
 func _show_upgrade(path: int, rank: float) -> void:
-	if path == Path.SPECIAL_AMMO:
-		var payload: AsterTurretTuning.Payload = AsterTurretTuning.SPECIAL_PAYLOADS[tuning.type]
-		if _kit != null:
-			_kit.mark_special_ammo(payload, rank)
-		else:
-			if _special_magazine == null:
-				var name := StringName(AsterTurretMeshes.FILES[tuning.type] + "_payload")
-				_special_magazine = AsterTurretMeshes.attach(_cartridge, tuning.type, name)
-			AsterTuning.reveal_piece(_special_magazine, rank)
-			AsterTurretKit.mark_cartridge(_cartridge, payload, rank)
-	elif _kit != null:
-		_kit.update_rank(path, rank, AsterTurretTuning.MAX_LEVEL)
+	if _kit != null:
+		_kit.update_rank(path, rank, tuning.level_cap(path))
 		if path == Path.CAPACITY:
 			_kit.set_loaded(has_box, float(rounds) / capacity())
+	elif path == Path.SPECIAL_AMMO:
+		var payload: AsterTurretTuning.Payload = AsterTurretTuning.SPECIAL_PAYLOADS[tuning.type]
+		if _special_magazine == null:
+			var name := StringName(AsterTurretMeshes.FILES[tuning.type] + "_payload")
+			_special_magazine = AsterTurretMeshes.attach(_cartridge, tuning.type, name)
+		AsterTuning.reveal_piece(_special_magazine, rank)
+		AsterTurretKit.mark_cartridge(_cartridge, payload, rank)
 	elif tuning.type == Type.BULBA and path == Bulba.SALVO_SIZE:
 		_show_salvo_sequencers(rank)
 	elif path < _specialist_parts.size():
 		var piece := _specialist_parts[path]
 		AsterTurretMeshes.set_rank(piece, tuning.type, floori(rank))
-		if tuning.type == Type.STINGER:
-			var total := 0.0
-			for branch in range(Stinger.size()):
-				total += tuning.visual_rank(branch)
-			AsterTurretMeshes.set_rank(_base_model, tuning.type, floori(total / Stinger.size()))
 
 func _show_salvo_sequencers(rank: float) -> void:
 	if _salvo_sequencers.is_empty():
@@ -281,8 +292,9 @@ func _refresh_visual() -> void:
 func tick(delta: float, enemies: Array) -> void:
 	_shot_timer = maxf(-delta, _shot_timer - delta)
 	_kick = maxf(0.0, _kick - delta * 2.6)
-	_carriage.position.z = _kick
-	_carriage.rotation.x = _kick * 0.56
+	_pose_recoil(_carriage, _kick)
+	if _visual_carriage != null:
+		_pose_recoil(_visual_carriage, _kick)
 	for index in range(_barrels.size()):
 		var travel := _barrels[index].position.z
 		if travel > 0.0:
@@ -324,7 +336,7 @@ func tick(delta: float, enemies: Array) -> void:
 	var turn_speed: float = _balance.turret_turn_speed * [1.0, 0.50, 1.47, 0.68][tuning.type]
 	var tolerance := 0.055 if tuning.type == Type.STINGER else 0.16
 	_head.rotation.y = rotate_toward(_head.rotation.y, yaw, turn_speed * delta)
-	_elevation.rotation.x = move_toward(_elevation.rotation.x, pitch, turn_speed * delta)
+	_set_elevation(move_toward(_elevation.rotation.x, pitch, turn_speed * delta))
 	if _shot_timer > 0.0 or absf(angle_difference(_head.rotation.y, yaw)) > tolerance or absf(_elevation.rotation.x - pitch) > tolerance:
 		return
 	if indirect:
@@ -350,10 +362,22 @@ func tick(delta: float, enemies: Array) -> void:
 	if tuning.type == Type.DRAGONFLY:
 		port = Vector3(side * 0.98, 0.22, -0.03)
 	_shot_timer += 1.0 / tuning.firing_rate()
-	_game.fire_round(tip, aim, detection + 3.0, tuning.stat(Path.DAMAGE), true, _carriage.to_global(port), _carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)))
-	_record_shot(steadiness, 0.058 if stinger else 0.13)
+	var recoil := 0.058 if stinger else 0.13
 	if tuning.type == Type.THRESHER:
+		_pose_recoil(_visual_carriage, minf(_kick + recoil * steadiness, 0.21))
 		_set_barrel_travel(0 if side < 0.0 else 1, lerpf(.052, .095, steadiness))
+	_game.fire_round(tip, aim, detection + 3.0, tuning.stat(Path.DAMAGE), true, _carriage.to_global(port), _carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)))
+	_record_shot(steadiness, recoil)
+
+func _set_elevation(pitch: float) -> void:
+	_elevation.rotation.x = pitch
+	if _visual_elevation != null:
+		_visual_elevation.rotation.x = pitch
+		_kit.set_pitch(pitch)
+
+func _pose_recoil(pivot: Node3D, travel: float) -> void:
+	pivot.position.z = travel
+	pivot.rotation.x = travel * 0.56
 
 func _set_barrel_travel(index: int, offset: float) -> void:
 	_barrels[index].position.z = offset
@@ -385,8 +409,7 @@ func _record_shot(steadiness: float, recoil: float) -> void:
 	rounds -= 1
 	shots_fired += 1
 	_kick = minf(_kick + recoil * steadiness, 0.21)
-	_carriage.position.z = _kick
-	_carriage.rotation.x = _kick * 0.56
+	_pose_recoil(_carriage, _kick)
 
 func _muzzle(side: float) -> Vector3:
 	match tuning.type:
@@ -405,8 +428,14 @@ func _visual_muzzle(side: float) -> Vector3:
 	# remain in _muzzle() so the new silhouette cannot change hit outcomes.
 	match tuning.type:
 		Type.THRESHER:
-			var travel := _barrels[0 if side < 0.0 else 1].position.z
-			return Vector3(side * 0.11914, MUZZLE.y, -1.529395 + travel)
+			var barrel := _barrels[0 if side < 0.0 else 1]
+			var tip := THRESHER_VISUAL_MUZZLE
+			tip.x *= side
+			if tuning.upgrade_level(Path.DAMAGE) == AsterTuning.MAX_LEVEL:
+				tip.z = THRESHER_MUZZLE_FAIRING_Z
+			return _carriage.to_local(barrel.to_global(tip))
+		Type.STINGER:
+			return _stinger_muzzle.position
 		Type.DRAGONFLY:
 			var upper := (shots_fired / 2) % 2 == 1
 			return Vector3(side * DRAGONFLY_MUZZLE.x, 0.44 if upper else 0.12, -1.63 if upper else -1.69)

@@ -31,11 +31,12 @@ func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 	var housing := AsterTurretMeshes.attach(_head, KIND, &"dreadnought_housing")
 	_head.add_child(_elevation)
 	_elevation.position = Vector3(0, 0.56, -0.47)
+	AsterTurretMeshes.attach(_elevation, KIND, &"dreadnought_cradle")
 	_elevation.add_child(_barrels)
 	var guns := AsterTurretMeshes.attach(_barrels, KIND, &"dreadnought_barrels")
 	var optic := AsterTurretMeshes.attach(_head, KIND, &"dreadnought_optic")
 	var supply := AsterTurretMeshes.attach(_head, KIND, &"dreadnought_supply", Vector3(0, 0.51, 1.77))
-	AsterTerrain.headlight(_elevation, Vector3(0, 0.19, -1.34), Vector3(0, -0.2, -10), 2.7, 12.5, 24.0, 0.44)
+	AsterTerrain.headlight(_elevation, Vector3(0, 0.19, -1.34), Vector3(0, -0.2, -10), 2.7, 12.5, 24.0, 0.44, false)
 	for side: float in [-1, 1]:
 		var lens := AsterArt.box(_head, Vector3(0.15, 0.09, 0.28), Vector3(side * 1.82, 1.25, 0.81), AsterArt.RED, true)
 		lens.hide()

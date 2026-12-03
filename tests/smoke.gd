@@ -18,6 +18,15 @@ func _expect(condition: bool, name: String) -> void:
 		failures += 1
 		printerr("FAIL ", name)
 
+func _thresher_rank_visible(mount: AsterTurret, path: int, rank: int, expected := true) -> bool:
+	var pieces: Array = mount._kit._ranked[path][rank - 1]
+	if pieces.is_empty():
+		return false
+	for piece: MeshInstance3D in pieces:
+		if piece.is_visible_in_tree() != expected:
+			return false
+	return true
+
 func _frames(count: int) -> void:
 	for index in range(count):
 		await physics_frame
@@ -216,19 +225,32 @@ func _assets_are_live() -> void:
 	var mount: AsterTurret = game.turrets[0]
 	var head: Node3D = mount.get("_head")
 	var elevation: Node3D = mount.get("_elevation")
-	_expect(head.has_node("turret_head") and mount._carriage.has_node("thresher_mount") and mount._carriage.get_parent() == elevation and elevation.get_parent() == head, "new turret meshes follow independent aim pivots")
+	_expect(head.has_node("turret_head") and mount._visual_elevation.has_node("thresher_mount")
+		and mount._visual_elevation.get_parent() == head and mount._visual_carriage.get_parent() == mount._visual_elevation
+		and mount._carriage.get_parent() == elevation and elevation.get_parent() == head, "new turret meshes follow independent aim pivots")
 	var turret_mesh: MeshInstance3D = head.get_node("turret_head")
-	var turret_finish := turret_mesh.mesh.surface_get_material(0) as StandardMaterial3D
-	_expect(turret_finish.emission_enabled and turret_finish.emission_texture != null
-		and turret_finish.normal_enabled and turret_finish.ao_enabled,
-		"turret optics and armor use the baked Blender atlas on the moving head")
+	var textured := false
+	var emissive := false
+	for surface in range(turret_mesh.mesh.get_surface_count()):
+		var finish := turret_mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+		if finish == null:
+			continue
+		textured = textured or (finish.albedo_texture != null and finish.normal_enabled and finish.ao_enabled
+			and finish.roughness_texture != null and finish.metallic_texture != null)
+		emissive = emissive or finish.emission_enabled
+	_expect(textured and emissive, "turret armor has PBR textures and the optics retain emission on the moving head")
 	var left: MeshInstance3D = mount._barrels[0]
 	var right: MeshInstance3D = mount._barrels[1]
-	_expect(left.get_aabb().end.x < 0.0 and right.get_aabb().position.x > 0.0
-		and absf(left.get_aabb().position.z - mount._visual_muzzle(-1.0).z) < 0.015
-		and absf(right.get_aabb().position.z - mount._visual_muzzle(1.0).z) < 0.015,
-		"both independent Thresher barrels align with their muzzle positions")
-	_expect(mount._kit._mounted_box.visible and not mount._kit._ammo_boxes[0].is_visible_in_tree(), "a stock turret shows its mounted ammunition cartridge")
+	var barrels_aligned := left.get_aabb().end.x < 0.0 and right.get_aabb().position.x > 0.0
+	for index in range(mount._barrels.size()):
+		var barrel := mount._barrels[index]
+		var bounds := barrel.get_aabb()
+		var tip := barrel.to_global(Vector3(bounds.get_center().x, 0.0, bounds.position.z))
+		var flash_origin := mount._carriage.to_global(mount._visual_muzzle(-1.0 if index == 0 else 1.0))
+		barrels_aligned = barrels_aligned and barrel.get_parent() == mount._visual_carriage and tip.distance_to(flash_origin) < .015
+	_expect(barrels_aligned, "both independent Thresher barrels align with their muzzle positions")
+	_expect(mount._kit._mounted_box.visible and _thresher_rank_visible(mount, AsterTurretTuning.Path.CAPACITY, 1, false),
+		"a stock turret shows its mounted ammunition cartridge with no reserve armor installed")
 	var wall: AsterStructure = game.walls[0]
 	var body: Node3D = wall.get("_body_visual")
 	_expect(body.has_node("wall") and game.supply.has_node("logistics_station") and game.tuning_terminal.has_node("station"), "base wall, supply rack and terminal use baked meshes in the real scene")
@@ -326,10 +348,9 @@ func _special_ammunition() -> void:
 	for type in range(Type.DREADNOUGHT):
 		var tuning: AsterTurretTuning = game.turret_tunings[type]
 		ready = ready and tuning.payload() == AsterTurretTuning.SPECIAL_PAYLOADS[type] and not tuning.queue_upgrade(Path)
-	_expect(ready and game.turrets[0]._kit._mounted_box.has_node("AmmoMark") and game.turrets[2]._cartridge.has_node("AmmoMark")
-		and game.turrets[0]._kit._mounted_box.get_node("thresher_payload").visible
+	_expect(ready and _thresher_rank_visible(game.turrets[0], Path, 1) and game.turrets[2]._cartridge.has_node("AmmoMark")
 		and game.turrets[2]._special_magazine.visible,
-		"all four upgrades finish after the timer and fit new marked cassettes on compatible turrets")
+		"all four upgrades finish after the timer and show special ammunition markings on compatible turrets")
 	game.command_points = 5000
 	panel = await _construction_terminal()
 	var site: AsterTurretSite = game.turret_sites[6]
@@ -337,7 +358,8 @@ func _special_ammunition() -> void:
 	game.set_tuning(false)
 	site.repair(game.balance.construction_work[site.type])
 	var turret := site.turret
-	_expect(ordered and is_instance_valid(turret) and turret.tuning.payload() == Payload.PIERCING and turret._cartridge.has_node("AmmoMark")
+	var ap := turret._stinger_magazine.get_node_or_null(^"rank_ap_1_magazine") as MeshInstance3D if is_instance_valid(turret) else null
+	_expect(ordered and ap != null and ap.is_visible_in_tree() and turret.tuning.payload() == Payload.PIERCING
 		and turret.tuning.type == Type.STINGER and game.warehouse.stock(AsterSupply.Ammo.STINGER) == stock,
 		"a newly built Stinger inherits special ammo and uses the same warehouse caliber")
 
@@ -920,17 +942,18 @@ func _tuning_and_points() -> void:
 
 	game.combat_points = 20000
 	var panel: AsterTuningPanel = game.hud._tuning
-	var rate_module: Node3D = left._kit._parts[AsterTurretTuning.Path.RATE]
-	_expect(not rate_module.visible and panel.card_for(tuning, 5) != null and panel.card_for(tuning, 6) == null
-		and "включая будущие" in panel._status.text,
-		"terminal explains that the combat paths and special ammo apply to the entire turret family")
 	var rate := AsterTurretTuning.Path.RATE
 	var damage := AsterTurretTuning.Path.DAMAGE
+	_expect(_thresher_rank_visible(left, rate, 1, false) and panel.card_for(tuning, 5) != null and panel.card_for(tuning, 6) == null
+		and "включая будущие" in panel._status.text,
+		"terminal explains that the combat paths and special ammo apply to the entire turret family")
 	var price := tuning.upgrade_price(rate)
 	_expect(price == 100 and panel.card_for(tuning, rate).button.text == "Улучшить · 100 БО" and panel.card_for(tuning, rate)._time.text.ends_with("2 с"), "the terminal shows price, currency and duration")
 	_expect(not game.purchase_tuning(right, rate), "the terminal accepts only the shared turret tuning target")
 	panel.card_for(tuning, rate).button.pressed.emit()
-	_expect(tuning.upgrade_level(rate) == 0 and tuning.remaining(rate) == 2.0 and game.combat_points == 20000 - price and not rate_module.visible and "00:02" in panel.card_for(tuning, rate).button.text, "a paid upgrade is pending and keeps the old stat and module")
+	_expect(tuning.upgrade_level(rate) == 0 and tuning.remaining(rate) == 2.0 and game.combat_points == 20000 - price
+		and _thresher_rank_visible(left, rate, 1, false) and "00:02" in panel.card_for(tuning, rate).button.text,
+		"a paid upgrade is pending and keeps the old stat and module")
 	_expect(not game.purchase_tuning(tuning, rate) and game.combat_points == 20000 - price, "repeat purchase cannot debit an active direction")
 	_expect(game.purchase_tuning(tuning, damage), "independent directions can be queued on the same terminal visit")
 	await _frames(6)
@@ -938,24 +961,27 @@ func _tuning_and_points() -> void:
 	game.set_tuning(false)
 	await _frames(60)
 	_expect(tuning.upgrade_level(rate) == 0 and tuning.remaining(rate) < 1.1 and is_equal_approx(tuning.remaining(rate), tuning.remaining(damage)), "the live game advances both upgrades in parallel")
-	_expect(tuning.visual_rank(rate) > 0.5 and rate_module.visible and rate_module.scale.y < rate_module.scale.x
-		and is_equal_approx(tuning.stat(rate), game.balance.turret_rate), "a turret module assembles during the timer while its combat stat stays at the installed level")
+	_expect(tuning.visual_rank(rate) > 0.5 and _thresher_rank_visible(left, rate, 1, false)
+		and is_equal_approx(tuning.stat(rate), game.balance.turret_rate), "the turret retains its installed geometry and combat stat while an upgrade is pending")
 	await _frames(62)
 	var all_installed := true
 	for turret: AsterTurret in game.turrets.slice(0, 5):
-		all_installed = all_installed and turret._kit._parts[rate].visible
+		all_installed = all_installed and _thresher_rank_visible(turret, rate, 1)
 	_expect(tuning.upgrade_level(rate) == 1 and tuning.upgrade_level(damage) == 1 and all_installed and game.combat_points == 20000 - 2 * price, "completion upgrades every matching turret without a second debit")
 	await _reach_tuning()
 	_expect(tuning.upgrade_price(rate) == 250, "the next upgrade uses the second price tier")
 	for path: int in [AsterTurretTuning.Path.RANGE, AsterTurretTuning.Path.CAPACITY, AsterTurretTuning.Path.STABILITY]:
 		var base := tuning.stat(path)
 		_expect(_buy_and_finish(tuning, path) and tuning.stat(path) > base, "completed tuning increases " + AsterTuningPanel.TURRET_FIELDS[path])
-	var first_module_scale := rate_module.scale.x
+	var capacity := AsterTurretTuning.Path.CAPACITY
 	_expect(left.capacity() == right.capacity() and left.capacity() > 1000 and left.rounds == 0, "shared capacity upgrades do not create rounds")
-	_expect(left._kit._ammo_boxes[0].visible and not left._kit._ammo_boxes[1].visible, "level one adds one external ammo box")
+	_expect(_thresher_rank_visible(left, capacity, 1) and _thresher_rank_visible(left, capacity, 2, false),
+		"capacity rank one adds the feed rim and leaves the reserve containers concealed")
 	for index in range(2):
-		_buy_and_finish(tuning, AsterTurretTuning.Path.CAPACITY)
-	_expect(left._kit._ammo_boxes[0].visible and left._kit._ammo_boxes[1].visible, "third capacity upgrade adds the second box")
+		_buy_and_finish(tuning, capacity)
+	_expect(_thresher_rank_visible(left, capacity, 1) and _thresher_rank_visible(left, capacity, 2)
+		and _thresher_rank_visible(left, capacity, 3) and _thresher_rank_visible(left, capacity, 4, false),
+		"the third capacity upgrade retains the lower ranks and adds the rear reserve casing")
 
 	left.has_box = false
 	left.rounds = 0
@@ -995,7 +1021,9 @@ func _tuning_and_points() -> void:
 	for index in range(AsterTurretTuning.MAX_LEVEL):
 		_buy_and_finish(tuning, AsterTurretTuning.Path.RATE)
 	_expect(tuning.upgrade_level(AsterTurretTuning.Path.RATE) == AsterTurretTuning.MAX_LEVEL and tuning.upgrade_price(AsterTurretTuning.Path.RATE) == 0, "tuning levels stop at the cap")
-	_expect(AsterTurretTuning.MAX_LEVEL == 5 and rate_module.scale.x > first_module_scale and is_equal_approx(tuning.stat(AsterTurretTuning.Path.RATE), 14.0), "rank five enlarges the module and caps Thresher cadence at 14 rounds per second")
+	_expect(AsterTurretTuning.MAX_LEVEL == 5 and _thresher_rank_visible(left, rate, 1)
+		and _thresher_rank_visible(left, rate, 5) and is_equal_approx(tuning.stat(rate), 14.0),
+		"rank five adds shoulder armor and caps Thresher cadence at 14 rounds per second")
 	var maximum := [14.0, 20.0, 68.0, 3200.0, 0.48]
 	for path in range(maximum.size()):
 		_expect(is_equal_approx(tuning.stat(path, AsterTurretTuning.MAX_LEVEL), maximum[path]), "maximum stat for " + AsterTuningPanel.TURRET_FIELDS[path])
@@ -1256,7 +1284,7 @@ func _stinger_visual_progression() -> void:
 	const Type = AsterTurretTuning.Type
 	const Ammo = AsterTurretTuning.Path.SPECIAL_AMMO
 	var site: AsterTurretSite = game.turret_sites[6]
-	_expect(site.begin() and site._frame.has_node("stinger_base") and site._assembly.name == &"stinger_head",
+	_expect(site.begin() and site._frame.has_node("fixed_base") and site._assembly.name == &"fixed_head",
 		"Stinger construction uses the new base and yaw shell")
 	if not site.repair(game.balance.construction_work[Type.STINGER]):
 		_expect(false, "Stinger construction completes on the main outpost")
@@ -1265,24 +1293,28 @@ func _stinger_visual_progression() -> void:
 	var tuning := stinger.tuning
 	var shell := stinger._base_model
 	var muzzle := stinger._stinger_muzzle
-	_expect(shell != null and shell.name == &"stinger_base" and muzzle != null and shell.mesh == AsterTurretMeshes.get_mesh(Type.STINGER, &"stinger_base"),
-		"unupgraded Stinger has its own compact Blender assembly")
+	_expect(shell != null and shell.name == &"fixed_base" and muzzle != null and shell.mesh == AsterTurretMeshes.get_mesh(Type.STINGER, &"fixed_base"),
+		"unupgraded Stinger uses the approved Blender assembly")
 	if shell == null or muzzle == null:
 		return
 	var finish := shell.mesh.surface_get_material(0) as StandardMaterial3D
-	_expect(finish.albedo_texture != null and finish.normal_enabled and finish.ao_enabled,
-		"Stinger uses the imported baked material")
+	_expect(finish != null and finish.metallic > 0.0 and finish.roughness > 0.0,
+		"Stinger uses the imported metal and roughness material")
 	for level in range(1, AsterTuning.MAX_LEVEL + 1):
-		var ok := true
+		var pieces := stinger.find_children("up_*_%d_*" % level, "MeshInstance3D", true, false)
+		var ok := not pieces.is_empty()
+		for piece: MeshInstance3D in pieces:
+			ok = not piece.is_visible_in_tree() and ok
 		for path in range(AsterTurretTuning.StingerPath.size()):
-			var part := stinger._specialist_parts[path]
-			var previous := part.mesh
 			ok = tuning.apply_upgrade(path) and ok
-			ok = part.mesh != previous and part.is_visible_in_tree() and ok
+		for piece: MeshInstance3D in pieces:
+			ok = piece.is_visible_in_tree() and ok
 		_expect(ok and stinger._base_model == shell and shell.is_visible_in_tree() and stinger._stinger_muzzle == muzzle,
 			"Stinger installs new geometry for level %d on the early chassis" % level)
-	_expect(tuning.apply_upgrade(Ammo) and stinger._cartridge.has_node("AmmoMark")
-		and stinger._base_model == shell and shell.mesh == AsterTurretMeshes.get_mesh(Type.STINGER, &"stinger_base_r5"),
+	var standard := stinger._stinger_magazine.get_node(^"rank_ap_0_magazine") as MeshInstance3D
+	var ap := stinger._stinger_magazine.get_node(^"rank_ap_1_magazine") as MeshInstance3D
+	_expect(tuning.apply_upgrade(Ammo) and not standard.is_visible_in_tree() and ap.is_visible_in_tree()
+		and stinger._base_model == shell and (shell.get_node(^"up_base_5_base") as MeshInstance3D).is_visible_in_tree(),
 		"completing every branch fits the fully modernized Stinger reference")
 	shell = stinger._base_model
 	muzzle = stinger._stinger_muzzle
@@ -1696,9 +1728,10 @@ func _specialist_upgrade_paths() -> void:
 	var stinger_upgraded := _buy_and_finish(stinger, Stinger.PENETRATION)
 	var base_penetration := stinger.penetration()
 	var gauss_turret: AsterTurret = game.turrets[6]
+	var plating := gauss_turret._head.get_node(^"up_penetration_1_head") as MeshInstance3D
 	_expect(stinger_upgraded and stinger.firing_rate() == original_rate and base_penetration > original_penetration
 		and is_equal_approx(game.balance.stinger_spread, 0.004 * (1.0 - 0.81))
-		and "_r1" in gauss_turret._specialist_parts[Stinger.PENETRATION].mesh.resource_name,
+		and plating.is_visible_in_tree(),
 		"the fixed spread uses the former high accuracy and penetration still installs its visual module")
 	var shot := Vector3(0, 40, 30)
 	game.fire_round(shot, Vector3.BACK, 20.0, 83.0, true, shot, Vector3.RIGHT, Type.STINGER)

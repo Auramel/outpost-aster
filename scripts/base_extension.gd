@@ -50,5 +50,4 @@ static func build_freight_yard(world: Node3D, front: float) -> void:
 
 static func _paving(parent: Node3D, at: Vector3, size: Vector2) -> void:
 	var paving := AsterArt.box(parent, Vector3(size.x, .092, size.y), at - Vector3.UP * .024, AsterArt.METAL)
-	paving.material_override = AsterEnvironmentInfrastructure.road_finish()
-	paving.set_instance_shader_parameter(&"road_half_extents", size * .5)
+	paving.material_override = AsterModels.deck_finish()

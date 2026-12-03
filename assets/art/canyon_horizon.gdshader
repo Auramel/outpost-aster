@@ -25,17 +25,14 @@ void fragment() {
 	float facing = max(dot(normal, sunward), 0.0);
 
 	// Show the faces and gullies at the middle distance before they dissolve in haze.
-	float grain = sin(world_position.x * 0.071 + world_position.z * 0.056);
-	float bedding = sin(world_position.y * 0.26 + world_position.x * 0.018 + world_position.z * 0.023 + grain * 0.66);
-	float terraces = 0.5 + 0.5 * sin(world_position.y * 0.48 + grain * 0.76);
+	float bedding = sin(world_position.y * 0.24 + world_position.x * 0.018 + world_position.z * 0.023);
 	float weathering = smoothstep(0.26, 0.85, normal.y + bedding * 0.11);
 	vec3 stone = mix(vec3(0.17, 0.113, 0.077), vec3(0.28, 0.206, 0.136), weathering);
 	vec3 key = mix(vec3(0.98, 1.01, 1.08), vec3(1.38, 0.98, 0.60), sunset);
-	stone *= mix(vec3(0.89, 0.85, 0.83), vec3(1.14, 1.07, 0.99), terraces * (0.65 + abs(bedding) * 0.30));
-	stone *= 0.39 + key * (facing * facing * 0.98);
+	stone *= 0.43 + key * (facing * facing * 0.92);
 	vec3 haze = mix(vec3(0.404, 0.477, 0.554), vec3(0.53, 0.407, 0.334), sunset * 0.74);
 	haze *= 1.12 - 0.20 * smoothstep(0.012, 0.22, altitude);
-	float extinction = mix(0.0040, 0.00189, smoothstep(76.0, 235.0, clear_distance));
+	float extinction = mix(0.0040, 0.00205, smoothstep(76.0, 235.0, clear_distance));
 	float transmission = exp(-distance_to_eye * extinction);
 	float floor_mist = 1.0 - smoothstep(0.035, 0.118, altitude);
 	vec3 mist = mix(vec3(0.49, 0.54, 0.59), vec3(0.56, 0.47, 0.39), sunset);

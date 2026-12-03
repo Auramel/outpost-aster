@@ -2,12 +2,12 @@ class_name AsterTurretMeshes
 extends RefCounted
 
 const DIRECTORY := "res://assets/art/models/turrets"
+const DETAIL_DIRECTORY := "res://assets/art/materials/fleet"
+const THRESHER_V2 := "res://assets/art/models/turrets/thresher_v2.glb"
+const STINGER_ZHALO := "res://assets/art/models/turrets/stinger_zhalo.glb"
 const FILES := ["thresher_naval", "stinger", "dragonfly", "bulba", "dreadnought"]
 const FLEET := ["thresher", "stinger", "dragonfly", "bulba", "dreadnought"]
-const THRESHER_SERVICE := ["thresher_cartridge", "thresher_dock", "thresher_drum_left",
-	"thresher_drum_right", "thresher_feed", "thresher_feed_r1", "thresher_feed_r2",
-	"thresher_feed_r3", "thresher_feed_r4", "thresher_feed_r5", "thresher_payload",
-	"thresher_wreck", "turret_damage_light", "turret_damage_heavy"]
+const THRESHER_SERVICE := ["thresher_dock", "thresher_wreck", "turret_damage_light", "turret_damage_heavy"]
 static var _families: Dictionary[int, Dictionary] = {}
 static var _service_parts: Dictionary[int, Dictionary] = {}
 
@@ -21,11 +21,62 @@ static func _load_meshes(path: String, allowed: Array = []) -> Dictionary:
 	scene.free()
 	return meshes
 
-static func get_mesh(kind: int, part: StringName) -> Mesh:
+static func _load_fleet(kind: int) -> Dictionary:
+	var family: String = FLEET[kind]
+	var meshes := _load_meshes(DIRECTORY.path_join("fleet").path_join(family + ".glb"))
+	var mask_path := DETAIL_DIRECTORY.path_join(family + "_detail_mask.png")
+	var albedo_path := DETAIL_DIRECTORY.path_join("detail_albedo.png")
+	var normal_path := DETAIL_DIRECTORY.path_join("detail_normal.png")
+	if not (ResourceLoader.exists(mask_path) and ResourceLoader.exists(albedo_path)
+			and ResourceLoader.exists(normal_path)):
+		return meshes
+	var mask := load(mask_path) as Texture2D
+	var albedo := load(albedo_path) as Texture2D
+	var normal := load(normal_path) as Texture2D
+	var finishes: Dictionary[StandardMaterial3D, StandardMaterial3D] = {}
+	for mesh: ArrayMesh in meshes.values():
+		for surface in range(mesh.get_surface_count()):
+			var original := mesh.surface_get_material(surface) as StandardMaterial3D
+			if original == null:
+				continue
+			if not finishes.has(original):
+				var finish := original.duplicate() as StandardMaterial3D
+				finish.detail_enabled = true
+				finish.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+				finish.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+				finish.detail_mask = mask
+				finish.detail_albedo = albedo
+				finish.detail_normal = normal
+				finish.uv2_triplanar = true
+				finish.uv2_world_triplanar = false
+				finish.uv2_scale = Vector3.ONE * .73
+				finish.uv2_triplanar_sharpness = 5.0
+				finish.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				finishes[original] = finish
+			mesh.surface_set_material(surface, finishes[original])
+	return meshes
+
+static func _family_meshes(kind: int) -> Dictionary:
 	if not _families.has(kind):
-		_families[kind] = _load_meshes(DIRECTORY.path_join("fleet").path_join(FLEET[kind] + ".glb"))
-	if _families[kind].has(part):
-		return _families[kind][part]
+		match kind:
+			AsterTurretTuning.Type.THRESHER:
+				_families[kind] = _load_meshes(THRESHER_V2)
+			AsterTurretTuning.Type.STINGER:
+				_families[kind] = _load_meshes(STINGER_ZHALO)
+			_:
+				_families[kind] = _load_fleet(kind)
+	return _families[kind]
+
+static func thresher_parts() -> Array:
+	return _family_meshes(AsterTurretTuning.Type.THRESHER).keys()
+
+static func stinger_parts() -> Array:
+	return _family_meshes(AsterTurretTuning.Type.STINGER).keys()
+
+static func get_mesh(kind: int, part: StringName) -> Mesh:
+	var family := _family_meshes(kind)
+	if family.has(part):
+		return family[part]
 	# Legacy logistics, damage overlays and wreck parts remain compatible.
 	if not _service_parts.has(kind):
 		var prefix: String = FLEET[kind]

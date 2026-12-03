@@ -13,72 +13,6 @@ import fleet_geometry as fg
 import bake
 
 
-def thresher_sources():
-    directory = Path(__file__).resolve().parent / "t1_accepted"
-    sources = []
-    for version in ("base","max"):
-        with bpy.data.libraries.load(str(directory / (version+".blend"))) as (src,dst):
-            dst.collections = [name for name in src.collections if name.startswith(("01 ","02 ","03 ","04 ","05 "))]
-        root = bpy.data.collections.new("Accepted "+version)
-        bpy.context.scene.collection.children.link(root)
-        for group in dst.collections:
-            root.children.link(group)
-        groups = {c.name[:2]:c for c in dst.collections}
-        pivot = next(o for o in groups["04"].objects if o.type == "EMPTY")
-        pivot.rotation_euler = (0,0,0)
-        sources.append((root, groups))
-    return sources
-
-
-def thresher_parts(sources):
-    views = {}
-    barrel_names = ("Long stepped","Slim guide","Muzzle ")
-    scale = .6475
-    def from_source(objects,height,expansion=1.0,depth=1.0):
-        matrix=Matrix.Translation((0,0,.804-scale*1.368-height)) @ Matrix.Diagonal(
-            (scale*expansion,scale*depth,scale,1))
-        return [(obj,matrix @ obj.matrix_world) for obj in objects if obj.type in ("MESH","CURVE")]
-
-    for rank in range(6):
-        stock=sources[0][1]
-        upgraded=sources[1][1]
-        shell_set = stock if rank < 3 else upgraded
-        suffix = "" if rank==0 else f"_r{rank}"
-        base_scale = (1,1.022,1.052,.96,.98,1)[rank]
-        hull_scale = (1,1.029,1.062,.952,.975,1)[rank]
-        hull_depth = (1,1.042,1.071,.93,.966,1)[rank]
-        views["turret_base"+suffix]=from_source(shell_set["01"].objects,0,base_scale,base_scale)
-        hull = list(shell_set["03"].objects)+list(shell_set["02"].objects)
-        if rank == 1:
-            hull += [o for o in upgraded["03"].objects if o.name.startswith("Extended blast shoulder")]
-        if rank == 2:
-            hull += [o for o in upgraded["03"].objects if o.name.startswith(("Extended blast shoulder","Armored rear feed housing"))]
-        if rank == 3:
-            hull = [o for o in hull if not o.name.startswith("Armored rear feed housing")]
-        views["turret_head"+suffix]=from_source(hull,.79,hull_scale,hull_depth)
-        pivot_source = stock if rank < 2 else upgraded
-        carriage = [o for o in pivot_source["04"].objects if not o.name.startswith(barrel_names)]
-        if rank < 3:
-            carriage = [o for o in carriage if not o.name.startswith("Heat recess")]
-        views["thresher_mount"+suffix]=from_source(carriage,.79,1,1 if rank==5 else 1+rank*.016)
-        for name,side in (("thresher_left",-1),("thresher_right",1)):
-            tubes = [o for o in stock["04"].objects if o.type=="MESH" and o.name.startswith(barrel_names)
-                     and sum(v.co.x for v in o.data.vertices)*side > 0]
-            views[name+suffix]=from_source(tubes,.79)
-            # Sampled collars are stages of the same machined pairing. The bore centers stay fixed.
-            if rank in (1,2,3,4):
-                cx=side*scale*.184
-                swell=Matrix.Translation((cx,0,.014)) @ Matrix.Diagonal((1+.038*rank,1,1+.038*rank,1))                         @ Matrix.Translation((-cx,0,-.014))
-                views[name+suffix]=[(obj,swell @ basis) for obj,basis in views[name+suffix]]
-        scopes = list(stock["05"].objects) if rank<4 else list(upgraded["05"].objects)
-        if rank==4:
-            scopes = [o for o in scopes if not o.name.startswith(("Raised steel transceiver","Reinforced framed",
-                       "Dark substrate","Matte ceramic tile","Heavy radar"))]
-            scopes += [o for o in upgraded["05"].objects if o.name.startswith("Heavy radar supporting")]
-        views["thresher_sight"+suffix]=from_source(scopes,.79,1.0 if rank==5 else 1+.028*rank)
-    return views
-
-
 def asset_boxes(sources):
     objects = {obj for records in sources.values() for obj, _ in records}
     graph = bpy.context.evaluated_depsgraph_get()
@@ -161,6 +95,9 @@ def route_material(material, target):
 
     if target == "Base Color":
         transfer(surface.inputs[target], dst)
+    elif target == "Detail Mask":
+        weight = material.get("fleet_detail", 0.0)
+        dst.default_value = (weight, weight, weight, 1.0)
     elif target == "Roughness and Metallic":
         pack = tree.nodes.get("Bake roughness and metallic") or tree.nodes.new("ShaderNodeCombineColor")
         pack.name = "Bake roughness and metallic"
@@ -189,8 +126,13 @@ def packed_maps(width, directory, low, high, ground):
         ("Stinger_ORM", "EMIT", "Roughness and Metallic"),
         ("Stinger_AO", "AO", "AO"),
         ("Stinger_Emission", "EMIT", "Emission Color"),
+        ("Fleet_DetailMask", "EMIT", "Detail Mask"),
     ]:
-        maps[key] = bake.image(key, width, key not in ("Stinger_BaseColor", "Stinger_Emission"))
+        size = min(width, 1024) if mode == "EMIT" and socket == "Detail Mask" else width
+        if socket == "Emission Color":
+            size = min(width, 2048)
+        scene.render.bake.margin = 12 if size > 2048 else 8 if size == 2048 else 4
+        maps[key] = bake.image(key, size, key not in ("Stinger_BaseColor", "Stinger_Emission"))
         texture.image = maps[key]
         for mat in sources:
             route_material(mat, socket)
@@ -246,7 +188,7 @@ def rig_variants(parts, family):
         }
         if family == "thresher":
             mounts.update(thresher_left=(left, (0, 0, 0)), thresher_right=(right, (0, 0, 0)),
-                          thresher_sight=(yaw, (0, 0, 0)))
+                          thresher_sight=(yaw, (0, 0, 0)), thresher_feed=(yaw, (0, 0, 0)))
             pivot(group, "Port muzzle", left, (-.11914, 1.529395, .014))
             pivot(group, "Starboard muzzle", right, (.11914, 1.529395, .014))
         if family == "stinger":
@@ -263,12 +205,13 @@ def rig_variants(parts, family):
                     z = .132 + (.121 if cell >= 3 else -.121)
                     pivot(group, f"Launch cell {side:+d} / {cell+1}", recoil, (x, .79, z))
         if artillery:
+            mounts["dreadnought_cradle"] = (aim, (0, 0, 0))
             pivot(group, "Port muzzle", recoil, (-.73, 4.70, 0))
             pivot(group, "Starboard muzzle", recoil, (.73, 4.70, 0))
 
         for key,(parent,location) in mounts.items():
             obj = parts.get(key + suffix)
-            if obj is None and key == "stinger_breech":
+            if obj is None and key in ("stinger_breech", "dreadnought_cradle"):
                 obj = parts[key].copy()
             if obj is None:
                 continue
@@ -296,22 +239,15 @@ def run():
     cli=argparse.ArgumentParser()
     cli.add_argument("family",choices=fg.FAMILIES)
     cli.add_argument("--out",type=Path,required=True)
-    cli.add_argument("--size",type=int,default=2048)
+    cli.add_argument("--size",type=int,default=3072)
     args=cli.parse_args(sys.argv[sys.argv.index("--")+1:])
     family=args.family
     args.out.mkdir(parents=True,exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bake.cpu_setup(args.size)
-    if family=="thresher":
-        archives=thresher_sources()
-        bpy.context.view_layer.update()
-        masters=thresher_parts(archives)
-        roots=[root for root,_ in archives]
-    else:
-        archive,components=fg.create(family,scene.collection)
-        bpy.context.view_layer.update()
-        masters={name:[(o,o.matrix_world.copy()) for o in group.objects] for name,group in components.items()}
-        roots=[archive]
+    archive,components=fg.create(family,scene.collection)
+    bpy.context.view_layer.update()
+    masters={name:[(o,o.matrix_world.copy()) for o in group.objects] for name,group in components.items()}
     bodies=asset_boxes(masters)
     print("Evaluated all parts",len(bodies),flush=True)
     proxy=fg.mesh.collection("Bake scratch",scene.collection)
@@ -339,7 +275,7 @@ def run():
     high=bake.join(high_parts,"Joined material sources")
     records=separate_parts(low,parts_group)
     assert set(records)==set(masters)
-    for root in (*roots,parts_group):
+    for root in (archive,parts_group):
         root.hide_render=True
     # Prepare independent bake materials; the editable originals keep Object coordinates.
     remap={material:material.copy() for material in high.data.materials}
@@ -353,8 +289,7 @@ def run():
     for obj in list(proxy.objects):
         bpy.data.objects.remove(obj,do_unlink=True)
     bpy.data.collections.remove(proxy)
-    for root in roots:
-        root.hide_viewport=True
+    archive.hide_viewport=True
     parts_group.hide_render=False
     finish(atlas,args.out,records,family)
 

@@ -368,13 +368,16 @@ static func floodlight(parent: Node3D, at: Vector3, outward: Vector3, target: Ve
 	var glass := AsterArt.box(lamp, Vector3(0.91, 0.44, 0.022) * size, Vector3.FORWARD * (0.316 * size), Color("#e2f5ff"), true)
 	_fixture_beam(lamp, glass, 0.36 * size, energy, reach, angle)
 
-static func headlight(parent: Node3D, at: Vector3, target: Vector3, energy: float, reach: float, angle: float, size: float) -> void:
+static func headlight(parent: Node3D, at: Vector3, target: Vector3, energy: float, reach: float,
+		angle: float, size: float, show_housing := true) -> void:
 	var lamp := Node3D.new()
 	lamp.position = at
 	parent.add_child(lamp)
 	lamp.look_at(parent.to_global(target))
-	AsterArt.box(lamp, Vector3(0.77, 0.46, 0.32) * size, Vector3.ZERO, AsterArt.DARK).material_override = AsterModels.deck_finish()
-	var glass := AsterArt.box(lamp, Vector3(0.67, 0.34, 0.04) * size, Vector3.FORWARD * (0.166 * size), Color("#e2f5ff"), true)
+	var glass: MeshInstance3D
+	if show_housing:
+		AsterArt.box(lamp, Vector3(0.77, 0.46, 0.32) * size, Vector3.ZERO, AsterArt.DARK).material_override = AsterModels.deck_finish()
+		glass = AsterArt.box(lamp, Vector3(0.67, 0.34, 0.04) * size, Vector3.FORWARD * (0.166 * size), Color("#e2f5ff"), true)
 	_fixture_beam(lamp, glass, 0.22 * size, energy, reach, angle)
 
 static func _fixture_beam(lamp: Node3D, glass: MeshInstance3D, offset: float, energy: float, reach: float, angle: float) -> void:

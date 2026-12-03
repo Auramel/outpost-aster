@@ -70,7 +70,7 @@ func _review() -> void:
 func _validate_contact_maps() -> bool:
 	var checked := 0
 	for part: StringName in AsterModels.PARTS:
-		var source: PackedScene = AsterModels.PARTS[part]
+		var source := load(AsterModels.PARTS[part]) as PackedScene
 		if source.resource_path.get_base_dir().get_file() != "priority_1":
 			continue
 		var mesh := AsterModels._get_mesh(part)

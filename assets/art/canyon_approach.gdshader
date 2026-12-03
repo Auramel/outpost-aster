@@ -39,16 +39,6 @@ void fragment() {
 	float road = 1.0 - smoothstep(1.0, 4.1 + drift * 0.5, abs(point.x - road_x));
 	float sand_mix = clamp(approach_weight * (0.52 + 0.27 * drift + 0.28 * ledges) * (1.0 - road * 0.46), 0.0, 1.0);
 	float rock_mix = smoothstep(0.35, 0.93, ledges + drift * 0.20) * approach_weight;
-	// Outside the road, shaded fans collect coarser fragments while wind lows
-	// of the same terrain profile retain a soft bed of fine sand.
-	float slope = 1.0 - normalize(ground_normal).y;
-	float crosswind = sin(point.x * 0.075 + point.y * 0.093 + 0.85 * cos(point.y * 0.067));
-	float windage = sin(point.x * 0.31 - point.y * 0.21 + 0.72 * crosswind);
-	float terrace = smoothstep(0.056, 0.19, slope);
-	float exposed = smoothstep(8.0, 28.0, abs(point.x) + max(0.0, point.y - 14.0));
-	float gravel_fields = smoothstep(0.40, 0.92, terrace * 0.8 + crosswind * 0.22 + windage * 0.12);
-	sand_mix = max(sand_mix, exposed * (0.27 + 0.16 * crosswind) * (1.0 - terrace * 0.58));
-	rock_mix = max(rock_mix, exposed * gravel_fields * 0.48);
 
 	// Coarse sediment follows the foot of the ridge. Exposed slopes carry more stone.
 	float flank_x = abs(bank.x);
@@ -107,17 +97,6 @@ void fragment() {
 		}
 	}
 
-	// Several orienting curves prevent ruler-straight bands. Suppress the
-	// short wave once it becomes subpixel at the horizon or at a grazing angle.
-	float wave = dot(bank, vec2(0.35, 0.936)) * 29.5 + 2.8 * sin(point.x * 0.25 - point.y * 0.11);
-	float wave_fine = wave * 1.71 + 0.92 * sin(point.y * 0.84 + point.x * 0.46);
-	float ripple_mask = 1.0 - smoothstep(0.32, 1.68, fwidth(wave));
-	float ripple_fine_mask = 1.0 - smoothstep(0.28, 1.32, fwidth(wave_fine));
-	float ripples = (cos(wave) + cos(wave_fine) * ripple_fine_mask * 0.27) * ripple_mask;
-	float sheltered = (1.0 - rock_mix) * (1.0 - road * 0.80) * (1.0 - terrace * 0.67);
-	normal_xy += vec2(0.35, 0.936) * ripples * sheltered * detail * 0.069;
-	float sediment_tone = 0.95 + 0.079 * crosswind + 0.030 * windage;
-	base *= sediment_tone + sin(wave) * ripple_mask * sheltered * 0.025;
 	ALBEDO = base * COLOR.rgb;
 	NORMAL_MAP = vec3(normal_xy + 0.5, 1.0);
 	ROUGHNESS = roughness;

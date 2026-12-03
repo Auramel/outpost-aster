@@ -1,4 +1,4 @@
-"""Surface materials for the base T-1 review in Blender Cycles."""
+"""Metre-scale enamel, exposed alloys and working surfaces for the fleet."""
 import bpy
 
 
@@ -14,6 +14,7 @@ class Surface:
         self.material.diffuse_color = rgb(color)
         self.material.metallic = metal
         self.material.roughness = rough
+        self.material["fleet_detail"] = 0.0
         self.nodes = self.material.node_tree.nodes
         self.links = self.material.node_tree.links
         self.shader = self.nodes["Principled BSDF"]
@@ -68,38 +69,58 @@ class Surface:
         self.assign(n.inputs[2],b)
         return n.outputs[0]
 
-    def micro_finish(self, amount, brushed, grain_distance):
-        grain = self.noise(self.coord,420,1.9,"Coating or steel micrograin",(-1120,580))
-        base_bump = self.node("ShaderNodeBump","Normal · fine grain",(-520,560))
-        base_bump.inputs["Strength"].default_value = .20
-        base_bump.inputs["Distance"].default_value = grain_distance
-        self.links.new(grain,base_bump.inputs["Height"])
-        if not amount:
-            return grain,base_bump.outputs[0],0.0
-        stretch = self.node("ShaderNodeVectorMath","Stretch along machining direction",(-1160,230))
-        stretch.operation = "MULTIPLY"
-        self.links.new(self.coord,stretch.inputs[0])
-        stretch.inputs[1].default_value = (146,10,113) if brushed else (132,17,172)
-        line = self.noise(stretch.outputs[0],1.0,1.5,"Hairline surface abrasion",(-945,230))
-        short = self.noise(self.coord,47,1.2,"Broken scratch lengths",(-945,-105))
-        length = self.range(short,(.52,.68),(.0,1.0),"Cut individual lines into short marks",(-700,-85))
-        peak = self.range(line,(.66,.758),(.0,amount),"Select sparse fine scratches",(-700,242))
-        scratch = self.multiply(length,peak,"Sparse scratches",(-470,190))
-        relief = self.node("ShaderNodeBump","Normal · shallow cut lines",(-205,490))
-        relief.invert = True
-        relief.inputs["Strength"].default_value = .37
-        relief.inputs["Distance"].default_value = .0020
-        self.links.new(base_bump.outputs[0],relief.inputs["Normal"])
-        self.links.new(scratch,relief.inputs["Height"])
-        return grain,relief.outputs[0],scratch
+    def math(self, operation, a, b, label, at):
+        node = self.node("ShaderNodeMath", label, at)
+        node.operation = operation
+        self.assign(node.inputs[0], a)
+        if b is not None:
+            self.assign(node.inputs[1], b)
+        return node.outputs[0]
+
+    def grain(self, scale, normal_distance, anisotropy=None):
+        coordinates = self.coord
+        if anisotropy:
+            vector = self.node("ShaderNodeVectorMath", "Tool direction", (-1430, 620))
+            vector.operation = "MULTIPLY"
+            self.links.new(self.coord, vector.inputs[0])
+            vector.inputs[1].default_value = anisotropy
+            coordinates = vector.outputs[0]
+        grain = self.noise(coordinates, scale, 2.2, "Fine tool and coating texture", (-1130, 620))
+        bump = self.node("ShaderNodeBump", "Fine surface relief", (-620, 560))
+        bump.inputs["Strength"].default_value = .29
+        bump.inputs["Distance"].default_value = normal_distance
+        self.links.new(grain, bump.inputs["Height"])
+        return grain, bump.outputs["Normal"]
 
     def dust(self, grain, strength):
-        occlusion = self.node("ShaderNodeAmbientOcclusion","Short-range cavity mask",(-1080,-495))
+        occlusion = self.node("ShaderNodeAmbientOcclusion", "Dust in tight internal edges", (-1430, -490))
         occlusion.samples = 8
-        occlusion.inputs["Distance"].default_value = .085
-        density = self.range(occlusion.outputs["AO"],(.27,.79),(strength,0),"Dust only in joints and recesses",(-810,-500))
-        particulate = self.range(grain,(.30,.72),(.72,1.0),"Fine dust grains",(-810,-755))
-        return self.multiply(density,particulate,"Localized accumulation",(-535,-520))
+        occlusion.inputs["Distance"].default_value = .028
+        density = self.range(occlusion.outputs["AO"], (.37, .82), (strength, 0),
+                             "Crease dust", (-1140, -500))
+        deposits = self.noise(self.coord, 46, 1.7, "Interrupted deposits", (-1420, -745))
+        breakup = self.range(deposits, (.36, .73), (.12, 1.0), "Broken deposition", (-1120, -735))
+        grains = self.range(grain, (.26, .72), (.51, 1.0), "Loose particles", (-1110, -970))
+        amount = self.multiply(density, breakup, "Dust confined to protected areas", (-875, -540))
+        return self.multiply(amount, grains, "Visible granular deposits", (-640, -567))
+
+    def worn_edge(self):
+        fractures = self.noise(self.coord, 65, 2.1, "Broken paint boundaries", (-1420, -1230))
+        peaks = self.range(fractures, (.557, .716), (0.0, .86), "Individual splinters", (-1140, -1210))
+        handling = self.noise(self.coord, 26, 1.7, "Intermittent strikes at the edge", (-1410, -1470))
+        exposure = self.range(handling, (.41, .69), (.03, 1.0), "Exposed sections", (-1130, -1440))
+        return self.multiply(peaks, exposure, "Chip mask on assigned working bevel", (-850, -1225))
+
+    def contact_finish(self):
+        coordinate = self.node("ShaderNodeSeparateXYZ", "Height on turned race", (-1455, -1220))
+        self.links.new(self.coord, coordinate.inputs[0])
+        circumferential = self.math("MULTIPLY", coordinate.outputs["Z"], 178,
+                                   "Circumferential tool marks", (-1260, -1180))
+        band = self.math("SINE", circumferential, None, "Turned striation", (-1060, -1180))
+        track = self.range(band, (.41, .96), (.0, 1.), "Narrow contact bands", (-860, -1180))
+        interruptions = self.noise(self.coord, 19, 2.2, "Broken contact around race", (-1450, -1470))
+        broken = self.range(interruptions, (.37, .73), (.05, .83), "Intermittent polishing", (-1170, -1440))
+        return self.multiply(track, broken, "Variation along working race", (-620, -1220))
 
     def apply(self, color, rough, metal, normal):
         for socket,val in (("Base Color",color),("Roughness",rough),("Metallic",metal),("Normal",normal)):
@@ -107,49 +128,48 @@ class Surface:
         return self.material
 
 
-def paint(name, color, edge=False, marking=None):
-    s = Surface(name,color,.035,.54,.07)
-    grain, normal, scratches = s.micro_finish(.37,False,.0011)
-    base = s.color(rgb(color),rgb("55534d"),scratches,"Subtle cut highlights",(-163,272))
+def paint(name, color, edge=False, marking=None, detail=.86, dust_strength=.25):
+    s = Surface(name, color, .025, .61, .02)
+    s.material["fleet_detail"] = detail if not edge else .39
+    grain, normal = s.grain(54, .00115)
+    finish = s.noise(s.coord, 31, 2.5, "Sprayed enamel mottling", (-1410, 275))
+    tone = s.range(finish, (.29, .75), (.02, .76), "Small variations in the coat", (-1115, 277))
+    tint = tuple(min(channel * 1.21 + .002, 1.0) for channel in rgb(color)[:3]) + (1.0,)
+    base = s.color(rgb(color), tint, tone, "Graphite enamel", (-150, 275))
+    gloss = s.range(grain, (.23, .79), (.53, .70), "Orange-peel roughness", (-250, 12))
+    metal = .025
     if marking:
         base = stripes(s, base, *marking)
-    metal = .035
-    rough = s.range(grain,(.16,.83),(.49,.61),"Paint roughness variation",(-155,17))
     if edge:
-        fractured_noise = s.noise(s.coord,162,2.1,"Fractures within machined chamfers",(-1160,-945))
-        local = s.range(s.noise(s.coord,11,2,"Local contact zones",(-1160,-1208)),(.39,.66),(.04,.95),
-                        "Wear gathers at individual corners",(-903,-1201))
-        fractures = s.range(fractured_noise,(.568,.735),(0,.96),"Breaks along the chamfer",(-905,-938))
-        fractures = s.multiply(fractures,local,"Isolated edge loss",(-654,-938))
-        base = s.color(base,rgb("847d6e"),fractures,"Exposed metal within chips",(106,310))
-        metal = s.range(fractures,(0,.91),(.035,.83),"Metal revealed beneath paint",(103,-934))
-        # A stripped chip is rough with oxidation and slightly raised at its boundary.
-        chip = s.node("ShaderNodeBump","Normal · minute lip at paint loss",(113,573))
-        chip.invert = True
-        chip.inputs["Strength"].default_value = .30
-        chip.inputs["Distance"].default_value = .0011
-        s.links.new(normal,chip.inputs["Normal"])
-        s.links.new(fractures,chip.inputs["Height"])
-        normal = chip.outputs[0]
-    dust = s.dust(grain,.39)
-    base = s.color(base,rgb("81705a"),dust,"Dust retained in recesses",(606,312))
-    rough = s.color(rough,.84,dust,"Dust raises roughness",(606,20))
-    metal = s.color(metal,.0,dust,"Dust masks metallic response",(605,-244))
-    return s.apply(base,rough,metal,normal)
+        chips = s.worn_edge()
+        base = s.color(base, rgb("66635c"), chips, "Exposed primer and substrate", (135, 287))
+        gloss = s.color(gloss, .70, chips, "Oxidised chips", (138, 32))
+        metal = s.range(chips, (0.0, .84), (.025, .43), "Exposed metal at chipped points", (145, -190))
+    dust = s.dust(grain, dust_strength)
+    base = s.color(base, rgb("746853"), dust, "Fine mineral deposits", (644, 294))
+    gloss = s.color(gloss, .82, dust, "Dry deposits", (647, 38))
+    metal = s.color(metal, .0, dust, "Dust attenuates metallic response", (648, -190))
+    return s.apply(base, gloss, metal, normal)
 
 
-def steel(name, color, metal, rough, edge=False):
-    s = Surface(name,color,metal,rough,.04)
-    grain, normal, scratches = s.micro_finish(.50,True,.00085)
-    base = s.color(rgb(color),rgb("827c71"),scratches,"Exposed hairlines",(-165,272))
+def steel(name, color, metal, rough, edge=False, race=False, dust_strength=.18):
+    s = Surface(name, color, metal, rough, .0)
+    s.material["fleet_detail"] = .50 if not race else .61
+    grain, normal = s.grain(1.0, .0009, (54, 17, 58))
+    polish = s.contact_finish() if race else s.range(grain, (.53, .79), (.0, .43),
+                                                         "Lengthwise polished areas", (-930, 200))
+    base = s.color(rgb(color), rgb("737272" if race else "77736d"), polish,
+                   "Bright exposed machining", (-169, 257))
+    gloss = s.range(grain, (.21, .78), (rough-.045, rough+.085), "Uneven steel roughness", (-224, 31))
+    gloss = s.color(gloss, max(rough - .19, .29), polish, "Interrupted working highlight", (192, 37))
     if edge:
-        base = s.color(base,rgb("8d8377"),.20,"Tool-worn contact rim",(120,310))
-    dust = s.dust(grain,.29)
-    base = s.color(base,rgb("776757"),dust,"Seal and joint dust",(590,305))
-    roughness = s.range(grain,(.18,.88),(rough-.045,rough+.095),"Metal roughness",(-120,25))
-    roughness = s.color(roughness,.78,dust,"Dust raises roughness",(590,20))
-    metallic = s.color(metal,0,dust,"Dust masks metallic response",(590,-260))
-    return s.apply(base,roughness,metallic,normal)
+        marks = s.worn_edge()
+        base = s.color(base, rgb("878176"), marks, "Tool-polished marks", (128, 265))
+    dust = s.dust(grain, dust_strength)
+    base = s.color(base, rgb("696154"), dust, "Dry dirt beside seal", (651, 283))
+    gloss = s.color(gloss, .78, dust, "Matt dirt", (657, 39))
+    metallic = s.color(metal, .0, dust, "Dirt masks steel", (654, -211))
+    return s.apply(base, gloss, metallic, normal)
 
 
 def stripes(s, base, y_bounds, z_bounds, minimum_side, pitch):
@@ -204,23 +224,26 @@ def library():
     emitter.shader.inputs["Emission Color"].default_value = rgb("ffc16a")
     emitter.shader.inputs["Emission Strength"].default_value = 1.95
     rubber = Surface("Seals and wrapped return lines","242629",.0,.73)
-    _, normal, _ = rubber.micro_finish(0,False,.0014)
+    rubber.material["fleet_detail"] = .22
+    _, normal = rubber.grain(62, .0011)
     rubber.links.new(normal,rubber.shader.inputs["Normal"])
     return {
-        "armor": paint("Naval paint · dark graphite enamel","292e34"),
-        "chamfer": paint("Naval paint · localized chipped chamfers","292e34",True),
+        "armor": paint("Naval paint · dark graphite enamel","2c3136"),
+        "chamfer": paint("Naval paint · localized chipped chamfers","2c3136",True),
         "stripe_base": paint("Naval paint · chevrons on base plate","292e34",
                              marking=((-.155,.113),(1.063,1.155),1.034,.082)),
         "stripe_max": paint("Naval paint · chevrons on reinforced shield","292e34",
                             marking=((-.096,.277),(1.120,1.208),1.204,.102)),
-        "bearing": steel("Steel · turned bearing and forged hardware","464a51",.82,.43),
-        "bearing_edge": steel("Steel · bearing contact rim","565a5e",.88,.37,True),
-        "dark": steel("Steel · closed blackened mechanisms","1a2026",.59,.66),
-        "steel": steel("Steel · brushed barrels and guide rods","62686a",.92,.29),
+        "bearing": steel("Steel · turned bearing and forged hardware","41464a",.78,.53),
+        "bearing_edge": steel("Steel · bearing contact rim","575b5c",.86,.42,True),
+        "dark": steel("Steel · closed blackened mechanisms","24282a",.48,.65),
+        "steel": steel("Steel · brushed barrels and guide rods","53595b",.82,.45),
+        "race": steel("Steel · swept azimuth working track", "464b4f", .81, .56, race=True),
+        "marking": paint("Ochre · worn identification paint", "b08932", detail=.29),
         "rubber": rubber.material,
         "lens": glass.material,
         "aux": auxiliary.material,
         "signal": emitter.material,
-        "radar": paint("Ceramic · ochre array tiles","8b702f"),
+        "radar": paint("Ceramic · ochre array tiles","8b702f",detail=.12),
         "coated_rim": paint("Naval paint · replaced slate armor panel","30353a"),
     }

@@ -82,7 +82,6 @@ func _start_game() -> void:
 	AsterSettings.save()
 	var loading := (load(LOADING) as PackedScene).instantiate()
 	loading.target_scene = OUTPOST
-	loading.loading_text = "Загрузка форпоста"
 	get_tree().change_scene_to_node(loading)
 
 func _open_map_review() -> void:

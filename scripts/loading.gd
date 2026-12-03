@@ -4,16 +4,16 @@ const MAIN_MENU := "res://scenes/main_menu.tscn"
 const MINIMUM_TIME := 0.45
 
 @export_file("*.tscn") var target_scene := MAIN_MENU
-@export var loading_text := "Загрузка меню"
 
-@onready var _status: Label = $Content/Status
-@onready var _progress: ProgressBar = $Content/Progress
-@onready var _actions: HBoxContainer = $Content/Actions
-@onready var _retry: Button = $Content/Actions/Retry
-@onready var _back: Button = $Content/Actions/Back
+@onready var _status: Label = $Center/Content/Status
+@onready var _progress: ProgressBar = $Center/Content/Progress
+@onready var _actions: HBoxContainer = $Center/Content/Actions
+@onready var _retry: Button = $Center/Content/Actions/Retry
+@onready var _back: Button = $Center/Content/Actions/Back
 var _elapsed := 0.0
 
 func _ready() -> void:
+	set_process(false)
 	if target_scene == MAIN_MENU:
 		AsterSettings.load_from_disk()
 		if not OS.get_cmdline_user_args().has("--automated"):
@@ -25,7 +25,7 @@ func _ready() -> void:
 
 func _load() -> void:
 	_elapsed = 0.0
-	_status.text = loading_text
+	_status.text = "Загрузка"
 	_progress.show()
 	_actions.hide()
 	if ResourceLoader.load_threaded_request(target_scene) != OK:
