@@ -2,7 +2,7 @@
 
 Каталог исходников. Действующий художественный комплект, визуальный стандарт и статусы описаны в [GRAPHICS.md](../docs/GRAPHICS.md).
 
-Окружение Environment Revision 01 см. в [реестре укреплений, природы и гнёзд](environment_01/README.md) и [реестре инфраструктуры](environment_r01/README.md). Орбитальная сцена главного меню описана в [реестре menu_orbit](menu_orbit/README.md).
+Действующую карту собирают [скрипты местности](../scripts/terrain.gd), [укреплений](../scripts/structure.gd) и [технического двора](../scripts/base_extension.gd). Орбитальная сцена главного меню описана в [реестре menu_orbit](menu_orbit/README.md). Материалы отдельного прохода Environment Revision 01 доступны в [историческом коммите](https://github.com/Auramel/outpost-aster/tree/06ae70b2351a13360297718e22d5a9ee4efa842d/art_source).
 
 ## Blender-пакет приоритета 1
 
@@ -17,19 +17,58 @@ blender -b --python-exit-code 1 --python art_source/priority_1/bake_contact.py -
 
 Импорт `--legacy-dir assets/art/models` повторяет миграцию старого GLB и первичное запекание. Для обычных художественных правок открыть уже сохранённый `.blend` и экспортировать из него. В актуальном экспорте из этого пакета осталось 82 GLB. Исторический корпус скалолаза сохранён в агрегатном .blend, но исключён из списка экспортируемых моделей. В игровом каталоге `assets/art/models/priority_1/` AO встроен в GLB. Для этих файлов Godot должен сохранять встроенное изображение и генерировать LOD. Отдельная эталонная сборка «Жала» сохранена в каталоге `stinger/`.
 
+## Т‑1 «Молотилка» v2
+
+`turrets/t1_v2/T1-Molotilka.blend` — редактируемый исходник из утверждённого комплекта `T1-Molotilka-3D-v2.zip`. Он открывается с базовой комплектацией. Пользовательские свойства объекта «Уровни тюнинга» переключают ветки. `T1-max.glb` — обменный экспорт комплекта, из которого собирается игровой GLB. Базовые меши в нём совпадают с `T1-base.glb`.
+
+Экспортёр переносит исходные вершины и нормали в локальные координаты игровых узлов, объединяет поверхности по материалу и порогу ранга и разворачивает UV для повторяемых карт. Для окрашенной стали он использует карты Blue Metal Plate (Rob Tuytel, Poly Haven, CC0) из проекта. Координаты вспышек в GLB отмечены на обоих стволах для базового среза и обтекателя пятого ранга урона. [Источник карт](https://polyhaven.com/a/blue_metal_plate)
+
+```sh
+python3 art_source/turrets/t1_v2/export_thresher_v2.py \
+  art_source/turrets/t1_v2/T1-max.glb assets/art/models/turrets/thresher_v2.glb \
+  --materials assets/art/materials/fortification
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tests/turret_art.gd -- --family 1
+```
+
+Для обработки карт экспортёр использует `sips` в macOS. В архивном комплекте записана сверка с `f9f52a7`. Интеграция выполнена на `b3b74887a2ef013b271428295e93f2b09a3a07c7` с местными правками.
+
+## Т‑2 «Жало»
+
+`turrets/t2_zhalo/T2-Zhalo.blend` — редактируемый исходник утверждённого комплекта `T2-Zhalo-3D.zip`. Ранги задаются пользовательскими свойствами объекта «Уровни тюнинга». `T2-variants.glb` содержит все детали комплекта и совпадает со встроенной моделью `T2-Viewer.html` из архива.
+
+Экспортёр переносит геометрию в локальные координаты основания, поворотного корпуса, узла подъёма и каретки отдачи. Он объединяет поверхности по материалу и условию видимости. Для четырёх металлических материалов использованы повторяемые UV и карты Blue Metal Plate из материалов укреплений. Маркировка и голубая кассета AP сохраняют цвета комплекта. [Источник карт](https://polyhaven.com/a/blue_metal_plate)
+
+```sh
+python3 art_source/turrets/t2_zhalo/export_stinger_zhalo.py \
+  art_source/turrets/t2_zhalo/T2-variants.glb assets/art/models/turrets/stinger_zhalo.glb \
+  --materials assets/art/materials/fortification
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tests/turret_art.gd -- --family 2
+```
+
+Экспортёр использует общие операции обработки GLB и `sips` из экспортёра Т‑1 v2. README комплекта указывает ревизию сверки `f9f52a7`. Интеграция выполнена на `b3b74887a2ef013b271428295e93f2b09a3a07c7` с местными правками.
+
 ## Пять корабельных семейств турелей
 
-Игровые ресурсы загружаются из `assets/art/models/turrets/fleet/`. Исходники Blender в `art_source/turrets/fleet/` содержат редактируемые high-poly детали и шесть групп собранных игровых моделей с запечёнными материалами. Коллекции `Rank 0`–`Rank 5` в группе `Assembled baked variants` позволяют переключить комплектацию в Outliner. Исходные принятые модели Т‑1 лежат в `art_source/turrets/t1_accepted/`. Исходники и ассеты предыдущего прохода сохраняются для архива, строительных и повреждённых элементов и особых боеприпасов.
+Модели из комплекта Outpost-Aster-Turrets-Codex обновлены 3 декабря 2026 года. Цветные ориентиры лежат в `references/turrets/`, приложенные листы базовой комплектации — в `references/turrets/model-sheets/`. Листы использовались для разбора объёма. Геометрия, разметка и запечённые карты сделаны для «Форпоста Астер». Материалы используют существующий слой Blue Metal Plate (Rob Tuytel, Poly Haven, CC0). [Лицензированный источник микрофактуры](https://polyhaven.com/a/blue_metal_plate).
 
-`fleet_geometry.py` строит семейства Т‑2–Т‑5 по собственным профилям. `fleet_coatings.py` задаёт материалы брони, открытой стали, уплотнений, оптики и сигнальной керамики. `fleet_export.py` готовит UV отдельных компонентов, запекает Base Color, normal, emission и ORM и экспортирует геометрию в её локальных координатах. По умолчанию атлас семейства имеет размер 2048². В Blender варианты можно собирать в стойку, поворотный блок, узел тангажа и каретку отдачи. В Godot те же компоненты монтируются на штатные узлы. Импорт генерирует LOD и теневые меши, встроенные карты используют Basis Universal.
+В действующей игре Т‑1 и Т‑2 загружаются из `thresher_v2.glb` и `stinger_zhalo.glb`. Игровые Т‑3–Т‑5 используют GLB из `assets/art/models/turrets/fleet/`. Этот каталог также хранит предыдущие корабельные варианты Т‑1 и Т‑2.
+
+Исходники Blender 5.3.0 лежат в `art_source/turrets/fleet/`. Коллекция `Editable design` хранит геометрию, модификаторы и материалы. Коллекции `Rank 0`–`Rank 5` в `Assembled baked variants` хранят игровые меши, оси наведения, отката и точки выстрела. Смешанные варианты собираются из деталей разных рангов. Архивные сборки Т‑1 и игровые ресурсы стройки, повреждений и специальных боеприпасов сохранены.
+
+Файл Т‑5 содержит общую для всех рангов деталь `dreadnought_cradle`. У неё родитель `Elevation`. Наклоняемые направляющие остаются на оси тангажа, а `dreadnought_barrels` и его ранги входят в группу `Recoil`.
+
+`fleet_geometry.py` задаёт имена компонентов и общие сборочные примитивы. Каждый набор трёхмерных профилей вынесен в `fleet_<имя>.py`, материалы — в `fleet_coatings.py`. Экспортёр заново разворачивает сетки, переносит фаски в нормали и запекает карты. Основные PNG лежат в `fleet/textures/<имя>/` и упакованы в соответствующий GLB и Blender-исходник. Имена для экспорта в порядке Т‑1–Т‑5 — `thresher`, `stinger`, `dragonfly`, `bulba`, `dreadnought`.
 
 ```sh
 blender -b -t 4 --python-exit-code 1 --python art_source/turrets/fleet_export.py -- \
-  thresher --out .tools/turret-fleet/thresher
-"$GODOT" --path . --script res://art_source/bake_terminal_models.gd -- --automated --turret-icons
+  thresher --out .tools/tmp/turret-remodel/thresher
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tests/turret_art.gd -- --automated
 ```
 
-Имена для экспорта в порядке Т‑1–Т‑5: `thresher`, `stinger`, `dragonfly`, `bulba`, `dreadnought`.
+Из каталога экспорта перенесите одноимённый GLB в `assets/art/models/turrets/fleet/`, Blender-исходник в `art_source/turrets/fleet/`, четыре PNG `Stinger_*.png` в каталог карт семейства, а `Fleet_DetailMask.png` в `assets/art/materials/fleet/<имя>_detail_mask.png`. Повторный импорт Godot читает цвет, normal, ORM, эмиссию и маску из этих ресурсов. [Отчёт о новых моделях](../docs/TURRET_REMODEL_REPORT.md)
 
 ## Противники
 
@@ -71,7 +110,7 @@ blender -b -t 4 --python-exit-code 1 --python art_source/fauna/build.py -- \
 
 ### Историческая модель Т‑2 «Жало» при полном тюнинге
 
-Эталон собран в Blender 5.3. Файл `stinger/stinger_max.blend` содержит редактируемую коллекцию high-poly, игровую сборку с точками наведения и упакованный атлас 4K. Чтобы воспроизвести GLB и студийные ракурсы, выполните `blender --background --python art_source/stinger/bake.py -- --output .tools/stinger/export` из корня проекта. Файл `assets/art/models/stinger_max.glb` относится к прежнему проходу. Текущая Т‑2 использует модульные варианты корабельного комплекта.
+Эталон собран в Blender 5.3. Файл `stinger/stinger_max.blend` содержит редактируемую коллекцию high-poly, игровую сборку с точками наведения и упакованный атлас 4K. Чтобы воспроизвести GLB и студийные ракурсы, выполните `blender --background --python art_source/stinger/bake.py -- --output .tools/stinger/export` из корня проекта. Файл `assets/art/models/stinger_max.glb` относится к прежнему проходу. Текущая Т‑2 использует `stinger_zhalo.glb` из утверждённого комплекта «Жало».
 
 ## Промпты для встроенного ImageGen
 
