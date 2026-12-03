@@ -1,0 +1,4533 @@
+{
+	"events": [
+		{
+			"category": "Интерфейс",
+			"comment": "Звук не похож на кнопку, опять битая тарелка. Он должен быть механический щелчок или же звуковой сигнал типа бип :)",
+			"id": "lock",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.1,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/ui_button_01.wav",
+				"res://assets/audio/bank/ui_button_02.wav",
+				"res://assets/audio/bank/ui_button_03.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Кнопка"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "жук неактуальный, нахуй его",
+			"id": "bug_climber_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.21,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_climber_attack_01.wav",
+				"res://assets/audio/bank/bug_climber_attack_02.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Лазающий жук · атака"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "",
+			"id": "bug_ground_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.2,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_ground_death_01.wav",
+				"res://assets/audio/bank/bug_ground_death_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Наземный жук · гибель"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "жук неактуальный, нахуй его",
+			"id": "bug_climber_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.65,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_climber_call_01.wav",
+				"res://assets/audio/bank/bug_climber_call_02.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Лазающий жук · призыв"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "жук неактуальный, нахуй его",
+			"id": "bug_climber_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.2,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_climber_death_01.wav",
+				"res://assets/audio/bank/bug_climber_death_02.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Лазающий жук · гибель"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "",
+			"id": "bug_ground_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.65,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_ground_call_01.wav",
+				"res://assets/audio/bank/bug_ground_call_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Наземный жук · призыв"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Картавого гея нужно убрать и заменить на нейтральный женский голос",
+			"id": "announcement/gate",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 55.0,
+				"pitch": 1.0,
+				"priority": 10.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_gate.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Угроза воротам"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Картавого гея нужно убрать и заменить на мужской голос военного",
+			"id": "announcement/supertank",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 90.0,
+				"pitch": 1.0,
+				"priority": 8.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_supertank.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Обнаружен сверхтанк"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Картавого гея нужно убрать и заменить на мужской голос военного",
+			"id": "announcement/heavy",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 45.0,
+				"pitch": 1.0,
+				"priority": 4.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_heavy.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Обнаружена тяжёлая цель"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Картавого гея нужно убрать и заменить на мужской голос военного",
+			"id": "announcement/contact",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 42.0,
+				"pitch": 1.0,
+				"priority": 3.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_contact.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Обнаружен противник"
+		},
+		{
+			"category": "Игрок",
+			"comment": "нужно заменить на двойной металический щелчок, как у реального оружия",
+			"id": "reload_action",
+			"modified": {},
+			"original": {
+				"gain_db": -11.0,
+				"interval": 0.0,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 9.0,
+				"spread": 0.015
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/reload/action.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Перезарядка · движение затвора"
+		},
+		{
+			"category": "Игрок",
+			"comment": "должен быть металлический щелчкок, когда магазин встает в винтовку",
+			"id": "remote_reload_mag_in",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.08,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 26.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/reload/mag_in.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Чужая перезарядка · установка магазина"
+		},
+		{
+			"category": "Игрок",
+			"comment": "звук должен быть металлический и подольше",
+			"id": "remote_reload_mag_out",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.08,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 26.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/reload/mag_out.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Чужая перезарядка · извлечение магазина"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "remote_reload_catch",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.08,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 26.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/reload/catch.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Чужая перезарядка · затворная защёлка"
+		},
+		{
+			"category": "Игрок",
+			"comment": "звук должен быть металлический и подольше",
+			"id": "reload_mag_out",
+			"modified": {},
+			"original": {
+				"gain_db": -11.0,
+				"interval": 0.0,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 9.0,
+				"spread": 0.015
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/reload/mag_out.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Перезарядка · извлечение магазина"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "reload_catch",
+			"modified": {},
+			"original": {
+				"gain_db": -11.0,
+				"interval": 0.0,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 9.0,
+				"spread": 0.015
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/reload/catch.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Перезарядка · затворная защёлка"
+		},
+		{
+			"category": "Игрок",
+			"comment": "Все варианты больше напоминают шаги, нужно поменять на характерный \"плюх\" тяжелого предмета о разные материалы",
+			"id": "land_deck",
+			"modified": {},
+			"original": {
+				"gain_db": -10.0,
+				"interval": 0.035,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/steps/deck_01.wav",
+				"res://assets/audio/steps/deck_02.wav",
+				"res://assets/audio/steps/deck_03.wav",
+				"res://assets/audio/steps/deck_04.wav",
+				"res://assets/audio/steps/deck_05.wav",
+				"res://assets/audio/steps/deck_06.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Приземление · металл"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "step_deck",
+			"modified": {},
+			"original": {
+				"gain_db": -15.0,
+				"interval": 0.035,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/steps/deck_01.wav",
+				"res://assets/audio/steps/deck_02.wav",
+				"res://assets/audio/steps/deck_03.wav",
+				"res://assets/audio/steps/deck_04.wav",
+				"res://assets/audio/steps/deck_05.wav",
+				"res://assets/audio/steps/deck_06.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Шаги · металл"
+		},
+		{
+			"category": "Игрок",
+			"comment": "Все варианты больше напоминают шаги, нужно поменять на характерный \"плюх\" тяжелого предмета о разные материалы",
+			"id": "land_concrete",
+			"modified": {},
+			"original": {
+				"gain_db": -10.0,
+				"interval": 0.035,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/concrete_step_01.wav",
+				"res://assets/audio/bank/concrete_step_02.wav",
+				"res://assets/audio/bank/concrete_step_03.wav",
+				"res://assets/audio/bank/concrete_step_04.wav",
+				"res://assets/audio/bank/concrete_step_05.wav",
+				"res://assets/audio/bank/concrete_step_06.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Приземление · бетон"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "remote_step_deck",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.07,
+				"limit": 4,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 24.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/steps/deck_01.wav",
+				"res://assets/audio/steps/deck_02.wav",
+				"res://assets/audio/steps/deck_03.wav",
+				"res://assets/audio/steps/deck_04.wav",
+				"res://assets/audio/steps/deck_05.wav",
+				"res://assets/audio/steps/deck_06.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Шаги другого игрока · металл"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "step_concrete",
+			"modified": {},
+			"original": {
+				"gain_db": -15.0,
+				"interval": 0.035,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/concrete_step_01.wav",
+				"res://assets/audio/bank/concrete_step_02.wav",
+				"res://assets/audio/bank/concrete_step_03.wav",
+				"res://assets/audio/bank/concrete_step_04.wav",
+				"res://assets/audio/bank/concrete_step_05.wav",
+				"res://assets/audio/bank/concrete_step_06.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Шаги · бетон"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "remote_step_concrete",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.07,
+				"limit": 4,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 24.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/concrete_step_01.wav",
+				"res://assets/audio/bank/concrete_step_02.wav",
+				"res://assets/audio/bank/concrete_step_03.wav",
+				"res://assets/audio/bank/concrete_step_04.wav",
+				"res://assets/audio/bank/concrete_step_05.wav",
+				"res://assets/audio/bank/concrete_step_06.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Шаги другого игрока · бетон"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "step_sand",
+			"modified": {},
+			"original": {
+				"gain_db": -15.0,
+				"interval": 0.035,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/steps/sand_01.wav",
+				"res://assets/audio/steps/sand_02.wav",
+				"res://assets/audio/steps/sand_03.wav",
+				"res://assets/audio/steps/sand_04.wav",
+				"res://assets/audio/steps/sand_05.wav",
+				"res://assets/audio/steps/sand_06.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Шаги · песок"
+		},
+		{
+			"category": "Игрок",
+			"comment": "Все варианты больше напоминают шаги, нужно поменять на характерный \"плюх\" тяжелого предмета о разные материалы",
+			"id": "land_sand",
+			"modified": {},
+			"original": {
+				"gain_db": -10.0,
+				"interval": 0.035,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/steps/sand_01.wav",
+				"res://assets/audio/steps/sand_02.wav",
+				"res://assets/audio/steps/sand_03.wav",
+				"res://assets/audio/steps/sand_04.wav",
+				"res://assets/audio/steps/sand_05.wav",
+				"res://assets/audio/steps/sand_06.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Приземление · песок"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "remote_step_sand",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.07,
+				"limit": 4,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 24.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/steps/sand_01.wav",
+				"res://assets/audio/steps/sand_02.wav",
+				"res://assets/audio/steps/sand_03.wav",
+				"res://assets/audio/steps/sand_04.wav",
+				"res://assets/audio/steps/sand_05.wav",
+				"res://assets/audio/steps/sand_06.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Шаги другого игрока · песок"
+		},
+		{
+			"category": "Сверхтанк",
+			"comment": "",
+			"id": "bug_supertank_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -11.0,
+				"interval": 0.21,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_supertank_attack_01.wav",
+				"res://assets/audio/bank/bug_supertank_attack_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Сверхтанк · атака"
+		},
+		{
+			"category": "Сверхтанк",
+			"comment": "звук слишком похож на атаку, нужен отличающийся",
+			"id": "bug_supertank_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.2,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_supertank_death_01.wav",
+				"res://assets/audio/bank/bug_supertank_death_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Сверхтанк · гибель"
+		},
+		{
+			"category": "Сверхтанк",
+			"comment": "",
+			"id": "bug_supertank_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.12,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_supertank_hurt_01.wav",
+				"res://assets/audio/bank/bug_supertank_hurt_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Сверхтанк · ранение"
+		},
+		{
+			"category": "Сверхтанк",
+			"comment": "",
+			"id": "bug_supertank_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.65,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_supertank_call_01.wav",
+				"res://assets/audio/bank/bug_supertank_call_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Сверхтанк · призыв"
+		},
+		{
+			"category": "Стрелок",
+			"comment": "",
+			"id": "bug_shooter_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.21,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_shooter_attack_01.wav",
+				"res://assets/audio/bank/bug_shooter_attack_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Стрелок · атака"
+		},
+		{
+			"category": "Стрелок",
+			"comment": "",
+			"id": "bug_shooter_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.2,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_shooter_death_01.wav",
+				"res://assets/audio/bank/bug_shooter_death_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Стрелок · гибель"
+		},
+		{
+			"category": "Стрелок",
+			"comment": "",
+			"id": "bug_shooter_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.12,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_shooter_hurt_01.wav",
+				"res://assets/audio/bank/bug_shooter_hurt_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Стрелок · ранение"
+		},
+		{
+			"category": "Стрелок",
+			"comment": "",
+			"id": "bug_shooter_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.65,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_shooter_call_01.wav",
+				"res://assets/audio/bank/bug_shooter_call_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Стрелок · призыв"
+		},
+		{
+			"category": "Таран",
+			"comment": "",
+			"id": "bug_ram_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -11.0,
+				"interval": 0.21,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_ram_attack_01.wav",
+				"res://assets/audio/bank/bug_ram_attack_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Таран · атака"
+		},
+		{
+			"category": "Таран",
+			"comment": "",
+			"id": "bug_ram_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.2,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_ram_death_01.wav",
+				"res://assets/audio/bank/bug_ram_death_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Таран · гибель"
+		},
+		{
+			"category": "Таран",
+			"comment": "",
+			"id": "bug_ram_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.12,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_ram_hurt_01.wav",
+				"res://assets/audio/bank/bug_ram_hurt_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Таран · ранение"
+		},
+		{
+			"category": "Таран",
+			"comment": "",
+			"id": "bug_ram_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.65,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_ram_call_01.wav",
+				"res://assets/audio/bank/bug_ram_call_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Таран · призыв"
+		},
+		{
+			"category": "Игрок",
+			"comment": "нужно заменить на двойной металический щелчок, как у реального оружия",
+			"id": "remote_reload_action",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.08,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 26.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/reload/action.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Чужая перезарядка · движение затвора"
+		},
+		{
+			"category": "Транспортировщик",
+			"comment": "",
+			"id": "bug_transporter_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.21,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_transporter_attack_01.wav",
+				"res://assets/audio/bank/bug_transporter_attack_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Транспортировщик · атака"
+		},
+		{
+			"category": "Транспортировщик",
+			"comment": "",
+			"id": "bug_transporter_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.2,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_transporter_death_01.wav",
+				"res://assets/audio/bank/bug_transporter_death_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Транспортировщик · гибель"
+		},
+		{
+			"category": "Транспортировщик",
+			"comment": "",
+			"id": "bug_transporter_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.12,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_transporter_hurt_01.wav",
+				"res://assets/audio/bank/bug_transporter_hurt_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Транспортировщик · ранение"
+		},
+		{
+			"category": "Камикадзе",
+			"comment": "ИМХО, звук должен быть более свистящим, как летящий предмет - во-первых, камикадзе сверху \"пикирует\" на игрока и поэтому свист, а во-вторых нужно предупредить игрока об опасности",
+			"id": "bug_kamikaze_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.21,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_kamikaze_attack_01.wav",
+				"res://assets/audio/bank/bug_kamikaze_attack_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Камикадзе · атака"
+		},
+		{
+			"category": "Катапульта",
+			"comment": "",
+			"id": "bug_catapult_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.12,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_catapult_hurt_01.wav",
+				"res://assets/audio/bank/bug_catapult_hurt_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Катапульта · ранение"
+		},
+		{
+			"category": "Транспортировщик",
+			"comment": "",
+			"id": "bug_transporter_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.65,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_transporter_call_01.wav",
+				"res://assets/audio/bank/bug_transporter_call_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Транспортировщик · призыв"
+		},
+		{
+			"category": "Т-5 «Дредноут»",
+			"comment": "",
+			"id": "barrage_alarm",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.1,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/siren_01.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Сирена батареи"
+		},
+		{
+			"category": "Интерфейс",
+			"comment": "Полагаю, что лучше сюда добавить короткое шипение рации",
+			"id": "warning_ui",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.1,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/ui_warning_01.wav",
+				"res://assets/audio/bank/ui_warning_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Предупреждение"
+		},
+		{
+			"category": "Интерфейс",
+			"comment": "нужно поменять звук на короткий сигнал. Например, три писка (как в азбуке Морзе)",
+			"id": "supply_radio",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.1,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/ui_radio_01.wav",
+				"res://assets/audio/bank/ui_radio_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Радиосигнал снабжения"
+		},
+		{
+			"category": "Интерфейс",
+			"comment": "звук похож на разбившуюся тарелку. Завершение модернизации должно быть или цифровым каким-то сигналом (как у микроволновки) или что-то типа переключения тумблера",
+			"id": "upgrade_ui",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.1,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/ui_upgrade_01.wav",
+				"res://assets/audio/bank/ui_upgrade_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Завершение модернизации"
+		},
+		{
+			"category": "Интерфейс",
+			"comment": "Нужно заменить на небольшой стук (как в call of duty) или на быстрый \"шлепок\" (типа попадание в плоть)",
+			"id": "hit",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.1,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/ui_hit_01.wav",
+				"res://assets/audio/bank/ui_hit_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Подтверждение попадания"
+		},
+		{
+			"category": "Интерфейс",
+			"comment": "",
+			"id": "purchase",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.1,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/ui_purchase_01.wav",
+				"res://assets/audio/bank/ui_purchase_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Покупка"
+		},
+		{
+			"category": "Интерфейс",
+			"comment": "звук нужно менять на короткий звуковой сигнал напоминающий ноту синтезатора. Сейчас звук тарелки",
+			"id": "terminal",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.1,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/ui_terminal_01.wav",
+				"res://assets/audio/bank/ui_terminal_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Открытие терминала"
+		},
+		{
+			"category": "Игрок",
+			"comment": "Звук нужно заменить на механический или технический \"лазерный\". Сейчас звук бьющихся тарелок",
+			"id": "repair",
+			"modified": {},
+			"original": {
+				"gain_db": -19.0,
+				"interval": 0.24,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/repair_01.wav",
+				"res://assets/audio/bank/repair_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Ручной ремонт"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "player_respawn",
+			"modified": {},
+			"original": {
+				"gain_db": -12.0,
+				"interval": 1.0,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 9.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/player_respawn_01.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Возрождение"
+		},
+		{
+			"category": "Игрок",
+			"comment": "ИМХО звук лучше бы сделать на подобие как в халф-лайф. Ну или звук бинтов на крайняк. ",
+			"id": "player_heal",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 1.0,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/player_heal_01.wav",
+				"res://assets/audio/bank/player_heal_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Лечение"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "player_death",
+			"modified": {},
+			"original": {
+				"gain_db": -7.0,
+				"interval": 0.35,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 10.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/player_death_01.wav",
+				"res://assets/audio/bank/player_death_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Гибель"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "player_hurt",
+			"modified": {},
+			"original": {
+				"gain_db": -10.0,
+				"interval": 0.16,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 10.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/player_hurt_01.wav",
+				"res://assets/audio/bank/player_hurt_02.wav",
+				"res://assets/audio/bank/player_hurt_03.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Получение урона"
+		},
+		{
+			"category": "Игрок",
+			"comment": "нужен металлический щелчок, как у реального оружия, а не бьющиеся тарелки",
+			"id": "empty",
+			"modified": {},
+			"original": {
+				"gain_db": -13.0,
+				"interval": 0.09,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 8.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/empty_01.wav",
+				"res://assets/audio/bank/empty_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Щелчок пустого карабина"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "breath",
+			"modified": {},
+			"original": {
+				"gain_db": -19.0,
+				"interval": 0.66,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/breath_01.wav",
+				"res://assets/audio/bank/breath_02.wav",
+				"res://assets/audio/bank/breath_03.wav",
+				"res://assets/audio/bank/breath_04.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Дыхание при нагрузке"
+		},
+		{
+			"category": "Игрок",
+			"comment": "Все три варианта звука, звуча друг за другом, создают подобие одежды. По отдельности вообще ничего похожего",
+			"id": "gear",
+			"modified": {},
+			"original": {
+				"gain_db": -23.0,
+				"interval": 0.19,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 3.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/gear_01.wav",
+				"res://assets/audio/bank/gear_02.wav",
+				"res://assets/audio/bank/gear_03.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Движение экипировки"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "player_fall",
+			"modified": {},
+			"original": {
+				"gain_db": -19.0,
+				"interval": 0.2,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/player_fall_01.wav",
+				"res://assets/audio/bank/player_fall_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Падение"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "player_jump",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.12,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/player_jump_01.wav",
+				"res://assets/audio/bank/player_jump_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Прыжок"
+		},
+		{
+			"category": "Камикадзе",
+			"comment": "",
+			"id": "kamikaze_blast",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -8.0,
+				"interval": 0.18,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 9.0,
+				"radius": 110.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/kamikaze_blast_01.wav",
+				"res://assets/audio/bank/kamikaze_blast_02.wav",
+				"res://assets/audio/bank/kamikaze_blast_03.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Взрыв камикадзе"
+		},
+		{
+			"category": "Таран",
+			"comment": "",
+			"id": "ram_hit",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -8.0,
+				"interval": 0.14,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 8.0,
+				"radius": 77.0,
+				"spread": 0.06
+			},
+			"remarks": [
+				{
+					"comment": "заебись",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/ram_hit_01.wav"
+					],
+					"variant": 1
+				},
+				{
+					"comment": "заебись",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/ram_hit_02.wav"
+					],
+					"variant": 2
+				},
+				{
+					"comment": "нужно убирать нахуй",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/ram_hit_03.wav"
+					],
+					"variant": 3
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/ram_hit_01.wav",
+				"res://assets/audio/bank/ram_hit_02.wav",
+				"res://assets/audio/bank/ram_hit_03.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Удар тараном"
+		},
+		{
+			"category": "Транспортировщик",
+			"comment": "",
+			"id": "carry_drop",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -12.0,
+				"interval": 0.19,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 49.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/carry_drop_01.wav",
+				"res://assets/audio/bank/carry_drop_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Сброс жука"
+		},
+		{
+			"category": "Транспортировщик",
+			"comment": "ИМХО, захват жука должен быть со звуком типа \"тук\" (как бы щёлк по панцирю).",
+			"id": "carry_grab",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -12.0,
+				"interval": 0.19,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 46.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/carry_grab_01.wav",
+				"res://assets/audio/bank/carry_grab_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Захват жука"
+		},
+		{
+			"category": "Стрелок",
+			"comment": "",
+			"id": "quill_impact",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.09,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 39.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/quill_impact_01.wav",
+				"res://assets/audio/bank/quill_impact_02.wav",
+				"res://assets/audio/bank/quill_impact_03.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Попадание иглы"
+		},
+		{
+			"category": "Стрелок",
+			"comment": "",
+			"id": "quill_shot",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.11,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 55.0,
+				"spread": 0.06
+			},
+			"remarks": [
+				{
+					"comment": "Звук слишком технический, не похож на органический звук насекомого",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/quill_shot_03.wav"
+					],
+					"variant": 3
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/quill_shot_01.wav",
+				"res://assets/audio/bank/quill_shot_02.wav",
+				"res://assets/audio/bank/quill_shot_03.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Выпуск иглы"
+		},
+		{
+			"category": "Стрелок",
+			"comment": "",
+			"id": "quill_pass",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.16,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 22.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/quill_pass_01.wav",
+				"res://assets/audio/bank/quill_pass_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Пролёт иглы"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "второй вариант нужно удалить, он звучит как упавшие кубики",
+			"id": "bug_body",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.13,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 46.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_body_01.wav",
+				"res://assets/audio/bank/bug_body_02.wav",
+				"res://assets/audio/bank/bug_body_03.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Падение тела"
+		},
+		{
+			"category": "Катапульта",
+			"comment": "должен быть глухой удар, а не звонкий как сейчас",
+			"id": "rock_impact",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -10.0,
+				"interval": 0.14,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 71.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/rock_impact_01.wav",
+				"res://assets/audio/bank/rock_impact_02.wav",
+				"res://assets/audio/bank/rock_impact_03.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Удар камня"
+		},
+		{
+			"category": "Катапульта",
+			"comment": "звук должен быть похожим на отпущенную тетеву, типа \"Вжух\", чтобы было понятно, что полетел ебейшего веса камень",
+			"id": "rock_throw",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.18,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 59.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/rock_throw_01.wav",
+				"res://assets/audio/bank/rock_throw_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Бросок камня"
+		},
+		{
+			"category": "Катапульта",
+			"comment": "",
+			"id": "rock_pickup",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.23,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 49.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/rock_pickup_01.wav",
+				"res://assets/audio/bank/rock_pickup_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Захват камня"
+		},
+		{
+			"category": "Летающий жук",
+			"comment": "",
+			"id": "wing_fall",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.18,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 41.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/wing_fall_01.wav",
+				"res://assets/audio/bank/wing_fall_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Падение на землю"
+		},
+		{
+			"category": "Летающий жук",
+			"comment": "",
+			"id": "wing_lift",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.18,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 38.0,
+				"spread": 0.06
+			},
+			"remarks": [
+				{
+					"comment": "Звук слишком техничный. Полностью повторяет собой звук \"Бросок камня\". Второй вариант звука и там и там в целом ок",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/wing_lift_01.wav"
+					],
+					"variant": 1
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/wing_lift_01.wav",
+				"res://assets/audio/bank/wing_lift_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Взлёт"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "",
+			"id": "bug_bite",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.15,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 8.0,
+				"radius": 32.0,
+				"spread": 0.06
+			},
+			"remarks": [
+				{
+					"comment": "заебись",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/bug_bite_01.wav"
+					],
+					"variant": 1
+				},
+				{
+					"comment": "нужно заменить на более мясной звук без треска",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/bug_bite_02.wav"
+					],
+					"variant": 2
+				},
+				{
+					"comment": "нужно заменить на более мясной звук без треска",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/bug_bite_03.wav"
+					],
+					"variant": 3
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/bug_bite_01.wav",
+				"res://assets/audio/bank/bug_bite_02.wav",
+				"res://assets/audio/bank/bug_bite_03.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Удар по игроку"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "",
+			"id": "bug_organ",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -10.0,
+				"interval": 0.13,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 46.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_organ_01.wav",
+				"res://assets/audio/bank/bug_organ_02.wav",
+				"res://assets/audio/bank/bug_organ_03.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Повреждение органа"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "",
+			"id": "bug_flesh",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.09,
+				"limit": 4,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 35.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_flesh_01.wav",
+				"res://assets/audio/bank/bug_flesh_02.wav",
+				"res://assets/audio/bank/bug_flesh_03.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Попадание в мягкие ткани"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "3 вариант нужно удалить, первые два хорошие",
+			"id": "bug_armor",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -12.0,
+				"interval": 0.09,
+				"limit": 4,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 43.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_armor_01.wav",
+				"res://assets/audio/bank/bug_armor_02.wav",
+				"res://assets/audio/bank/bug_armor_03.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Попадание в панцирь"
+		},
+		{
+			"category": "Танк",
+			"comment": "",
+			"id": "bug_step_heavy",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.1,
+				"limit": 4,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 39.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_step_heavy_01.wav",
+				"res://assets/audio/bank/bug_step_heavy_02.wav",
+				"res://assets/audio/bank/bug_step_heavy_03.wav",
+				"res://assets/audio/bank/bug_step_heavy_04.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Тяжёлые шаги"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "",
+			"id": "bug_step_hard",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -23.0,
+				"interval": 0.07,
+				"limit": 4,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 2.0,
+				"radius": 21.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_step_hard_01.wav",
+				"res://assets/audio/bank/bug_step_hard_02.wav",
+				"res://assets/audio/bank/bug_step_hard_03.wav",
+				"res://assets/audio/bank/bug_step_hard_04.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Шаги по твёрдой поверхности"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "",
+			"id": "bug_step_sand",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -23.0,
+				"interval": 0.07,
+				"limit": 4,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 2.0,
+				"radius": 20.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_step_sand_01.wav",
+				"res://assets/audio/bank/bug_step_sand_02.wav",
+				"res://assets/audio/bank/bug_step_sand_03.wav",
+				"res://assets/audio/bank/bug_step_sand_04.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Шаги по песку"
+		},
+		{
+			"category": "Катапульта",
+			"comment": "",
+			"id": "rock_flight",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.5,
+				"radius": 32.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/rock_flight.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Пролёт камня"
+		},
+		{
+			"category": "Инфраструктура",
+			"comment": "Звук слишком тихий даже для тихой работы вентиляции, увеличить нужно, имхо на 5-10%",
+			"id": "vent",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -23.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 2.5,
+				"radius": 19.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/vent.ogg"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Вентиляция"
+		},
+		{
+			"category": "Инфраструктура",
+			"comment": "",
+			"id": "cargo_flight",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.5,
+				"radius": 145.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/cargo_flight.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Пролёт грузового аппарата"
+		},
+		{
+			"category": "КСМ",
+			"comment": "",
+			"id": "engineer_tool",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -19.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 3.8,
+				"radius": 22.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/engineer_tool.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Работа инструмента КСМ"
+		},
+		{
+			"category": "Инфраструктура",
+			"comment": "Звук реально похож на лифт, но в старой девятиэтажке. На хай-тек базе он должен быть более \"техничным\"",
+			"id": "lift_motor",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -17.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.2,
+				"radius": 35.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/lift_motor.ogg"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Движение лифта"
+		},
+		{
+			"category": "Ворота",
+			"comment": "звук похож на ожидание скриммера в хорроре. Нужен или лязг железа или звук механизма открывания",
+			"id": "gate_motor",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.8,
+				"radius": 65.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/gate_motor.ogg"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Движение ворот"
+		},
+		{
+			"category": "КСМ",
+			"comment": "",
+			"id": "engineer_flight",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.5,
+				"radius": 43.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/engineer_flight.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Двигатель КСМ"
+		},
+		{
+			"category": "Дроны снабжения",
+			"comment": "",
+			"id": "drone_flight",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -17.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.5,
+				"radius": 45.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/drone_flight.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Двигатель дрона"
+		},
+		{
+			"category": "Орбитальная поддержка",
+			"comment": "Нужно заменить бренчание ведра на усиливающийся свист или приближающийся звук реактивной ракеты (условно)",
+			"id": "orbital_pass",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -11.0,
+				"interval": 0.5,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 9.0,
+				"radius": 195.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/orbital_pass_01.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Приближение удара"
+		},
+		{
+			"category": "Инфраструктура",
+			"comment": "",
+			"id": "siren",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 1.5,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 9.0,
+				"radius": 150.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/siren_01.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Тревога крепости"
+		},
+		{
+			"category": "Инфраструктура",
+			"comment": "Нужен глухой стук (аппарат тяжелый при посадке стучит а не бьётся как стекло ебанное)",
+			"id": "cargo_land",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -10.0,
+				"interval": 0.35,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 125.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/cargo_land_01.wav",
+				"res://assets/audio/bank/cargo_land_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Посадка грузового аппарата"
+		},
+		{
+			"category": "Инфраструктура",
+			"comment": "звук нужно поменять с ржавого на нормальный технический звук или же  \"дзиньк\" звонка, сообщающим о приезде лифта",
+			"id": "lift_stop",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.15,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 40.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/servo_stop_01.wav",
+				"res://assets/audio/bank/servo_stop_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Остановка лифта"
+		},
+		{
+			"category": "Инфраструктура",
+			"comment": "нужно заменить звук на стук или лязг металла, когда кабина начинает движение",
+			"id": "lift_start",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.15,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 40.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/servo_start_01.wav",
+				"res://assets/audio/bank/servo_start_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Пуск лифта"
+		},
+		{
+			"category": "Ворота",
+			"comment": "",
+			"id": "gate_stop",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -11.0,
+				"interval": 0.2,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 73.0,
+				"spread": 0.06
+			},
+			"remarks": [
+				{
+					"comment": "По возможности сделать звук более глухим, потому что он слишком звонкий для тяжелый ворот",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/gate_stop_01.wav"
+					],
+					"variant": 1
+				},
+				{
+					"comment": "заменять нахуй",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/gate_stop_02.wav"
+					],
+					"variant": 2
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/gate_stop_01.wav",
+				"res://assets/audio/bank/gate_stop_02.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Фиксация ворот"
+		},
+		{
+			"category": "Ворота",
+			"comment": "Нужно заменить на звук электромотора или металлический звук механизмов.",
+			"id": "gate_start",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -11.0,
+				"interval": 0.2,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 73.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/gate_start_01.wav",
+				"res://assets/audio/bank/gate_start_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Пуск привода ворот"
+		},
+		{
+			"category": "Дроны снабжения",
+			"comment": "Нужно поменять на звук металлической стыковки, а именно металлический щелчок",
+			"id": "drone_load",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.14,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 34.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/drone_load_01.wav",
+				"res://assets/audio/bank/drone_load_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Стыковка и груз"
+		},
+		{
+			"category": "Дроны снабжения",
+			"comment": "Нужен звук глухого стука о металл. Нынешний слишком звонкий",
+			"id": "drone_land",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.15,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 37.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/drone_land_01.wav",
+				"res://assets/audio/bank/drone_land_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Посадка"
+		},
+		{
+			"category": "Дроны снабжения",
+			"comment": "",
+			"id": "drone_depart",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.15,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 38.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/drone_depart_01.wav",
+				"res://assets/audio/bank/drone_depart_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Взлёт"
+		},
+		{
+			"category": "Стены и сооружения",
+			"comment": "",
+			"id": "work_done",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.18,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 43.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/work_done_01.wav",
+				"res://assets/audio/bank/work_done_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Завершение работ"
+		},
+		{
+			"category": "Стены и сооружения",
+			"comment": "",
+			"id": "structure_crack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -12.0,
+				"interval": 0.15,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 43.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/structure_crack_01.wav",
+				"res://assets/audio/bank/structure_crack_02.wav",
+				"res://assets/audio/bank/structure_crack_03.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Растрескивание"
+		},
+		{
+			"category": "Стены и сооружения",
+			"comment": "",
+			"id": "structure_break",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -9.0,
+				"interval": 0.13,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 8.0,
+				"radius": 85.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/structure_break_01.wav",
+				"res://assets/audio/bank/structure_break_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Разрушение сооружения"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "Звук разбивающихся тарелок не подходит, нужен звук подобный глохнущему мотору и вместе с тем звон падающих металлических деталей о металлический пол",
+			"id": "machine_break",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -10.0,
+				"interval": 0.15,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 76.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/machine_break_01.wav",
+				"res://assets/audio/bank/machine_break_02.wav",
+				"res://assets/audio/bank/machine_break_03.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Разрушение механизма"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "Здесь должен быть короткий металлический щелчок - звук срабатывания ударно-спускового механизма",
+			"id": "turret_empty",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.2,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 30.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/turret_empty_01.wav",
+				"res://assets/audio/bank/turret_empty_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Исчерпан боезапас турели"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "вариант 2 хорош, вариант 1 нужно поменять на подобный варианту 2",
+			"id": "turret_reload",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.15,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 34.0,
+				"spread": 0.06
+			},
+			"remarks": [
+				{
+					"comment": "вариант 1 нужно заменить на подобный варианту 2",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/turret_reload_01.wav"
+					],
+					"variant": 1
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/turret_reload_01.wav",
+				"res://assets/audio/bank/turret_reload_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Перезарядка турели"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "Нужно два металлических щелчка, которые скажут, что патроны встали в пазы",
+			"id": "turret_seat",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -12.0,
+				"interval": 0.1,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 37.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/turret_seat_01.wav",
+				"res://assets/audio/bank/turret_seat_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Установка магазина турели"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "звук нужно поменять на звук электромотора или на звук металлических механизмов",
+			"id": "servo_stop",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -17.0,
+				"interval": 0.12,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 3.0,
+				"radius": 30.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/servo_stop_01.wav",
+				"res://assets/audio/bank/servo_stop_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Остановка турельного привода"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "Нужен механический звук \"включения\" турели и её приводов",
+			"id": "servo_start",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -18.0,
+				"interval": 0.12,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 3.0,
+				"radius": 29.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/servo_start_01.wav",
+				"res://assets/audio/bank/servo_start_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Пуск турельного привода"
+		},
+		{
+			"category": "Т-4 «Бульба»",
+			"comment": "Если возможно сделать звук более свистящим (как полёт снаряда у установки \"Град\")",
+			"id": "rocket_flight",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.5,
+				"radius": 100.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/rocket_flight.ogg"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Полёт ракеты"
+		},
+		{
+			"category": "Т-5 «Дредноут»",
+			"comment": "",
+			"id": "pass_shell",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -12.0,
+				"interval": 0.3,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 8.0,
+				"radius": 42.0,
+				"spread": 0.06
+			},
+			"remarks": [
+				{
+					"comment": "шикарный звук ",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/pass_shell_01.wav"
+					],
+					"variant": 1
+				},
+				{
+					"comment": "нужно поменять звук на снаряд, это тарахтение не похоже на пролет",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/pass_shell_02.wav"
+					],
+					"variant": 2
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/pass_shell_01.wav",
+				"res://assets/audio/bank/pass_shell_02.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Пролёт тяжёлого снаряда"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "нужно поменять на свист без стрекотания",
+			"id": "pass_round",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.32,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 14.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/pass_round_01.wav",
+				"res://assets/audio/bank/pass_round_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Пролёт пули"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "должен быть звон удара по металлу, а не звук сминаемой консервной банки",
+			"id": "impact_metal",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.08,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 39.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/impact_metal_01.wav",
+				"res://assets/audio/bank/impact_metal_02.wav",
+				"res://assets/audio/bank/impact_metal_03.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Попадание в металл"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "",
+			"id": "impact_concrete",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.08,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 34.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/impact_concrete_01.wav",
+				"res://assets/audio/bank/impact_concrete_02.wav",
+				"res://assets/audio/bank/impact_concrete_03.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Попадание в бетон"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "",
+			"id": "impact_sand",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.09,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 3.0,
+				"radius": 30.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/impact_sand_01.wav",
+				"res://assets/audio/bank/impact_sand_02.wav",
+				"res://assets/audio/bank/impact_sand_03.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Попадание в песок"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "По возможности заменить звук, а лучше к имеющимся добавить металлический лязг",
+			"id": "casing",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -27.0,
+				"interval": 0.12,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 2.0,
+				"radius": 11.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/casing_01.wav",
+				"res://assets/audio/bank/casing_02.wav",
+				"res://assets/audio/bank/casing_03.wav",
+				"res://assets/audio/bank/casing_04.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Падение гильзы"
+		},
+		{
+			"category": "Орбитальная поддержка",
+			"comment": "Вариант 1 ок, вариант 2 нужно точно убирать нахуй",
+			"id": "orbital_impact",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -6.0,
+				"interval": 0.5,
+				"limit": 2,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 12.0,
+				"radius": 310.0,
+				"spread": 0.035
+			},
+			"remarks": [
+				{
+					"comment": "Вариант 2 нужно убирать точно, мы не можем слышать звук гильзы ",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/orbital_blast_near_02.wav",
+						"res://assets/audio/bank/orbital_blast_mid_02.wav",
+						"res://assets/audio/bank/orbital_blast_far_02.wav"
+					],
+					"variant": 2
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/orbital_blast_near_01.wav",
+				"res://assets/audio/bank/orbital_blast_near_02.wav",
+				"res://assets/audio/bank/orbital_blast_mid_01.wav",
+				"res://assets/audio/bank/orbital_blast_mid_02.wav",
+				"res://assets/audio/bank/orbital_blast_far_01.wav",
+				"res://assets/audio/bank/orbital_blast_far_02.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Орбитальный удар"
+		},
+		{
+			"category": "Т-5 «Дредноут»",
+			"comment": "",
+			"id": "shell_impact",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -8.0,
+				"interval": 0.19,
+				"limit": 4,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 10.0,
+				"radius": 255.0,
+				"spread": 0.035
+			},
+			"remarks": [
+				{
+					"comment": "менять нахуй",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/shell_blast_near_01.wav",
+						"res://assets/audio/bank/shell_blast_mid_01.wav",
+						"res://assets/audio/bank/shell_blast_far_01.wav"
+					],
+					"variant": 1
+				},
+				{
+					"comment": "менять в пизду",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/shell_blast_near_02.wav",
+						"res://assets/audio/bank/shell_blast_mid_02.wav",
+						"res://assets/audio/bank/shell_blast_far_02.wav"
+					],
+					"variant": 2
+				},
+				{
+					"comment": "заебись, но это звук ракеты",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/shell_blast_near_03.wav",
+						"res://assets/audio/bank/shell_blast_mid_03.wav",
+						"res://assets/audio/bank/shell_blast_far_03.wav"
+					],
+					"variant": 3
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/shell_blast_near_01.wav",
+				"res://assets/audio/bank/shell_blast_near_02.wav",
+				"res://assets/audio/bank/shell_blast_near_03.wav",
+				"res://assets/audio/bank/shell_blast_mid_01.wav",
+				"res://assets/audio/bank/shell_blast_mid_02.wav",
+				"res://assets/audio/bank/shell_blast_mid_03.wav",
+				"res://assets/audio/bank/shell_blast_far_01.wav",
+				"res://assets/audio/bank/shell_blast_far_02.wav",
+				"res://assets/audio/bank/shell_blast_far_03.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Разрыв тяжёлого снаряда"
+		},
+		{
+			"category": "Т-4 «Бульба»",
+			"comment": "",
+			"id": "rocket_impact",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -8.0,
+				"interval": 0.12,
+				"limit": 4,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 8.0,
+				"radius": 180.0,
+				"spread": 0.035
+			},
+			"remarks": [
+				{
+					"comment": "нужно менять нахуй",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/blast_near_01.wav",
+						"res://assets/audio/bank/blast_mid_01.wav",
+						"res://assets/audio/bank/blast_far_01.wav"
+					],
+					"variant": 1
+				},
+				{
+					"comment": "нужно менять в пизду",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/blast_near_02.wav",
+						"res://assets/audio/bank/blast_mid_02.wav",
+						"res://assets/audio/bank/blast_far_02.wav"
+					],
+					"variant": 2
+				},
+				{
+					"comment": "Шикарный звук",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/blast_near_03.wav",
+						"res://assets/audio/bank/blast_mid_03.wav",
+						"res://assets/audio/bank/blast_far_03.wav"
+					],
+					"variant": 3
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/blast_near_01.wav",
+				"res://assets/audio/bank/blast_near_02.wav",
+				"res://assets/audio/bank/blast_near_03.wav",
+				"res://assets/audio/bank/blast_mid_01.wav",
+				"res://assets/audio/bank/blast_mid_02.wav",
+				"res://assets/audio/bank/blast_mid_03.wav",
+				"res://assets/audio/bank/blast_far_01.wav",
+				"res://assets/audio/bank/blast_far_02.wav",
+				"res://assets/audio/bank/blast_far_03.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Разрыв ракеты"
+		},
+		{
+			"category": "Т-5 «Дредноут»",
+			"comment": "Оба варианта звуки слишком глухие для звука залпа батареи. Такой звук может быть, если игрок находится в глубоком бункере. ",
+			"id": "t5_salvo",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -5.0,
+				"interval": 0.4,
+				"limit": 2,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 12.0,
+				"radius": 290.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/battery_near_01.wav",
+				"res://assets/audio/bank/battery_near_02.wav",
+				"res://assets/audio/bank/battery_mid_01.wav",
+				"res://assets/audio/bank/battery_mid_02.wav",
+				"res://assets/audio/bank/battery_far_01.wav",
+				"res://assets/audio/bank/battery_far_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Батарейный залп"
+		},
+		{
+			"category": "Игрок",
+			"comment": "",
+			"id": "rifle_remote",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -10.0,
+				"interval": 0.025,
+				"limit": 3,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 120.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/rifle_near_01.wav",
+				"res://assets/audio/bank/rifle_near_02.wav",
+				"res://assets/audio/bank/rifle_near_03.wav",
+				"res://assets/audio/bank/rifle_near_04.wav",
+				"res://assets/audio/bank/rifle_mid_01.wav",
+				"res://assets/audio/bank/rifle_mid_02.wav",
+				"res://assets/audio/bank/rifle_mid_03.wav",
+				"res://assets/audio/bank/rifle_mid_04.wav",
+				"res://assets/audio/bank/rifle_far_01.wav",
+				"res://assets/audio/bank/rifle_far_02.wav",
+				"res://assets/audio/bank/rifle_far_03.wav",
+				"res://assets/audio/bank/rifle_far_04.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Выстрел карабина другого игрока"
+		},
+		{
+			"category": "Игрок",
+			"comment": "По ТЗ должна быть слышна работа затвора. Её нет, есть только выстрел и затухание",
+			"id": "rifle_local",
+			"modified": {},
+			"original": {
+				"gain_db": -9.0,
+				"interval": 0.03,
+				"limit": 4,
+				"pitch": 1.0,
+				"priority": 9.0,
+				"spread": 0.025
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/rifle_near_01.wav",
+				"res://assets/audio/bank/rifle_near_02.wav",
+				"res://assets/audio/bank/rifle_near_03.wav",
+				"res://assets/audio/bank/rifle_near_04.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Выстрел карабина от первого лица"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "Первый вариант звука с орущими мужиками сразу нахуй, второй вариант ближе, но всё равно не отражает звук кассетного боеприпаса.",
+			"id": "cluster_impact",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.13,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 90.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/cluster_impact_01.wav",
+				"res://assets/audio/bank/cluster_impact_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Кассетное попадание"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "",
+			"id": "fragmentation_impact",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.13,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 90.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/fragmentation_impact_01.wav",
+				"res://assets/audio/bank/fragmentation_impact_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Осколочное попадание"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "Звук похож на разбитую бутылку или упавшую тарелку, бронебойное попадание должно быть или глухим звуком (как удар по стене) или свистом с \"мясным\" окончанием (как будто снаряд пробил броню и ударил по плоти)",
+			"id": "piercing_impact",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.13,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 90.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/piercing_impact_01.wav",
+				"res://assets/audio/bank/piercing_impact_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Бронебойное попадание"
+		},
+		{
+			"category": "Боевые эффекты",
+			"comment": "",
+			"id": "incendiary_impact",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.13,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 90.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/incendiary_impact_01.wav",
+				"res://assets/audio/bank/incendiary_impact_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Зажигательное попадание"
+		},
+		{
+			"category": "Транспортировщик",
+			"comment": "",
+			"id": "wing_transporter",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 53.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/wing_transporter.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Работа тяжёлых крыльев"
+		},
+		{
+			"category": "Камикадзе",
+			"comment": "",
+			"id": "wing_kamikaze",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.5,
+				"radius": 52.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/wing_kamikaze.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Приближение камикадзе"
+		},
+		{
+			"category": "Летающий жук",
+			"comment": "",
+			"id": "wing_flyer",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -17.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.2,
+				"radius": 35.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/wing_flyer.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Работа крыльев"
+		},
+		{
+			"category": "Т-5 «Дредноут»",
+			"comment": "",
+			"id": "servo_battery",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.5,
+				"radius": 90.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/servo_battery.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Привод башни «Дредноут»"
+		},
+		{
+			"category": "Т-3 «Стрекоза»",
+			"comment": "Если возможно, то нужно приглушить визжание, оно будет раздражать игрока 24 на 7",
+			"id": "servo_air",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -22.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 3.0,
+				"radius": 28.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/servo_air.ogg"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Привод «Стрекозы»"
+		},
+		{
+			"category": "Т-2 «Жало»",
+			"comment": "По тз начало и конец записи должны сливаться, но они разные",
+			"id": "servo_heavy",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -19.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 3.2,
+				"radius": 38.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/servo_heavy.ogg"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Тяжёлый привод «Жала» и «Бульбы»"
+		},
+		{
+			"category": "Т-1 «Молотилка»",
+			"comment": "",
+			"id": "servo_light",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -23.0,
+				"interval": 0.0,
+				"limit": 5,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 2.8,
+				"radius": 25.0,
+				"spread": 0.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/servo_light.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Привод «Молотилки»"
+		},
+		{
+			"category": "Т-5 «Дредноут»",
+			"comment": "",
+			"id": "t5_fire",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -6.0,
+				"interval": 0.11,
+				"limit": 3,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 10.0,
+				"radius": 260.0,
+				"spread": 0.035
+			},
+			"remarks": [
+				{
+					"comment": "Второй вариант несколько пиздит, так как там звон орудия раздаётся перед выстрелом. Остальные варианты нормалдович",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/t5_near_02.wav",
+						"res://assets/audio/bank/t5_mid_02.wav",
+						"res://assets/audio/bank/t5_far_02.wav"
+					],
+					"variant": 2
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/t5_near_01.wav",
+				"res://assets/audio/bank/t5_near_02.wav",
+				"res://assets/audio/bank/t5_near_03.wav",
+				"res://assets/audio/bank/t5_mid_01.wav",
+				"res://assets/audio/bank/t5_mid_02.wav",
+				"res://assets/audio/bank/t5_mid_03.wav",
+				"res://assets/audio/bank/t5_far_01.wav",
+				"res://assets/audio/bank/t5_far_02.wav",
+				"res://assets/audio/bank/t5_far_03.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Выстрел башни «Дредноут»"
+		},
+		{
+			"category": "Т-4 «Бульба»",
+			"comment": "",
+			"id": "t4_fire",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -9.0,
+				"interval": 0.06,
+				"limit": 3,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 157.0,
+				"spread": 0.035
+			},
+			"remarks": [
+				{
+					"comment": "нужно заменить это тарахтение",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/t4_near_01.wav",
+						"res://assets/audio/bank/t4_mid_01.wav",
+						"res://assets/audio/bank/t4_far_01.wav"
+					],
+					"variant": 1
+				},
+				{
+					"comment": "нужно заменить тарахтение",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/t4_near_02.wav",
+						"res://assets/audio/bank/t4_mid_02.wav",
+						"res://assets/audio/bank/t4_far_02.wav"
+					],
+					"variant": 2
+				},
+				{
+					"comment": "Шикарный звук",
+					"layer": null,
+					"layer_title": null,
+					"resources": [
+						"res://assets/audio/bank/t4_near_03.wav",
+						"res://assets/audio/bank/t4_mid_03.wav",
+						"res://assets/audio/bank/t4_far_03.wav"
+					],
+					"variant": 3
+				}
+			],
+			"resources": [
+				"res://assets/audio/bank/t4_near_01.wav",
+				"res://assets/audio/bank/t4_near_02.wav",
+				"res://assets/audio/bank/t4_near_03.wav",
+				"res://assets/audio/bank/t4_mid_01.wav",
+				"res://assets/audio/bank/t4_mid_02.wav",
+				"res://assets/audio/bank/t4_mid_03.wav",
+				"res://assets/audio/bank/t4_far_01.wav",
+				"res://assets/audio/bank/t4_far_02.wav",
+				"res://assets/audio/bank/t4_far_03.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Пуск ракеты"
+		},
+		{
+			"category": "Т-3 «Стрекоза»",
+			"comment": "По возможности поменять звук с выстрелов из стрелковки на звук тяжелого калибра, типа 14.5мм или больше",
+			"id": "t3_fire",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -12.0,
+				"interval": 0.035,
+				"limit": 5,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 155.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/t3_near_01.wav",
+				"res://assets/audio/bank/t3_near_02.wav",
+				"res://assets/audio/bank/t3_near_03.wav",
+				"res://assets/audio/bank/t3_near_04.wav",
+				"res://assets/audio/bank/t3_mid_01.wav",
+				"res://assets/audio/bank/t3_mid_02.wav",
+				"res://assets/audio/bank/t3_mid_03.wav",
+				"res://assets/audio/bank/t3_mid_04.wav",
+				"res://assets/audio/bank/t3_far_01.wav",
+				"res://assets/audio/bank/t3_far_02.wav",
+				"res://assets/audio/bank/t3_far_03.wav",
+				"res://assets/audio/bank/t3_far_04.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Очередь «Стрекозы»"
+		},
+		{
+			"category": "Т-2 «Жало»",
+			"comment": "",
+			"id": "t2_fire",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -7.0,
+				"interval": 0.06,
+				"limit": 4,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 8.0,
+				"radius": 190.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/t2_near_01.wav",
+				"res://assets/audio/bank/t2_near_02.wav",
+				"res://assets/audio/bank/t2_near_03.wav",
+				"res://assets/audio/bank/t2_mid_01.wav",
+				"res://assets/audio/bank/t2_mid_02.wav",
+				"res://assets/audio/bank/t2_mid_03.wav",
+				"res://assets/audio/bank/t2_far_01.wav",
+				"res://assets/audio/bank/t2_far_02.wav",
+				"res://assets/audio/bank/t2_far_03.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Выстрел «Жала»"
+		},
+		{
+			"category": "Т-1 «Молотилка»",
+			"comment": "По возможности поменять звук с выстрелов из стрелковки на звук тяжелого калибра, типа 14.5мм или больше",
+			"id": "t1_fire",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"far_db": 0.0,
+				"gain_db": -12.0,
+				"interval": 0.045,
+				"limit": 5,
+				"mid_db": 0.0,
+				"near_db": 0.0,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"radius": 140.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/t1_near_01.wav",
+				"res://assets/audio/bank/t1_near_02.wav",
+				"res://assets/audio/bank/t1_near_03.wav",
+				"res://assets/audio/bank/t1_near_04.wav",
+				"res://assets/audio/bank/t1_mid_01.wav",
+				"res://assets/audio/bank/t1_mid_02.wav",
+				"res://assets/audio/bank/t1_mid_03.wav",
+				"res://assets/audio/bank/t1_mid_04.wav",
+				"res://assets/audio/bank/t1_far_01.wav",
+				"res://assets/audio/bank/t1_far_02.wav",
+				"res://assets/audio/bank/t1_far_03.wav",
+				"res://assets/audio/bank/t1_far_04.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Очередь «Молотилки»"
+		},
+		{
+			"category": "Музыка",
+			"comment": "",
+			"id": "music/defeat",
+			"modified": {},
+			"original": {
+				"gain_db": -16.0,
+				"interval": 0.0,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/score_defeat_01.ogg",
+				"res://assets/audio/bank/score_defeat_02.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Поражение"
+		},
+		{
+			"category": "Игрок",
+			"comment": "должен быть металлический щелчкок, когда магазин встает в винтовку",
+			"id": "reload_mag_in",
+			"modified": {},
+			"original": {
+				"gain_db": -11.0,
+				"interval": 0.0,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 9.0,
+				"spread": 0.015
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/reload/mag_in.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Перезарядка · установка магазина"
+		},
+		{
+			"category": "Музыка",
+			"comment": "Слишком спокойный эмбиент. Нужна тревожная драйвовая тема, заставляющая игрока роняя кал бежать восстанавливать прорыв. Возможно, с типа биением сердца.",
+			"id": "music/critical",
+			"modified": {},
+			"original": {
+				"gain_db": -22.0,
+				"interval": 15.0,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/score_critical_01.ogg",
+				"res://assets/audio/bank/score_critical_02.ogg"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Критическое состояние"
+		},
+		{
+			"category": "Музыка",
+			"comment": "второй вариант ещё туда сюда подойдет для темы в главном меню. Для темы массовой атаки нужны барабаны и тому подобное)",
+			"id": "music/siege",
+			"modified": {},
+			"original": {
+				"gain_db": -22.0,
+				"interval": 17.0,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/score_siege_01.ogg",
+				"res://assets/audio/bank/score_siege_02.ogg"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Массовая атака"
+		},
+		{
+			"category": "Музыка",
+			"comment": "1 вариант норм, 2 вариант лучше заменить, но слишком нейтральный",
+			"id": "music/supertank",
+			"modified": {},
+			"original": {
+				"gain_db": -20.0,
+				"interval": 11.0,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/score_supertank_01.ogg",
+				"res://assets/audio/bank/score_supertank_02.ogg"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Появление сверхтанка"
+		},
+		{
+			"category": "Музыка",
+			"comment": "Если это звук загрузки игры или я хуй знает что за \"начало осады\" то норм",
+			"id": "music/contact",
+			"modified": {},
+			"original": {
+				"gain_db": -21.0,
+				"interval": 8.0,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/score_contact_01.ogg",
+				"res://assets/audio/bank/score_contact_02.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Начало осады"
+		},
+		{
+			"category": "Музыка",
+			"comment": "Музыка слишком похожа на хоррор, для экшенового шутера для первого лица нужна более драйвовая музыка",
+			"id": "music/menu",
+			"modified": {},
+			"original": {
+				"gain_db": -18.0,
+				"interval": 7.0,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/score_menu_01.ogg",
+				"res://assets/audio/bank/score_menu_02.ogg"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Главное меню"
+		},
+		{
+			"category": "Музыка",
+			"comment": "Тема снова больше к хоррор бродилке. Экшену нужна чуть более драйвовая музыка. Если она и должна играть в момент затишья, то всё равно сам темп музыки должен быть повыше",
+			"id": "music/calm",
+			"modified": {},
+			"original": {
+				"gain_db": -23.0,
+				"interval": 24.0,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/score_calm_01.ogg",
+				"res://assets/audio/bank/score_calm_02.ogg"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Затишье"
+		},
+		{
+			"category": "Окружение",
+			"comment": "",
+			"id": "weather/canyon_day",
+			"modified": {},
+			"original": {
+				"gain_db": -22.6153656053805,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/canyon_day.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Дневной фон"
+		},
+		{
+			"category": "Окружение",
+			"comment": "Не совсем уверен в сверчках на другой планете, но как типичный ночной звук ок",
+			"id": "weather/canyon_night",
+			"modified": {},
+			"original": {
+				"gain_db": -21.4116214857141,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/canyon_night.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Ночной фон"
+		},
+		{
+			"category": "Окружение",
+			"comment": "нужно заменить на рассыпчатый звук песка по металлу. Также не должны петь птицы",
+			"id": "weather/storm_grit",
+			"modified": {},
+			"original": {
+				"gain_db": -20.0,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/storm_grit.ogg"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Песок по металлу"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Гея заменить на нормального мужчину или на нейтральный женский строгий голос (как при внештатных ситуациях в вертолётах и самолётах)",
+			"id": "announcement/perimeter",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 45.0,
+				"pitch": 1.0,
+				"priority": 7.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_perimeter.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Критическое повреждение периметра"
+		},
+		{
+			"category": "Окружение",
+			"comment": "Во-первых, нужно убрать звук птиц (лол) из звука. Во-вторых, звук должен быть не чуть громче, чем ветер каньона. Должен быть свист порывов ветра и звук переносящегося песка. ",
+			"id": "weather/storm_wind",
+			"modified": {},
+			"original": {
+				"gain_db": -11.3727247168203,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/storm_wind.ogg"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Ветер песчаной бури"
+		},
+		{
+			"category": "Окружение",
+			"comment": "",
+			"id": "weather/canyon_wind",
+			"modified": {},
+			"original": {
+				"gain_db": -19.5762140186012,
+				"pitch": 1.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/canyon_wind.ogg"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Ветер каньона"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Заменить картавого гея на нейтральный женский голос или суровый голос военного",
+			"id": "announcement/storm",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 55.0,
+				"pitch": 1.0,
+				"priority": 6.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_storm.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Приближение песчаной бури"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Заменить картавого гея на нейтральный женский голос или суровый голос военного",
+			"id": "announcement/barrage",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 6.0,
+				"pitch": 1.0,
+				"priority": 9.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_barrage.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Предупреждение о залпе"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Заменить картавого гея на нейтральный женский голос или суровый голос военного",
+			"id": "announcement/orbital",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 6.0,
+				"pitch": 1.0,
+				"priority": 10.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_orbital.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Предупреждение об орбитальном ударе"
+		},
+		{
+			"category": "Интерфейс",
+			"comment": "звук должен быть понятен, что действие недоступно. Образно говоря несколько быстрый гудков (например)",
+			"id": "error",
+			"modified": {},
+			"original": {
+				"gain_db": -17.0,
+				"interval": 0.1,
+				"limit": 2,
+				"pitch": 1.0,
+				"priority": 6.0,
+				"spread": 0.06
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/ui_error_01.wav",
+				"res://assets/audio/bank/ui_error_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Ошибка"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Картавого гея нужно заменить на приятный женский голос",
+			"id": "announcement/upgrade",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 20.0,
+				"pitch": 1.0,
+				"priority": 2.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_upgrade.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Модернизация завершена"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Заменить картавого гея на нейтральный женский голос или суровый голос военного",
+			"id": "announcement/supply",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 24.0,
+				"pitch": 1.0,
+				"priority": 4.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_supply.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Прибытие орбитального снабжения"
+		},
+		{
+			"category": "Голосовые оповещения",
+			"comment": "Картавого гея заменить на мужской военный голос ну или опять таки на нейтральный женский",
+			"id": "announcement/low_ammo",
+			"modified": {},
+			"original": {
+				"gain_db": -6.0,
+				"interval": 65.0,
+				"pitch": 1.0,
+				"priority": 5.0
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/voice_low_ammo.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Недостаток боеприпасов"
+		},
+		{
+			"category": "Танк",
+			"comment": "",
+			"id": "bug_tank_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.12,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_tank_hurt_01.wav",
+				"res://assets/audio/bank/bug_tank_hurt_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Танк · ранение"
+		},
+		{
+			"category": "Камикадзе",
+			"comment": "звук ничего не говорит ни о противнике ни о действии ",
+			"id": "bug_kamikaze_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.2,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_kamikaze_death_01.wav",
+				"res://assets/audio/bank/bug_kamikaze_death_02.wav"
+			],
+			"status": "Требуется замена звука",
+			"status_id": 3,
+			"title": "Камикадзе · гибель"
+		},
+		{
+			"category": "Танк",
+			"comment": "",
+			"id": "bug_tank_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -11.0,
+				"interval": 0.21,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_tank_attack_01.wav",
+				"res://assets/audio/bank/bug_tank_attack_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Танк · атака"
+		},
+		{
+			"category": "Катапульта",
+			"comment": "",
+			"id": "bug_catapult_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.21,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_catapult_attack_01.wav",
+				"res://assets/audio/bank/bug_catapult_attack_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Катапульта · атака"
+		},
+		{
+			"category": "Катапульта",
+			"comment": "",
+			"id": "bug_catapult_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.2,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_catapult_death_01.wav",
+				"res://assets/audio/bank/bug_catapult_death_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Катапульта · гибель"
+		},
+		{
+			"category": "Катапульта",
+			"comment": "",
+			"id": "bug_catapult_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.65,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_catapult_call_01.wav",
+				"res://assets/audio/bank/bug_catapult_call_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Катапульта · призыв"
+		},
+		{
+			"category": "Камикадзе",
+			"comment": "",
+			"id": "bug_kamikaze_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.65,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_kamikaze_call_01.wav",
+				"res://assets/audio/bank/bug_kamikaze_call_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Камикадзе · призыв"
+		},
+		{
+			"category": "Камикадзе",
+			"comment": "",
+			"id": "bug_kamikaze_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.12,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_kamikaze_hurt_01.wav",
+				"res://assets/audio/bank/bug_kamikaze_hurt_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Камикадзе · ранение"
+		},
+		{
+			"category": "Танк",
+			"comment": "",
+			"id": "bug_tank_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -14.0,
+				"interval": 0.65,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_tank_call_01.wav",
+				"res://assets/audio/bank/bug_tank_call_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Танк · призыв"
+		},
+		{
+			"category": "Летающий жук",
+			"comment": "",
+			"id": "bug_flyer_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.21,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_flyer_attack_01.wav",
+				"res://assets/audio/bank/bug_flyer_attack_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Летающий жук · атака"
+		},
+		{
+			"category": "Летающий жук",
+			"comment": "",
+			"id": "bug_flyer_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -15.0,
+				"interval": 0.2,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_flyer_death_01.wav",
+				"res://assets/audio/bank/bug_flyer_death_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Летающий жук · гибель"
+		},
+		{
+			"category": "Летающий жук",
+			"comment": "",
+			"id": "bug_flyer_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.12,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_flyer_hurt_01.wav",
+				"res://assets/audio/bank/bug_flyer_hurt_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Летающий жук · ранение"
+		},
+		{
+			"category": "Летающий жук",
+			"comment": "",
+			"id": "bug_flyer_call",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.65,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 4.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_flyer_call_01.wav",
+				"res://assets/audio/bank/bug_flyer_call_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Летающий жук · призыв"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "",
+			"id": "bug_ground_attack",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.21,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 7.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_ground_attack_01.wav",
+				"res://assets/audio/bank/bug_ground_attack_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Наземный жук · атака"
+		},
+		{
+			"category": "Танк",
+			"comment": "",
+			"id": "bug_tank_death",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -13.0,
+				"interval": 0.2,
+				"limit": 2,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.6,
+				"radius": 57.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_tank_death_01.wav",
+				"res://assets/audio/bank/bug_tank_death_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Танк · гибель"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "жук неактуальный, нахуй его",
+			"id": "bug_climber_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.12,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_climber_hurt_01.wav",
+				"res://assets/audio/bank/bug_climber_hurt_02.wav"
+			],
+			"status": "Требуется настройка",
+			"status_id": 2,
+			"title": "Лазающий жук · ранение"
+		},
+		{
+			"category": "Наземный жук",
+			"comment": "",
+			"id": "bug_ground_hurt",
+			"modified": {},
+			"original": {
+				"attenuation": 1.0,
+				"gain_db": -16.0,
+				"interval": 0.12,
+				"limit": 3,
+				"near_distance": 0.0,
+				"pitch": 1.0,
+				"priority": 5.0,
+				"radius": 39.0,
+				"spread": 0.035
+			},
+			"remarks": [],
+			"resources": [
+				"res://assets/audio/bank/bug_ground_hurt_01.wav",
+				"res://assets/audio/bank/bug_ground_hurt_02.wav"
+			],
+			"status": "Всё устраивает",
+			"status_id": 1,
+			"title": "Наземный жук · ранение"
+		}
+	],
+	"version": 1
+}
