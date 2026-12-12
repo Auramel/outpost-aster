@@ -20,6 +20,8 @@ var _cargo_offset: Vector3
 var _shipment: AsterSupply.Shipment
 var _touchdown := false
 var _returning := false
+var audio_in_flight := false
+var _departure_audio_pending := false
 
 func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 	_game = game
@@ -101,6 +103,8 @@ func _update_rack(_path: int, _level: int) -> void:
 	_display.text = "СКИДКА %d%%" % roundi(_warehouse.stat(AsterSupply.Path.PRICE) * 100.0)
 
 func _park_on_ship() -> void:
+	audio_in_flight = false
+	_departure_audio_pending = false
 	_courier.global_position = _release
 	_courier.hide()
 	_crate.hide()
@@ -109,14 +113,19 @@ func _arrive() -> void:
 	if _touchdown:
 		return
 	_touchdown = true
+	audio_in_flight = false
 	_courier.global_position = _landing
 	_courier.rotation = Vector3(0, PI, 0)
 	for jet in _jets:
 		jet.hide()
 	_game.dust.impact(_landing)
+	_game.machine_audio.play_event(_courier, AsterAudio03Bank.CARGO, &"touchdown")
 
-func _depart(_kind: int, _quantity: int) -> void:
+func _depart(_kind: int, quantity: int) -> void:
 	_arrive()
+	if quantity > 0:
+		_game.machine_audio.play_event(_courier, AsterAudio03Bank.CARGO, &"unload")
+	_departure_audio_pending = true
 	_crate.hide()
 	_shipment = null
 	_returning = true
@@ -128,6 +137,7 @@ func tick(delta: float) -> void:
 		for hull in _hulls:
 			hull.emission_energy_multiplier = .14 if _night else .23
 	if not _warehouse.fleet_ready:
+		audio_in_flight = false
 		for jet in _jets:
 			jet.hide()
 		return
@@ -166,6 +176,10 @@ func tick(delta: float) -> void:
 		_crate.global_position = carried.lerp(_unload_at, slide) + Vector3.UP * sin(slide * PI) * 0.09
 
 func _fly(progress: float, inbound: bool, delta: float) -> void:
+	audio_in_flight = is_instance_valid(_courier) and _courier.visible
+	if audio_in_flight and not inbound and _departure_audio_pending:
+		_departure_audio_pending = false
+		_game.machine_audio.play_event(_courier, AsterAudio03Bank.CARGO, &"depart")
 	var approach := progress if inbound else 1.0 - progress
 	var overhead := _landing + Vector3.UP * 9.8
 	var next: Vector3

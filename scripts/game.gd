@@ -12,6 +12,8 @@ var bug_fx := AsterBugFX.new()
 var ballistics := AsterBallistics.new()
 var turret_audio := AsterTurretAudio.new()
 var bug_movement_audio := AsterBugMovementAudio.new()
+var machine_audio := AsterMachineAudio.new()
+var environment_audio := AsterEnvironmentAudio.new()
 var dust := AsterBattleDust.new()
 var barrage := AsterDreadnoughtBattery.new()
 var orbital := AsterOrbitalStrike.new()
@@ -68,6 +70,12 @@ func _ready() -> void:
 	player.setup(self, SPAWN)
 	add_child(bug_movement_audio)
 	bug_movement_audio.setup(assault, player.eye)
+	machine_audio.name = "MachineAudio"
+	add_child(machine_audio)
+	machine_audio.setup(self, player.eye)
+	environment_audio.name = "EnvironmentAudio"
+	add_child(environment_audio)
+	environment_audio.setup(daylight, player)
 	economy_tuning = AsterEconomyTuning.new(balance)
 	fleet_tuning = AsterFleetTuning.new(balance)
 	_tunings.assign(turret_tunings)
@@ -547,6 +555,10 @@ func defeat(reason: String) -> void:
 	lost = true
 	turret_audio.stop_all()
 	bug_movement_audio.stop_all()
+	machine_audio.stop_all()
+	environment_audio.stop_all()
+	player.weapon_audio.stop_all()
+	player.movement_audio.reset()
 	turret_audio.process_mode = Node.PROCESS_MODE_DISABLED
 	loss_reason = reason
 	respawn_left = 0.0

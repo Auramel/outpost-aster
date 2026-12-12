@@ -3,7 +3,11 @@ extends Node3D
 
 const Kind = AsterBug.Kind
 const STEP_LIMIT := 12
+const NEAR_STEP_VOICES := 2
+const NEAR_STEP_RADIUS := 10.0
 const FLIGHT_LIMIT := 6
+const FLIGHT_CROWD_DB_PER_VOICE := -0.9
+const FLIGHT_CROWD_DB_PER_SECOND := 9.0
 const GROUND_NEIGHBOR_LIMIT := 8
 const PRIORITY_INTERVAL := 0.12
 const FADE_IN := 0.14
@@ -13,17 +17,17 @@ const FLOOR_ROUTE := [&"ramp", &"ledge"]
 const SILENT_STATES := [&"carried", &"transport_fall", &"transport_stun", &"falling", &"drop"]
 # Ground profiles give level in dB, reference distance and audible radius.
 const STEP_PROFILE := {
-	&"scuttle": Vector3(-17.0, 7.0, 44.0),
-	&"carapace": Vector3(-15.0, 9.0, 47.0),
-	&"drag": Vector3(-20.0, 6.0, 32.0),
+	&"scuttle": Vector3(-13.5, 7.0, 44.0),
+	&"carapace": Vector3(-13.0, 9.0, 47.0),
+	&"drag": Vector3(-14.5, 6.0, 32.0),
 	&"tank": Vector3(-14.0, 12.0, 51.0),
-	&"titan": Vector3(-12.0, 16.0, 58.0),
+	&"titan": Vector3(-14.0, 16.0, 58.0),
 }
 const STEP_SPACING := {&"scuttle": 0.68, &"carapace": 0.88, &"drag": 0.64, &"tank": 1.17, &"titan": 1.60}
 const FLIGHT_PROFILE := {
-	&"flyer": Vector3(-22.0, 13.0, 54.0),
-	&"kamikaze": Vector3(-21.0, 12.0, 53.0),
-	&"carrier": Vector3(-18.0, 17.0, 64.0),
+	&"flyer": Vector3(-16.0, 13.0, 54.0),
+	&"kamikaze": Vector3(-14.0, 12.0, 53.0),
+	&"carrier": Vector3(-16.0, 17.0, 64.0),
 }
 
 class GroundTrack:
@@ -46,9 +50,11 @@ class FlightVoice:
 	var player: AudioStreamPlayer3D
 	var bug: AsterFlyingBug
 	var bug_id := 0
+	var last_bug_id := 0
 	var gain := 0.0
 	var level := -80.0
 
+var metrics := AsterAudioMetrics.new()
 var _assault: AsterAssault
 var _listener: Camera3D
 var _step_voices: Array[AudioStreamPlayer3D] = []
@@ -59,6 +65,7 @@ var _flight_assignments: Dictionary[int, FlightVoice] = {}
 var _observed: Dictionary[int, bool] = {}
 var _frame := 0
 var _priority_left := 0.0
+var _flight_crowd_db := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -80,6 +87,7 @@ func _make_player(label: StringName) -> AudioStreamPlayer3D:
 	var voice := AudioStreamPlayer3D.new()
 	voice.name = label
 	voice.top_level = true
+	voice.bus = &"Bugs"
 	voice.attenuation_filter_db = 0.0
 	add_child(voice, true)
 	return voice
@@ -103,6 +111,8 @@ func _physics_process(delta: float) -> void:
 func _refresh_priority(ear: Vector3) -> void:
 	var ground: Array[Candidate] = []
 	var air: Array[Candidate] = []
+	var distant_ground := 0
+	var distant_flight := 0
 	for bug in _assault.enemies:
 		if not is_instance_valid(bug) or not _mobile(bug):
 			continue
@@ -112,15 +122,27 @@ func _refresh_priority(ear: Vector3) -> void:
 			var profile: Vector3 = FLIGHT_PROFILE[flight_group(bug.kind)]
 			var assigned := _flight_assignments.has(id)
 			var radius := profile.z * (0.99 if assigned else 0.86)
-			if distance < radius * radius:
-				# Keep neighboring loops stable when actors repeatedly cross paths.
-				air.append(Candidate.new(bug, distance * (0.72 if assigned else 1.0)))
+			if distance >= radius * radius:
+				distant_flight += 1
+				continue
+			# Retain a playing loop through small changes in distance. A diving
+			# kamikaze briefly gets priority when equally close to the operator.
+			var priority := distance * (0.72 if assigned else 1.0)
+			if bug.kind == Kind.KAMIKAZE and bug.state == &"dive":
+				priority *= 0.72
+			air.append(Candidate.new(bug, priority))
 		elif _can_step(bug):
 			var profile: Vector3 = STEP_PROFILE[step_group(bug.kind)]
-			if distance < profile.z * profile.z:
-				var moving := AsterArt.horizontal(bug.get_real_velocity()).length_squared() > MIN_STEP_SPEED * MIN_STEP_SPEED
-				if moving or bug.state in FLOOR_ROUTE:
-					ground.append(Candidate.new(bug, distance))
+			if distance >= profile.z * profile.z:
+				distant_ground += 1
+				continue
+			var moving := AsterArt.horizontal(bug.get_real_velocity()).length_squared() > MIN_STEP_SPEED * MIN_STEP_SPEED
+			if moving or bug.state in FLOOR_ROUTE:
+				ground.append(Candidate.new(bug, distance))
+	metrics.count(&"ground_outside_range", distant_ground)
+	metrics.count(&"flight_outside_range", distant_flight)
+	metrics.count(&"ground_sources_limited", maxi(0, ground.size() - GROUND_NEIGHBOR_LIMIT))
+	metrics.count(&"flight_sources_limited", maxi(0, air.size() - FLIGHT_LIMIT))
 	ground.sort_custom(_nearest_first)
 	air.sort_custom(_nearest_first)
 	_ground_neighbors.clear()
@@ -212,20 +234,45 @@ func _step(bug: AsterBug, delta: float, ear: Vector3) -> void:
 		if track.distance < spacing:
 			return
 		track.distance = fmod(track.distance, spacing)
+	metrics.count(&"events")
+	metrics.count(&"requests")
 	var profile: Vector3 = STEP_PROFILE[family]
-	if ear.distance_squared_to(at) >= profile.z * profile.z:
+	var distance := ear.distance_squared_to(at)
+	if distance >= profile.z * profile.z:
+		metrics.count(&"distance")
 		return
-	for voice in _step_voices:
-		if not voice.playing:
-			var variants: Array = AsterMovementBank.BUGS[family]
-			var index := _variant_index(variants.size(), track.previous_variant)
-			track.previous_variant = index
-			voice.stream = variants[index]
-			voice.global_position = at + Vector3.UP * 0.16
-			_set_profile(voice, profile)
-			_set_level(voice, profile.x + lerpf(-4.0, 0.0, smoothstep(MIN_STEP_SPEED, 2.4, speed)))
-			voice.play()
-			return
+	var voice := _open_step_voice(distance < NEAR_STEP_RADIUS * NEAR_STEP_RADIUS)
+	if voice == null:
+		metrics.count(&"pool")
+		return
+	var variants: Array = AsterMovementBank.BUGS[family]
+	if variants.is_empty():
+		metrics.count(&"missing")
+		return
+	var index := _variant_index(variants.size(), track.previous_variant)
+	voice.stream = variants[index]
+	if voice.stream == null:
+		metrics.count(&"missing")
+		return
+	track.previous_variant = index
+	voice.global_position = at + Vector3.UP * 0.16
+	_set_profile(voice, profile)
+	_set_level(voice, profile.x + lerpf(-3.0, 0.0, smoothstep(MIN_STEP_SPEED, 2.4, speed)))
+	voice.play()
+	metrics.count(&"started")
+	metrics.count_cue(family)
+
+
+func _open_step_voice(near: bool) -> AudioStreamPlayer3D:
+	# Leave two existing voices for immediate nearby contacts, without interrupting
+	# any footfall that is already playing.
+	var general := STEP_LIMIT - NEAR_STEP_VOICES
+	var count := STEP_LIMIT if near else general
+	for offset in range(count):
+		var index := (general + offset) % STEP_LIMIT if near else offset
+		if not _step_voices[index].playing:
+			return _step_voices[index]
+	return null
 
 
 func _variant_index(count: int, previous: int) -> int:
@@ -236,14 +283,21 @@ func _variant_index(count: int, previous: int) -> int:
 
 
 func _start_flight(bug: AsterFlyingBug) -> void:
+	metrics.count(&"loop_requests")
 	for voice in _flight_voices:
 		if voice.bug_id != 0 or voice.gain > 0.0:
 			continue
 		var family := flight_group(bug.kind)
 		var clip := AsterMovementBank.FLIGHT[family] as AudioStreamWAV
+		if clip == null:
+			metrics.count(&"loop_missing")
+			return
 		var profile: Vector3 = FLIGHT_PROFILE[family]
 		voice.bug = bug
 		voice.bug_id = bug.get_instance_id()
+		if voice.last_bug_id != 0 and voice.last_bug_id != voice.bug_id:
+			metrics.count(&"loop_owner_changes")
+		voice.last_bug_id = voice.bug_id
 		voice.level = profile.x
 		_flight_assignments[voice.bug_id] = voice
 		_observe(bug)
@@ -252,24 +306,33 @@ func _start_flight(bug: AsterFlyingBug) -> void:
 		_set_profile(voice.player, profile)
 		_set_level(voice.player, -80.0)
 		voice.player.play(_rng.randf_range(0.0, clip.get_length() * 0.95))
+		metrics.count(&"loop_started")
+		metrics.count_cue(family)
+		metrics.totals[&"loop_peak_active"] = maxi(metrics.totals.get(&"loop_peak_active", 0), _flight_assignments.size())
 		return
+	metrics.count(&"loop_pool")
 
 
 func _update_flight(delta: float) -> void:
+	var crowd_target := FLIGHT_CROWD_DB_PER_VOICE * maxi(0, _flight_assignments.size() - 2)
+	var previous_crowd := _flight_crowd_db
+	_flight_crowd_db = move_toward(_flight_crowd_db, crowd_target, FLIGHT_CROWD_DB_PER_SECOND * delta)
 	for voice in _flight_voices:
 		if voice.bug_id != 0 and (not is_instance_valid(voice.bug) or not _can_fly(voice.bug)):
 			_release(voice)
 			_priority_left = 0.0
 		var active := voice.bug_id != 0
+		if not active and voice.gain == 0.0:
+			continue
 		if active:
 			voice.player.global_position = voice.bug.hit_point()
 		var next_gain := move_toward(voice.gain, 1.0 if active else 0.0, delta / (FADE_IN if active else FADE_OUT))
-		if next_gain == voice.gain:
+		if next_gain == voice.gain and _flight_crowd_db == previous_crowd:
 			continue
 		voice.gain = next_gain
-		_set_level(voice.player, voice.level + linear_to_db(maxf(voice.gain, 0.0001)))
+		_set_level(voice.player, voice.level + _flight_crowd_db + linear_to_db(maxf(voice.gain, 0.0001)))
 		if voice.gain == 0.0:
-			voice.player.stop()
+			_stop_flight(voice)
 			_priority_left = 0.0
 
 
@@ -289,7 +352,13 @@ func _release(voice: FlightVoice) -> void:
 	voice.bug_id = 0
 	# A loop made virtual before its first update never reached an audible gain.
 	if voice.gain == 0.0:
+		_stop_flight(voice)
+
+
+func _stop_flight(voice: FlightVoice) -> void:
+	if voice.player.playing:
 		voice.player.stop()
+		metrics.count(&"loop_stopped")
 
 
 func _observe(bug: AsterBug) -> void:
@@ -315,6 +384,6 @@ func stop_all() -> void:
 	for voice in _flight_voices:
 		_release(voice)
 		voice.gain = 0.0
-		voice.player.stop()
+		_stop_flight(voice)
 	for voice in _step_voices:
 		voice.stop()

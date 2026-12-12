@@ -34,6 +34,7 @@ const RepairPath = AsterRepairTuning.Path
 
 var eye := Camera3D.new()
 var movement_audio := AsterPlayerMovementAudio.new()
+var weapon_audio := AsterWeaponAudio.new()
 var hp: float
 var max_hp: float
 var magazine: int
@@ -135,6 +136,8 @@ func setup(game: Node, spawn: Vector3) -> void:
 	interaction.player = self
 	add_child(interaction)
 	add_child(movement_audio)
+	add_child(weapon_audio)
+	weapon_audio.setup(eye)
 	respawn(spawn, true)
 
 func _build_tools() -> void:
@@ -279,6 +282,7 @@ func _physics_process(delta: float) -> void:
 	_update_aim(delta, tool == 1 and reload_left <= 0.0 and aiming)
 	if not firing:
 		_await_fire_release = false
+		weapon_audio.release_trigger()
 	elif not _await_fire_release:
 		if tool == 1:
 			fire_rifle()
@@ -425,6 +429,7 @@ func _update_binocular_fov() -> void:
 func set_tool(slot: int) -> void:
 	if slot != tool:
 		reload_left = 0.0
+		weapon_audio.cancel_reload()
 		if tool == BINOCULAR_SLOT or slot == BINOCULAR_SLOT:
 			suppress_held_fire()
 		if slot == BINOCULAR_SLOT:
@@ -443,9 +448,12 @@ func reload_rifle() -> void:
 		_reload_capacity = capacity
 		_reload_duration = _balance.rifle_reload
 		reload_left = _reload_duration
+		weapon_audio.release_trigger()
 
 func _advance_reload(delta: float) -> void:
+	var previous := 1.0 - reload_left / _reload_duration
 	reload_left = maxf(0.0, reload_left - delta)
+	weapon_audio.reload_progress(previous, 1.0 - reload_left / _reload_duration)
 	if reload_left == 0.0:
 		var amount := mini(_reload_capacity - magazine, reserve)
 		magazine += amount
@@ -458,8 +466,10 @@ func fire_rifle() -> void:
 		reload_rifle()
 		if reload_left == 0.0:
 			_shot_timer = 0.3
+			weapon_audio.empty()
 		return
 	magazine -= 1
+	weapon_audio.shot()
 	_bolt_left = BOLT_CYCLE
 	_shot_timer += 1.0 / rifle_tuning.stat(AsterRifleTuning.Path.RATE)
 	var from := eye.global_position
@@ -533,6 +543,7 @@ func damage(amount: float, penetration := 0.0) -> void:
 	if hp <= 0.0:
 		alive = false
 		movement_audio.reset()
+		weapon_audio.stop_all()
 		clear_aim()
 		interaction.cancel()
 		reload_left = 0.0
@@ -544,6 +555,7 @@ func damage(amount: float, penetration := 0.0) -> void:
 
 func respawn(spawn: Vector3, initial := false) -> void:
 	movement_audio.reset()
+	weapon_audio.stop_all()
 	_set_stance(false)
 	eye.position.y = STAND_EYE
 	global_position = spawn

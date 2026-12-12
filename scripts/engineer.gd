@@ -106,7 +106,10 @@ func set_task(target: Node3D, service: bool, route: PackedVector3Array) -> void:
 func damage(amount: float, penetration := 0.0) -> void:
 	if hp <= 0.0 or amount <= 0.0:
 		return
+	var previous := hp
 	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, _tuning.stat(RB.ARMOR), penetration))
+	if hp < previous:
+		_game.machine_audio.damage(self, hp == 0.0)
 	if hp == 0.0:
 		set_deferred(&"collision_layer", 0)
 		remove_from_group(&"wall_occupants")

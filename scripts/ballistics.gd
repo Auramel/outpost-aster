@@ -36,6 +36,7 @@ class Casing:
 	var spin: float
 	var size: float
 	var life := CASE_LIFE
+	var audio_pending := false
 
 var _rounds: Array[Round] = []
 var _cases: Array[Casing] = []
@@ -95,7 +96,7 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 	bullet.payload = payload
 	bullet.source = source
 	if blast_radius <= 0.0 and not gauss:
-		_eject(port, ejection, heavy)
+		_eject(port, ejection, heavy, source is AsterPlayer)
 
 static func rocket_duration(origin: Vector3, target: Vector3) -> float:
 	var distance := AsterArt.horizontal(target - origin).length()
@@ -134,7 +135,7 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 	_rounds.append(bullet)
 	return bullet
 
-func _eject(port: Vector3, ejection: Vector3, heavy: bool) -> void:
+func _eject(port: Vector3, ejection: Vector3, heavy: bool, operator_case: bool) -> void:
 	var casing: Casing
 	if _cases.size() == MAX_CASES:
 		casing = _cases.pop_front()
@@ -151,6 +152,7 @@ func _eject(port: Vector3, ejection: Vector3, heavy: bool) -> void:
 	casing.spin = randf_range(11.0, 23.0)
 	casing.size = 1.0 if heavy else 0.68
 	casing.life = CASE_LIFE
+	casing.audio_pending = operator_case
 	_cases.append(casing)
 
 static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs := true) -> Dictionary:
@@ -217,11 +219,24 @@ func tick(delta: float) -> void:
 			casing.angle += casing.spin * delta
 			if casing.position.y < casing.floor_height and casing.velocity.y < 0.0:
 				casing.position.y = casing.floor_height
+				if casing.audio_pending:
+					_casing_contact(casing)
 				casing.velocity *= Vector3(0.64, -0.24, 0.64)
 				casing.spin *= 0.42
 				if casing.velocity.y < 0.41:
 					casing.angle = PI * 0.5
 					casing.spin = 0.0
+
+func _casing_contact(casing: Casing) -> void:
+	var at := casing.position
+	var hit := AsterArt.ray(get_world_3d(), at + Vector3.UP * 0.18,
+		at - Vector3.UP * 0.22, AsterArt.SOLID | AsterArt.ACCESS)
+	if hit.is_empty() or hit.normal.y < 0.64:
+		return
+	casing.audio_pending = false
+	if _game.player.alive and not _game.lost:
+		var hard := AsterPlayerMovementAudio._surface_at(hit.collider, hit.position) != &"sand"
+		_game.player.weapon_audio.case_hit(hit.position, hard)
 
 func _process(_delta: float) -> void:
 	var regular := 0

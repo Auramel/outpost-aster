@@ -101,6 +101,7 @@ func _pickup() -> Vector3:
 	return _supply.global_position + _pickup_offset
 
 func _depart(destination: Vector3, next: Flight) -> void:
+	var launching := flight == Flight.PARKED and next == Flight.OUTBOUND
 	flight = next
 	_route = PackedVector3Array([
 		Vector3(global_position.x, _altitude, global_position.z),
@@ -108,6 +109,8 @@ func _depart(destination: Vector3, next: Flight) -> void:
 		destination,
 	])
 	_waypoint = 0
+	if launching:
+		_game.machine_audio.play_event(self, AsterAudio03Bank.DRONE, &"launch")
 
 func _advance(delta: float) -> bool:
 	var point := _route[_waypoint]
@@ -142,7 +145,10 @@ func cancel_delivery() -> void:
 func damage(amount: float, penetration := 0.0) -> void:
 	if hp <= 0.0 or amount <= 0.0:
 		return
+	var previous := hp
 	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, upgrades.stat(AsterDroneTuning.Path.ARMOR), penetration))
+	if hp < previous:
+		_game.machine_audio.damage(self, hp == 0.0)
 	if hp == 0.0:
 		payload = 0
 		_release_target()
@@ -191,11 +197,13 @@ func tick(delta: float) -> void:
 					cancel_delivery()
 					return
 				_crate.show()
+				_game.machine_audio.play_event(self, AsterAudio03Bank.DRONE, &"pickup")
 				_depart(_turret_dock(), Flight.INBOUND)
 		Flight.INBOUND:
 			if _advance(delta):
 				if turret.start_drone_reload(payload) > 0:
 					flights_completed += 1
+					_game.machine_audio.play_event(self, AsterAudio03Bank.DRONE, &"handoff")
 				payload = 0
 				_crate.hide()
 				_release_target()
@@ -204,3 +212,4 @@ func tick(delta: float) -> void:
 			if _advance(delta):
 				flight = Flight.PARKED
 				rotation.y = PI
+				_game.machine_audio.play_event(self, AsterAudio03Bank.DRONE, &"dock")

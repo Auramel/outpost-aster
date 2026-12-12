@@ -9,6 +9,10 @@ const DEFAULT_VIEW_DISTANCE := 180
 const VIEW_DISTANCE_STEP := 10
 const FRAME_LIMITS := [0, 30, 45, 60, 75, 90, 100, 120, 144, 165, 180, 240, 360]
 const DISPLAY_PREVIEW := NodePath("AsterDisplayPreview")
+const AUDIO_BUSES := {
+	"master": &"Master", "weapon": &"Weapon", "movement": &"PlayerMovement",
+	"turrets": &"Turrets", "bugs": &"Bugs", "machines": &"Machines", "environment": &"Environment",
+}
 
 static var config_path := FILE
 static var sensitivity := DEFAULT_SENSITIVITY
@@ -39,6 +43,14 @@ static func load_from_disk() -> void:
 	frame_limit = int(config.get_value("graphics", "frame_limit", 0))
 	if frame_limit not in FRAME_LIMITS:
 		frame_limit = 0
+	for key: String in AUDIO_BUSES:
+		var bus := AudioServer.get_bus_index(AUDIO_BUSES[key])
+		if bus < 0:
+			continue
+		var setting: Variant = config.get_value("audio", key, 0.0)
+		var level := clampf(float(setting), -60.0, 3.0) if setting is int or setting is float else 0.0
+		AudioServer.set_bus_volume_db(bus, level)
+		AudioServer.set_bus_mute(bus, level <= -60.0)
 
 static func save() -> void:
 	var config := ConfigFile.new()

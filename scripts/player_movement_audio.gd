@@ -7,10 +7,12 @@ const AIR_TIME_MIN := 0.12
 const LAND_SPEED_MIN := 2.2
 const TELEPORT_DISTANCE := 0.10
 const LEVEL_DB := {
-	&"walk": -8.0, &"run": -8.0, &"sneak": -9.0,
-	&"jump": -9.0, &"land": -9.0, &"crouch": -6.0, &"stand": -6.0,
+	&"walk": -7.0, &"run": -9.0, &"sneak": -6.0,
+	&"jump": -7.0, &"land": -9.0, &"crouch": -4.0, &"stand": -2.0,
 }
+const SURFACE_TRIM_DB := {&"sand": 2.5, &"metal": 0.5}
 
+var metrics := AsterAudioMetrics.new()
 var _voices: Array[AudioStreamPlayer] = []
 var _last_variant: Dictionary[StringName, int] = {}
 var _rng := RandomNumberGenerator.new()
@@ -24,6 +26,7 @@ func _ready() -> void:
 	for index in range(VOICE_LIMIT):
 		var voice := AudioStreamPlayer.new()
 		voice.name = "MovementVoice%d" % index
+		voice.bus = &"PlayerMovement"
 		add_child(voice)
 		_voices.append(voice)
 
@@ -79,10 +82,16 @@ func stance(crouching: bool) -> void:
 
 func _foot(surface: StringName, action: StringName, adjustment := 0.0) -> void:
 	var key := StringName("%s/%s" % [surface, action])
-	_play(AsterMovementBank.PLAYER[surface][action], key, LEVEL_DB[action] + adjustment)
+	var level: float = LEVEL_DB[action] + SURFACE_TRIM_DB.get(surface, 0.0) + adjustment
+	_play(AsterMovementBank.PLAYER[surface][action], key, level)
 
 func _play(variants: Array, key: StringName, level: float) -> void:
+	metrics.count(&"events")
 	if not can_process():
+		return
+	metrics.count(&"requests")
+	if variants.is_empty():
+		metrics.count(&"missing")
 		return
 	for voice in _voices:
 		if voice.playing:
@@ -93,9 +102,15 @@ func _play(variants: Array, key: StringName, level: float) -> void:
 			index += 1
 		_last_variant[key] = index
 		voice.stream = variants[index]
+		if voice.stream == null:
+			metrics.count(&"missing")
+			return
 		voice.volume_db = level
 		voice.play()
+		metrics.count(&"started")
+		metrics.count_cue(key)
 		return
+	metrics.count(&"pool")
 
 static func support_surface(body: CharacterBody3D) -> StringName:
 	# Resolve only for audible contacts. Prefer the actual support at a ledge;

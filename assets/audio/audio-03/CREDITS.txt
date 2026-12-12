@@ -1,0 +1,92 @@
+ФОРПОСТ АСТЕР  /  АУДИО 03
+Версия от 12 декабря 2026 г.
+
+АТРИБУЦИЯ ДЛЯ РАСПРОСТРАНЕНИЯ
+
+Game/Aster/shot_01.wav … shot_06.wav, их копии в LISTEN.html и выстрелы в Aster-Demo.mp3 содержат переработанные фрагменты аудиодорожки следующей работы.
+
+Big Guns - PKM Machine Gun Meltdown
+© RUSSIA BEYOND
+https://commons.wikimedia.org/wiki/File:Big_Guns_-_PKM_Machine_Gun_Meltdown.webm
+https://www.youtube.com/watch?v=4YHW81ONdF8
+Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+https://creativecommons.org/licenses/by/3.0/legalcode
+
+Вырезаны шесть коротких фрагментов в интервале 107,88–109,59 с. Изменены канальность, высота, огибающая, частотный и динамический баланс. Фрагменты совмещены с другими записями, синтезированными слоями и отражениями. Это звуковой дизайн фантастического автомата «Астер». Название источника не подтверждает модель оружия в каждом отрывке.
+
+При распространении этих звуков сохрани имя автора, название, ссылку на источник, лицензию и указание на переработку в доступных титрах или в сопроводительном файле. Для игры приложи этот текст к поставке. Авторы исходных материалов не заявляли о поддержке проекта.
+
+ДРУГИЕ ЗАПИСИ  /  CC0 1.0 UNIVERSAL
+https://creativecommons.org/publicdomain/zero/1.0/
+
+OpenGameArt
+
+Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney  ·  The Free Firearm Sound Library  ·  опубликовал bart
+https://opengameart.org/content/the-free-firearm-sound-library
+Фрагменты атаки и отражений для «Астера».
+
+Brian MacIntosh (BMacZero)  ·  Mechanical Sounds
+https://opengameart.org/content/mechanical-sounds
+clank1.wav, lightclunk2.wav, mechanical1.wav, mechanical2.wav. Механика и удары дронов.
+
+Freesound
+
+«Астер», механика и щелчки креплений
+
+qubodup  ·  Automatic Rifle Burst 5  ·  Sgt. Jason Palacios
+https://freesound.org/people/qubodup/sounds/854507/
+qubodup  ·  Cinematic Rifle Shot
+https://freesound.org/people/qubodup/sounds/170600/
+qubodup  ·  Assault Rifle Reload  ·  исходные записи serøtōnin
+https://freesound.org/people/qubodup/sounds/815879/
+BlondPanda  ·  Metallic_Click
+https://freesound.org/people/BlondPanda/sounds/778444/
+Sheyvan  ·  Metal Click.wav  ·  запись Jonas Becher, монтаж Philipp Grzemba
+https://freesound.org/people/Sheyvan/sounds/475195/
+
+Двигатели и полёт
+
+Alcappuccino  ·  Quadrocopter Take-Off And Landing
+https://freesound.org/people/Alcappuccino/sounds/263022/
+qubodup  ·  Big Slow Heavy Drone Hovering Idle Loop  ·  исходная запись Sadiquecat
+https://freesound.org/people/qubodup/sounds/854382/
+hoshisato  ·  Drone taking off and landing
+https://freesound.org/people/hoshisato/sounds/822500/
+
+Приводы, работа и повреждения
+
+jasonLON  ·  Electric Motor Whir.aif
+https://freesound.org/people/jasonLON/sounds/125401/
+gpag1  ·  Small servo (arduino)
+https://freesound.org/people/gpag1/sounds/520514/
+tosha73  ·  Electric screwdriver.wav
+https://freesound.org/people/tosha73/sounds/496528/
+kyles  ·  welder sparks good detail1 short weld.flac
+https://freesound.org/people/kyles/sounds/453689/
+squashy555  ·  Arc Welding.wav
+https://freesound.org/people/squashy555/sounds/256915/
+
+Грузовой дрон
+
+craigsmith  ·  R02-41-Airplane Waiting for Take Off.wav
+https://freesound.org/people/craigsmith/sounds/479507/
+minian89  ·  jet_engine.wav
+https://freesound.org/people/minian89/sounds/152509/
+
+Каньон, буря, песок и командный пункт
+
+fran_marenco  ·  Low wind in a desert canyon 1
+https://freesound.org/people/fran_marenco/sounds/852880/
+felix.blume  ·  Wind is blowing and howling in the salt desert of Atacama (Chili)
+https://freesound.org/people/felix.blume/sounds/142335/
+felix.blume  ·  Wind on bushes with muffled gust of wind, twig branch, close to desert ground
+https://freesound.org/people/felix.blume/sounds/711106/
+martinimeniscus  ·  sand pour on metal FF679.aif
+https://freesound.org/people/martinimeniscus/sounds/199363/
+martinimeniscus  ·  sand pour on metal FF665.aif
+https://freesound.org/people/martinimeniscus/sounds/199359/
+lfyaudio  ·  Air vent (looped)
+https://freesound.org/people/lfyaudio/sounds/848969/
+
+Обработка исходников CC0 включает монтаж, сведение слоёв, фильтрацию, изменение скорости, огибающие, синтез резонансов, регулировку уровней и перекрёстные затухания для циклов. Некоторые исходники Freesound получены как MP3 высокого качества с сайта. Игровые WAV отрендерены в PCM 16 бит, 48 кГц. Звук песка также используется при касании площадки грузовым дроном.

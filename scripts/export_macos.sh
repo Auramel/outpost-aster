@@ -26,6 +26,7 @@ trap cleanup EXIT
 "$godot" --headless --path "$project" --export-release macOS "$candidate"
 cp "$project/assets/audio/turrets/CREDITS.txt" "$candidate/Contents/Resources/Aster-Turret-Audio-CREDITS.txt"
 cp "$project/assets/audio/movement/CREDITS.txt" "$candidate/Contents/Resources/Aster-Movement-CREDITS.txt"
+cp "$project/assets/audio/audio-03/CREDITS.txt" "$candidate/Contents/Resources/Aster-Audio-03-CREDITS.txt"
 codesign --force --sign - "$candidate"
 codesign --verify --deep --strict "$candidate"
 
