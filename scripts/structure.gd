@@ -145,7 +145,7 @@ func _build_gate() -> void:
 	var deck_recess := Vector3.UP * 0.02
 	var lintel := AsterArt.box(self, lintel_size - deck_recess, lintel_center - deck_recess * 0.5, AsterArt.METAL)
 	lintel.material_override = AsterModels.perimeter_deck()
-	AsterArt.collider(self, lintel_size, lintel_center, AsterArt.SOLID, self)
+	AsterArt.collider(self, lintel_size, lintel_center, AsterArt.SOLID, self).set_meta(AsterArt.FOOTSTEP_SURFACE, &"metal")
 	for side: float in [-1, 1]:
 		var leaf := AnimatableBody3D.new()
 		leaf.sync_to_physics = false
@@ -177,7 +177,7 @@ func _build_parapet(turret_bay: bool, firing_bay: bool) -> void:
 		var floor_y := ceiling - FIRING_BAY_DROP
 		var bay := AsterModels.attach(_cover, &"firing_bay", Vector3.UP * floor_y)
 		_cladding.append(bay)
-		_register_cover(bay)
+		_register_cover(bay, &"metal")
 		_add_platform_sides(floor_y, 1.75, .94, .29)
 		return
 	if is_outwork:
@@ -191,7 +191,7 @@ func _build_parapet(turret_bay: bool, firing_bay: bool) -> void:
 		return
 	var deck := AsterModels.attach(_cover, &"turret_platform", STINGER_DECK)
 	_cladding.append(deck)
-	_register_cover(deck)
+	_register_cover(deck, &"metal")
 	var front_z := 2.16 if is_gate else 2.08
 	var front := AsterModels.attach(_cover, &"parapet_wall", Vector3(0, ceiling, front_z),
 		Vector3(.90, .34 if is_gate else .46, .31 if is_gate else .52))
@@ -211,7 +211,7 @@ func _build_outwork_bay() -> void:
 	var plinth := AsterModels.attach(_cover, &"stinger_base", Vector3(0, ceiling, TURRET_BAY_Z),
 		Vector3(.86, OUTWORK_PLINTH / .64, .86))
 	_cladding.append(plinth)
-	_register_cover(plinth)
+	_register_cover(plinth, &"metal")
 	for side: float in [-1.0, 1.0]:
 		var guard := AsterModels.attach(_cover, &"parapet_wall", Vector3(side * 1.86, ceiling, -1.31),
 			Vector3(.66, .27, .72))
@@ -220,8 +220,8 @@ func _build_outwork_bay() -> void:
 		_register_cover(guard)
 
 
-func _register_cover(mesh: MeshInstance3D) -> StaticBody3D:
-	var solid := AsterTerrain._rock_collision(mesh, AsterArt.SOLID)
+func _register_cover(mesh: MeshInstance3D, surface := &"concrete") -> StaticBody3D:
+	var solid := AsterTerrain._rock_collision(mesh, AsterArt.SOLID, surface)
 	solid.set_meta(&"target", self)
 	_cover_bodies.append(solid)
 	return solid

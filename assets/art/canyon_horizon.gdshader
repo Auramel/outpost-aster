@@ -3,9 +3,8 @@ render_mode unshaded, fog_disabled, shadows_disabled, world_vertex_coords;
 
 #include "res://assets/art/canyon_air.gdshaderinc"
 
-uniform vec3 sunward = vec3(0.0, 1.0, 0.0);
-uniform float daylight = 1.0;
-uniform float sunset = 0.0;
+uniform vec3 moonward = vec3(0.0, 0.4, 0.9165);
+uniform float moonlight = 0.0;
 uniform float storm = 0.0;
 uniform float clear_distance = 180.0;
 
@@ -22,23 +21,19 @@ void fragment() {
 	float distance_to_eye = length(ray);
 	float altitude = max(ray.y / distance_to_eye, 0.0);
 	vec3 normal = normalize(rock_normal);
-	float facing = max(dot(normal, sunward), 0.0);
+	float facing = max(dot(normal, moonward), 0.0);
 
-	// Show the faces and gullies at the middle distance before they dissolve in haze.
 	float bedding = sin(world_position.y * 0.24 + world_position.x * 0.018 + world_position.z * 0.023);
 	float weathering = smoothstep(0.26, 0.85, normal.y + bedding * 0.11);
-	vec3 stone = mix(vec3(0.17, 0.113, 0.077), vec3(0.28, 0.206, 0.136), weathering);
-	vec3 key = mix(vec3(0.98, 1.01, 1.08), vec3(1.38, 0.98, 0.60), sunset);
-	stone *= 0.43 + key * (facing * facing * 0.92);
-	vec3 haze = mix(vec3(0.404, 0.477, 0.554), vec3(0.53, 0.407, 0.334), sunset * 0.74);
-	haze *= 1.12 - 0.20 * smoothstep(0.012, 0.22, altitude);
+	vec3 stone = mix(vec3(0.012, 0.017, 0.031), vec3(0.032, 0.038, 0.055), weathering);
+	stone *= 0.50 + facing * facing * 0.95;
+	vec3 haze = vec3(0.023, 0.034, 0.063) * (1.12 - 0.20 * smoothstep(0.012, 0.22, altitude));
 	float extinction = mix(0.0040, 0.00205, smoothstep(76.0, 235.0, clear_distance));
 	float transmission = exp(-distance_to_eye * extinction);
 	float floor_mist = 1.0 - smoothstep(0.035, 0.118, altitude);
-	vec3 mist = mix(vec3(0.49, 0.54, 0.59), vec3(0.56, 0.47, 0.39), sunset);
-	haze = mix(haze, mist, floor_mist * 0.62);
+	haze = mix(haze, vec3(0.034, 0.047, 0.071), floor_mist * 0.62);
 	vec3 shaded = mix(haze, stone, transmission * (1.0 - floor_mist * 0.64));
 	vec3 night = mix(vec3(0.00055, 0.00078, 0.00137), vec3(0.0015, 0.0023, 0.0044), 1.0 - transmission);
-	shaded = mix(night, shaded, daylight);
-	ALBEDO = mix(shaded, canyon_dust(altitude, daylight), smoothstep(0.02, 0.99, storm));
+	shaded = mix(night, shaded, moonlight);
+	ALBEDO = mix(shaded, canyon_dust(altitude, moonlight), smoothstep(0.02, 0.99, storm));
 }

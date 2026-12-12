@@ -74,6 +74,8 @@ func _spawn(kind: AsterBug.Kind, at: Vector3) -> AsterBug:
 
 func _check_waves() -> void:
 	var assault: AsterAssault = game.assault
+	var start_clock: float = game.daylight.elapsed
+	game.daylight.set_clock(380.0)
 	assault._special_rng.seed = 567
 	var early := 0
 	var late := 0
@@ -101,8 +103,9 @@ func _check_waves() -> void:
 		var kind := assault._wave_kind(false)
 		shooters += int(kind == Kinds.SHOOTER)
 		common += int(kind == Kinds.GROUND)
-	_expect(absf(float(shooters) / maxi(1, common + shooters) - 0.40) < 0.035, "needle shooters are about 40% of common daytime ground reinforcements")
-	_expect(dive_bombers > 420 and dive_bombers < 630, "kamikazes form a visible minority of daytime air reinforcements")
+	_expect(absf(float(shooters) / maxi(1, common + shooters) - 0.40) < 0.035, "needle shooters are about 40% of common dark-night ground reinforcements")
+	_expect(dive_bombers > 420 and dive_bombers < 630, "kamikazes form a visible minority of dark-night air reinforcements")
+	game.daylight.set_clock(start_clock)
 	game.balance.active_limit = 2
 	_spawn(Kinds.KAMIKAZE, Vector3(1, 8, 30))
 	_spawn(Kinds.TANK, Vector3(1, 0.04, 27))
@@ -271,11 +274,11 @@ func _super_tank() -> void:
 	_expect(assault._next_super_tank >= game.balance.super_tank_first.x and not assault._try_super_tank(),
 		"the giant is absent at the start of an ordinary siege")
 	assault.elapsed = assault._next_super_tank
-	game.daylight.set_clock(470.0)
-	_expect(not assault._try_super_tank(), "the giant waits for daylight like other special beetles")
-	game.daylight.set_clock(150.0)
+	game.daylight.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
+	_expect(not assault._try_super_tank(), "the giant waits for dark night like other special beetles")
+	game.daylight.set_clock(380.0)
 	var spawned := assault._try_super_tank()
-	_expect(spawned, "the giant emerges from a screened route during daylight")
+	_expect(spawned, "the giant emerges from a screened route during dark night")
 	if not spawned:
 		return
 	var giant := assault.enemies.back() as AsterSpecialBug

@@ -9,45 +9,45 @@ const GRAPHITE := Color("#323c46")
 
 var _modules: Array[Node3D] = []
 var _rank_parts: Array = []
-var _magazine: MeshInstance3D
+var _magazine_draw_extension := 0.0
 
-func setup(balance: AsterBalance, rifle: Node3D, magazine: MeshInstance3D) -> void:
+func setup(balance: AsterBalance, rifle: Node3D, magazine: Node3D) -> void:
 	configure(balance, Path.size())
-	_magazine = magazine
 	visual_rank_changed.connect(_show_upgrade)
-	var rate := _module(rifle, Vector3(0, 0.065, -0.565))
+	var rate := _module(rifle, Vector3(0, 0.041, -0.620))
 	for side in [-1.0, 1.0]:
-		_box(rate, Vector3(0.032, 0.045, 0.30), Vector3(side * 0.130, 0.006, 0), ARMOUR)
+		_box(rate, Vector3(0.015, 0.018, 0.24), Vector3(side * 0.052, 0, 0), ARMOUR)
 	for rank in range(MAX_LEVEL):
-		_rank_parts[Path.RATE].append(_box(rate, Vector3(0.014, 0.032, 0.027), Vector3(-0.149, 0.010, -0.11 + rank * 0.052), STEEL))
+		_rank_parts[Path.RATE].append(_box(rate, Vector3(0.007, 0.014, 0.019), Vector3(-0.062, 0.003, -0.085 + rank * 0.039), STEEL))
 
-	var damage := _module(rifle, Vector3(0, 0.027, -0.945))
-	var crown := AsterArt.primitive(damage, "prism", Vector3(0.126, 0.099, 0.126), Vector3.ZERO, GRAPHITE)
+	var damage := _module(rifle, Vector3(0, 0.027, -0.946))
+	var crown := AsterArt.primitive(damage, "prism", Vector3(0.065, 0.061, 0.071), Vector3.ZERO, GRAPHITE)
 	crown.rotation.x = PI * 0.5
 	_viewmodel(crown)
 	for rank in range(MAX_LEVEL):
-		_rank_parts[Path.DAMAGE].append(_box(damage, Vector3(0.017, 0.013, 0.055), Vector3(-0.045 + rank * 0.023, 0.048, -0.021), STEEL))
+		_rank_parts[Path.DAMAGE].append(_box(damage, Vector3(0.007, 0.010, 0.043), Vector3(-0.023 + rank * 0.012, 0.024, -0.009), STEEL))
 
-	var accuracy := _module(rifle, Vector3(-0.119, 0.151, -0.405))
-	_box(accuracy, Vector3(0.060, 0.077, 0.171), Vector3.ZERO, ARMOUR)
-	_box(accuracy, Vector3(0.040, 0.035, 0.014), Vector3(0, 0.009, -0.093), AsterArt.CYAN, true)
+	var accuracy := _module(rifle, Vector3(-0.041, 0.098, -0.382))
+	_box(accuracy, Vector3(0.022, 0.032, 0.115), Vector3.ZERO, ARMOUR)
+	_box(accuracy, Vector3(0.013, 0.012, 0.008), Vector3(0, 0.009, -0.060), AsterArt.CYAN, true)
 	for rank in range(MAX_LEVEL):
-		_rank_parts[Path.ACCURACY].append(_box(accuracy, Vector3(0.012, 0.014, 0.014), Vector3(-0.034, 0.008, -0.058 + rank * 0.029), AsterArt.CYAN, true))
+		_rank_parts[Path.ACCURACY].append(_box(accuracy, Vector3(0.005, 0.007, 0.009), Vector3(-0.012, 0.007, -0.038 + rank * 0.018), AsterArt.CYAN, true))
 
-	var recoil := _module(rifle, Vector3(0, 0.021, 0.379))
+	var recoil := _module(rifle, Vector3(0, 0.042, 0.386))
 	for side in [-1.0, 1.0]:
-		_box(recoil, Vector3(0.041, 0.080, 0.179), Vector3(side * 0.110, 0, 0), GRAPHITE)
+		_box(recoil, Vector3(0.012, 0.041, 0.125), Vector3(side * 0.038, 0, 0), GRAPHITE)
 	for rank in range(MAX_LEVEL):
-		_rank_parts[Path.RECOIL].append(_box(recoil, Vector3(0.014, 0.049, 0.018), Vector3(-0.133, 0, -0.068 + rank * 0.034), STEEL))
+		_rank_parts[Path.RECOIL].append(_box(recoil, Vector3(0.005, 0.022, 0.009), Vector3(-0.046, 0, -0.044 + rank * 0.021), STEEL))
 
-	var chamber := _module(rifle, Vector3(0, 0, -0.752))
-	_viewmodel(AsterModels.attach(chamber, &"carbine_chamber", Vector3.ZERO, Vector3.ONE, false))
+	var chamber := _module(rifle, Vector3(0, 0.014, -0.465))
+	_viewmodel(AsterModels.attach(chamber, &"carbine_chamber", Vector3.ZERO, Vector3.ONE * 0.37, false))
 	for rank in range(MAX_LEVEL):
-		_rank_parts[Path.PENETRATION].append(_box(chamber, Vector3(0.007, 0.012, 0.016), Vector3(-0.166, 0.009, -0.065 + rank * 0.027), AsterArt.AMBER))
+		_rank_parts[Path.PENETRATION].append(_box(chamber, Vector3(0.005, 0.008, 0.009), Vector3(-0.066, 0.005, -0.042 + rank * 0.019), AsterArt.AMBER))
 
-	var extension := _module(magazine, Vector3.ZERO)
+	var extension := _module(magazine, Vector3(0, -0.170, 0))
+	_box(extension, Vector3(0.118, 0.028, 0.140), Vector3(0, -0.010, 0), GRAPHITE)
 	for rank in range(MAX_LEVEL):
-		_rank_parts[Path.MAGAZINE].append(_box(extension, Vector3(0.010, 0.013, 0.028), Vector3(-0.089, -0.184 - rank * 0.011, -0.017), STEEL))
+		_rank_parts[Path.MAGAZINE].append(_box(extension, Vector3(0.007, 0.012, 0.016), Vector3(-0.062, -0.007, -0.046 + rank * 0.021), STEEL))
 
 
 func upgrade_price(path: int) -> int:
@@ -62,9 +62,12 @@ func _show_upgrade(path: int, level: float) -> void:
 	if path == Path.MAGAZINE:
 		var installed := floori(level)
 		var gain := lerpf(_balance.tuning_gain(installed), _balance.tuning_gain(installed + 1), level - installed)
-		_magazine.scale.y = 1.0 + gain * 0.36
+		_magazine_draw_extension = gain * 0.36 * 0.06
 	for rank in range(MAX_LEVEL):
 		reveal_piece(_rank_parts[path][rank], clampf(level - rank, 0.0, 1.0))
+
+func magazine_draw_extension() -> float:
+	return _magazine_draw_extension
 
 func stat(path: int, preview_level: int = -1) -> float:
 	var level := upgrade_level(path) if preview_level < 0 else preview_level

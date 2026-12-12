@@ -111,7 +111,7 @@ func _spawn_ground(count: int) -> bool:
 	return giant_spawned or not routes.is_empty()
 
 func _try_super_tank() -> bool:
-	if elapsed < _next_super_tank or _game.daylight.dark:
+	if elapsed < _next_super_tank or not _game.daylight.dark:
 		return false
 	for bug in enemies:
 		if bug.kind == AsterBug.Kind.SUPER_TANK:
@@ -149,12 +149,12 @@ func _wave_kind(flying: bool) -> AsterBug.Kind:
 	if progress <= 0.0:
 		return AsterBug.Kind.FLYER if flying else AsterBug.Kind.GROUND
 	if flying:
-		if _game.daylight.dark or _special_rng.randf() >= _balance.air_special_chance * progress:
+		if not _game.daylight.dark or _special_rng.randf() >= _balance.air_special_chance * progress:
 			return AsterBug.Kind.FLYER
 		return AsterBug.Kind.KAMIKAZE if _special_rng.randf() < _balance.kamikaze_share else AsterBug.Kind.TRANSPORTER
 	var tank_weight := smoothstep(_balance.tank_start, _balance.tank_start + 105.0, elapsed) * 0.85
 	var other_weight := 2.0 + tank_weight
-	if not _game.daylight.dark and _special_rng.randf() < _balance.special_peak_chance * progress * other_weight / (1.0 + other_weight):
+	if _game.daylight.dark and _special_rng.randf() < _balance.special_peak_chance * progress * other_weight / (1.0 + other_weight):
 		var roll := _special_rng.randf() * other_weight
 		if roll < 1.0:
 			return AsterBug.Kind.RAM

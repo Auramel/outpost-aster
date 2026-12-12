@@ -1,8 +1,13 @@
 class_name AsterDaylight
 extends Node3D
 
-const PHASE_LENGTH := 5.0 * 60.0
-const EAST := Vector3(0.918, 0.0, 0.397)
+const LIGHT_NIGHT_LENGTH := 150.0
+const DARK_NIGHT_LENGTH := 450.0
+const CYCLE_LENGTH := LIGHT_NIGHT_LENGTH + DARK_NIGHT_LENGTH
+const LIGHT_NIGHT_TITLE := "СВЕТЛАЯ НОЧЬ"
+const DARK_NIGHT_TITLE := "НОЧЬ"
+const MOON_ARC_MARGIN := 38.0
+const MOON_ALBEDO := preload("res://assets/art/moon_albedo.jpg")
 const SKY_SHADER := preload("res://assets/art/canyon_sky.gdshader")
 const HORIZON_SHADER := preload("res://assets/art/canyon_horizon.gdshader")
 
@@ -31,6 +36,7 @@ func _ready() -> void:
 	var sky := Sky.new()
 	_sky.shader = SKY_SHADER
 	_sky.set_shader_parameter("panorama", AsterModels.SKY)
+	_sky.set_shader_parameter("moon_albedo", MOON_ALBEDO)
 	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
@@ -117,7 +123,7 @@ func _advance_weather(delta: float) -> bool:
 	return true
 
 static func _is_dark(seconds: float) -> bool:
-	return fposmod(seconds, PHASE_LENGTH * 2.0) >= PHASE_LENGTH
+	return fposmod(seconds, CYCLE_LENGTH) >= LIGHT_NIGHT_LENGTH
 
 func set_view_distance(distance: float) -> void:
 	_view_distance = distance
@@ -151,8 +157,15 @@ func storm_active() -> bool:
 func storm_countdown() -> Vector2:
 	return Vector2(_storm_left, _storm_duration) if storm_active() else Vector2(maxf(0.0, _storm_wait), _clear_duration)
 
+func phase_title() -> String:
+	return DARK_NIGHT_TITLE if dark else LIGHT_NIGHT_TITLE
+
+func phase_length() -> float:
+	return DARK_NIGHT_LENGTH if dark else LIGHT_NIGHT_LENGTH
+
 func phase_remaining() -> float:
-	return PHASE_LENGTH - fposmod(elapsed, PHASE_LENGTH)
+	var phase_end := CYCLE_LENGTH if dark else LIGHT_NIGHT_LENGTH
+	return phase_end - fposmod(elapsed, CYCLE_LENGTH)
 
 func turret_detection_range(rated_range: float) -> float:
 	if _weather == null or storm_strength <= 0.0:
@@ -165,50 +178,47 @@ func _storm_view_distance() -> float:
 
 func set_clock(seconds: float) -> void:
 	elapsed = seconds
-	var angle := fposmod(seconds, PHASE_LENGTH * 2.0) * PI / PHASE_LENGTH
-	var arc := sin(angle)
-	var sunward := (EAST * cos(angle) + (Vector3.UP * 0.83 + EAST.cross(Vector3.UP) * 0.55) * arc).normalized()
 	dark = _is_dark(seconds)
-	var sunlight := 0.0 if dark else smoothstep(0.0, 0.16, sunward.y)
-	var day := smoothstep(-0.13, 0.32, sunward.y) * sunlight
-	var sunset := (1.0 - smoothstep(0.08, 0.43, sunward.y)) * sunlight
-	_sun.basis = Basis.looking_at(-sunward, Vector3.UP)
-	_sun.light_color = Color("#fff4e5").lerp(Color("#ffb078"), sunset * 0.73)
-	_sun.light_energy = 1.63 * smoothstep(-0.014, 0.30, sunward.y) + sunset * 0.40 * smoothstep(-0.08, 0.025, sunward.y)
-	_sun.light_energy *= sunlight * (1.0 - storm_strength * 0.62)
+	# The visible arc starts and ends below the horizon, outside the shorter phase.
+	var time := fposmod(seconds + MOON_ARC_MARGIN, CYCLE_LENGTH)
+	var orbit := clampf(time / (LIGHT_NIGHT_LENGTH + MOON_ARC_MARGIN * 2.0), 0.0, 1.0)
+	var proximity := sin(orbit * PI)
+	var moonward := Vector3(lerpf(-1.05, 1.05, orbit), lerpf(-0.16, 0.43, proximity), 1.0).normalized()
+	var moon_radius := lerpf(0.021, 0.054, proximity)
+	var moonlight := pow(maxf(proximity, 0.0), 1.5) * smoothstep(0.0, 0.13, moonward.y)
+	_sun.basis = Basis.looking_at(-moonward, Vector3.UP)
+	_sun.light_color = Color("#a9bfe9")
+	_sun.light_energy = moonlight * 0.68 * (1.0 - storm_strength * 0.62)
 	_sun.visible = _sun.light_energy > 0.01
-	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED if dark else Environment.AMBIENT_SOURCE_COLOR
-	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if dark else Environment.REFLECTION_SOURCE_BG
-	_environment.ambient_light_color = Color("#7088ae").lerp(Color("#aabed0"), day)
-	_environment.ambient_light_energy = sunlight * (lerpf(0.17, 0.235, day) + sunset * 0.085)
-	var depth_fog := _environment.fog_mode == Environment.FOG_MODE_DEPTH
-	var clear_air := Color("#050912").lerp(Color("#a0adb9"), day).lerp(Color("#b58e73"), sunset * 0.55)
-	var dust := Color("#100c08").lerp(Color("#5f4a38").lerp(Color("#bb9979"), day), sunlight)
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+	_environment.ambient_light_color = Color("#526990").lerp(Color("#91abd6"), moonlight)
+	_environment.ambient_light_energy = lerpf(0.015, 0.15, moonlight) * (1.0 - storm_strength * 0.42)
+	var clear_air := Color("#071022").lerp(Color("#546889"), moonlight)
+	var dust := Color("#130f17").lerp(Color("#655563"), moonlight)
 	_environment.fog_light_color = clear_air.lerp(dust, storm_strength)
-	_environment.fog_sun_scatter = sunlight * lerpf(.17, .07, storm_strength)
-	if depth_fog:
+	_environment.fog_sun_scatter = moonlight * lerpf(.10, .035, storm_strength)
+	if _environment.fog_mode == Environment.FOG_MODE_DEPTH:
 		var storm_range := _storm_view_distance()
-		_environment.fog_depth_begin = lerpf(_view_distance * lerpf(.39, .245, sunlight), 4.0, storm_strength)
+		_environment.fog_depth_begin = lerpf(_view_distance * lerpf(.39, .28, moonlight), 4.0, storm_strength)
 		_environment.fog_depth_end = lerpf(_view_distance, storm_range, storm_strength)
-		_environment.fog_depth_curve = lerpf(lerpf(2.35, 2.0, sunlight), 1.25, storm_strength)
-		_environment.fog_aerial_perspective = sunlight * lerpf(.48, .25, storm_strength)
+		_environment.fog_depth_curve = lerpf(lerpf(2.35, 2.0, moonlight), 1.25, storm_strength)
+		_environment.fog_aerial_perspective = moonlight * lerpf(.33, .18, storm_strength)
 	else:
-		_environment.fog_density = lerpf(0.0044, 0.0030, day)
+		_environment.fog_density = lerpf(0.0044, 0.0030, moonlight)
 	_environment.fog_sky_affect = lerpf(0.045, 0.34, storm_strength)
-	_sky.set_shader_parameter("dust_storm", storm_strength)
-	_sky.set_shader_parameter("sunward", sunward)
-	_sky.set_shader_parameter("sunlight", sunlight)
-	_sky.set_shader_parameter("daylight", day)
-	_sky.set_shader_parameter("sunset", sunset)
+	_sky.set_shader_parameter(&"dust_storm", storm_strength)
+	_sky.set_shader_parameter(&"moonward", moonward)
+	_sky.set_shader_parameter(&"moon_radius", moon_radius)
+	_sky.set_shader_parameter(&"moonlight", moonlight)
 	_horizon_material.set_shader_parameter(&"clear_distance", _view_distance)
-	_horizon_material.set_shader_parameter(&"sunward", sunward)
-	_horizon_material.set_shader_parameter(&"daylight", day)
-	_horizon_material.set_shader_parameter(&"sunset", sunset)
+	_horizon_material.set_shader_parameter(&"moonward", moonward)
+	_horizon_material.set_shader_parameter(&"moonlight", moonlight)
 	_horizon_material.set_shader_parameter(&"storm", storm_strength)
 	_horizon.visible = storm_strength < 0.99
-	var lamp := 1.0 - sunlight
+	var lamp := lerpf(1.0, 0.68, moonlight)
 	for light in _fixtures:
-		light.visible = lamp > 0.015
+		light.visible = true
 		light.light_energy = lamp * float(light.get_meta(&"night_energy"))
 		if light.has_meta(&"night_glass"):
 			var glass := light.get_meta(&"night_glass") as StandardMaterial3D

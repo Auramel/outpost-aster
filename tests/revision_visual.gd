@@ -51,7 +51,7 @@ func _record() -> void:
 	game.player.set_physics_process(false)
 	game.assault.set_physics_process(false)
 	game.set_test_funds()
-	game.daylight.set_clock(143.0)
+	game.daylight.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 	for index in range(12):
 		var spot := Vector3((index - 5.5) * 2.4, .10, 28.0 + index)
 		var bug: AsterBug = game.assault.spawn_enemy(spot)

@@ -902,7 +902,7 @@ func _capture(mount: Node3D, kind: int, state: String) -> void:
 		return
 	if _storm:
 		_game.daylight.storm_strength = 0.88
-	_game.daylight.set_clock(388.0 if _night else 116.0)
+	_game.daylight.set_clock(388.0 if _night else AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 	if kind == Type.STINGER:
 		await _capture_stinger(mount, state)
 		return
@@ -925,7 +925,7 @@ func _capture(mount: Node3D, kind: int, state: String) -> void:
 
 func _capture_stinger(mount: AsterTurret, state: String) -> void:
 	var previous_clock: float = _game.daylight.elapsed
-	_game.daylight.set_clock(388.0 if _night else 116.0)
+	_game.daylight.set_clock(388.0 if _night else AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 	var facing := mount.facing
 	var side := Vector3.UP.cross(facing).normalized()
 	var center := mount.global_position + Vector3.UP * .74 + facing * .40

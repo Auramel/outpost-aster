@@ -32,7 +32,7 @@ func _ready() -> void:
 	var graphics := AsterSettings.profile()
 	AsterGraphics.apply_profile(get_viewport(), graphics)
 	daylight.apply_graphics(graphics)
-	daylight.set_clock(AsterDaylight.PHASE_LENGTH * 0.43)
+	daylight.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 	_picker.setup(self)
 	add_child(_camera)
 	_camera.position = Vector3(19, 18, 35)

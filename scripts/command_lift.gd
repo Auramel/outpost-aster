@@ -24,7 +24,7 @@ func build() -> void:
 	add_child(room)
 	window_bodies.append(room.build())
 	AsterArt.collider(self, Vector3(INTERIOR.size.x, .35, INTERIOR.size.z),
-		CENTER - Vector3.UP * .175, AsterArt.SOLID)
+		CENTER - Vector3.UP * .175, AsterArt.SOLID).set_meta(AsterArt.FOOTSTEP_SURFACE, &"metal")
 	upper_door.name = "LiftDoor"
 	add_child(upper_door)
 	upper_door.position = Vector3(0, FLOOR_Y, -11.76)

@@ -45,7 +45,7 @@ func _run() -> void:
 	game.player.set_physics_process(false)
 	game.assault.set_physics_process(false)
 	game.set_physics_process(false)
-	game.daylight.set_clock(143.0)
+	game.daylight.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 	game.set_test_funds()
 	await physics_frame
 	await _card_layout()

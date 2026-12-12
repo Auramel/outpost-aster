@@ -193,31 +193,39 @@ func _run() -> void:
 	quit(0 if failures == 0 else 1)
 
 func _assets_are_live() -> void:
-	var carbine: MeshInstance3D = player.get("_rifle").get_node("carbine")
-	_expect(carbine.mesh.get_surface_count() >= 6 and carbine.layers == AsterModels.VIEWMODEL_LAYER, "first-person view uses the detailed imported carbine mesh")
-	var mapped := false
-	for index in range(carbine.mesh.get_surface_count()):
-		var finish := carbine.mesh.surface_get_material(index) as StandardMaterial3D
-		var tangent: PackedFloat32Array = carbine.mesh.surface_get_arrays(index)[Mesh.ARRAY_TANGENT]
-		mapped = mapped or (finish.albedo_texture == AsterModels.PARKERIZED and finish.roughness_texture == AsterModels.PARKERIZED_ROUGHNESS and finish.normal_enabled and not tangent.is_empty())
-	_expect(mapped, "imported carbine has weathered metal, roughness and tangent-space normals")
-	_expect(player._rifle_magazine.get_parent() == carbine.get_parent() and player._support_hand.get_parent() == carbine.get_parent(), "magazine and support hand are independent parts of the carbine rig")
-	var grip := player._rifle.get_node("carbine_grip") as MeshInstance3D
-	_expect(grip.layers == AsterModels.VIEWMODEL_LAYER and grip.position == AsterPlayer.FIRING_GRIP, "the firing hand mounts separately to the new carbine")
+	var carbine := player._rifle_visual.get_node("carbine") as MeshInstance3D
+	var magazine := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
+	var bolt := player._bolt.get_node("BoltMesh") as MeshInstance3D
 	var triangles := carbine.mesh.get_faces()
+	var total_faces := triangles.size() + magazine.mesh.get_faces().size() + bolt.mesh.get_faces().size()
+	_expect(total_faces == 176488 * 3 and carbine.layers == AsterModels.VIEWMODEL_LAYER and not player._rifle.has_node("carbine"),
+		"first-person rig draws all approved Aster-02 geometry and uses only the new body")
+	var mapped := true
+	var indicator_surfaces := 0
+	for part: MeshInstance3D in [carbine, magazine, bolt]:
+		for index in range(part.mesh.get_surface_count()):
+			var finish := part.mesh.surface_get_material(index) as StandardMaterial3D
+			var tangent: PackedFloat32Array = part.mesh.surface_get_arrays(index)[Mesh.ARRAY_TANGENT]
+			mapped = (mapped and finish.albedo_texture != null and finish.albedo_texture.get_size() == Vector2(4096, 2048)
+				and finish.normal_enabled and finish.roughness_texture != null and finish.metallic_texture != null
+				and not tangent.is_empty())
+			indicator_surfaces += int(finish.emission_enabled)
+	_expect(mapped and indicator_surfaces == 1, "Aster-02 retains its atlases, tangents and separate emissive indicators")
+	_expect(player._rifle_magazine.get_parent() == carbine.get_parent() and player._bolt.get_parent() == carbine.get_parent()
+		and player._support_hand.get_parent() == carbine.get_parent(), "magazine, bolt and support hand are independent parts of the carbine rig")
+	var grip := player._rifle_visual.get_node("carbine_grip") as MeshInstance3D
+	_expect(grip.layers == AsterModels.VIEWMODEL_LAYER and grip.position == AsterPlayer.FIRING_GRIP, "the firing hand mounts separately to the new carbine")
 	var clear_sight := true
-	var open_stock := true
-	var sight_from := Vector3(0, AsterPlayer.SIGHT_HEIGHT, 0.2)
-	var sight_to := Vector3(0, AsterPlayer.SIGHT_HEIGHT, -1.05)
-	var stock_from := Vector3(-0.25, -0.08, 0.31)
-	var stock_to := Vector3(0.25, -0.08, 0.31)
+	var into_mesh := carbine.transform.affine_inverse()
+	var sight_y := AsterPlayer.SIGHT_HEIGHT - AsterPlayer.CARBINE_SIGHT_LIFT
+	var sight_from := into_mesh * Vector3(0, sight_y, 0.55)
+	var sight_to := into_mesh * Vector3(0, sight_y, -1.05)
 	for index in range(0, triangles.size(), 3):
-		var a := triangles[index]
-		var b := triangles[index + 1]
-		var c := triangles[index + 2]
-		clear_sight = clear_sight and Geometry3D.segment_intersects_triangle(sight_from, sight_to, a, b, c) == null
-		open_stock = open_stock and Geometry3D.segment_intersects_triangle(stock_from, stock_to, a, b, c) == null
-	_expect(clear_sight and open_stock, "the optic and stock have real unobstructed openings in the baked mesh")
+		if Geometry3D.segment_intersects_triangle(sight_from, sight_to, triangles[index], triangles[index + 1], triangles[index + 2]) != null:
+			clear_sight = false
+			break
+	_expect(clear_sight and carbine.scale.is_equal_approx(Vector3.ONE * AsterCarbineModel.SCALE),
+		"the optic leaves the center clear at the authored uniform scale")
 	var flash := player._gun_flash
 	var flash_material := flash.mesh.surface_get_material(0) as StandardMaterial3D
 	_expect(flash.position == AsterPlayer.MUZZLE and flash.get_aabb().end.z <= 0.0 and not flash_material.no_depth_test,
@@ -1855,7 +1863,8 @@ func _rifle_tuning_tab() -> void:
 			and not game.purchase_tuning(tuning, path), "rifle path %d reaches the fifth rank and caps spending" % path)
 	_expect(player.reserve == game.balance.rifle_reserve and player.reserve_capacity() == 1000, "a larger reserve does not hand out ammunition")
 	game.set_tuning(false)
-	_expect(player.magazine_capacity() == 200 and player.magazine == 99 and player.reload_left == starting_duration and player._rifle_magazine.scale.y > 1.0,
+	_expect(player.magazine_capacity() == 200 and player.magazine == 99 and player.reload_left == starting_duration and tuning.magazine_draw_extension() > 0.0
+		and tuning._modules[Path.MAGAZINE].visible and player._rifle_magazine.scale == Vector3.ONE,
 		"an upgraded magazine can hold 200 without creating ammunition or changing an active reload")
 	player._advance_reload(starting_duration)
 	_expect(player.magazine == game.balance.rifle_magazine and player.reserve == game.balance.rifle_reserve - 1,
@@ -2016,18 +2025,24 @@ func _daylight_support_and_hospital() -> void:
 			spacing = spacing and is_equal_approx(at.distance_to(inner), 11.10)
 	_expect(spacing and supports, "both wings have three equally spaced artillery installations mounted on physical bastion decks")
 	var cycle: AsterDaylight = game.daylight
-	_expect(cycle.elapsed < 1.0 and AsterDaylight.PHASE_LENGTH == 300.0 and cycle._sun.basis.z.dot(AsterDaylight.EAST) > 0.95,
-		"the match starts at the marked east horizon with five-minute phases")
-	cycle.set_clock(AsterDaylight.PHASE_LENGTH * 0.5)
-	var day_fixtures := 0
+	_expect(cycle.elapsed < 1.0 and not cycle.dark and cycle.phase_title() == "СВЕТЛАЯ НОЧЬ"
+		and AsterDaylight.LIGHT_NIGHT_LENGTH == 150.0 and AsterDaylight.DARK_NIGHT_LENGTH == 450.0,
+		"the match starts in the shorter moonlit phase")
+	cycle.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
+	var light_power := 0.0
+	var light_fixtures := 0
 	for light in cycle._fixtures:
-		day_fixtures += int(light.visible)
-	cycle.set_clock(AsterDaylight.PHASE_LENGTH * 1.5)
-	var night_fixtures := 0
+		light_fixtures += int(light.visible)
+		light_power += light.light_energy if light.visible else 0.0
+	cycle.set_clock(380.0)
+	var dark_power := 0.0
+	var dark_fixtures := 0
 	for light in cycle._fixtures:
-		night_fixtures += int(light.visible)
-	_expect(day_fixtures == 0 and night_fixtures == cycle._fixtures.size() and night_fixtures >= 24,
-		"night switches on the fixed projectors, both sides of the wall, and turret headlights")
+		dark_fixtures += int(light.visible)
+		dark_power += light.light_energy if light.visible else 0.0
+	_expect(light_fixtures == dark_fixtures and dark_fixtures == cycle._fixtures.size() and dark_fixtures >= 24
+		and light_power > 0.0 and dark_power > light_power,
+		"outpost fixtures stay on in both phases and shine brighter in dark night")
 	player.damage(45.0, INF)
 	var hurt := player.hp
 	await _warp(game.field_hospital.global_position + Vector3(0, 0.07, 1.85))
@@ -2171,41 +2186,46 @@ func _night_assault_and_storm() -> void:
 	_hold_fire()
 	var director: AsterAssault = game.assault
 	var cycle: AsterDaylight = game.daylight
-	cycle.set_clock(299.9)
+	var moonlit_midpoint := AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5
+	cycle.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH - 0.1)
 	cycle.advance(0.15)
-	_expect(cycle.dark, "night begins at five minutes without waiting for a lighting update")
+	_expect(cycle.dark, "dark night begins on schedule without waiting for a lighting update")
+	cycle.set_clock(380.0)
 	var lit := 0
 	for light in cycle._fixtures:
 		lit += int(light.visible and light.light_energy > 0.0)
-	_expect(not cycle._sun.visible and cycle._environment.ambient_light_source == Environment.AMBIENT_SOURCE_DISABLED
-		and cycle._environment.reflected_light_source == Environment.REFLECTION_SOURCE_DISABLED
-		and lit > 0, "night cuts global lighting while switching on the outpost fixtures")
+	var dark_ambient := cycle._environment.ambient_light_energy
+	_expect(not cycle._sun.visible and dark_ambient < 0.03 and lit > 0,
+		"dark night cuts global moonlight while preserving faint silhouettes and fixtures")
+	cycle.set_clock(moonlit_midpoint)
 	director.elapsed = 840.0
 	director._timer = 0.0
 	director._special_rng.seed = 7753
-	var night_kinds := true
-	var night_shooters := 0
+	var light_kinds := true
+	var light_shooters := 0
 	for attempt in range(400):
 		var kind := director._wave_kind(false)
-		night_kinds = night_kinds and kind in [AsterBug.Kind.GROUND, AsterBug.Kind.SHOOTER] and director._wave_kind(true) == AsterBug.Kind.FLYER
-		night_shooters += int(kind == AsterBug.Kind.SHOOTER)
-	_expect(night_kinds and absf(float(night_shooters) / 400.0 - .40) < .07, "needle shooters keep their forty-percent share at night")
+		light_kinds = light_kinds and kind in [AsterBug.Kind.GROUND, AsterBug.Kind.SHOOTER] and director._wave_kind(true) == AsterBug.Kind.FLYER
+		light_shooters += int(kind == AsterBug.Kind.SHOOTER)
+	_expect(light_kinds and absf(float(light_shooters) / 400.0 - .40) < .07, "light night uses the standard wave and forty-percent shooter share")
 	await _frames(100)
 	var moving := false
 	for bug in director.enemies:
 		moving = moving or bug.velocity.length_squared() > 1.0
-	_expect(director.enemies.size() > 6 and moving, "ordinary enemies spawn and advance without a night ambush delay")
-	cycle.set_clock(599.9)
+	_expect(director.enemies.size() > 6 and moving, "ordinary enemies spawn and advance in light night")
+	cycle.set_clock(AsterDaylight.CYCLE_LENGTH - 0.1)
 	cycle.advance(0.15)
-	_expect(not cycle.dark, "day resumes after five minutes of night")
-	cycle.set_clock(750.0)
-	_expect(cycle._sun.visible and cycle._environment.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR,
-		"day restores sunlight and ambient lighting")
+	_expect(not cycle.dark, "light night resumes at the end of each cycle")
+	cycle.set_clock(AsterDaylight.CYCLE_LENGTH + moonlit_midpoint)
+	_expect(cycle._sun.visible and cycle._environment.ambient_light_energy > dark_ambient * 3.0,
+		"light night restores directional moonlight and ambient lighting")
+	cycle.set_clock(380.0)
 	director._special_rng.seed = 7781
 	var specials := 0
 	for attempt in range(160):
-		specials += int(director._wave_kind(false) != AsterBug.Kind.GROUND)
-	_expect(specials > 20 and director.spawn_interval() <= 0.73, "day still spawns special types at the increased siege cadence")
+		specials += int(director._wave_kind(false) in [AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT, AsterBug.Kind.TANK])
+	_expect(specials > 10 and director.spawn_interval() <= 0.73, "dark night admits heavy specials at the increased siege cadence")
+	cycle.set_clock(moonlit_midpoint)
 	director.set_physics_process(false)
 	var constant_stats := true
 	for kind in AsterBug.Kind.values():
@@ -2238,10 +2258,10 @@ func _night_assault_and_storm() -> void:
 	_expect(cycle.storm_strength > 0.99 and cycle._environment.fog_depth_end < clear_range
 		and is_equal_approx(cycle._environment.fog_depth_end, game.balance.storm_visibility), "a sandstorm rolls in and shortens the view")
 	_expect(not cycle._horizon.visible, "a full sandstorm hides the distant skyline")
-	var day_dust := cycle._environment.fog_light_color.get_luminance()
+	var moonlit_dust := cycle._environment.fog_light_color.get_luminance()
 	cycle.set_clock(420.0)
-	_expect(cycle.dark and cycle._environment.fog_light_color.get_luminance() < day_dust * 0.15,
-		"a sandstorm does not light up the field at night")
+	_expect(cycle.dark and cycle._environment.fog_light_color.get_luminance() < moonlit_dust,
+		"storm dust is darker when moonlight fades")
 	_expect(game.hud._weather.text == "ПЕСЧАНАЯ БУРЯ", "the HUD shows the sandstorm status")
 	_expect(cycle.storm_active() and storm_flyer._flight_disabled and not storm_flyer.is_airborne()
 		and is_equal_approx(storm_flyer.hp, hp_before * .5), "a live flyer is damaged on storm onset, lands and stops flying")

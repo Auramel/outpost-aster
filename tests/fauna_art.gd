@@ -12,7 +12,7 @@ var _game: Node
 var _camera: Camera3D
 var _flashlight: SpotLight3D
 var _dir := ""
-var _weather := "day"
+var _weather := "light-night"
 var _checks := 0
 var _failures := 0
 var _membrane: Material
@@ -56,7 +56,7 @@ func _run() -> void:
 		_remove(actor)
 		await process_frame
 
-	if _dir != "" and _weather == "day":
+	if _dir != "" and _weather == "light-night":
 		await _lineup()
 		await _carry()
 	print("FAUNA ART %d/%d checks [%s]" % [_checks - _failures, _checks, _weather])
@@ -185,7 +185,7 @@ func _capture(label: String, subjects: Array[AsterBug], angle := Vector3(-.80, .
 	if _camera == null:
 		return
 	_game.daylight.storm_strength = .86 if _weather == "storm" else 0.0
-	_game.daylight.set_clock(385.0 if _weather == "night" else 148.0)
+	_game.daylight.set_clock(385.0 if _weather == "night" else AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 	_flashlight.visible = _weather == "night"
 	if subjects.size() == 1 and subjects[0] is AsterFlyingBug:
 		angle = Vector3(-.57, .34, -1)

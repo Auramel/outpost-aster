@@ -73,7 +73,7 @@ func _measure() -> void:
 	current_scene = game
 	game.assault.set_physics_process(false)
 	if "--metrics" in arguments:
-		game.daylight.set_clock(384.0 if "--night" in arguments else 150.0)
+		game.daylight.set_clock(384.0 if "--night" in arguments else AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 	await create_timer(0.8).timeout
 	if "--target-viewport" in arguments:
 		var buffers: Dictionary = game.daylight.render_sample.last

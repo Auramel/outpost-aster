@@ -1,0 +1,75 @@
+ФОРПОСТ АСТЕР  /  ДВИЖЕНИЕ ОПЕРАТОРА И ЖУКОВ
+
+Все 19 исходных записей опубликованы авторами на Freesound под CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+https://creativecommons.org/publicdomain/zero/1.0/deed.ru
+
+По условиям CC0 эти исходные записи можно копировать, изменять и включать в коммерческую игру без лицензионной платы и обязательного указания авторства. Ссылки и имена сохранены для подтверждения происхождения. Авторы исходников не заявляли о поддержке игры. Дата проверки карточек — 12 декабря 2026 г.
+
+1. Nox_Sound  ·  Footsteps_Mountain_Boots_Wet_Sand_Sequence_Mono.wav
+https://freesound.org/people/Nox_Sound/sounds/564893/
+
+2. felix.blume  ·  Footsteps wearing sneakers and jeans walking on dry sand in the desert
+https://freesound.org/people/felix.blume/sounds/705743/
+
+3. Nox_Sound  ·  Footsteps_Boots_Gritty_Ground_(Gravel).wav
+https://freesound.org/people/Nox_Sound/sounds/530589/
+
+4. Nox_Sound  ·  Footsteps_Mountain_Boots_Rock_Sequence_Mono.wav
+https://freesound.org/people/Nox_Sound/sounds/558812/
+
+5. IENBA  ·  Footsteps On Metal
+https://freesound.org/people/IENBA/sounds/834029/
+
+6. IENBA  ·  Footsteps on Metal
+https://freesound.org/people/IENBA/sounds/698697/
+
+7. Oilcan03  ·  Metal Grate Running
+https://freesound.org/people/Oilcan03/sounds/786977/
+
+8. sturmankin  ·  concrete_17a_boots_walk.wav
+https://freesound.org/people/sturmankin/sounds/272253/
+
+9. sturmankin  ·  concrete_17c_boots_run.wav
+https://freesound.org/people/sturmankin/sounds/272301/
+
+10. xkeril  ·  Clothes movements (walking foley)
+https://freesound.org/people/xkeril/sounds/788342/
+
+11. isbeorn  ·  gear-friction.wav
+https://freesound.org/people/isbeorn/sounds/517150/
+
+12. BlondPanda  ·  Zipper_Backpack_Zipper_Rattle_Gentle_01
+https://freesound.org/people/BlondPanda/sounds/778087/
+
+13. miguelab1998  ·  43.Spider_steps.wav
+https://freesound.org/people/miguelab1998/sounds/408572/
+
+14. spookymodem  ·  Spider Chattering.wav
+https://freesound.org/people/spookymodem/sounds/202108/
+
+15. c64cosmin  ·  bug legs tapping
+https://freesound.org/people/c64cosmin/sounds/828623/
+
+16. dasrealized  ·  Fast Crawling Bu
+https://freesound.org/people/dasrealized/sounds/266014/
+
+17. felix.blume  ·  Bee recorded individually | Crepine
+https://freesound.org/people/felix.blume/sounds/569181/
+
+18. KevinHilt  ·  wasp_buzzing_around.wav
+https://freesound.org/people/KevinHilt/sounds/392458/
+
+19. Breviceps  ·  Bumblebee
+https://freesound.org/people/Breviceps/sounds/466795/
+
+ИСПОЛЬЗОВАНИЕ ЗАПИСЕЙ
+
+Оператор, песок — 1–3. Сухая фактура пустыни, шаги в ботинках и мелкая крошка.
+Оператор, настил — 4–7. Подошва ботинка и резонанс металлической поверхности.
+Оператор, бетон — 4, 8, 9. Удары и перекаты подошвы по твёрдой поверхности.
+Ткань и фурнитура — 10–12. Слои уже сведены с движениями оператора.
+Наземные жуки — 1, 3, 4, 13–16. Имитация перебора лап, скольжение и щелчки с дополнительным весом для крупных существ. Автор записи 16 также указывает исходный звук slimy_flesh от iampagan под CC0.
+Летающие жуки — 10, 17–19. Полёт отдельных насекомых с дополнительной пульсацией и шорохом взмахов.
+
+Обработка включает выбор фрагментов из HQ MP3 на Freesound, монофоническое сведение, коррекцию спектра, изменение высоты и длительности, монтаж, добавленные шумовые слои, огибающие и контроль уровней. В петлях полёта использовано перекрёстное затухание. Записи в проигрывателе идентичны WAV из Game. Демо смонтированы из этих WAV с дополнительным панорамированием и регулировкой уровня. Все звуки насекомых в пакете являются художественным звуковым оформлением вымышленных существ.

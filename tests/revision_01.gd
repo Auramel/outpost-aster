@@ -266,14 +266,15 @@ func _threat() -> void:
 
 func _screens_and_deck() -> void:
 	_open(Page.COMMANDER)
-	game.daylight.set_clock(AsterDaylight.PHASE_LENGTH + 10)
+	game.daylight.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH + 10.0)
 	game.daylight._storm_duration = 36.0
 	game.daylight._storm_left = 18.0
 	game._tick_command_screens(1.0)
 	var screens: Array[AsterCommandDisplay] = game._command_screens
 	_check(screens.size() == 7 and screens[0]._title.text == "СКЛАД" and screens[4]._ring.value == "НЕДОСТУПНА"
 		and screens[4]._ring.fraction == 1.0 and screens[5]._ring.value == "00:18"
-		and screens[6]._title.text == "НОЧЬ" and screens[6]._ring.value == "04:50",
+		and screens[6]._title.text == "НОЧЬ" and screens[6]._ring.value == "07:20"
+		and is_equal_approx(screens[6]._ring.fraction, 440.0 / 450.0),
 		"seven physical displays use actual stocks, fleet counts and scheduled timers")
 	game.set_tuning(false)
 	await physics_frame

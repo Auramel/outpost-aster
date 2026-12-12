@@ -11,6 +11,7 @@ var effects := AsterEffects.new()
 var bug_fx := AsterBugFX.new()
 var ballistics := AsterBallistics.new()
 var turret_audio := AsterTurretAudio.new()
+var bug_movement_audio := AsterBugMovementAudio.new()
 var dust := AsterBattleDust.new()
 var barrage := AsterDreadnoughtBattery.new()
 var orbital := AsterOrbitalStrike.new()
@@ -65,6 +66,8 @@ func _ready() -> void:
 	assault.setup(self)
 	add_child(player)
 	player.setup(self, SPAWN)
+	add_child(bug_movement_audio)
+	bug_movement_audio.setup(assault, player.eye)
 	economy_tuning = AsterEconomyTuning.new(balance)
 	fleet_tuning = AsterFleetTuning.new(balance)
 	_tunings.assign(turret_tunings)
@@ -282,8 +285,8 @@ func _tick_command_screens(delta: float) -> void:
 	var weather := daylight.storm_countdown()
 	_command_screens[5].reading(weather.x / maxf(0.01, weather.y), AsterUI.timer(weather.x), AsterUI.DANGER if storm else AsterUI.INK)
 	var phase := daylight.phase_remaining()
-	_command_screens[6].set_title("НОЧЬ" if daylight.dark else "ДЕНЬ")
-	_command_screens[6].reading(phase / AsterDaylight.PHASE_LENGTH, AsterUI.timer(phase), AsterUI.DANGER if daylight.dark else AsterUI.INK)
+	_command_screens[6].set_title(daylight.phase_title())
+	_command_screens[6].reading(phase / daylight.phase_length(), AsterUI.timer(phase), AsterUI.DANGER if daylight.dark else AsterUI.INK)
 	command_lift.room.refresh_previews()
 	_command_atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
 
@@ -543,6 +546,7 @@ func defeat(reason: String) -> void:
 	set_tuning(false)
 	lost = true
 	turret_audio.stop_all()
+	bug_movement_audio.stop_all()
 	turret_audio.process_mode = Node.PROCESS_MODE_DISABLED
 	loss_reason = reason
 	respawn_left = 0.0

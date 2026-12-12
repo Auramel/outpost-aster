@@ -518,7 +518,7 @@ func _update() -> void:
 	_phase.add_theme_color_override(&"font_color", DANGER if game.lost else INK)
 	_objective.text = "Уничтожено: %d   ·   На поле: %d/%d" % [game.kills, assault.enemies.size(), assault.active_cap()]
 	var daylight: AsterDaylight = game.daylight
-	_weather.text = "ПЕСЧАНАЯ БУРЯ" if daylight.storm_strength > 0.01 else ("НОЧЬ" if daylight.dark else "ДЕНЬ")
+	_weather.text = "ПЕСЧАНАЯ БУРЯ" if daylight.storm_strength > 0.01 else daylight.phase_title()
 	_weather.add_theme_color_override(&"font_color", AMBER if daylight.storm_strength > 0.01 else MUTED)
 	_score.text = AsterUI.count(game.combat_points)
 	_command_score.text = AsterUI.count(game.command_points)

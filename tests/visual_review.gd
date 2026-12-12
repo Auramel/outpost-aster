@@ -33,7 +33,7 @@ func _review() -> void:
 	_camera = Camera3D.new()
 	root.add_child(_camera)
 	_camera.far = _game.player.eye.far
-	_game.daylight.set_clock(385.0 if "--night" in arguments else 147.0)
+	_game.daylight.set_clock(385.0 if "--night" in arguments else AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 
 	# Review the real gate, firing bays and active mounts without overlay UI.
 	_camera.fov = 70.0
