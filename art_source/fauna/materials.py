@@ -11,16 +11,16 @@ def linear(hex_color):
 
 
 PALETTES = {
-    # Low, middle and high pigmentation; roughness range, micro-scale and relief.
-    "shell": ("503620","85572f","b28755",.53,.71,47,.00145),
-    "edge": ("594022","89592f","ad804a",.48,.67,51,.00130),
-    "old_shell": ("3c291f","6c4a34","ac8157",.50,.77,43,.0016),
-    "sinew": ("241409","4d301c","765739",.46,.69,74,.0011),
-    "recess": ("1d120b","3e291b","6d492d",.52,.75,66,.0012),
-    "horn": ("271810","704525","b78551",.40,.61,89,.00125),
-    "eye": ("120d07","57330a","9b641b",.14,.28,215,.0005),
-    "sac": ("522715","ac622b","c99242",.37,.57,73,.00091),
-    "sac_vein": ("45241c","744020","94612f",.47,.61,102,.00072),
+    # Pigment from deep to exposed; polish, matte roughness, cell scale and relief.
+    "shell": ("392115","aa6632","e7b575",.30,.51,14,.00115),
+    "edge": ("5c3118","bf8047","efc78e",.23,.43,17,.00086),
+    "old_shell": ("23150e","704326","b4875a",.35,.61,20,.00074),
+    "sinew": ("130c09","422819","6e4a32",.43,.62,34,.00115),
+    "recess": ("21130c","45301f","78543a",.48,.68,39,.00075),
+    "horn": ("2b190f","84542d","ce9c63",.23,.42,26,.00049),
+    "eye": ("e29a03","ffdc0b","fff069",.14,.26,72,0),
+    "sac": ("522715","ac622b","ce9746",.34,.51,33,.00067),
+    "sac_vein": ("45241c","744020","9d693a",.44,.58,44,.00055),
     "stone": ("292623","50473d","78685a",.78,.98,32,.0030),
 }
 
@@ -97,49 +97,76 @@ class Graph:
         layout(self.nodes["Material Output"],0,{},set())
 
 
-def cuticle(name):
-    low, middle, high, rough_low, rough_high, size, relief = PALETTES[name]
+def cuticle(name, family):
+    low, middle, high, rough_low, rough_high, cell_scale, relief = PALETTES[name]
+    if family == "super_tank" and name in ("shell", "edge", "old_shell"):
+        low, middle, high = {
+            "shell": ("180f0c","623e25","ab7546"),
+            "edge": ("351e10","9e6335","d9a25c"),
+            "old_shell": ("100a06","472b18","8e5e3a")
+        }[name]
     mat = bpy.data.materials.new("Cuticle · "+name)
     mat.use_nodes = True
     graph = Graph(mat)
     s = graph.shader
     coord = graph.nodes.new("ShaderNodeTexCoord").outputs["Object"]
-    elongation = (.8,2.0,.62) if name in ("sinew","sac","sac_vein","horn") else (.92,1.10,1.36)
-    bands = graph.vector("Oriented growth strata","MULTIPLY",coord,elongation)
-    marbling = graph.noise("Pigment follows the growth strata",bands,5.9,3.8)
-    fine = graph.noise("Cuticle grain",bands,size*3,2.5).outputs["Fac"]
-    displaced = graph.vector("Irregular cell boundaries","SCALE",marbling.outputs["Color"],.042)
-    warped = graph.vector("Distorted cell field","ADD",bands,displaced)
-    cells = graph.nodes.new("ShaderNodeTexVoronoi")
-    cells.feature = "DISTANCE_TO_EDGE"
-    cells.label = "Cuticle microplates"
-    graph.put(warped,cells.inputs["Vector"])
-    cells.inputs["Scale"].default_value = size
-    furrow = graph.range("Hairline channels",cells.outputs["Distance"],(.007,.065),(0.0,1.0))
-    transitions = graph.range("Localized changes in pigmentation",marbling.outputs["Fac"],(.24,.75),(.01,.95))
-    wet = name in ("sac","sac_vein","eye")
-    tint = graph.tint("Deep and exposed pigmentation",transitions,linear(low),linear(middle))
-    polish = graph.range("Mottling within the material",fine,(.47,.80),(0,.19 if not wet else .12))
-    highlight = graph.tint("Fine color on exposed cuticle",polish,tint,linear(high))
-    channels = graph.range("Contrast at cuticle seams",furrow,(0,1),(.61 if wet else .88,1))
-    color = graph.tint("Partly obscured pigment in thick seams",channels,linear(low),highlight)
-    roughness = graph.range("Microstructure roughness",fine,(.16,.83),(rough_low,rough_high))
-    if name=="eye":
-        s.inputs["IOR"].default_value = 1.50
-        graph.put(highlight,s.inputs["Base Color"])
+    shell = name in ("shell", "edge", "old_shell")
+    polished = shell or name == "horn"
+    anatomy_axes = (.84, .74, 1.25) if shell else (1.36, .63, 1.04)
+    bands = graph.vector("Anisotropic cuticle growth", "MULTIPLY", coord, anatomy_axes)
+    pigment = graph.noise("Broad honey and umber pigmentation", bands, 3.65, 2.0)
+    transition = graph.range("Warm pigment depth", pigment.outputs["Fac"], (.25, .75), (.02, .98))
+    tone = graph.tint("From umber to amber", transition, linear(low), linear(middle))
+    exposure = graph.range("Paler areas of the cuticle", pigment.outputs["Fac"], (.46, .74), (0, .72))
+    color = graph.tint("Honey-colored exposed cuticle", exposure, tone, linear(high))
+
+    satin = graph.noise("Soft satin variation", bands, 10.5, 1.45).outputs["Fac"]
+    roughness = graph.range("Broad variation in gloss", satin, (.17, .81), (rough_low, rough_high))
+    if polished:
+        convexity = graph.nodes.new("ShaderNodeNewGeometry").outputs["Pointiness"]
+        edge = graph.range("Exposed convex ridges", convexity, (.507, .602), (0, .37))
+        color = graph.tint("Pale polish over raised edges", edge, color, linear(high))
+        polished_fraction = graph.math("Reduced roughness on ridges", "MULTIPLY", edge, .15)
+        roughness = graph.math("Polished roughness", "SUBTRACT", roughness, polished_fraction)
+
+    if shell:
+        distortion = graph.noise("Broken polygon traces", bands, 7.7, 2.35)
+        displacement = graph.vector("Softly warped borders", "SCALE", distortion.outputs["Color"], .145)
+        warped = graph.vector("Irregular cuticle shapes", "ADD", bands, displacement)
+        cells = graph.nodes.new("ShaderNodeTexVoronoi")
+        cells.feature = "DISTANCE_TO_EDGE"
+        cells.label = "Broken hairline cuticle veins"
+        graph.put(warped, cells.inputs["Vector"])
+        cells.inputs["Scale"].default_value = cell_scale
+        trace = graph.range("Thin recessed lines", cells.outputs["Distance"], (.008, .076), (1, 0))
+        coverage = graph.range("Intermittent veins", satin, (.30, .68), (.095, .92))
+        veins = graph.math("Visible vein segments", "MULTIPLY", trace, coverage)
+        vein_tint = graph.math("Vein pigment strength", "MULTIPLY", veins, .76)
+        color = graph.tint("Subtle brown vein network", vein_tint, color, linear(low))
+        height = graph.math("Incised veins in smooth chitin", "SUBTRACT", satin, veins)
+        # Small dark follicles with a worn lip, concentrated in pigmented patches.
+        pores = graph.noise("Raised cuticle pores",warped,66,2.4).outputs["Fac"]
+        pits = graph.range("Pitted centers",pores,(.592,.73),(0,.93))
+        marks = graph.math("Broken follicle groups","MULTIPLY",pits,coverage)
+        color = graph.tint("Umber flecks",marks,color,linear("21140b"))
+        ridges = graph.range("Raised lips",pores,(.29,.40),(.44,0))
+        color = graph.tint("Satin ridges",ridges,color,linear(high))
+        height = graph.math("Fine sculpt relief","SUBTRACT",height,marks)
+        graph.put(graph.bump(height, relief), s.inputs["Normal"])
+    elif name != "eye":
+        fiber = graph.noise("Low-relief organic striae", bands, cell_scale, 1.4).outputs["Fac"]
+        graph.put(graph.bump(fiber, relief), s.inputs["Normal"])
     else:
-        graph.put(color,s.inputs["Base Color"])
-        grain = graph.math("Skin micro-grain","MULTIPLY",fine,.075)
-        step = graph.math("Recesses between plates","ADD",furrow,grain)
-        graph.put(graph.bump(step,relief),s.inputs["Normal"])
+        s.inputs["IOR"].default_value = 1.50
+    graph.put(color, s.inputs["Base Color"])
     graph.put(roughness,s.inputs["Roughness"])
     s.inputs["Metallic"].default_value = 0.0
     graph.place_nodes()
     return mat
 
 
-def library():
-    result = {name:cuticle(name) for name in PALETTES}
+def library(family):
+    result = {name:cuticle(name, family) for name in PALETTES}
     result["membrane"] = bpy.data.materials.new("Wing membrane awaiting maps")
     return result
 
@@ -149,6 +176,12 @@ def pack_image(name, pixels, directory, data=False):
     image = bpy.data.images.new(name, width, height, alpha=channels==4)
     if data:
         image.colorspace_settings.name = "Non-Color"
+    else:
+        # Blender byte images expect already encoded display RGB. Alpha and
+        # the data maps (ORM / tangent normals) stay linear.
+        pixels = pixels.copy()
+        rgb = pixels[:,:,:3]
+        rgb[:] = np.where(rgb <= .0031308, 12.92*rgb, 1.055*np.maximum(rgb,0)**(1/2.4)-.055)
     if channels != 4:
         pixels = np.dstack((pixels,np.ones((height,width),np.float32)))
     image.pixels.foreach_set(np.ascontiguousarray(pixels,dtype=np.float32).reshape(-1))
@@ -210,10 +243,22 @@ def wing_material(directory):
                 stroke([p,mid,q],.77,.54)
 
     y,x = np.meshgrid(np.linspace(0,1,height),np.linspace(0,1,width),indexing="ij")
+    # Thin terminal cross-veins form a stretched cell network inside the foil.
+    u = 13*x + 1.9*y + .17*np.sin(21*y+13*x)
+    v = 12*y - 1.7*x + .25*np.cos(17*x+9*y)
+    f = np.full_like(x, 100.)
+    g = f.copy()
+    for px in (-1,0,1):
+        for py in (-1,0,1):
+            a,b=np.floor(u)+px,np.floor(v)+py
+            d=(u-a-.5-.32*np.sin(8.13*a+2.18*b))**2+(v-b-.5-.35*np.cos(4.31*a-6.75*b))**2
+            g=np.minimum(g,np.maximum(d,f))
+            f=np.minimum(d,f)
+    mask=np.maximum(mask,.32*np.maximum(0,1-(g-f)/.058)*np.sin(y*3.14)**.5)
     film = .54+.14*np.sin(x*18+y*13)*np.sin(x*7-y*11)+.13*(1-y)
-    base = np.array(linear("987040")[:3])[None,None,:]*film[:,:,None]
-    vein = np.array(linear("533218")[:3])[None,None,:]
-    albedo = base*(1-mask[:,:,None]*.61)+vein*mask[:,:,None]*.61
+    base = np.array(linear("b59d85")[:3])[None,None,:]*film[:,:,None]
+    vein = np.array(linear("d39552")[:3])[None,None,:]
+    albedo = base*(1-mask[:,:,None]*.86)+vein*mask[:,:,None]*.86
     alpha = np.clip(.28 + .11*(1-x) + .11*(1-y) + .57*mask -.07*np.sin(x*12+y*26)**8,.06,1)
     color = pack_image("Wing_veins_albedo", np.dstack((albedo,alpha)),directory)
     bump = (mask+.07*np.sin(x*128+y*371))*.68
@@ -231,6 +276,9 @@ def wing_material(directory):
     color_node.image = color
     graph.put(color_node.outputs["Color"],graph.shader.inputs["Base Color"])
     graph.put(color_node.outputs["Alpha"],graph.shader.inputs["Alpha"])
+    # Backscattering through the thin membrane, only for the studio material.
+    graph.put(color_node.outputs["Color"],graph.shader.inputs["Emission Color"])
+    graph.shader.inputs["Emission Strength"].default_value = .21
     texture_nodes(graph,rough,detail)
     graph.shader.inputs["Metallic"].default_value = 0.0
     graph.shader.inputs["Specular IOR Level"].default_value = .14

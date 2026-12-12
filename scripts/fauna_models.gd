@@ -28,8 +28,12 @@ static func _load_parts(kind: int) -> Dictionary:
 			# All three winged families bake the same venation texture set.
 			if _membrane_finish == null:
 				_membrane_finish = finish
+				# Keep veins visible against sunlit sand. The preview material uses
+				# emission for transmitted light, while Godot has backlighting.
+				_membrane_finish.emission_enabled = false
+				_membrane_finish.albedo_color = Color("#805633")
 				_membrane_finish.backlight_enabled = true
-				_membrane_finish.backlight = Color("#5d4227")
+				_membrane_finish.backlight = Color("#422d1a")
 				_membrane_finish.metallic_specular = .21
 			member.mesh.surface_set_material(0, _membrane_finish)
 		else:

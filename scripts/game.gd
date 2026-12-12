@@ -10,6 +10,7 @@ var assault := AsterAssault.new()
 var effects := AsterEffects.new()
 var bug_fx := AsterBugFX.new()
 var ballistics := AsterBallistics.new()
+var turret_audio := AsterTurretAudio.new()
 var dust := AsterBattleDust.new()
 var barrage := AsterDreadnoughtBattery.new()
 var orbital := AsterOrbitalStrike.new()
@@ -52,6 +53,7 @@ func _ready() -> void:
 	add_child(bug_fx)
 	add_child(ballistics)
 	ballistics.setup(self)
+	add_child(turret_audio)
 	add_child(dust)
 	add_child(engineering)
 	engineering.setup(self)
@@ -414,6 +416,9 @@ func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: fl
 	var penetration := turret_tunings[type].penetration() if heavy else player.rifle_tuning.stat(AsterRifleTuning.Path.PENETRATION)
 	ballistics.fire(origin, direction, distance, damage, heavy, port, ejection, 0.0, gauss, penetration, payload, source)
 	var visual := flash_origin if flash_origin.is_finite() else origin
+	if source is AsterTurret and source.tuning.type == type \
+			and type in [AsterTurretTuning.Type.THRESHER, AsterTurretTuning.Type.STINGER, AsterTurretTuning.Type.DRAGONFLY]:
+		turret_audio.play_shot(type, source, visual)
 	if gauss:
 		effects.stinger_flash(visual, direction, payload == Payload.PIERCING)
 		return
@@ -441,6 +446,8 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, source: AsterT
 	var launch := ballistics.fire_rocket(origin, target, damage, tuning.rocket_radius(), balance.turret_penetration[type], payload, source)
 	var visual := flash_origin if flash_origin.is_finite() else origin
 	effects.rocket_flash(visual, launch.normalized(), cluster)
+	if source != null and source.tuning.type == type:
+		turret_audio.play_shot(type, source, visual)
 	return true
 
 func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: float, rocket := false, penetration := 0.0, payload := AsterTurretTuning.Payload.STANDARD, source: Node3D = null) -> void:
@@ -535,6 +542,8 @@ func defeat(reason: String) -> void:
 		return
 	set_tuning(false)
 	lost = true
+	turret_audio.stop_all()
+	turret_audio.process_mode = Node.PROCESS_MODE_DISABLED
 	loss_reason = reason
 	respawn_left = 0.0
 	player.clear_aim()

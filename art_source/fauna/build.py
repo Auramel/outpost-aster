@@ -37,9 +37,13 @@ def run():
         from materials import library as color_library
         from baking import bake,game_assets
         bake.cpu_setup(args.size)
-        library = color_library()
+        library = color_library(args.family)
     sculpture = Sculpt(library,source,cages)
-    getattr(design,args.family)(sculpture)
+    import importlib
+    module = importlib.import_module({"ground":"runner","flyer":"wings","kamikaze":"wings",
+        "shooter":"special","transporter":"special","tank":"armour","super_tank":"armour",
+        "ram":"siege","catapult":"siege"}[args.family])
+    getattr(module,args.family)(sculpture)
     layout = getattr(design,args.family+"_layout")()
     assembly = studio.collection("Assembled specimen")
     assembly["flight_family"] = args.family
@@ -49,6 +53,8 @@ def run():
         scratch = studio.collection("Bake scratch")
         parts = game_assets(args.family,sculpture,scratch,args.size,args.out)
         studio.rig("Creature",parts,layout,assembly)
+        bake.select(list(assembly.objects))
+        bpy.ops.export_scene.gltf(filepath=str(args.out/(args.family+'-preview.glb')), export_format='GLB', use_selection=True, export_animations=False, export_tangents=True, export_yup=True)
         authored = studio.collection("Assembled high-poly")
         authored["flight_family"] = args.family
         studio.rig("Creature",parts,layout,authored,detail=True)

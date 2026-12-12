@@ -87,6 +87,7 @@ func _burst(ready: Array[int]) -> void:
 	var first := last_burst.is_empty()
 	last_burst.clear()
 	var impact := 0.0
+	var firing_origin := Vector3.ZERO
 	for index in ready:
 		var target := _assigned[index]
 		var gun := _guns[index]
@@ -94,11 +95,13 @@ func _burst(ready: Array[int]) -> void:
 			continue
 		last_burst.append(gun.aim_point)
 		gun.fire_salvo()
+		firing_origin += gun.global_position
 		_warehouse.fire_reserved_shells(AsterDreadnought.BARRELS)
 		impact = maxf(impact, gun.effect_strength(_game.player.global_position))
 	if last_burst.is_empty():
 		_finish()
 		return
+	_game.turret_audio.play_shot(AsterTurretTuning.Type.DREADNOUGHT, _game, firing_origin / last_burst.size())
 	if first:
 		_game.notify("Дредноуты · батарея ведёт огонь")
 	_game.player.barrage_jolt(impact)

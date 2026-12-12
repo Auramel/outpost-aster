@@ -1,11 +1,8 @@
 """Bake each anatomical module into the shared creature atlas, preserving its pivot."""
-from pathlib import Path
-import sys
 import bpy
 import numpy as np
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"stinger"))
-import bake
+import atlas as bake
 from materials import Graph, texture_nodes, wing_material
 
 
@@ -71,6 +68,8 @@ def _render_maps(family, low, high, size, directory):
     images = {}
     for suffix,bake_type,key in [("BaseColor","EMIT","BASE"),("Normal","NORMAL","NORMAL"),
                                  ("ORM","EMIT","ORM"),("AO","AO","AO")]:
+        # Do not let the projection master double-shadow its own cage.
+        high.hide_render = key != "NORMAL"
         image = bake.image(f"{family}_{suffix}",size,key!="BASE")
         for tex in image_targets:
             tex.image = image
@@ -99,7 +98,7 @@ def _render_maps(family, low, high, size, directory):
     # Keep macroscopic sculpt relief. Avoid excessively steep shading where
     # very thin, overlapping plates meet in the projection cage.
     normals = rgba[:,:3]*2-1
-    normals[:,:2] *= .68
+    normals[:,:2] *= .81
     normals[:,2] = np.maximum(.25,normals[:,2])
     normals /= np.linalg.norm(normals,axis=1,keepdims=True)
     rgba[:,:3] = normals*.5+.5
@@ -110,7 +109,12 @@ def _render_maps(family, low, high, size, directory):
     images["AO"].pixels.foreach_get(occlusion)
     # The moving segments already receive contact and directional shadows in
     # Godot. Leave some indirect light in the lightest thin overlap cavities.
-    pack[0::4] = .42 + .58 * occlusion[0::4]
+    pack[0::4] = .44 + .56 * occlusion[0::4]
+    # The crevices retain dark pigmentation on the inward-facing portion of each scute.
+    pigment = np.empty_like(pack)
+    images["BaseColor"].pixels.foreach_get(pigment)
+    pigment.reshape((-1,4))[:,:3] *= (.78 + .22 * occlusion[0::4,None])
+    images["BaseColor"].pixels.foreach_set(pigment)
     images["ORM"].pixels.foreach_set(pack)
     bpy.data.images.remove(images.pop("AO"))
     for image in images.values():
@@ -130,7 +134,7 @@ def _render_maps(family, low, high, size, directory):
 
 
 def game_assets(family, sculpture, scratch, size, directory):
-    solid=[key for key in sculpture.parts if not key.startswith("Wing")]
+    solid=["Body"] + [key for key in sculpture.parts if key != "Body" and not key.startswith("Wing")]
     wing=[key for key in sculpture.parts if key.startswith("Wing")]
     high_groups,low_groups=[],[]
     game={}
@@ -151,6 +155,7 @@ def game_assets(family, sculpture, scratch, size, directory):
     high=bake.join(high_groups,"Projection sources")
     for pos,material in enumerate(list(high.data.materials)):
         high.data.materials[pos]=_material_for_bake(material)
+    sculpture.master.hide_render = sculpture.cage.hide_render = True
     cuticle=_render_maps(family,low,high,size,directory)
     for _,cages in game.values():
         surface=cages[0].data

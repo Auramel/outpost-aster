@@ -73,6 +73,7 @@ def _bounds(assembly):
 def stage(assembly, clay=False, flight=False):
     scene = bpy.context.scene
     gallery = collection("Studio and review cameras")
+    family = assembly["flight_family"]
     low, high = _bounds(assembly)
     size = high - low
     target = (low + high)*.5
@@ -89,14 +90,17 @@ def stage(assembly, clay=False, flight=False):
         light.data.size = extent*scale
         light.data.color = color
         orient(light,target)
-    energy = 1.0 if clay else .29
-    area("Large key",(-.45, .68, 1.18), 116 * energy, .84, (1.0, .95, .88))
-    area("Cool bounce",(.67, .21, .46), 50 * energy, .83, (.82,.91,1))
-    area("Neutral rim",(.36, -.72, .82), 89 * energy, .66, (1.0,.96,.90))
+    energy = 1.0 if clay else .255
+    area("Large key",(-.45, .68, 1.18), 107 * energy, .62, (1.0, .95, .88))
+    area("Cool bounce",(.67, .21, .46), 33 * energy, .72, (.82,.91,1))
+    area("Neutral rim",(.36, -.72, .82), 113 * energy, .56, (1.0,.96,.90))
+    if flight:
+        area("Light through cuticle",(-.1,-.28,1.1),54*energy,.74,(1.0,.88,.71))
+        area("Lower fill",(.4,.72,-.09),41*energy,.96,(1,.96,.93))
     world = bpy.data.worlds.new("Charcoal stage")
     world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs["Color"].default_value = (.114,.113,.124,1)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value = .29
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (.13,.122,.121,1)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = .37
     scene.world = world
     bpy.ops.mesh.primitive_plane_add(size=scale*160, location=(0,0,ground_level))
     floor = bpy.context.object
@@ -110,6 +114,8 @@ def stage(assembly, clay=False, flight=False):
     floor_surface = floor_mat.node_tree.nodes["Principled BSDF"]
     floor_surface.inputs["Base Color"].default_value = (.020,.018,.017,1)
     floor_surface.inputs["Roughness"].default_value = .86
+    floor_surface.inputs["Emission Color"].default_value = (.026,.024,.024,1)
+    floor_surface.inputs["Emission Strength"].default_value = .83
     floor.data.materials.append(floor_mat)
 
     if clay:
@@ -124,24 +130,37 @@ def stage(assembly, clay=False, flight=False):
                 model.material_slots[0].material = material
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 20 if not clay else 12
-    scene.cycles.use_denoising = True
-    scene.render.resolution_x = 1140
-    scene.render.resolution_y = 760
+    scene.cycles.samples = 12 if not clay else 4
+    scene.cycles.use_denoising = False
+    scene.render.resolution_x, scene.render.resolution_y = (1440, 880) if family == "ground" else (1440, 760) if flight else (1440, 646)
     scene.render.resolution_percentage = 100
     scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.cycles.max_bounces = 3
     scene.render.image_settings.file_format = "PNG"
 
-    family = assembly["flight_family"]
+    aspect = (scene.render.resolution_x*scene.render.pixel_aspect_x /
+              (scene.render.resolution_y*scene.render.pixel_aspect_y))
+    if assembly.objects:
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        points = []
+        for obj in assembly.objects:
+            if obj.type != "MESH":
+                continue
+            evaluated = obj.evaluated_get(depsgraph)
+            points.extend(evaluated.matrix_world @ vertex.co for vertex in evaluated.data.vertices)
+    else:
+        points = [Vector((x,y,z)) for x in (low.x,high.x) for y in (low.y,high.y) for z in (low.z,high.z)]
     front = {
-        "catapult": (-1.28,.40,.16),
-        "shooter": (-1.28,.40,.17),
-        "ram": (1.29,.49,.18),
-        "tank": (1.26,.55,.18),
-        "super_tank": (1.26,.55,.18),
-        "kamikaze": (1.13,.53,.27),
-        "transporter": (.61,1.0,.24),
-    }.get(family,(-.57,1.0,.30) if flight else (-.96,1.0,.26))
+        "ground": (-.69,1.0,.139),
+        "catapult": (-1.28,.315,.060),
+        "shooter": (-1.28,.38,.085),
+        "ram": (1.29,.40,.065),
+        "tank": (1.26,.84,.105),
+        "super_tank": (1.26,.84,.105),
+        "kamikaze": (1.32,.424,.133),
+        "transporter": (.805,1.,.052),
+    }.get(family,(-.61,1.0,.042) if flight else (-.96,1.0,.26))
     profile_side = 1 if front[0] > 0 else -1
     views = {
         "three-quarter": front,
@@ -149,20 +168,32 @@ def stage(assembly, clay=False, flight=False):
         "rear": (.78,-1.05,.74),
         "low": (.77, .87, -.095),
     }
+    if family == "ground":
+        views.update({"face": front, "face-front": (0, 1, .12)})
     cameras = {}
     for view, direction in views.items():
         lens = bpy.data.cameras.new(view)
         lens.type = "ORTHO"
         camera = bpy.data.objects.new(view, lens)
         gallery.objects.link(camera)
-        camera.location = target + Vector(direction).normalized()*scale*3.0
-        aim = target.copy()
+        detail = view in ("face", "face-front")
+        aim = Vector((0,.93,.49)) if detail else target
+        camera.location = aim + Vector(direction).normalized()*scale*3.0
         orient(camera,aim)
+        if detail:
+            lens.ortho_scale = .88
+            cameras[view] = camera
+            continue
         inverse = camera.rotation_euler.to_matrix().transposed()
-        corners = [inverse @ Vector((x,y,z)) for x in (low.x,high.x) for y in (low.y,high.y) for z in (low.z,high.z)]
-        extent = max(max(p.x for p in corners)-min(p.x for p in corners),
-                     (max(p.y for p in corners)-min(p.y for p in corners))*1.5)
-        lens.ortho_scale = extent * (1.025 if flight else 1.065)
+        projected = [inverse @ (point-target) for point in points]
+        left, right = min(p.x for p in projected), max(p.x for p in projected)
+        bottom, top = min(p.y for p in projected), max(p.y for p in projected)
+        extent = max(right-left, (top-bottom)*aspect)
+        if projected:
+            # Center the visible silhouette in the review frame.
+            shift = Vector(((left+right)*.5, (bottom+top)*.5, 0))
+            camera.location += camera.rotation_euler.to_matrix() @ shift
+        lens.ortho_scale = extent * (1.11 if family == "ground" else 1.09)
         cameras[view] = camera
     scene.camera = cameras["three-quarter"]
     return cameras
