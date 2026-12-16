@@ -2969,8 +2969,14 @@ func _cap_and_replacements() -> void:
 		empty_frames += 1
 	var next_count := director.enemies.size()
 	_expect(empty_frames >= 119 and next_count > 0 and next_count < cap, "a full clear gives two seconds before the next group")
+	var first_air := director.flyer_count
 	await _frames(36)
-	_expect(director.enemies.size() == next_count, "one short pause separates successive ground and air groups")
+	var first_ground := director.enemies.size() - director.flyer_count
+	_expect(director.flyer_count == first_air and first_ground == game.balance.assault_ground_group,
+		"only the staggered members of the first ground group join during the pause")
+	await _frames(36)
+	_expect(director.enemies.size() - director.flyer_count == first_ground,
+		"successive ground groups remain separated at peak pressure")
 
 
 func _spacing() -> void:

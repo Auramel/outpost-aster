@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Форпост Астер · Осада со стены</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1118;color:#eef3f8;font:16px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:2300px;margin:auto;padding:clamp(12px,2.4vw,48px)}
+header,.toolbar,.sizes,.info,.legend,.caption{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.info,.caption,.toolbar,.legend{justify-content:space-between}
+header{margin-bottom:20px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,2vw,34px);line-height:1.2;letter-spacing:-.03em}
+h2{font-size:18px}
+p,.hint,.caption,.legend{font-size:14px;color:#b2c2d2}
+.legend{margin-bottom:8px}
+a{color:#88dcf6;text-underline-offset:3px}
+button,input,label{cursor:pointer}
+button{color:inherit;font:inherit;border:1px solid #334456;border-radius:6px;padding:7px 12px;background:#182330}
+button:hover{background:#263a4d}
+button[aria-pressed=true]{border-color:#9bdff9;background:#213b50}
+button:focus-visible,input:focus-visible,a:focus-visible,.window:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#times{display:grid;grid-template-columns:30px repeat(11,minmax(0,1fr));gap:5px}
+#times>*{display:grid;grid-template-rows:repeat(3,24px);text-align:center;align-items:center;padding:5px 0}
+#times span{font-size:14px;color:#99aec1}
+#times .group,.legend b{color:#ffcb68;font-weight:700}
+.toolbar{margin:18px 0}
+label{display:flex;align-items:center;gap:9px}
+input{width:18px;height:18px;margin:0;accent-color:#8ae6ce}
+.sizes{gap:6px}
+.sizes button{font-size:14px}
+#pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+article{min-width:0;background:#131e2a;border:1px solid #2b3d4f;border-radius:10px;overflow:hidden}
+.info,.caption{padding:10px 14px;gap:6px}
+.info b{color:#8ae6ce}
+.window{width:100%;aspect-ratio:43/18;position:relative;overflow:hidden;cursor:zoom-in;user-select:none;background:black}
+.window:focus-visible{outline-offset:-3px}
+.zoom .window{touch-action:none;cursor:grab}
+.zoom .window:active{cursor:grabbing}
+.plane{position:absolute;top:0;left:0;transform-origin:top left;pointer-events:none}
+img{display:block;width:100%;height:100%}
+.mark{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);width:15px;height:15px;border:2px solid #ffdc72;
+    border-radius:50%;box-shadow:0 0 0 1px #1c130a,0 0 5px #000,inset 0 0 2px #000}
+.zoom .mark{width:24px;height:24px}
+.clean .mark{display:none}
+footer{margin-top:16px;max-width:115ch}
+footer p+p{margin-top:7px}
+@media(max-width:980px){#pair{grid-template-columns:1fr}}
+@media(max-width:620px){
+    #times{grid-template-columns:16px repeat(11,minmax(0,1fr));gap:2px}
+    #times button,#times span{font-size:12px}
+    .toolbar{gap:10px}
+    .info,.caption{padding:8px 10px;font-size:14px}
+    .sizes button{padding:6px 9px}
+    .legend{gap:4px}
+}
+</style>
+<main>
+<header><h1>Осада со стены</h1><p>Красный каньон R5 · Стартовая оборона · Seed 723 · 3440 × 1440</p></header>
+<div class="legend"><span>Максимум видимых наземных целей на 20 м фронта</span><b>Группа от 3 целей</b></div>
+<nav id="times" aria-label="Время матча в секундах"><div><span>с</span><b>A</b><b>B</b></div></nav>
+<div class="toolbar">
+<strong id="moment" aria-live="polite"></strong>
+<label><input id="marks" type="checkbox" checked>Отметить видимые цели</label>
+<div class="sizes" role="group" aria-label="Масштаб обеих картинок">
+<button data-size="0">Весь кадр</button><button data-size="1">100 %</button><button data-size="2">200 %</button>
+</div>
+</div>
+<div id="pair"></div>
+<template id="panel">
+<article>
+<div class="info"><h2></h2><span></span></div>
+<div class="window" tabindex="0"><div class="plane"><img draggable="false"></div></div>
+<div class="caption"><span></span><a target="_blank" rel="noopener">Открыть исходный PNG ↗</a></div>
+</article>
+</template>
+<footer>
+<p>Клик увеличивает выбранную точку. Перетаскивание сдвигает оба кадра. ← → меняют время, Shift и стрелки сдвигают область.</p>
+<p>Время указано по тактам физики, 60 Гц. Кольца отмечают проекции центров наземных целей в полосе от 25 до 77 м по Z и от −55 до 55 м по X.
+Проверены поле зрения, дальность с учётом тумана и отсутствие твёрдого препятствия до центра.
+Различимость в темноте и перекрытие другими жуками не оцениваются.</p>
+</footer>
+</main>
+<script>
+const frames = [{"second":165,"A":{"src":"views/A/723-165.png","points":[[1421.5537109375,768.333312988281,1.40091216564178,60.1938247680664],[1704.74792480469,742.309509277344,-11.9966039657593,74.4740447998047]],"visible":2,"group":2,"dark":true,"storm":false},"B":{"src":"views/B/723-165.png","points":[[1685.06115722656,783.682434082031,-11.9973497390747,55.5106315612793],[1416.13232421875,773.193481445312,1.17986822128296,58.8988723754883],[1695.78344726562,762.981872558594,-11.9975318908691,63.9260292053223]],"visible":3,"group":3,"dark":true,"storm":false}},{"second":170,"A":{"src":"views/A/723-170.png","points":[[1685.53845214844,781.801086425781,-11.9971141815186,55.8233489990234]],"visible":1,"group":1,"dark":true,"storm":false},"B":{"src":"views/B/723-170.png","points":[[1602.39636230469,832.657348632812,-9.85201454162598,46.4130897521973]],"visible":1,"group":1,"dark":true,"storm":false}},{"second":175,"A":{"src":"views/A/723-175.png","points":[[2434.77294921875,769.694091796875,-45.2596588134766,57.0224494934082]],"visible":1,"group":1,"dark":true,"storm":false},"B":{"src":"views/B/723-175.png","points":[],"visible":0,"group":0,"dark":true,"storm":false}},{"second":180,"A":{"src":"views/A/723-180.png","points":[[2590.95166015625,815.109619140625,-37.3117332458496,41.4357986450195]],"visible":1,"group":1,"dark":true,"storm":false},"B":{"src":"views/B/723-180.png","points":[],"visible":0,"group":0,"dark":true,"storm":false}},{"second":185,"A":{"src":"views/A/723-185.png","points":[[2512.17797851562,773.771789550781,-41.8686180114746,49.1479110717773]],"visible":1,"group":1,"dark":true,"storm":false},"B":{"src":"views/B/723-185.png","points":[],"visible":0,"group":0,"dark":true,"storm":false}},{"second":190,"A":{"src":"views/A/723-190.png","points":[],"visible":0,"group":0,"dark":true,"storm":false},"B":{"src":"views/B/723-190.png","points":[],"visible":0,"group":0,"dark":true,"storm":false}},{"second":195,"A":{"src":"views/A/723-195.png","points":[],"visible":0,"group":0,"dark":true,"storm":false},"B":{"src":"views/B/723-195.png","points":[],"visible":0,"group":0,"dark":true,"storm":false}},{"second":200,"A":{"src":"views/A/723-200.png","points":[],"visible":0,"group":0,"dark":true,"storm":true},"B":{"src":"views/B/723-200.png","points":[[1972.89233398438,708.536254882812,-27.5409507751465,67.1841278076172]],"visible":1,"group":1,"dark":true,"storm":true}},{"second":210,"A":{"src":"views/A/723-210.png","points":[],"visible":0,"group":0,"dark":true,"storm":true},"B":{"src":"views/B/723-210.png","points":[[2348.48950195312,768.150146484375,-34.2029266357422,46.2497062683105],[2389.9287109375,763.3583984375,-39.293701171875,51.4657211303711]],"visible":2,"group":2,"dark":true,"storm":true}},{"second":220,"A":{"src":"views/A/723-220.png","points":[],"visible":0,"group":0,"dark":true,"storm":true},"B":{"src":"views/B/723-220.png","points":[],"visible":0,"group":0,"dark":true,"storm":true}},{"second":240,"A":{"src":"views/A/723-240.png","points":[[1984.45935058594,779.299987792969,-24.4081783294678,53.3516082763672]],"visible":1,"group":1,"dark":true,"storm":false},"B":{"src":"views/B/723-240.png","points":[],"visible":0,"group":0,"dark":true,"storm":false}}]
+const pair = document.querySelector('#pair'), times = document.querySelector('#times')
+const marks = document.querySelector('#marks'), sizes = document.querySelectorAll('[data-size]')
+const W = 3440, H = 1440
+let index = 0, zoom = 0, x = W/2, y = H/2, drag
+const buttons = frames.map((f,i)=>{
+    const button = document.createElement('button')
+    button.innerHTML = '<strong>'+f.second+'</strong>'+['A','B'].map(k=>
+        '<span class="'+(f[k].group>=3?'group':'')+'">'+f[k].group+'</span>').join('')
+    button.setAttribute('aria-label',f.second+' с, A '+f.A.group+', B '+f.B.group)
+    button.onclick = ()=>show(i)
+    times.append(button)
+    return button
+})
+const panels = ['A','B'].map(side=>{
+    const node = document.querySelector('#panel').content.firstElementChild.cloneNode(true)
+    const area = node.querySelector('.window'), plane = node.querySelector('.plane')
+    node.querySelector('h2').textContent = side==='A'?'A · До':'B · После'
+    area.setAttribute('aria-label','Кадр '+side)
+    area.onpointerdown = e=>{
+        if(e.button!==0 || !e.isPrimary) return
+        area.setPointerCapture(e.pointerId)
+        drag = {id:e.pointerId,x,y,u:e.clientX,v:e.clientY,moved:false}
+    }
+    area.onpointermove = e=>{
+        if(!drag || drag.id!==e.pointerId) return
+        const dx = e.clientX-drag.u, dy = e.clientY-drag.v
+        if(Math.hypot(dx,dy)>4) drag.moved = true
+        if(!drag.moved || !zoom) return
+        x = drag.x-dx/zoom
+        y = drag.y-dy/zoom
+        place()
+    }
+    area.onpointerup = e=>{
+        if(!drag || drag.id!==e.pointerId) return
+        if(!drag.moved){
+            const r = plane.getBoundingClientRect()
+            x = W*(e.clientX-r.left)/r.width
+            y = H*(e.clientY-r.top)/r.height
+            scale(zoom?0:1)
+        }
+        drag = null
+    }
+    area.onpointercancel = ()=>{drag=null}
+    pair.append(node)
+    return {node,area,plane,side}
+})
+function place(){
+    const rect = panels[0].area.getBoundingClientRect()
+    const s = zoom || rect.width/W
+    const halfW = Math.min(W/2,rect.width/(2*s)), halfH = Math.min(H/2,rect.height/(2*s))
+    x = Math.max(halfW,Math.min(W-halfW,x))
+    y = Math.max(halfH,Math.min(H-halfH,y))
+    const dx = Math.round(rect.width/2-x*s), dy = Math.round(rect.height/2-y*s)
+    for(const {plane} of panels){
+        plane.style.width = W*s+'px'
+        plane.style.height = H*s+'px'
+        plane.style.transform = 'translate('+dx+'px,'+dy+'px)'
+    }
+}
+function scale(value){
+    zoom = value
+    pair.classList.toggle('zoom',!!zoom)
+    sizes.forEach(b=>b.setAttribute('aria-pressed',+b.dataset.size===zoom))
+    place()
+}
+function show(i){
+    index = (i+frames.length)%frames.length
+    const frame = frames[index]
+    document.querySelector('#moment').textContent = frame.second+' с · '+(index+1)+' из '+frames.length
+    buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===index))
+    for(const {node,plane,side} of panels){
+        const f = frame[side]
+        node.querySelector('.info span').innerHTML = 'Видно <b>'+f.visible+'</b> · Макс. на 20 м <b>'+f.group+'</b>'
+        node.querySelector('.caption span').textContent = (f.dark?'Тёмная ночь':'Светлая ночь')+(f.storm?' · Буря':' · Без бури')
+        node.querySelector('a').href = f.src
+        const img = plane.querySelector('img')
+        img.alt = 'Осада, '+side+', '+frame.second+' с'
+        img.src = f.src
+        plane.replaceChildren(img)
+        for(const [u,v,wx,wz] of f.points){
+            const mark = document.createElement('i')
+            mark.className = 'mark'
+            mark.title = 'X = '+wx.toFixed(2)+' м · Z = '+wz.toFixed(2)+' м'
+            mark.style.left = 100*u/W+'%'
+            mark.style.top = 100*v/H+'%'
+            plane.append(mark)
+        }
+    }
+    place()
+}
+marks.onchange = ()=>pair.classList.toggle('clean',!marks.checked)
+sizes.forEach(b=>b.onclick=()=>scale(+b.dataset.size))
+window.onresize = place
+window.onkeydown = e=>{
+    if(e.metaKey || e.ctrlKey || e.altKey || !e.key.startsWith('Arrow')) return
+    if(e.shiftKey && zoom){
+        x += ((e.key==='ArrowRight')-(e.key==='ArrowLeft'))*100/zoom
+        y += ((e.key==='ArrowDown')-(e.key==='ArrowUp'))*100/zoom
+        place()
+    }else if(!e.shiftKey && ['ArrowLeft','ArrowRight'].includes(e.key)){
+        show(index+(e.key==='ArrowLeft'?-1:1))
+        if(times.contains(document.activeElement)) buttons[index].focus()
+    }else return
+    e.preventDefault()
+}
+scale(0)
+show(0)
+marks.onchange()
+</script>
+</html>

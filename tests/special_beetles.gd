@@ -40,7 +40,9 @@ func _run() -> void:
 	await _fresh()
 	await _catapult_player()
 	game.free()
-	await process_frame
+	for frame in 6:
+		await process_frame
+		OS.delay_msec(20)
 	print("ASTER SPECIAL BEETLES failures=", failures)
 	quit(1 if failures > 0 else 0)
 
@@ -52,6 +54,7 @@ func _fresh() -> void:
 	game.balance.initial_turrets = PackedInt32Array([6, 1, 2, 4])
 	game.balance.engineer_initial_count = 0
 	root.add_child(game)
+	game.environment_audio.set_process(false)
 	game.assault.set_physics_process(false)
 	game.ammo_fleet.process_mode = Node.PROCESS_MODE_DISABLED
 	for turret: AsterTurret in game.turrets:
@@ -152,11 +155,11 @@ func _armor_and_wings() -> void:
 	var flyer := _spawn(Kinds.FLYER, Vector3(8.0, 12.0, 46.0)) as AsterFlyingBug
 	flyer.set_physics_process(false)
 	var wing := flyer._organs[1]
-	var organ_area := wing.hitboxes[0]
+	var pane := wing.visuals[0]
 	await _frames(2)
-	var point := organ_area.global_position
-	var ray := AsterBallistics.trace(flyer.get_world_3d(), point + Vector3.UP * 3.0, point, AsterArt.SOLID | AsterArt.ENEMY)
-	_expect(not ray.is_empty() and ray.collider == organ_area, "the moving wing mesh has a separate projectile hitbox")
+	var point := pane.to_global(pane.get_aabb().get_center())
+	var ray := AsterBallistics.trace(flyer.get_world_3d(), point + Vector3.UP * 3.0, point - Vector3.UP, AsterArt.SOLID | AsterArt.ENEMY)
+	_expect(not ray.is_empty() and ray.collider == flyer and ray.organ == 1 and ray.surface == pane, "the moving wing mesh has a separate projectile hitbox")
 	var ballistics: AsterBallistics = game.ballistics
 	ballistics.fire(point + Vector3.UP * 3.0, Vector3.DOWN, 5.0, 12.0, true, Vector3.ZERO, Vector3.ZERO, 0.0, true, 5.0)
 	await _frames(3)
@@ -207,7 +210,7 @@ func _strike_organ(bug: AsterBug, zone: int) -> bool:
 		var organ := bug._organs[index]
 		if organ.zone != zone:
 			continue
-		bug.damage(organ.max_hp, organ.hitboxes[0].global_position, Vector3.UP, INF, index)
+		bug.damage(organ.max_hp, organ.visuals[0].to_global(organ.visuals[0].get_aabb().get_center()), Vector3.UP, INF, index)
 		return organ.hp == 0.0 and not organ.visuals[0].visible
 	return false
 

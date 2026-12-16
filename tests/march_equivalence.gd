@@ -53,6 +53,7 @@ func _fresh() -> void:
 	player.set_physics_process(false)
 	assault = game.assault
 	assault._timer = 10000.0
+	assault._ground_timer = 10000.0
 	assault._rng.seed = 723
 	assault._flyer_rng.seed = 724
 	assault._special_rng.seed = 725
@@ -87,10 +88,9 @@ func _record(step: int) -> void:
 			bug._windup_left,bug._strike_left,bug._stride_phase,bug._leg_damage,bug._landing_stun]))
 		for organ in bug._organs:
 			trace.append(hash(organ.hp))
-			for index in organ.hitboxes.size():
-				var hit := organ.hitboxes[index]
-				var part := organ.visuals[index]
-				trace.append(hash([hit.global_transform,hit.collision_layer,part.global_transform,part.visible]))
+			for part in organ.visuals:
+				trace.append(hash([part.global_transform,part.visible]))
+		trace.append(hash([bug._direct_area.global_transform,bug._direct_area.collision_layer]))
 
 func _report(label: String, steps: int, events: Dictionary) -> void:
 	var context := HashingContext.new()
@@ -189,7 +189,7 @@ func _damage() -> void:
 			_check(flyer.state == &"falling" and walker._leg_damage > 0.0, "organ functionality")
 		if tick == 10:
 			for organ in [leg,wing]:
-				_check(organ.hp == 0.0 and not organ.visuals[0].visible and organ.hitboxes[0].collision_layer == 0,
+				_check(organ.hp == 0.0 and not organ.visuals[0].visible and not organ.visuals.any(func(piece): return piece.is_visible_in_tree()),
 					"lost visual and organ hitbox")
 		if tick == 19:
 			_check(game.orbital.start(Vector2(0,390)), "remote support")

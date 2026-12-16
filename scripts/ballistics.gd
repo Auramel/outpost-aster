@@ -156,7 +156,31 @@ func _eject(port: Vector3, ejection: Vector3, heavy: bool, operator_case: bool) 
 	_cases.append(casing)
 
 static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs := true) -> Dictionary:
-	return AsterArt.ray(world, from, to, mask | AsterArt.BUG_ORGAN if organs else mask, organs)
+	if not organs or (mask & AsterArt.ENEMY) == 0:
+		return AsterArt.ray(world, from, to, mask, organs)
+	# Keep cover and splash queries separate from the direct-hit broad phase.
+	var cover := mask & ~AsterArt.ENEMY
+	var closest := AsterArt.ray(world, from, to, cover, true) if cover else {}
+	if not closest.is_empty():
+		to = closest.position
+	var query := PhysicsRayQueryParameters3D.create(from, to, AsterArt.BUG_ORGAN)
+	query.collide_with_areas = true
+	query.collide_with_bodies = false
+	query.hit_from_inside = true
+	var excluded: Array[RID] = []
+	var space := world.direct_space_state
+	while true:
+		var candidate := space.intersect_ray(query)
+		if candidate.is_empty():
+			break
+		excluded.append(candidate.rid)
+		query.exclude = excluded
+		var actor := AsterArt.hit_target(candidate.collider) as AsterBug
+		var hit := actor.direct_contact(from, query.to)
+		if not hit.is_empty():
+			closest = hit
+			query.to = hit.position
+	return closest
 
 func tick(delta: float) -> void:
 	var world := get_world_3d()
@@ -186,7 +210,7 @@ func tick(delta: float) -> void:
 				var bug := collider as AsterBug if collider is AsterBug else AsterArt.hit_target(collider) as AsterBug
 				var glanced := false
 				if bug != null and bug.hp > 0.0:
-					glanced = bug.damage(bullet.damage, hit.position, hit.normal, bullet.penetration, int(collider.get_meta(&"organ", -1)), false, bullet.source)
+					glanced = bug.damage(bullet.damage, hit.position, hit.normal, bullet.penetration, int(hit.get("organ", -1)), false, bullet.source, hit.get("surface"))
 					if not bullet.heavy and _game.player.alive:
 						_game.player.hit_flash = 0.16
 						_game.player.hit_armored = glanced

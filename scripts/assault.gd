@@ -30,6 +30,11 @@ var elapsed := 0.0
 var enemies: Array[AsterBug] = []
 var flyer_count := 0
 var _timer := 0.65
+var _ground_timer := 0.65
+var _group_left := 0
+var _lead := -1
+var _approach := Vector2.INF
+var _route_costs: Array[PackedVector2Array] = []
 var _grid_timer := 0.0
 var _cells: Dictionary[Vector2i, Array] = {}
 var _neighborhoods: Dictionary[Vector2i, Array] = {}
@@ -90,7 +95,7 @@ func pressure() -> float:
 
 func target_population(cap: int, flying := false) -> int:
 	var opening := _balance.assault_opening_flyer_population if flying else _balance.assault_opening_population
-	var growth := pow(pressure(), 1.55)
+	var growth := pow(pressure(), 1.55 if flying else _balance.assault_ground_growth)
 	return mini(cap, roundi(lerpf(opening, cap, growth)))
 
 func spawn_interval() -> float:
@@ -108,12 +113,28 @@ func _physics_process(delta: float) -> void:
 	if _grid_timer <= 0.0:
 		_grid_timer = 0.085
 		_rebuild_grid()
-	_timer = maxf(0.0, _timer - delta)
-	if _timer > 0.0:
-		return
-	var ground_spawned := _spawn_wave(false)
-	var flyers_spawned := _spawn_wave(true)
-	_timer = spawn_interval() if ground_spawned or flyers_spawned else 0.23
+	_timer -= delta
+	if _timer <= 0.0:
+		_timer = spawn_interval() if _spawn_wave(true) else 0.23
+	_ground_timer -= delta
+	if _ground_timer <= 0.0:
+		if not _spawn_wave(false):
+			_group_left = 0
+			_ground_timer = 0.23
+		else:
+			_ground_timer = _ground_interval()
+
+func _ground_interval() -> float:
+	var peak := _balance.assault_ground_peak
+	var pause := lerpf(_balance.assault_ground_interval, peak, pressure())
+	if _group_left == 0:
+		return pause
+	var spacing := _balance.assault_member_interval
+	# Give the trailing pair time to reuse cleared starts. Near peak pressure
+	# spend the remaining pause budget on replenishment instead.
+	if _group_left == _balance.assault_follow_count:
+		return clampf(pause - peak, spacing, _balance.assault_follow_interval)
+	return spacing
 
 func _spawn_wave(flying: bool) -> bool:
 	if flying and _game.daylight.storm_active():
@@ -123,20 +144,44 @@ func _spawn_wave(flying: bool) -> bool:
 	var slots := target_population(cap, flying) - count
 	if slots <= 0:
 		return false
-	var rng := _flyer_rng if flying else _rng
-	var packet := 1 + roundi(pressure() * 6.0)
-	var wave := mini(slots, rng.randi_range(maxi(1, packet - 1), packet + 1))
-	return _spawn_flyers(wave) if flying else _spawn_ground(wave)
+	if flying:
+		var packet := 1 + roundi(pressure() * 6.0)
+		return _spawn_flyers(mini(slots, _flyer_rng.randi_range(maxi(1, packet - 1), packet + 1)))
+	if _group_left == 0:
+		_group_left = mini(slots, _balance.assault_ground_group) - 1
+		_approach = Vector2.INF
+		if _try_super_tank():
+			return true
+	else:
+		_group_left -= 1
+	return _spawn_ground(1)
 
 func _spawn_ground(count: int) -> bool:
-	var giant_spawned := _try_super_tank()
-	var routes := _scatter(count - int(giant_spawned))
-	for path in routes:
+	var previous := _special_rng.state
+	var kind := _wave_kind(false)
+	var speed := _balance.ground_speed
+	match kind:
+		AsterBug.Kind.RAM:
+			speed = _balance.ram_speed
+		AsterBug.Kind.CATAPULT:
+			speed = _balance.catapult_speed
+		AsterBug.Kind.TANK:
+			speed = _balance.tank_speed
+	var routes := _scatter(count, speed)
+	if routes.is_empty():
+		_special_rng.state = previous
+		return false
+	var spawned := false
+	for index in routes.size():
+		var path := routes[index]
+		if index > 0:
+			kind = _wave_kind(false)
 		var offset := Vector2(_rng.randf_range(-1.7, 1.7), _rng.randf_range(0.0, 1.50))
-		var bug := spawn_enemy(path[0], _wave_kind(false), offset)
+		var bug := spawn_enemy(path[0], kind, offset)
 		if bug != null:
 			bug.set_entry_path(path.slice(1), _cave_throat_points(path))
-	return giant_spawned or not routes.is_empty()
+			spawned = true
+	return spawned
 
 func _cave_throat_points(path: PackedVector3Array) -> int:
 	var open_valley := path[0].z - AsterRedCanyon.CAVE_THROAT_DEPTH
@@ -248,11 +293,13 @@ func _remove_enemy(bug: AsterBug) -> void:
 		if bug is AsterFlyingBug:
 			flyer_count -= 1
 		if enemies.is_empty():
+			_group_left = 0
+			_ground_timer = _balance.assault_clear_delay
 			_timer = maxf(_timer, _balance.assault_clear_delay)
 		if bug.awards_kill:
 			bug_defeated.emit(bug.global_position, bug.kind, bug.killed_by)
 
-func _scatter(count: int) -> Array[PackedVector3Array]:
+func _scatter(count: int, speed := 0.0) -> Array[PackedVector3Array]:
 	var routes: Array[PackedVector3Array] = []
 	var eye: Vector3 = _game.player.eye.global_position
 	var world: World3D = _game.get_world_3d()
@@ -260,17 +307,47 @@ func _scatter(count: int) -> Array[PackedVector3Array]:
 		return routes
 	while _cave_cursor < AsterRedCanyon.ground_size():
 		_prepare_cave(world)
-	var caves := range(_cave_routes.size())
-	for remaining in range(caves.size(), 0, -1):
-		var slot := _rng.randi_range(0, remaining - 1)
-		var index: int = caves[slot]
-		caves[slot] = caves[remaining - 1]
+	var available: Array[int] = []
+	for index in _cave_routes.size():
 		var point := _cave_routes[index][0]
 		if _clear_of_swarm(point, routes) and _is_screened(world, eye, point):
-			var branches: Array[PackedVector3Array] = _cave_branches[index]
-			routes.append(branches[_rng.randi_range(0, branches.size() - 1)])
-			if routes.size() == count:
-				break
+			available.append(index)
+	if available.is_empty():
+		return routes
+	if speed <= 0.0:
+		speed = _balance.ground_speed
+	# Rotate the lead across the valley. No reservation survives a blocked exit.
+	if _approach == Vector2.INF:
+		if _lead < 0:
+			# Start with room to form up on both sides of the lead.
+			var margin := available.size() / 4
+			_lead = available[_rng.randi_range(margin, available.size() - margin - 1)]
+		else:
+			var step := maxi(1, _cave_routes.size() / 3)
+			_lead = (_lead + step + _rng.randi_range(-1, 1)) % _cave_routes.size()
+		while not available.has(_lead):
+			_lead = (_lead + 1) % _cave_routes.size()
+		var costs := _route_costs[_lead]
+		var first := costs[_rng.randi_range(0, costs.size() - 1)]
+		_approach = Vector2(first.x, elapsed + first.y / speed)
+	while routes.size() < count and not available.is_empty():
+		var best := INF
+		var selected := -1
+		var branch := 0
+		for index in available:
+			var costs := _route_costs[index]
+			for i in costs.size():
+				var path := costs[i]
+				var time_error := absf(elapsed + path.y / speed - _approach.y)
+				var cost := absf(path.x - _approach.x) + time_error * speed + _rng.randf_range(0.0, 3.0)
+				if cost < best:
+					best = cost
+					selected = index
+					branch = i
+		var route: PackedVector3Array = _cave_branches[selected][branch]
+		available.erase(selected)
+		if routes.is_empty() or _clear_of_swarm(route[0], routes):
+			routes.append(route)
 	return routes
 
 func _prepare_cave(world: World3D) -> void:
@@ -286,6 +363,16 @@ func _prepare_cave(world: World3D) -> void:
 	var branches := _branch_cave_route(world, route)
 	if alternatives.size() == 2:
 		branches.append(alternatives[1])
+	# Cache the last common bend before final offsets. Project its remaining
+	# Z distance to a common depth to compare routes with different end Z.
+	var costs := PackedVector2Array()
+	for path in branches:
+		var distance := 0.0
+		for i in range(1, path.size() - OPEN_ROUTE_POINTS):
+			distance += path[i-1].distance_to(path[i])
+		var bend := path[-OPEN_ROUTE_POINTS-1]
+		costs.append(Vector2(bend.x, distance + bend.z))
+	_route_costs.append(costs)
 	_cave_branches[_cave_routes.size()] = branches
 	_cave_routes.append(route)
 

@@ -49,8 +49,7 @@ func _run() -> void:
 			flyers.append(bug)
 		else:
 			ground.append(bug)
-		for organ in bug._organs:
-			sockets.append_array(organ.hitboxes)
+		sockets.append(bug._direct_area)
 		for mesh: MeshInstance3D in bug.find_children("*","MeshInstance3D",true,false):
 			sockets.append(mesh)
 	if ground.size() != GROUND or flyers.size() != FLYERS or game.turrets.size() != 21 or assault._cave_routes.size() != 12:

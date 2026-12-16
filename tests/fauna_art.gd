@@ -49,7 +49,9 @@ func _run() -> void:
 		if actor == null:
 			continue
 		_check_specimen(actor)
+		_check_surfaces(actor)
 		_prepare(actor)
+		_check_surfaces(actor)
 		await _capture(AsterFaunaModels.FAMILIES[kind], [actor])
 		if actor is AsterFlyingBug and _weather != "storm":
 			_check_wings(actor)
@@ -97,21 +99,6 @@ func _check_specimen(actor: AsterBug) -> void:
 	_check(actor._jaws.size() == 2, "independent jaws")
 	if actor is not AsterFlyingBug:
 		_check(actor._legs.size() == 6, "six existing grounded limb hinges")
-	for organ: AsterBug.Organ in actor._organs:
-		_check(organ.visuals.size() == organ.hitboxes.size(), "one legacy area per breakable piece")
-		for index in range(organ.visuals.size()):
-			var visual := organ.visuals[index]
-			var key: StringName = visual.get_meta(AsterFaunaModels.ORGAN_SOURCE)
-			var box := AsterModels.bounds(key)
-			var scale := visual.scale
-			if key in [&"claw_left", &"leg_left"]:
-				scale.x = -scale.x
-			var shape := organ.hitboxes[index].get_child(0).shape as BoxShape3D
-			var expected_size := (box.size * scale.abs() * .86).max(Vector3.ONE * .10)
-			var expected_center := Transform3D(Basis.from_euler(visual.rotation).scaled_local(scale), visual.position) * box.get_center()
-			_check(shape.size.is_equal_approx(expected_size) \
-				and organ.hitboxes[index].position.is_equal_approx(expected_center),
-				"legacy organ shape and origin " + String(key))
 	if actor.kind == Kind.CATAPULT:
 		_check((actor as AsterSpecialBug)._scoop_socket.position == Vector3(0, .19, .18), "rock launch socket")
 	elif actor.kind == Kind.SHOOTER:
@@ -119,6 +106,36 @@ func _check_specimen(actor: AsterBug) -> void:
 			"quill launch socket")
 	elif actor.kind == Kind.SUPER_TANK:
 		_check(actor._look.scale == Vector3.ONE * _game.balance.super_tank_scale, "existing super tank scale")
+
+func _check_surfaces(actor: AsterBug) -> void:
+	# Isolate each mesh. The largest triangle can be embedded in the shell.
+	# hit_silhouette checks depth order with all parts present.
+	var parts: Array[MeshInstance3D] = []
+	for mesh: MeshInstance3D in actor._look.find_children("*", "MeshInstance3D", true, false):
+		if mesh.is_visible_in_tree():
+			parts.append(mesh)
+			mesh.hide()
+	for mesh in parts:
+		mesh.show()
+		var faces := mesh.mesh.get_faces()
+		var normal := Vector3.ZERO
+		var center := Vector3.ZERO
+		for i in range(0, faces.size(), 3):
+			var cross := (faces[i+1] - faces[i]).cross(faces[i+2] - faces[i])
+			if cross.length_squared() > normal.length_squared():
+				normal = cross
+				center = (faces[i] + faces[i+1] + faces[i+2]) / 3.0
+		var offset := normal.normalized() * .004
+		var hit := actor.direct_contact(mesh.to_global(center + offset), mesh.to_global(center - offset))
+		var organ := -1
+		for i in actor._organs.size():
+			if mesh in actor._organs[i].visuals:
+				organ = i
+		_check(not hit.is_empty() and hit.surface == mesh and hit.organ == organ \
+			and mesh.to_local(hit.position).distance_to(center) <= .0041, "posed surface " + mesh.name)
+		mesh.hide()
+	for mesh in parts:
+		mesh.show()
 
 func _check_wings(flyer: AsterFlyingBug) -> void:
 	var tested := false
@@ -133,6 +150,10 @@ func _check_wings(flyer: AsterFlyingBug) -> void:
 			flyer._damage_organ(organ, organ.hp)
 			_check(flyer._flight_disabled and not organ.visuals.any(func(piece: MeshInstance3D) -> bool: return piece.visible),
 				"breaking a wing grounds the flyer and hides all membranes on that side")
+			for piece in organ.visuals:
+				var center := piece.to_global(piece.mesh.get_aabb().get_center())
+				var hit := flyer.direct_contact(center + Vector3.UP * 2, center - Vector3.UP * 2)
+				_check(hit.is_empty() or hit.organ != flyer._organs.find(organ), "lost membrane passes direct fire")
 			tested = true
 			break
 	_check(tested, "wing organ tested")

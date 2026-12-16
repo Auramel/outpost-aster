@@ -12,9 +12,18 @@ class Organ:
 	var hp: float
 	var max_hp: float
 	var visuals: Array[MeshInstance3D]
-	var hitboxes: Array[Area3D] = []
 
-static var _organ_shapes: Dictionary[Vector3, BoxShape3D] = {}
+class DirectPart:
+	var visual: MeshInstance3D
+	var surface: TriangleMesh
+	var box: AABB
+	var organ := -1
+
+const SURFACE_SCALE := 1024.0
+static var _surfaces: Dictionary[Mesh, TriangleMesh] = {}
+static var _bounds: Dictionary[int, BoxShape3D] = {}
+var _parts: Array[DirectPart] = []
+var _direct_area := Area3D.new()
 
 const ATTACK_REACH := 1.25
 const ENGINEER_NOTICE_RANGE := 4.2
@@ -106,6 +115,7 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	add_child(_look)
 	add_to_group(&"wall_occupants")
 	_build_shell()
+	_build_target()
 	_phase = float(get_instance_id() % 37)
 	_stride_phase = fmod(_phase * 0.27, 1.0)
 	_sight_left = fmod(_phase, 7.0) * 0.018
@@ -155,6 +165,13 @@ func _build_shell() -> void:
 func _new_part(parent: Node3D, module: StringName, node_name: StringName,
 		at := Vector3.ZERO, size := Vector3.ONE, shadows := true, legacy := &"") -> MeshInstance3D:
 	var part := AsterFaunaModels.attach(kind, parent, module, node_name, at, size, shadows, legacy)
+	if not _surfaces.has(part.mesh):
+		_surfaces[part.mesh] = _direct_surface(part.mesh)
+	var piece := DirectPart.new()
+	piece.visual = part
+	piece.surface = _surfaces[part.mesh]
+	piece.box = part.mesh.get_aabb()
+	_parts.append(piece)
 	if module in AsterFaunaModels.SHELLS:
 		_shell_parts.append(part)
 	return part
@@ -190,32 +207,90 @@ func _register_organ(zone: int, strength: float, visuals: Array[MeshInstance3D])
 	organ.hp = strength
 	organ.max_hp = strength
 	organ.visuals = visuals
-	for visual in visuals:
-		var legacy: StringName = visual.get_meta(AsterFaunaModels.ORGAN_SOURCE, &"")
-		var bounds := AsterModels.bounds(legacy) if legacy != &"" else visual.get_aabb()
-		var extents := (bounds.size * visual.scale.abs() * Vector3(0.86, 0.86, 0.86)).max(Vector3.ONE * 0.10)
-		if not _organ_shapes.has(extents):
-			var box := BoxShape3D.new()
-			box.size = extents
-			_organ_shapes[extents] = box
-		var area := Area3D.new()
-		area.collision_layer = AsterArt.BUG_ORGAN
-		area.collision_mask = 0
-		area.monitoring = false
-		area.monitorable = false
-		var bounds_center := bounds.get_center()
-		if legacy in [&"claw_left", &"leg_left"]:
-			bounds_center.x = -bounds_center.x
-		area.position = visual.transform * bounds_center
-		area.rotation = visual.rotation
-		area.set_meta(&"target", self)
-		area.set_meta(&"organ", _organs.size())
-		var shape := CollisionShape3D.new()
-		shape.shape = _organ_shapes[extents]
-		area.add_child(shape)
-		visual.get_parent().add_child(area)
-		organ.hitboxes.append(area)
+	for piece in _parts:
+		if piece.visual in visuals:
+			piece.organ = _organs.size()
 	_organs.append(organ)
+
+static func _direct_surface(mesh: Mesh) -> TriangleMesh:
+	# TriangleMesh snaps input vertices to a fixed grid. Build from the raw
+	# indexed buffers in smaller units to preserve thin edges and normals.
+	var faces := PackedVector3Array()
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if arrays[Mesh.ARRAY_INDEX] == null:
+			faces.append_array(vertices)
+		else:
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var offset := faces.size()
+			faces.resize(offset + indices.size())
+			for index in indices.size():
+				faces[offset + index] = vertices[indices[index]]
+	var surface := TriangleMesh.new()
+	surface.create_from_faces(Transform3D.IDENTITY.scaled(Vector3.ONE * SURFACE_SCALE) * faces)
+	return surface
+
+func _build_target() -> void:
+	# Enclose the full sweep of each joint once, in rig space. Only this
+	# coarse box moves in physics. It can never confirm a direct contact.
+	if not _bounds.has(kind):
+		var extent := Vector3.ZERO
+		for piece in _parts:
+			var visual := piece.visual
+			var box := visual.transform * piece.box
+			var reach := box.position.abs().max(box.end.abs())
+			var joint := visual.get_parent_node_3d()
+			if joint != _look:
+				var radius := reach.length()
+				while joint.get_parent_node_3d() != _look:
+					radius += joint.position.length()
+					joint = joint.get_parent_node_3d()
+				if kind == Kind.KAMIKAZE and joint == _tail:
+					radius *= 1.125 # sac pulse during a dive
+				reach = joint.position.abs() + Vector3.ONE * radius
+			elif piece.organ >= 0:
+				reach = Vector3.ONE * reach.length() # rotating quills
+			extent = extent.max(reach)
+		var shape := BoxShape3D.new()
+		shape.size = extent * 2.0
+		_bounds[kind] = shape
+	_direct_area.collision_layer = AsterArt.BUG_ORGAN
+	_direct_area.collision_mask = 0
+	_direct_area.monitoring = false
+	_direct_area.monitorable = false
+	_direct_area.set_meta(&"target", self)
+	var proxy := CollisionShape3D.new()
+	proxy.shape = _bounds[kind]
+	_direct_area.add_child(proxy)
+	_look.add_child(_direct_area)
+
+func direct_contact(from: Vector3, to: Vector3) -> Dictionary:
+	var closest := {}
+	if hp <= 0.0 or not _look.is_visible_in_tree():
+		return closest
+	for piece in _parts:
+		if not piece.visual.is_visible_in_tree():
+			continue
+		var placement := piece.visual.global_transform
+		if (placement * piece.box).intersects_segment(from, to) == null:
+			continue
+		var inverse := placement.basis.inverse()
+		var start := inverse * (from - placement.origin)
+		var end := inverse * (to - placement.origin)
+		var hit := piece.surface.intersect_segment(start * SURFACE_SCALE, end * SURFACE_SCALE)
+		if hit.is_empty():
+			continue
+		var point := placement * (Vector3(hit.position) / SURFACE_SCALE)
+		if point.distance_squared_to(from) > to.distance_squared_to(from):
+			continue
+		var normal := (inverse.transposed() * Vector3(hit.normal)).normalized()
+		if normal.dot(to - from) > 0.0:
+			normal = -normal
+		closest = {"collider":self, "collider_id":get_instance_id(), "rid":get_rid(), "shape":0,
+			"position":point, "normal":normal, "face_index":hit.face_index, "surface":piece.visual, "organ":piece.organ}
+		to = point
+	return closest
 
 func is_tank() -> bool:
 	return kind == Kind.TANK or kind == Kind.SUPER_TANK
@@ -234,7 +309,7 @@ func hit_zone(hit: Vector3, normal: Vector3) -> int:
 		return Zone.JOINT
 	return Zone.SIDE
 
-func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP, penetration := 0.0, organ_index := -1, area_damage := false, source: Node3D = null) -> bool:
+func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP, penetration := 0.0, organ_index := -1, area_damage := false, source: Node3D = null, surface: MeshInstance3D = null) -> bool:
 	if hp <= 0.0 or amount <= 0.0:
 		return false
 	var organ: Organ = _organs[organ_index] if organ_index >= 0 and organ_index < _organs.size() else null
@@ -248,13 +323,13 @@ func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP, penetration
 	hp = maxf(0.0, hp - dealt)
 	if hit.is_finite():
 		if glanced:
-			var contact := _shell_contact(hit, normal) if organ == null else hit
+			var contact := _shell_contact(hit, normal) if surface == null and organ == null else hit
 			_game.effects.ricochet(contact, normal)
 		else:
 			_flash = 0.16
 			_hit_recoil = -(global_basis.transposed() * normal)
 			if organ == null:
-				_add_wound(hit, normal)
+				_add_wound(hit, normal, surface)
 			_game.bug_fx.spray(hit + normal * 0.036, normal, hp == 0.0)
 	if hp > 0.0 and organ != null and organ.hp > 0.0:
 		_damage_organ(organ, dealt)
@@ -288,8 +363,6 @@ func _damage_organ(organ: Organ, amount: float) -> void:
 		return
 	for visual in organ.visuals:
 		visual.hide()
-	for hitbox in organ.hitboxes:
-		hitbox.set_deferred(&"collision_layer", 0)
 	if organ.zone == Zone.TAIL:
 		_tail_disabled = true
 	elif organ.zone == Zone.SAC:
@@ -299,9 +372,7 @@ func _organ_hit(_organ: Organ) -> void:
 	pass
 
 func _finish_death() -> void:
-	for organ in _organs:
-		for hitbox in organ.hitboxes:
-			hitbox.set_deferred(&"collision_layer", 0)
+	_direct_area.set_deferred(&"collision_layer", 0)
 	remove_from_group(&"wall_occupants")
 	set_deferred(&"collision_layer", 0)
 	_airborne_corpse = state == &"carried" or state == &"transport_fall"
@@ -326,7 +397,7 @@ func release_from_transport(carry_velocity: Vector3, stun: float) -> void:
 	velocity = carry_velocity
 	_landing_stun = stun
 
-func _add_wound(hit: Vector3, normal: Vector3) -> void:
+func _add_wound(hit: Vector3, normal: Vector3, surface: MeshInstance3D) -> void:
 	var patch: MeshInstance3D
 	if _wounds.size() < 2:
 		patch = AsterBugFX.wound(_look)
@@ -335,7 +406,9 @@ func _add_wound(hit: Vector3, normal: Vector3) -> void:
 	patch = _wounds[slot]
 	_next_wound = slot + 1
 	# Keep the decal on the visible body in local space as the actor flinches.
-	var contact := _look.to_local(_shell_contact(hit, normal))
+	var contact := _look.to_local(hit if surface != null else _shell_contact(hit, normal))
+	if patch.get_parent() != _look:
+		patch.reparent(_look, false)
 	var outward := (_look.global_basis.inverse() * normal).normalized()
 	if outward.is_zero_approx():
 		outward = Vector3.UP
@@ -344,6 +417,8 @@ func _add_wound(hit: Vector3, normal: Vector3) -> void:
 	patch.transform = Transform3D(
 		Basis.looking_at(-outward, up).rotated(outward, randf_range(-PI, PI)).scaled_local(Vector3.ONE * size),
 		contact + outward * .017)
+	if surface != null and surface != _shell:
+		patch.reparent(surface)
 	_bleed_time = 1.30
 	_drip_timer = 0.065
 

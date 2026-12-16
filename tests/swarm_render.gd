@@ -143,8 +143,8 @@ func _organ_hash() -> int:
 	var transforms := []
 	for bug in bugs:
 		for organ in bug._organs:
-			for area in organ.hitboxes:
-				transforms.append(area.global_transform)
+			for piece in organ.visuals:
+				transforms.append(piece.global_transform)
 	return hash(transforms)
 
 func _show_rigs(count: int) -> void:
@@ -321,7 +321,7 @@ func _transitions() -> void:
 				await RenderingServer.frame_post_draw
 			_check(_organ_hash() == rest,"camera moved a hitbox")
 			_check(first.visuals[0].is_visible_in_tree() == (weather == "light"),"limb visibility")
-			_check((first.hitboxes[0].collision_layer != 0) == (weather == "light"),"organ collision")
+			_check((first.hp > 0.0) == (weather == "light"),"organ integrity")
 			_check(bug._shell.is_visible_in_tree() and camera.is_position_in_frustum(bug.hit_point()),"missing body")
 			print("ASTER SWARM VIEW ",JSON.stringify({"meters":distance,"fov":camera.fov,"weather":weather,
 				"intact":first.hp>0,"bounds_px":str(_screen_bounds()),
