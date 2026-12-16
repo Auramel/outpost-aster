@@ -278,9 +278,18 @@ func _screens_and_deck() -> void:
 		"seven physical displays use actual stocks, fleet counts and scheduled timers")
 	game.set_tuning(false)
 	await physics_frame
-	var clear := true
-	for x: float in [-3.04, -1.6, 0.0, 1.6, 3.04]:
-		var surface := Vector3(x, AsterCommandLift.FLOOR_Y, -10.15)
-		var floor := AsterArt.ray(game.get_world_3d(), surface + Vector3.UP * .45, surface + Vector3.DOWN * .12, AsterArt.SOLID)
-		clear = clear and not floor.is_empty() and absf(floor.position.y - surface.y) < .02
-	_check(clear and game.supply.has_node("logistics_station"), "the command deck keeps its original collision plane and the warehouse uses the new model")
+	# R5 moved the bridge east of the lift. Probe both clear aisles at
+	# the same five offsets and tolerance, including the terminal approach.
+	for z: float in [.92, 7.36]:
+		for x: float in [-3.04, -1.6, 0.0, 1.6, 3.04]:
+			var surface := Vector3(AsterCommandLift.CENTER.x + x, AsterCommandLift.FLOOR_Y, z)
+			var floor := AsterArt.ray(game.get_world_3d(), surface + Vector3.UP * .45, surface + Vector3.DOWN * .12, AsterArt.SOLID)
+			_check(not floor.is_empty() and absf(floor.position.y - surface.y) < .02,
+				"the bridge floor matches the lift at %s" % surface)
+	var room := game.get_node_or_null("RedCanyonFortress/R5/R5Depot_Room") as MeshInstance3D
+	_check(room != null and room.mesh != null and room.is_visible_in_tree() and game.depot._visuals.get("R5Depot_Room") == room,
+		"the installed warehouse uses the authored R5 room")
+	for key in AsterOutpost.DEPOT_COLLISIONS:
+		var shape := game.depot._collisions.get(key) as CollisionShape3D
+		_check(shape != null and shape.shape != null and game.supply.is_ancestor_of(shape),
+			"the warehouse binds its authored collision %s" % key)

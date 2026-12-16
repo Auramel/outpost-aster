@@ -494,7 +494,7 @@ func _process(delta: float) -> void:
 		_refresh = 0.06
 		_update()
 	var player: AsterPlayer = game.player
-	_binocular_mask.visible = player.alive and player.tool == AsterPlayer.BINOCULAR_SLOT and not (game.paused or game.lost or game.tuning_open)
+	_binocular_mask.visible = player.alive and player.binoculars_raised() and not (game.paused or game.lost or game.tuning_open)
 	_reticle_gap = lerpf(_reticle_gap, player.reticle_gap(), 1.0 - exp(-22.0 * delta))
 	queue_redraw()
 
@@ -534,7 +534,8 @@ func _update() -> void:
 	match player.tool:
 		1: _weapon.text = "01  /  АВТОМАТ"
 		2: _weapon.text = "02  /  РЕМКОМПЛЕКТ"
-		AsterPlayer.BINOCULAR_SLOT: _weapon.text = "05  /  БИНОКЛЬ  ×%d" % player.binocular_magnification()
+		AsterPlayer.BINOCULAR_SLOT:
+			_weapon.text = "05  /  БИНОКЛЬ  ×%d" % player.binocular_magnification() if player.binoculars_raised() else "05  /  БИНОКЛЬ"
 	_rifle.visible = player.tool == 1
 	_rifle.text = "%02d   /   %03d" % [player.magazine, player.reserve]
 	if player.reload_left > 0.0:
@@ -572,7 +573,8 @@ func _draw() -> void:
 		return
 	var middle := size * 0.5
 	if player.tool == AsterPlayer.BINOCULAR_SLOT:
-		_draw_binocular_reticle(middle)
+		if player.binoculars_raised():
+			_draw_binocular_reticle(middle)
 		return
 	var tone := ACTIVE if player.tool == 2 else INK
 	if player.hit_flash > 0.0:

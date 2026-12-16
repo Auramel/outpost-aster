@@ -1,0 +1,7 @@
+case,match,load_ms,buffers,menu_nodes,menu_orphan
+session-A,1,2360,"{ ""viewport"": (3440, 1440), ""internal"": (3440, 1440), ""upscale"": 0, ""aa"": 6 }",323,0.0
+session-A,2,602,"{ ""viewport"": (3440, 1440), ""internal"": (3440, 1440), ""upscale"": 0, ""aa"": 6 }",323,0.0
+session-B,1,2375,"{ ""viewport"": (3440, 1440), ""internal"": (3440, 1440), ""upscale"": 0, ""aa"": 6 }",323,0.0
+session-B,2,602,"{ ""viewport"": (3440, 1440), ""internal"": (3440, 1440), ""upscale"": 0, ""aa"": 6 }",323,0.0
+session-B,3,606,"{ ""viewport"": (3440, 1440), ""internal"": (3440, 1440), ""upscale"": 0, ""aa"": 6 }",323,0.0
+session-B,4,608,"{ ""viewport"": (3440, 1440), ""internal"": (3440, 1440), ""upscale"": 0, ""aa"": 6 }",323,0.0

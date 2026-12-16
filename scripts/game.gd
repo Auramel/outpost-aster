@@ -42,6 +42,7 @@ var loss_reason := ""
 var automated := false
 var _rocket_launch_wait := 0.0
 var _target_scan := AsterTurret.TargetScan.new()
+var _previous_occlusion := false
 
 func _ready() -> void:
 	automated = OS.get_cmdline_user_args().has("--automated")
@@ -49,6 +50,7 @@ func _ready() -> void:
 	_configure_input()
 	AsterFaunaModels.request(AsterBug.Kind.GROUND)
 	AsterFaunaModels.request(AsterBug.Kind.FLYER)
+	var quill := AsterModels.request_quill()
 	AsterTurretMeshes.request_frames()
 	for mount: Dictionary in DEFENSE_POSITIONS.data:
 		var kind := int(mount.tier) - 1
@@ -56,6 +58,12 @@ func _ready() -> void:
 		if installed:
 			AsterTurretMeshes.request_service(kind)
 	_build_map()
+	_previous_occlusion = get_viewport().use_occlusion_culling
+	if DisplayServer.get_name() != "headless":
+		var occluder := OccluderInstance3D.new()
+		occluder.occluder = preload("res://assets/art/models/red_canyon/fortress_occlusion.res")
+		$RedCanyonFortress.add_child(occluder)
+		get_viewport().use_occlusion_culling = true
 	core.destroyed.connect(func(_structure: AsterStructure) -> void: defeat("Ворота бункера уничтожены"))
 	barrage.setup(self, dreadnoughts)
 	add_child(orbital)
@@ -100,6 +108,7 @@ func _ready() -> void:
 	_tunings.append(drone_tuning)
 	warehouse.shipment_arrived.connect(_supply_arrived)
 	player.sensitivity = AsterSettings.sensitivity
+	AsterModels.finish_quill(quill)
 	daylight.setup_weather(balance)
 	apply_graphics()
 	assault.bug_defeated.connect(_award_kill)
@@ -113,6 +122,7 @@ func _ready() -> void:
 		get_window().focus_exited.connect(_window_blurred)
 
 func _exit_tree() -> void:
+	get_viewport().use_occlusion_culling = _previous_occlusion
 	AsterTurretMeshes.finish_requests()
 
 func apply_view_distance() -> void:

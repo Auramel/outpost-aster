@@ -22,7 +22,8 @@ const TOOL_TIP_MARGIN := Vector3.FORWARD * .065
 const AIM_TRANSITION := 0.16
 const WALK_PHASE_PER_METRE := 1.25
 const BINOCULAR_SLOT := 5
-const BINOCULAR_ZOOMS := [4, 6, 8]
+const BINOCULAR_ZOOMS := [1, 2, 4, 8, 16]
+const BINOCULAR_POSITION := Vector3(0, -.177, -.326)
 const STAND_HEIGHT := 1.69
 const CROUCH_HEIGHT := 1.08
 const BODY_RADIUS := 0.33
@@ -68,6 +69,7 @@ var _weapon_retract := 0.0
 var _rifle := Node3D.new()
 var _rifle_visual := Node3D.new()
 var _repair_tool := Node3D.new()
+var _binoculars: Node3D
 var _bolt := Node3D.new()
 var _bolt_left := 0.0
 var _flash_size := 1.0
@@ -332,6 +334,11 @@ func _can_stand() -> bool:
 
 func _update_aim(delta: float, aiming: bool) -> void:
 	if tool == BINOCULAR_SLOT:
+		if _binocular_step == 0:
+			var overlap := 1.0 - _tool_clear_fraction(BINOCULAR_POSITION + Vector3.FORWARD * .14)
+			_weapon_retract = maxf(overlap, move_toward(_weapon_retract, 0.0, delta * 5.5))
+			_weapon_slot.position = BINOCULAR_POSITION + Vector3(0, -.10, .22) * _weapon_retract
+			_weapon_slot.position.y += sin(_walk_phase) * .007
 		return
 	aim_amount = move_toward(aim_amount, 1.0 if aiming else 0.0, delta / AIM_TRANSITION)
 	var blend := smoothstep(0.0, 1.0, aim_amount)
@@ -412,17 +419,36 @@ func clear_aim() -> void:
 	aim_amount = 0.0
 	_weapon_retract = 0.0
 	eye.fov = _balance.hip_fov
-	if tool == BINOCULAR_SLOT:
-		_update_binocular_fov()
 	_weapon_slot.position = HIP_POSITION if tool == 1 else REPAIR_POSITION
+	if tool == BINOCULAR_SLOT:
+		_weapon_slot.position = BINOCULAR_POSITION
+		_update_binocular_fov()
 	_weapon_slot.rotation = Vector3.ZERO
 	_rifle_visual.position.y = 0.0
 	_pose_reload(1.0)
+
+func _build_binoculars() -> void:
+	_binoculars = Node3D.new()
+	_binoculars.rotation.x = -.30
+	_weapon_slot.add_child(_binoculars)
+	AsterModels.attach(_binoculars, &"binoculars", Vector3.ZERO, Vector3.ONE, false).layers = AsterModels.VIEWMODEL_LAYER
+	for side: float in [-1.0, 1.0]:
+		var hand := AsterModels.attach(_binoculars, &"carbine_support", Vector3(.122 * side, -.018, -.054),
+			Vector3(-side, 1, 1) * .83, false)
+		hand.rotation.z = -.48 * side
+		hand.layers = AsterModels.VIEWMODEL_LAYER
+
+func binoculars_raised() -> bool:
+	return tool == BINOCULAR_SLOT and _binocular_step != 0
 
 func binocular_magnification() -> int:
 	return BINOCULAR_ZOOMS[_binocular_step]
 
 func _update_binocular_fov() -> void:
+	_binoculars.visible = not binoculars_raised()
+	if _binoculars.visible:
+		eye.fov = _balance.hip_fov
+		return
 	eye.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_balance.hip_fov * 0.5)) / binocular_magnification()))
 
 func set_tool(slot: int) -> void:
@@ -432,7 +458,11 @@ func set_tool(slot: int) -> void:
 		if tool == BINOCULAR_SLOT or slot == BINOCULAR_SLOT:
 			suppress_held_fire()
 		if slot == BINOCULAR_SLOT:
+			if _binoculars == null:
+				_build_binoculars()
 			_binocular_step = 0
+		elif _binoculars != null:
+			_binoculars.hide()
 		tool = slot
 		clear_aim()
 	_rifle.visible = slot == 1

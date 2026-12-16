@@ -1,0 +1,11 @@
+case,event,frame,call_ms,next_ms,ok
+works-A1,order,46,0.23,44.33,True
+works-A1,build,271,29.855,46.35,True
+works-A1,breach,498,0.216,44.289,True
+works-A1,repair_wall,725,0.037,43.912,True
+works-A1,repair_turret,951,0.093,44.288,True
+works-B1,order,46,0.142,44.055,True
+works-B1,build,273,23.886,44.438,True
+works-B1,breach,501,0.217,43.815,True
+works-B1,repair_wall,729,0.046,43.506,True
+works-B1,repair_turret,957,0.073,44.003,True

@@ -1,0 +1,10 @@
+kind,mixed_count,glb_meshes,glb_materials,mesh_nodes,surfaces,organ_areas,alpha_surfaces,shadow_nodes_near,shadow_nodes_far,triangles_lod0,wing_triangles_lod0,hidden_rock_triangles
+ground,40,7,1,11,11,8,0,1,1,42442,0,0
+flyer,24,5,2,8,8,2,2,1,1,17512,1632,0
+tank,6,5,1,9,9,6,0,7,1,27200,0,0
+catapult,6,8,1,12,12,8,0,10,4,30162,0,318
+kamikaze,8,6,2,10,10,5,4,2,2,18614,2856,0
+transporter,8,7,2,12,12,8,4,6,6,18602,2880,0
+ram,7,5,1,9,9,6,0,7,1,27040,0,0
+shooter,20,8,1,12,12,9,0,2,2,23626,0,0
+super_tank,1,5,1,9,9,6,0,7,1,28604,0,0

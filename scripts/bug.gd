@@ -50,6 +50,8 @@ var _detour_goal := Vector3.INF
 var _game: Node
 var _balance: AsterBalance
 var _look := Node3D.new()
+var _shell_parts: Array[MeshInstance3D] = []
+var _close_view := false
 var _legs: Array[Node3D] = []
 var _jaws: Array[Node3D] = []
 var _shell: MeshInstance3D
@@ -152,7 +154,10 @@ func _build_shell() -> void:
 
 func _new_part(parent: Node3D, module: StringName, node_name: StringName,
 		at := Vector3.ZERO, size := Vector3.ONE, shadows := true, legacy := &"") -> MeshInstance3D:
-	return AsterFaunaModels.attach(kind, parent, module, node_name, at, size, shadows, legacy)
+	var part := AsterFaunaModels.attach(kind, parent, module, node_name, at, size, shadows, legacy)
+	if module in AsterFaunaModels.SHELLS:
+		_shell_parts.append(part)
+	return part
 
 func _build_jaws() -> void:
 	var socket: Vector3 = AsterFaunaModels.JAWS[kind]
@@ -372,6 +377,20 @@ func _tick_burn(delta: float) -> void:
 	_burn_tick_left += period * ticks
 	_game.effects.burning_chitin(hit_point(), velocity)
 	damage(_balance.incendiary_tick_damage * ticks, Vector3.INF, Vector3.UP, INF, -1, false, _burn_source)
+
+# A diving or passing insect can cross the camera near plane. Keep the
+# original two-sided finish in reach of the eye, even during the death fall.
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var close := global_position.distance_squared_to(camera.global_position) < (49.0 if _close_view else 36.0)
+	if close == _close_view:
+		return
+	_close_view = close
+	var finish := AsterFaunaModels.inside_finish(kind) if close else null
+	for part in _shell_parts:
+		part.material_override = finish
 
 func _physics_process(delta: float) -> void:
 	if hp <= 0.0:
@@ -918,9 +937,11 @@ func _update_pose(delta: float) -> void:
 		tilt.z += phase_sine * flinch * .065
 	_look.position = offset
 	_look.rotation = tilt
-	_tail.rotation = Vector3(0.04 + windup * 0.20 - strike * 0.27 + cos(_phase) * (0.071 if moving else 0.028),
-		sin(_phase * 0.62) * 0.095, -phase_sine * 0.058)
-	_sting.rotation.x = -0.063 - windup * 0.18 + strike * 0.29 + sin(_phase - 0.58) * 0.091
+	# Tank and ram rigs have no geometry or organ on these sockets.
+	if kind == Kind.GROUND or kind == Kind.SHOOTER or kind == Kind.CATAPULT:
+		_tail.rotation = Vector3(0.04 + windup * 0.20 - strike * 0.27 + cos(_phase) * (0.071 if moving else 0.028),
+			sin(_phase * 0.62) * 0.095, -phase_sine * 0.058)
+		_sting.rotation.x = -0.063 - windup * 0.18 + strike * 0.29 + sin(_phase - 0.58) * 0.091
 	_pose_jaws(windup, strike)
 	if state == &"carried":
 		_tail.rotation.x += .54
@@ -956,21 +977,18 @@ func _pose_tripods(windup: float, strike: float) -> void:
 	var swing_b := clampf((phase_b - STANCE) / (1.0 - STANCE), 0.0, 1.0)
 	var sweep_a := lerpf(-1.0, 1.0, minf(1.0, phase_a / STANCE)) - 2.0 * smoothstep(0.0, 1.0, swing_a)
 	var sweep_b := lerpf(-1.0, 1.0, minf(1.0, phase_b / STANCE)) - 2.0 * smoothstep(0.0, 1.0, swing_b)
-	var lift_a := sin(PI * swing_a) * _stride_weight
-	var lift_b := sin(PI * swing_b) * _stride_weight
-	for index in range(_legs.size()):
-		var side := -1.0 if index < 3 else 1.0
-		var socket := index % 3
-		var first := index % 2 == 0
-		var sweep := sweep_a if first else sweep_b
-		var lift := lift_a if first else lift_b
-		var rest: float = REST_YAW[socket]
-		var excursion := sweep * _stride_weight
-		var pitch := excursion * .055
-		var yaw := side * (rest - excursion * .46)
-		var roll := side * lift * .19
-		if socket == 0:
-			pitch += 0.055 + windup * 0.58 - strike * 0.49
-			yaw += side * (windup * 0.44 - strike * 0.30)
-			roll -= side * windup * .18
-		_legs[index].rotation = Vector3(pitch, yaw, roll)
+	var roll_a := sin(PI * swing_a) * _stride_weight * .19
+	var roll_b := sin(PI * swing_b) * _stride_weight * .19
+	var pitch_a := sweep_a * _stride_weight * .055
+	var pitch_b := sweep_b * _stride_weight * .055
+	var yaw_a := sweep_a * _stride_weight * .46
+	var yaw_b := sweep_b * _stride_weight * .46
+	var reach := 0.055 + windup * 0.58 - strike * 0.49
+	var spread := windup * 0.44 - strike * 0.30
+	var lift := windup * .18
+	_legs[0].rotation = Vector3(pitch_a + reach, yaw_a - REST_YAW[0] - spread, lift - roll_a)
+	_legs[1].rotation = Vector3(pitch_b, yaw_b - REST_YAW[1], -roll_b)
+	_legs[2].rotation = Vector3(pitch_a, yaw_a - REST_YAW[2], -roll_a)
+	_legs[3].rotation = Vector3(pitch_b + reach, REST_YAW[0] - yaw_b + spread, roll_b - lift)
+	_legs[4].rotation = Vector3(pitch_a, REST_YAW[1] - yaw_a, roll_a)
+	_legs[5].rotation = Vector3(pitch_b, REST_YAW[2] - yaw_b, roll_b)

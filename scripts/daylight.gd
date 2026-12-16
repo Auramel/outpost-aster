@@ -82,7 +82,12 @@ func bind_fixtures(world: Node3D) -> void:
 	_fixtures.clear()
 	_shafts.clear()
 	_moon_bounce = null
-	for fixture: Light3D in world.find_children("*", "Light3D", true, false):
+	add_fixtures(world)
+
+# Only newly attached subtrees need discovery. A full rebuild still clears
+# the registry and all lamps see the same clock, including between ticks.
+func add_fixtures(branch: Node3D) -> void:
+	for fixture: Light3D in branch.find_children("*", "Light3D", true, false):
 		if fixture.has_meta(&"moon_bounce"):
 			_moon_bounce = fixture
 		elif fixture.has_meta(&"night_energy"):

@@ -651,11 +651,12 @@ func _binoculars() -> void:
 	_expect(binding[0].physical_keycode == KEY_5, "binoculars are bound to 5")
 	await _press(&"binoculars", 2)
 	var fov_ratio := tan(deg_to_rad(game.balance.hip_fov * 0.5)) / tan(deg_to_rad(player.eye.fov * 0.5))
-	_expect(player.tool == AsterPlayer.BINOCULAR_SLOT and is_equal_approx(fov_ratio, 4.0) and game.hud._binocular_mask.visible
-		and not (player._rifle.visible or player._repair_tool.visible), "binoculars magnify four times with a dedicated HUD and no weapon model")
+	_expect(player.tool == AsterPlayer.BINOCULAR_SLOT and is_equal_approx(fov_ratio, 1.0) and not game.hud._binocular_mask.visible
+		and player._binoculars.is_visible_in_tree() and not (player._rifle.visible or player._repair_tool.visible),
+		"binoculars start in the operator's hands without zoom, mask or other tools")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
-	for magnification in [6, 8, 4, 6]:
+	for magnification in [2, 4, 8, 16, 1, 2, 4]:
 		click.pressed = true
 		Input.parse_input_event(click)
 		Input.flush_buffered_events()
@@ -663,6 +664,12 @@ func _binoculars() -> void:
 		var ratio := tan(deg_to_rad(game.balance.hip_fov * .5)) / tan(deg_to_rad(player.eye.fov * .5))
 		_expect(player.binocular_magnification() == magnification and is_equal_approx(ratio, float(magnification)),
 			"each new left click cycles zoom once, including a held press")
+		_expect(game.hud._binocular_mask.visible == (magnification > 1) and player._binoculars.is_visible_in_tree() == (magnification == 1)
+			and player.tool == AsterPlayer.BINOCULAR_SLOT, "only the selected optics or the lowered binoculars are visible")
+		var yaw := player.rotation.y
+		player.look(Vector2(50, 0))
+		_expect(is_equal_approx(yaw - player.rotation.y, player.sensitivity * 50 / magnification), "mouse sensitivity tracks magnification")
+		player.rotation.y = yaw
 		click.pressed = false
 		Input.parse_input_event(click)
 		Input.flush_buffered_events()
@@ -673,7 +680,7 @@ func _binoculars() -> void:
 	Input.parse_input_event(wheel)
 	Input.flush_buffered_events()
 	await _frames(2)
-	_expect(player.binocular_magnification() == 6, "scrolling no longer changes the binocular zoom")
+	_expect(player.binocular_magnification() == 4, "scrolling no longer changes the binocular zoom")
 	var rounds := player.magazine
 	Input.action_press(&"fire")
 	await _frames(6)
@@ -686,7 +693,7 @@ func _binoculars() -> void:
 	await _press(&"fire", 3)
 	_expect(player.magazine == rounds - 1, "the rifle can fire as usual after lowering the binoculars")
 	await _press(&"binoculars", 2)
-	_expect(player.binocular_magnification() == 4, "equipping binoculars again starts at four times")
+	_expect(player.binocular_magnification() == 1 and player._binoculars.visible, "equipping binoculars again starts with the optics lowered")
 
 func _player_flashlight() -> void:
 	var binding := InputMap.action_get_events(&"flashlight")[0] as InputEventKey

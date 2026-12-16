@@ -190,7 +190,7 @@ func _install_turret(site: AsterTurretSite) -> void:
 		site.dreadnought = artillery
 		var service := site.get_node("ServicePoint") as CollisionObject3D
 		service.set_deferred(&"collision_layer", 0)
-		daylight.bind_fixtures(self)
+		daylight.add_fixtures(artillery)
 		return
 	var turret := AsterTurret.new()
 	turret.name = String(site.name) + "_Installed"
@@ -203,7 +203,7 @@ func _install_turret(site: AsterTurretSite) -> void:
 	turrets.append(turret)
 	site.turret = turret
 	if site.progress >= 1.0:
-		daylight.bind_fixtures(self)
+		daylight.add_fixtures(turret)
 
 func _build_supply() -> void:
 	supply.name = "Supply"

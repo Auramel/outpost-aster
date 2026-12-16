@@ -42,16 +42,20 @@ func setup(daylight: AsterDaylight, ground: Node3D) -> void:
 		sand.append(body.get_rid())
 	_cover_query.exclude = sand
 
+static func puff_texture() -> ImageTexture:
+	if _texture == null:
+		_texture = _make_texture()
+	return _texture
+
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		set_process(false)
 		return
-	if _texture == null:
-		_texture = _make_texture()
+	var mask := puff_texture()
 	for index in range(PUFF_LIMIT):
 		var puff := Sprite3D.new()
 		puff.name = "DustPuff"
-		puff.texture = _texture
+		puff.texture = mask
 		puff.pixel_size = 1.0 / DUST_SIZE
 		puff.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		puff.billboard = BaseMaterial3D.BILLBOARD_ENABLED

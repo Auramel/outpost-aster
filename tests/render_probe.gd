@@ -149,6 +149,15 @@ func _measure() -> void:
 		player.global_position = turret.global_position - turret.facing * 1.60 + Vector3(1.05, 0.05, 0)
 	player.rotation.y = PI + 0.25
 	player.eye.rotation.x = -0.19
+	if "--start-view" in args:
+		player.global_position = game.SPAWN
+		player.rotation.y = 0.0
+		player.eye.rotation.x = 0.0
+	if "--binocular-cycle" in args:
+		await _binocular_cycle()
+		return
+	if "--binocular" in args:
+		_set_binoculars(player, int(option("--magnification","4")))
 	if "--command-room" in args:
 		player.global_position = AsterCommandLift.CENTER + Vector3(0, .06, 2.9)
 		player.rotation.y = PI
@@ -161,7 +170,7 @@ func _measure() -> void:
 		player.global_position = Vector3(v[0],v[1],v[2])
 		player.rotation.y = v[3]
 		player.eye.rotation.x = v[4]
-	if "--still" in args:
+	if "--still" in args or "--placement" in args:
 		seed(key)
 	var count_by_kind := PackedInt32Array()
 	count_by_kind.resize(Kind.size())
@@ -227,6 +236,9 @@ func _measure() -> void:
 	if "--still" in args:
 		# Timed rendering-only comparison from the same unadvanced formation.
 		game.process_mode = Node.PROCESS_MODE_DISABLED
+	if "--scale-gallery" in args and "--still" in args:
+		await _scale_gallery()
+		return
 	if "--capture-set" not in args:
 		await create_timer(warmup).timeout
 	if "--no-capture" not in args:
@@ -252,6 +264,18 @@ func _measure() -> void:
 	var ticks := Engine.get_physics_frames()
 	var times := PackedFloat64Array()
 	var metrics := Vector3.ZERO
+	var work := "--works" in args
+	var events := []
+	var work_site: AsterTurretSite
+	if work:
+		for candidate: AsterTurretSite in game.turret_sites:
+			if candidate.can_order() and is_instance_valid(candidate.wall) and not candidate.wall.is_gate:
+				work_site = candidate
+				break
+		if not work_site:
+			printerr("FAIL no supported construction work_site")
+			quit(2)
+			return
 	var burst := "--attrition" in args
 	var since := Time.get_ticks_usec()
 	var previous := since
@@ -261,6 +285,29 @@ func _measure() -> void:
 		times.append((current - previous) / 1000.0)
 		previous = current
 		metrics += _render_counts()
+		if work and events.size() < 5 and current - since >= (2 + 10 * events.size()) * 1000000:
+			var start := Time.get_ticks_usec()
+			var ok := true
+			match events.size():
+				0: ok = work_site.begin()
+				1:
+					if work_site.building:
+						work_site.repair(game.balance.construction_work[work_site.type])
+					ok = is_instance_valid(work_site.turret)
+				2:
+					work_site.wall.damage(work_site.wall.max_hp, INF)
+					ok = work_site.turret.rebuilding
+				3:
+					work_site.wall.repair(work_site.wall.max_hp)
+					ok = work_site.wall.hp == work_site.wall.max_hp and not work_site.wall.restoring
+				4:
+					work_site.turret.repair(work_site.turret.max_hp)
+					ok = work_site.wall.blocking and work_site.turret.visible and not work_site.turret.rebuilding
+			events.append([events.size(),times.size(),(Time.get_ticks_usec()-start)/1000.0,ok])
+			if not ok:
+				printerr("FAIL construction cycle ",events)
+				quit(2)
+				return
 		if burst and current - since >= 1000000:
 			burst = false
 			# One controlled pulse. All subsequent spawns use the director.
@@ -280,8 +327,13 @@ func _measure() -> void:
 	for id in per_mount:
 		per_mount[id] -= installed.get(id, 0)
 	var frame_count := times.size()
+	for event in events:
+		var frame: int = event[1]
+		event.append(times[frame])
 	times.sort()
 	var result := _summary(times, total, metrics/frame_count)
+	if work:
+		result["events"] = events
 	result.merge({"shots":shots, "per_mount":per_mount, "seed":key, "run":run_index, "samples":samples,
 		"ticks":Engine.get_physics_frames()-ticks, "start":before, "end":_state(),
 		"warmup":warmup, "args":Array(args), "display":str(root.size), "gpu_buffers":game.daylight.render_sample.last,
@@ -371,6 +423,88 @@ func _shelter() -> void:
 			printerr("FAIL shelter ",inside)
 		await _capture("shelter" if inside else "outside")
 
+func _set_binoculars(player: AsterPlayer, magnification := 4) -> void:
+	# Use the same angle on both packs, independently of the equip state.
+	player.set_tool(AsterPlayer.BINOCULAR_SLOT)
+	player._binocular_step = AsterPlayer.BINOCULAR_ZOOMS.find(magnification)
+	assert(player._binocular_step >= 0)
+	player._update_binocular_fov()
+
+func _binocular_cycle() -> void:
+	var player: AsterPlayer = game.player
+	player.set_physics_process(false)
+	player.global_position = Vector3(0, AsterTerrain.surface_height(0, 61) + .08, 61)
+	player.rotation.y = PI
+	player.eye.rotation.x = .082
+	for index in AsterPlayer.BINOCULAR_ZOOMS.size():
+		var zoom: int = AsterPlayer.BINOCULAR_ZOOMS[index]
+		_set_binoculars(player, zoom)
+		await create_timer(.30).timeout
+		var ratio := tan(deg_to_rad(game.balance.hip_fov * .5)) / tan(deg_to_rad(player.eye.fov * .5))
+		if not is_equal_approx(ratio, float(zoom)) or game.hud._binocular_mask.visible != (zoom > 1):
+			printerr("FAIL binoculars ", zoom)
+		print("ASTER OPTICS ", zoom, " ", player.eye.fov, " ", game.hud._weapon.text)
+		await _capture("optics-%d" % zoom)
+
+func _scale_gallery() -> void:
+	# Time the same frozen encounter for every scaler. Capture images outside the window.
+	var player: AsterPlayer = game.player
+	var position := player.global_position
+	var rotation := player.rotation
+	var tilt := player.eye.rotation
+	var folder := directory
+	game.hud.hide()
+	var selected := int(option("--only-scale","0"))
+	for scale in [100,90,85,80,75,70]:
+		if selected != 0 and scale != selected:
+			continue
+		var modes := AsterGraphics.upscalers(scale)
+		for mode in [0,4,5,2,3]:
+			if mode not in modes:
+				continue
+			directory = folder.path_join("%d-%d" % [scale,mode])
+			DirAccess.make_dir_recursive_absolute(directory)
+			AsterSettings.graphics_overrides = AsterGraphics.valid_overrides({&"scale":scale, &"upscale":mode})
+			game.apply_graphics()
+			player.set_tool(1)
+			player.global_position = position
+			player.rotation = rotation
+			player.eye.rotation = tilt
+			for i in 32:
+				await RenderingServer.frame_post_draw
+			var buffers: Dictionary = game.daylight.render_sample.last
+			print("ASTER SCALE ",scale," ",mode," ",buffers)
+			if buffers.upscale != mode or buffers.internal != Vector2i(3440*scale/100,1440*scale/100):
+				printerr("FAIL unexpected internal buffers ",buffers)
+				return
+			var times := PackedFloat64Array()
+			var counts := Vector3.ZERO
+			var start := Time.get_ticks_usec()
+			var before := start
+			for i in 120:
+				await RenderingServer.frame_post_draw
+				var now := Time.get_ticks_usec()
+				times.append((now-before)/1000.0)
+				counts += _render_counts()
+				before = now
+			times.sort()
+			var stats := _summary(times,(before-start)/1e6,counts/times.size())
+			stats.merge({"scale":scale, "mode":mode, "active":game.assault.enemies.size(),
+				"internal":str(buffers.internal), "viewport":str(buffers.viewport), "aa":buffers.aa})
+			print("ASTER STILL SCALE ",JSON.stringify(stats))
+			await _capture("assault")
+			player.global_position = Vector3(0, AsterTerrain.surface_height(0,61)+.08, 61)
+			player.eye.rotation.x = .035
+			for i in 32:
+				player.rotation.y = PI - .31 + i*.01
+				await RenderingServer.frame_post_draw
+				if i in [19,20]:
+					await _capture("pan-%d" % i)
+			_set_binoculars(player)
+			for i in 32:
+				await RenderingServer.frame_post_draw
+			await _capture("zoom")
+
 func _sweep() -> void:
 	# Captures are deliberately taken outside the timing window.
 	var player: AsterPlayer = game.player
@@ -385,7 +519,7 @@ func _sweep() -> void:
 		await RenderingServer.frame_post_draw
 		if i in [24,26,63]:
 			await _capture("pan-%d" % i)
-	player.set_tool(AsterPlayer.BINOCULAR_SLOT)
+	_set_binoculars(player)
 	await create_timer(.5).timeout
 	await _capture("zoom")
 
@@ -668,4 +802,38 @@ func _gallery() -> void:
 			await RenderingServer.frame_post_draw
 		await _capture("kind-%d" % bug.kind)
 		bug.hide()
+	if "--full-gallery" in args:
+		for actor: AsterBug in game.assault.enemies:
+			actor.show()
+		view.fov = 64
+		view.position = Vector3(1,11,39)
+		view.look_at(Vector3(0,7,9))
+		await _capture("base")
+		for i in 5:
+			var mount: Node3D
+			if i == 4:
+				mount = game.dreadnoughts[0]
+			else:
+				for unit: AsterTurret in game.turrets:
+					if unit.tuning.type == i:
+						mount = unit
+						break
+			view.position = mount.global_position + Vector3(2.6,2.1,2.5) * (2.7 if i == 4 else 1.0)
+			view.look_at(mount.global_position + Vector3.UP * (1.3 if i == 4 else .9))
+			await _capture("upgrade-%d" % (i+1))
+		view.position = Vector3(1,4,30)
+		view.look_at(Vector3(0,2,43))
+		game.effects._blast_rng.seed = 723
+		game.effects._blast_at(Vector3(0,.35,43),Vector3.UP,3.0,true)
+		var blast = game.effects._blasts[0]
+		for age in [.05,.18,.3,1.8,4.7]:
+			blast.age = age
+			game.effects._update_blast(blast,view)
+			await _capture("impact-%d" % roundi(age*100))
+		view.position = Vector3(0,12,31)
+		for index in 32:
+			view.rotation = Vector3(-.2,index*TAU/32,0)
+			await RenderingServer.frame_post_draw
+			if index % 4 == 0:
+				await _capture("turn-%02d" % index)
 	view.queue_free()

@@ -11,9 +11,11 @@ const JAWS := [
 	Vector3(.104, .407, -.573), Vector3(.222, .464, -1.027),
 	Vector3(.209, .331, -1.04), Vector3(.146, .396, -.776), Vector3(.315, .585, -1.43),
 ]
+const SHELLS := [&"Body", &"Sting", &"Tail", &"Quills", &"Scoop"]
 const ORGAN_SOURCE := &"legacy_organ_bounds"
 
 static var _cache: Dictionary[int, Dictionary] = {}
+static var _inside: Dictionary[int, StandardMaterial3D] = {}
 static var _membrane_finish: StandardMaterial3D
 
 # Schedule each family once, ahead of the first possible encounter.
@@ -42,6 +44,7 @@ static func _load_parts(kind: int) -> Dictionary:
 		source = load(DIRECTORY.path_join(FAMILIES[kind] + ".glb")) as PackedScene
 	var assembly := source.instantiate()
 	var meshes := {}
+	var shell: StandardMaterial3D
 	for member: MeshInstance3D in assembly.find_children("*", "MeshInstance3D", true, false):
 		var name := String(member.name).trim_suffix("Mesh")
 		meshes[StringName(name)] = member.mesh
@@ -60,8 +63,19 @@ static func _load_parts(kind: int) -> Dictionary:
 			member.mesh.surface_set_material(0, _membrane_finish)
 		else:
 			finish.metallic_specular = .35
+			# Only closed, non-mirrored shells. Limbs, membranes and jaws
+			# retain the imported two-sided finish, including negative scales.
+			if StringName(name) in SHELLS:
+				if shell == null:
+					_inside[kind] = finish
+					shell = finish.duplicate() as StandardMaterial3D
+					shell.cull_mode = BaseMaterial3D.CULL_BACK
+				member.mesh.surface_set_material(0,shell)
 	assembly.free()
 	return meshes
+
+static func inside_finish(kind: int) -> StandardMaterial3D:
+	return _inside[kind]
 
 static func attach(kind: int, parent: Node3D, module: StringName, node_name: StringName,
 		position := Vector3.ZERO, size := Vector3.ONE, casts_shadow := true,
@@ -75,6 +89,8 @@ static func attach(kind: int, parent: Node3D, module: StringName, node_name: Str
 	part.scale = size
 	if not casts_shadow:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif module in SHELLS:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	if legacy != &"":
 		part.set_meta(ORGAN_SOURCE, legacy)
 	parent.add_child(part)

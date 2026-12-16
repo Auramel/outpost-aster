@@ -97,7 +97,7 @@ func _card_layout() -> void:
 	for rank in range(2, 6):
 		t1.apply_upgrade(Path.RATE)
 		panel.refresh()
-		await create_timer(.30).timeout
+		await _rank_frame()
 		_check(rate._rank.value == "%d/5" % rank and is_equal_approx(rate._rank.fraction, rank / 5.0),
 			"the ring shows completed T-1 level %d of 5" % rank)
 	_check(rate.size == size and rate.button.size == button_size and rate.button.position == button_position and rate.button.disabled
@@ -106,7 +106,7 @@ func _card_layout() -> void:
 	_click(technology.button)
 	t1.advance_upgrades(100.0)
 	panel.refresh()
-	await create_timer(.30).timeout
+	await _rank_frame()
 	_check(technology._rank.value == "1/1" and technology._rank.fraction == 1.0 and technology.button.disabled,
 		"completed technology shows the full ring and its purchased state")
 	await _capture("03-maksimum-i-tehnologiya")
@@ -125,7 +125,7 @@ func _card_layout() -> void:
 	for rank in [1, 2]:
 		bulba.apply_upgrade(salvo.index)
 		panel.refresh()
-		await create_timer(.30).timeout
+		await _rank_frame()
 		_check(salvo._rank.value == "%d/2" % rank and is_equal_approx(salvo._rank.fraction, rank * .50),
 			"Bulba shows completed level %d of 2" % rank)
 	await _capture("04-t4-dva-urovnya")
@@ -305,6 +305,16 @@ func _click(button: Button) -> void:
 		event.pressed = down
 		Input.parse_input_event(event)
 		Input.flush_buffered_events()
+
+# SceneTree timers run before the last tween step of this frame.
+# Check the actual drawn value, without allowing an extra animation frame.
+func _rank_frame() -> void:
+	await create_timer(.30).timeout
+	if DisplayServer.get_name() == "headless":
+		return
+	var frame := Engine.get_process_frames()
+	await RenderingServer.frame_post_draw
+	_check(Engine.get_process_frames() == frame, "rank sampled in the timer frame")
 
 func _settle() -> void:
 	for frame in range(4):

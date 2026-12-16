@@ -1,10 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never, blend_mix;
 
-uniform float fade : hint_range(0.0, 1.0) = 1.0;
-uniform bool scorched = false;
-uniform float heat : hint_range(0.0, 1.0) = 0.0;
-uniform float variation = 0.0;
+instance uniform float fade : hint_range(0.0, 1.0) = 1.0;
+instance uniform bool scorched = false;
+instance uniform float heat : hint_range(0.0, 1.0) = 0.0;
+instance uniform float variation = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);

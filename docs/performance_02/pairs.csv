@@ -1,0 +1,47 @@
+scene,attempt,comparable,exclude,fps_a,fps_b
+base,1,True,,23.372212,23.426739
+bridge,1,False,shots mounts_firing T1 T2,22.337126,23.41175
+bridge,2,False,shots T1,22.278806,23.499775
+bridge,3,False,T2 T3,22.272742,23.353864
+control-bridge,1,False,shots T1 T2,21.961068,23.555316
+control-bridge,2,False,shots T1 T2,22.311689,23.399652
+control-bridge,3,False,T2,22.258368,23.461658
+control-dark,1,False,shots mounts_firing T1 T3,23.231408,23.70142
+control-dark,2,True,,23.402861,23.942733
+control-dark,3,False,shots mounts_firing T1 T3,23.384837,24.118524
+control-fleet,1,True,,19.697682,20.182722
+control-fleet,2,False,T2,19.892278,19.734327
+control-fleet,3,False,shots T1,20.386545,20.784375
+control-light,1,True,,18.688259,19.186883
+control-light,2,False,shots T1 T3,18.389647,19.560838
+control-light,3,True,,19.35835,19.654876
+dark,1,False,T2 T3,23.324951,24.161153
+dark,2,False,shots mounts_firing T1,23.453208,23.923128
+dark,3,False,shots mounts_firing T1,22.784328,23.999653
+empty,1,True,,22.749289,22.822512
+fixed,1,True,,18.059568,18.388961
+fixed,2,True,,18.100472,18.50414
+fixed,3,True,,18.080078,18.318973
+fleet,1,False,shots mounts_firing T1 T2,20.090702,20.48068
+fleet,2,False,shots T1,18.499769,20.496357
+fleet,3,False,engineers,20.218277,20.206836
+light,1,False,shots mounts_firing T1,19.43249,19.580403
+light,2,False,shots mounts_firing T1,18.608288,19.772011
+light,3,False,shots T1,19.441714,19.586846
+peak,1,True,,19.041165,19.519111
+peak,2,True,,18.993212,19.628571
+peak,3,True,,19.008547,19.432146
+start,1,True,,26.410919,26.532582
+still,1,True,,17.819738,18.181386
+still-bridge,1,True,,21.774379,23.35718
+still-bridge,2,True,,21.661977,23.417879
+still-bridge,3,True,,21.68687,23.435644
+still-zoom,1,True,,20.546528,20.850094
+still-zoom,2,True,,20.574956,20.883738
+still-zoom,3,True,,20.550642,20.942863
+supply,1,False,shots T1 T2,21.255509,21.70394
+works,1,True,,22.635956,22.755844
+zoom,1,True,,20.373744,18.865623
+zoom,2,False,T2,19.230726,20.480504
+zoom,3,True,,19.275617,19.491304
+zoom,4,False,T2,18.773427,20.49695

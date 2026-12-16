@@ -43,7 +43,7 @@ var _pending_scorches: Array[Vector4] = []
 var _next_blast := 0
 var _fumes: Array[Fume] = []
 var _next_fume := 0
-static var _fume_texture: ImageTexture
+var _residue := ShaderMaterial.new()
 static var _flash_texture: ImageTexture
 static var _jet_texture: ImageTexture
 static var _rifle_flash_mesh: ArrayMesh
@@ -76,11 +76,11 @@ func _ready() -> void:
 		_gun_lights.append(flare)
 		_gun_light_left.append(0.0)
 
-	if _fume_texture == null:
-		_fume_texture = AsterBattleDust._make_texture()
+	_residue.shader = KAMIKAZE_RESIDUE
+	var mask := AsterBattleDust.puff_texture()
 	for slot in range(FUME_COUNT):
 		var sprite := Sprite3D.new()
-		sprite.texture = _fume_texture
+		sprite.texture = mask
 		sprite.pixel_size = 1.0 / sprite.texture.get_width()
 		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -556,27 +556,25 @@ func _ground_residue(point: Vector3, radius: float, scorch := false) -> void:
 	var stain := MeshInstance3D.new()
 	stain.mesh = mesh
 	stain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var material := ShaderMaterial.new()
-	material.shader = KAMIKAZE_RESIDUE
-	stain.material_override = material
+	stain.material_override = _residue
 	add_child(stain)
 	var fade := stain.create_tween()
 	if scorch:
 		if _scorches.size() >= SCORCH_LIMIT:
 			_scorches.pop_front().queue_free()
 		_scorches.append(stain)
-		material.set_shader_parameter(&"scorched", true)
-		material.set_shader_parameter(&"variation", randf())
-		material.set_shader_parameter(&"heat", 1.0)
-		material.set_shader_parameter(&"fade", 1.0)
-		fade.tween_method(func(value: float) -> void: material.set_shader_parameter(&"heat", value), 1.0, 0.0, 2.3)
+		stain.set_instance_shader_parameter(&"scorched", true)
+		stain.set_instance_shader_parameter(&"variation", randf())
+		stain.set_instance_shader_parameter(&"heat", 1.0)
+		stain.set_instance_shader_parameter(&"fade", 1.0)
+		fade.tween_method(func(value: float) -> void: stain.set_instance_shader_parameter(&"heat", value), 1.0, 0.0, 2.3)
 		fade.tween_interval(9.7)
-		fade.tween_method(func(value: float) -> void: material.set_shader_parameter(&"fade", value), 1.0, 0.0, 5.0)
+		fade.tween_method(func(value: float) -> void: stain.set_instance_shader_parameter(&"fade", value), 1.0, 0.0, 5.0)
 		fade.tween_callback(func() -> void:
 			_scorches.erase(stain)
 			stain.queue_free())
 	else:
-		fade.tween_method(func(value: float) -> void: material.set_shader_parameter(&"fade", value), 1.0, 0.0, 2.0).set_delay(4.3)
+		fade.tween_method(func(value: float) -> void: stain.set_instance_shader_parameter(&"fade", value), 1.0, 0.0, 2.0).set_delay(4.3)
 		fade.tween_callback(stain.queue_free)
 
 func impact(point: Vector3, normal: Vector3) -> void:

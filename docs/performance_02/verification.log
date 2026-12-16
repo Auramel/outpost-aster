@@ -1,0 +1,402 @@
+[old-A]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ASTER THREAT ground=0.30432757207111 empty=0.3325881739714 breach=0.37298407177994 restored=0.34176326524399 air=0.4042545381737
+FAIL the command deck keeps its original collision plane and the warehouse uses the new model
+ASTER REVISION checks=52 failures=1
+WARNING: 11 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 5 resources still in use at exit (run with --verbose for details).
+
+[deck-A]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ASTER THREAT ground=0.30432757207111 empty=0.3325881739714 breach=0.37298407177994 restored=0.34176326524399 air=0.4042545381737
+ASTER REVISION checks=73 failures=0
+WARNING: 11 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 5 resources still in use at exit (run with --verbose for details).
+
+[deck-B]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ASTER THREAT ground=0.30432757207111 empty=0.3325881739714 breach=0.37298407177994 restored=0.34176326524399 air=0.4042545381737
+ASTER REVISION checks=73 failures=0
+WARNING: 11 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 5 resources still in use at exit (run with --verbose for details).
+
+[observe-A]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+ASTER RANK {"before":0.499977231025696,"draw_frame":294,"drawn":0.5,"label":"1/2","level":1,"timer_frame":294,"tween_at_draw":0.315,"tween_at_timer":0.27}
+ASTER RANK {"before":0.999977231025696,"draw_frame":301,"drawn":1.0,"label":"2/2","level":2,"timer_frame":301,"tween_at_draw":0.315,"tween_at_timer":0.27}
+ASTER REVISION 02 checks=83 failures=0
+
+[observe-B]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+FAIL the ring shows completed T-1 level 2 of 5
+ASTER RANK {"before":0.499817788600922,"draw_frame":287,"drawn":0.5,"label":"1/2","level":1,"timer_frame":287,"tween_at_draw":0.303333333333333,"tween_at_timer":0.26}
+ASTER RANK {"before":0.999817788600922,"draw_frame":294,"drawn":1.0,"label":"2/2","level":2,"timer_frame":294,"tween_at_draw":0.303333333333333,"tween_at_timer":0.26}
+ASTER REVISION 02 checks=83 failures=1
+
+[checks/performance_contract]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+POSE [304607087, 3231532377, 790558256, 2584564558, 3682575984, 231194309, 2138402117, 3270430737, 2867979301] STEERING 1512795185
+ASTER POSE CHECKS OK
+
+[retry/smoke]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ASTER CHECKS 595/595
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+WARNING: 5 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+
+[retry/smoke-A]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ASTER CHECKS 595/595
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+
+[retry/smoke-B]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ASTER CHECKS 595/595
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+
+[checks/red_canyon_defenses]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+R4 start [10, 3, 4, 4, 2] installed 3
+R4 built 23 pending 0
+R4 resupplied 21
+R4 restored both wall tiers
+R4 start [10, 3, 4, 4, 2] installed 3
+R4 defenses checks=330 failures=0
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+
+[checks/special_beetles]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ASTER SPECIAL BEETLES failures=0
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+
+[check-rank/revision_02-hd]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+ASTER REVISION 02 checks=90 failures=0
+
+[check-rank/revision_02-uw]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+ASTER REVISION 02 checks=90 failures=0
+
+[optics-hd]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+ASTER OPTICS 1 79.0 05  /  БИНОКЛЬ
+ASTER OPTICS 2 44.7997970581055 05  /  БИНОКЛЬ  ×2
+ASTER OPTICS 4 23.2894458770752 05  /  БИНОКЛЬ  ×4
+ASTER OPTICS 8 11.7662229537964 05  /  БИНОКЛЬ  ×8
+ASTER OPTICS 16 5.89865922927856 05  /  БИНОКЛЬ  ×16
+
+[optics-uw]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+ASTER DISPLAY mode=4 size=(3440, 1440) screen=(3440, 1440)
+ASTER GPU BUFFERS { "viewport": (3440, 1440), "internal": (3440, 1440), "upscale": 0, "aa": 6 }
+ASTER OPTICS 1 79.0 05  /  БИНОКЛЬ
+ASTER OPTICS 2 44.7997970581055 05  /  БИНОКЛЬ  ×2
+ASTER OPTICS 4 23.2894458770752 05  /  БИНОКЛЬ  ×4
+ASTER OPTICS 8 11.7662229537964 05  /  БИНОКЛЬ  ×8
+ASTER OPTICS 16 5.89865922927856 05  /  БИНОКЛЬ  ×16
+
+[checks-final/smoke]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ASTER CHECKS 612/612
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+WARNING: 5 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+
+[checks-final/smoke-B]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ASTER CHECKS 612/612
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/dummy/storage/material_storage.cpp:264)
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+
+[standalone]
+WARNING: 21 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+Project FPS: 86 (11.62 mspf)
+Project FPS: 112 (8.92 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+Project FPS: 145 (6.89 mspf)
+
+[standalone-final]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+Project FPS: 103 (9.70 mspf)
+Project FPS: 103 (9.70 mspf)
+Project FPS: 103 (9.70 mspf)
+Project FPS: 102 (9.80 mspf)
+Project FPS: 103 (9.70 mspf)
+Project FPS: 103 (9.70 mspf)
+Project FPS: 103 (9.70 mspf)
+Project FPS: 102 (9.80 mspf)
+Project FPS: 100 (10.00 mspf)
+Project FPS: 97 (10.30 mspf)
+Project FPS: 88 (11.36 mspf)
+Project FPS: 88 (11.36 mspf)
+Project FPS: 88 (11.36 mspf)
+Project FPS: 87 (11.49 mspf)
+Project FPS: 84 (11.90 mspf)
+Project FPS: 76 (13.15 mspf)
+Project FPS: 78 (12.82 mspf)
+Project FPS: 77 (12.98 mspf)
+Project FPS: 76 (13.15 mspf)
+Project FPS: 77 (12.98 mspf)
+Project FPS: 76 (13.15 mspf)
+Project FPS: 73 (13.69 mspf)
+Project FPS: 81 (12.34 mspf)
+Project FPS: 122 (8.19 mspf)
+Project FPS: 123 (8.13 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 134 (7.46 mspf)
+Project FPS: 130 (7.69 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 144 (6.94 mspf)
+Project FPS: 143 (6.99 mspf)
+Project FPS: 127 (7.87 mspf)
+Project FPS: 28 (35.71 mspf)
+Project FPS: 12 (83.33 mspf)
+Project FPS: 22 (45.45 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 22 (45.45 mspf)
+Project FPS: 22 (45.45 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 23 (43.47 mspf)
+Project FPS: 22 (45.45 mspf)
+Project FPS: 22 (45.45 mspf)
+Project FPS: 22 (45.45 mspf)
+Project FPS: 23 (43.47 mspf)
+Project FPS: 23 (43.47 mspf)
+Project FPS: 23 (43.47 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 23 (43.47 mspf)
+Project FPS: 23 (43.47 mspf)
+Project FPS: 22 (45.45 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 23 (43.47 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 22 (45.45 mspf)
+Project FPS: 23 (43.47 mspf)
+Project FPS: 23 (43.47 mspf)
+Project FPSWARNING: 213 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+Project FPS: 25 (40.00 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 24 (41.66 mspf)
+Project FPS: 26 (38.46 mspf)
+Project FPS: 26 (38.46 mspf)
+Project FPS: 27 (37.03 mspf)
+Project FPS: 25 (40.00 mspf)
+Project FPS: 26 (38.46 mspf)
+Project FPS: 27 (37.03 mspf)
+Project FPS: 26 (38.46 mspf)
+Project FPS: 26 (38.46 mspf)

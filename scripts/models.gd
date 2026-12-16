@@ -72,6 +72,7 @@ const PARTS := {
 	&"carbine_magwell": "res://assets/art/models/priority_1/aster_carbine_magwell.glb",
 	&"carbine_support": "res://assets/art/models/priority_1/aster_carbine_support.glb",
 	&"carbine_grip": "res://assets/art/models/priority_1/aster_carbine_grip.glb",
+	&"binoculars": "res://assets/art/models/aster_binoculars.glb",
 	&"repair": "res://assets/art/models/field_repair_tool.glb",
 	&"repair_power": "res://assets/art/models/field_repair_power.glb",
 	&"repair_focus": "res://assets/art/models/field_repair_focus.glb",
@@ -203,6 +204,7 @@ const PARTS := {
 
 static var _part_bounds: Dictionary[StringName,AABB] = {}
 static var _meshes: Dictionary = {}
+static var _parts: Dictionary[StringName, ArrayMesh] = {}
 static var _finishes: Dictionary = {}
 static var _perimeter_meshes: Dictionary[ArrayMesh, ArrayMesh] = {}
 static var _perimeter_finishes: Dictionary[StringName, StandardMaterial3D] = {}
@@ -327,8 +329,32 @@ static func _perimeter_finish(base: StandardMaterial3D) -> StandardMaterial3D:
 	_perimeter_finishes[name] = finish
 	return _with_contact_occlusion(finish, base)
 
+# The first shooter can release a whole volley in one physics step. Read
+# the mesh and the four lazy DunePlateEdge maps during scene preparation.
+static func request_quill() -> Array[String]:
+	var requests: Array[String] = []
+	if _parts.has(&"bug_quill"):
+		return requests
+	for path: String in [PARTS[&"bug_quill"], "res://assets/art/materials/dune_chitin.png",
+			"res://assets/art/materials/dune_chitin_normal.png", "res://assets/art/materials/dune_siege_roughness.png",
+			"res://assets/art/materials/dune_siege_occlusion.png"]:
+		if ResourceLoader.load_threaded_request(path) == OK:
+			requests.append(path)
+	return requests
+
+static func finish_quill(requests: Array[String]) -> void:
+	if requests.is_empty():
+		return
+	var ready: Array[Resource] = []
+	for path in requests:
+		ready.append(ResourceLoader.load_threaded_get(path))
+	# Keep the entire batch alive until _finish has bound the textures.
+	_get_mesh(&"bug_quill")
+
 static func _get_mesh(part: StringName) -> ArrayMesh:
-	return mesh_from_scene(load(PARTS[part]) as PackedScene)
+	if not _parts.has(part):
+		_parts[part] = mesh_from_scene(load(PARTS[part]) as PackedScene)
+	return _parts[part]
 
 static func mesh_from_scene(source: PackedScene) -> ArrayMesh:
 	if not _meshes.has(source):

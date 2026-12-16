@@ -1,0 +1,3 @@
+case,pack,status,errors,process_peak_mib,args,complete,menu_ms,engine_ms,window,seconds,matches,peak_enemies,storms,far_z,master_db,restart,objectdb_at_exit,reported_RefCounted,reported_AudioStreamPlaybackWAV,reported_AudioStreamWAV
+session-A,A.pck,0,0,949.58,--automated --soak 5,1,519,2813,"(3440, 1440)",5.034536,2,10,0,670,-27.649471282959,true,29,,,
+session-B,Форпост Астер.pck,0,0,1010.17,--automated --soak 1800,1,527,2812,"(3440, 1440)",1800.03796999999,4,120,5,670,-14.0596342086792,true,30,,,

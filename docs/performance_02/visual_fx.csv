@@ -1,0 +1,15 @@
+format,name,mean_abs_8bit,percent_pixels_gt8,percent_pixels_gt32,max_channel_delta,changed_pixels,pixels,psnr_db,width,height
+HD,hd/ashes.png,0.0,0.0,0.0,0,0,2073600,inf,1920,1080
+HD,hd/blast-18.png,0.0,0.0,0.0,0,0,2073600,inf,1920,1080
+HD,hd/blast-180.png,0.0,0.0,0.0,0,0,2073600,inf,1920,1080
+HD,hd/blast-30.png,0.0,0.0,0.0,0,0,2073600,inf,1920,1080
+HD,hd/blast-470.png,0.0,0.0,0.0,0,0,2073600,inf,1920,1080
+HD,hd/blast-5.png,0.0,0.0,0.0,0,0,2073600,inf,1920,1080
+HD,hd/hit.png,0.0,0.0,0.0,0,0,2073600,inf,1920,1080
+UW,uw/ashes.png,0.0,0.0,0.0,0,0,4953600,inf,3440,1440
+UW,uw/blast-18.png,0.0,0.0,0.0,0,0,4953600,inf,3440,1440
+UW,uw/blast-180.png,0.0,0.0,0.0,0,0,4953600,inf,3440,1440
+UW,uw/blast-30.png,0.0,0.0,0.0,0,0,4953600,inf,3440,1440
+UW,uw/blast-470.png,0.0,0.0,0.0,0,0,4953600,inf,3440,1440
+UW,uw/blast-5.png,0.0,0.0,0.0,0,0,4953600,inf,3440,1440
+UW,uw/hit.png,0.0,0.0,0.0,0,0,4953600,inf,3440,1440

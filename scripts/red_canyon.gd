@@ -70,6 +70,10 @@ static func _chunk(parent: Node3D, scene: PackedScene, title: String) -> void:
 	for node in chunk.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		_apply_authored_colors(mesh.mesh)
+		# The low-resolution occlusion buffer can reject distant silhouettes
+		# at grazing angles. Keep normal frustum and LOD tests on the skyline.
+		var bounds := mesh.global_transform * mesh.get_aabb()
+		mesh.ignore_occlusion_culling = title == "Scree" or bounds.end.z >= 500.0
 		if title != "Cliffs":
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if title == "Ground":

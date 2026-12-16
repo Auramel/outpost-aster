@@ -1,0 +1,27 @@
+case,pack,status,errors,process_peak_mib,args,call_ms,event,max_ms
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.234,order1,34.897
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,27.646,T1,40.129
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.251,order2,33.623
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,6.448,T2,34.412
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.22,order3,33.695
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,6.557,T3,34.32
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.209,order4,34.009
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,7.264,T4,34.118
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.125,order5,33.438
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,5.399,T5,34.851
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.116,rocket,35.369
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.277,barrage,37.928
+first-A1,A.pck,0,0,926.3,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,1.574,kamikaze,36.225
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.234,order1,35.763
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,25.753,T1,39.828
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.264,order2,34.494
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,3.152,T2,35.928
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.221,order3,34.867
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,1.816,T3,35.349
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.229,order4,33.872
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,2.989,T4,35.14
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.176,order5,33.25
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,1.92,T5,33.523
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.183,rocket,35.107
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,0.277,barrage,38.039
+first-B1,Форпост Астер.pck,0,0,935.84,--automated --graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 1 --empty --first-use --assembly,1.707,kamikaze,36.655
