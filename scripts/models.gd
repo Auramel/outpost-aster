@@ -17,29 +17,51 @@ const POLYMER_ROUGHNESS := preload("res://assets/art/materials/polymer_roughness
 const ARMORY := preload("res://assets/art/materials/armory.jpg")
 const ARMORY_NORMAL := preload("res://assets/art/materials/armory_normal.png")
 const ARMORY_ROUGHNESS := preload("res://assets/art/materials/armory_roughness.png")
-const CHITIN := preload("res://assets/art/materials/dune_chitin.png")
-const CHITIN_NORMAL := preload("res://assets/art/materials/dune_chitin_normal.png")
-const SIEGE_ROUGHNESS := preload("res://assets/art/materials/dune_siege_roughness.png")
-const SIEGE_OCCLUSION := preload("res://assets/art/materials/dune_siege_occlusion.png")
-const WING := preload("res://assets/art/materials/dune_wing.png")
-const CANYON_GRAVEL := preload("res://assets/art/materials/canyon_gravel.jpg")
-const CANYON_GRAVEL_NORMAL := preload("res://assets/art/materials/canyon_gravel_normal.png")
-const CANYON_GRAVEL_ROUGHNESS := preload("res://assets/art/materials/canyon_gravel_roughness.png")
-const CANYON_ROCK := preload("res://assets/art/materials/canyon_sandstone.jpg")
-const CANYON_ROCK_NORMAL := preload("res://assets/art/materials/canyon_sandstone_normal.png")
-const CANYON_ROCK_ROUGHNESS := preload("res://assets/art/materials/canyon_sandstone_roughness.png")
-const CANYON_CONCRETE := preload("res://assets/art/materials/canyon_bunker.jpg")
-const CANYON_CONCRETE_NORMAL := preload("res://assets/art/materials/canyon_bunker_normal.png")
-const CANYON_CONCRETE_ROUGHNESS := preload("res://assets/art/materials/canyon_bunker_roughness.png")
+# Imported R5 and fauna meshes carry their own maps. Resolve legacy finishes
+# only when requested. A material that uses one keeps the texture alive.
+static var CHITIN: Texture2D:
+	get: return load("res://assets/art/materials/dune_chitin.png") as Texture2D
+static var CHITIN_NORMAL: Texture2D:
+	get: return load("res://assets/art/materials/dune_chitin_normal.png") as Texture2D
+static var SIEGE_ROUGHNESS: Texture2D:
+	get: return load("res://assets/art/materials/dune_siege_roughness.png") as Texture2D
+static var SIEGE_OCCLUSION: Texture2D:
+	get: return load("res://assets/art/materials/dune_siege_occlusion.png") as Texture2D
+static var WING: Texture2D:
+	get: return load("res://assets/art/materials/dune_wing.png") as Texture2D
+static var CANYON_GRAVEL: Texture2D:
+	get: return load("res://assets/art/materials/canyon_gravel.jpg") as Texture2D
+static var CANYON_GRAVEL_NORMAL: Texture2D:
+	get: return load("res://assets/art/materials/canyon_gravel_normal.png") as Texture2D
+static var CANYON_GRAVEL_ROUGHNESS: Texture2D:
+	get: return load("res://assets/art/materials/canyon_gravel_roughness.png") as Texture2D
+static var CANYON_ROCK: Texture2D:
+	get: return load("res://assets/art/materials/canyon_sandstone.jpg") as Texture2D
+static var CANYON_ROCK_NORMAL: Texture2D:
+	get: return load("res://assets/art/materials/canyon_sandstone_normal.png") as Texture2D
+static var CANYON_ROCK_ROUGHNESS: Texture2D:
+	get: return load("res://assets/art/materials/canyon_sandstone_roughness.png") as Texture2D
+static var CANYON_CONCRETE: Texture2D:
+	get: return load("res://assets/art/materials/canyon_bunker.jpg") as Texture2D
+static var CANYON_CONCRETE_NORMAL: Texture2D:
+	get: return load("res://assets/art/materials/canyon_bunker_normal.png") as Texture2D
+static var CANYON_CONCRETE_ROUGHNESS: Texture2D:
+	get: return load("res://assets/art/materials/canyon_bunker_roughness.png") as Texture2D
 const CANYON_ARMOR := preload("res://assets/art/materials/canyon_armor.jpg")
 const CANYON_ARMOR_NORMAL := preload("res://assets/art/materials/canyon_armor_normal.png")
 const CANYON_ARMOR_ROUGHNESS := preload("res://assets/art/materials/canyon_armor_roughness.png")
-const WALL_CONCRETE := preload("res://assets/art/materials/fortification/concrete_wall_007_diff_2k.jpg")
-const WALL_CONCRETE_NORMAL := preload("res://assets/art/materials/fortification/concrete_wall_007_nor_gl_2k.jpg")
-const WALL_CONCRETE_FINISH := preload("res://assets/art/materials/fortification/concrete_wall_007_arm_2k.jpg")
-const WALL_STEEL := preload("res://assets/art/materials/fortification/blue_metal_plate_diff_2k.jpg")
-const WALL_STEEL_NORMAL := preload("res://assets/art/materials/fortification/blue_metal_plate_nor_gl_2k.jpg")
-const WALL_STEEL_FINISH := preload("res://assets/art/materials/fortification/blue_metal_plate_arm_2k.jpg")
+static var WALL_CONCRETE: Texture2D:
+	get: return load("res://assets/art/materials/fortification/concrete_wall_007_diff_2k.jpg") as Texture2D
+static var WALL_CONCRETE_NORMAL: Texture2D:
+	get: return load("res://assets/art/materials/fortification/concrete_wall_007_nor_gl_2k.jpg") as Texture2D
+static var WALL_CONCRETE_FINISH: Texture2D:
+	get: return load("res://assets/art/materials/fortification/concrete_wall_007_arm_2k.jpg") as Texture2D
+static var WALL_STEEL: Texture2D:
+	get: return load("res://assets/art/materials/fortification/blue_metal_plate_diff_2k.jpg") as Texture2D
+static var WALL_STEEL_NORMAL: Texture2D:
+	get: return load("res://assets/art/materials/fortification/blue_metal_plate_nor_gl_2k.jpg") as Texture2D
+static var WALL_STEEL_FINISH: Texture2D:
+	get: return load("res://assets/art/materials/fortification/blue_metal_plate_arm_2k.jpg") as Texture2D
 const SKY := preload("res://assets/art/materials/day_panorama.jpg")
 const PARTS := {
 	&"canyon_horizon": "res://assets/art/models/canyon_horizon.glb",
@@ -179,6 +201,7 @@ const PARTS := {
 	&"scrub": "res://assets/art/models/ironleaf_scrub.glb",
 }
 
+static var _part_bounds: Dictionary[StringName,AABB] = {}
 static var _meshes: Dictionary = {}
 static var _finishes: Dictionary = {}
 static var _perimeter_meshes: Dictionary[ArrayMesh, ArrayMesh] = {}
@@ -199,7 +222,22 @@ static func attach(parent: Node3D, part: StringName, center := Vector3.ZERO, siz
 	return instance
 
 static func bounds(part: StringName) -> AABB:
-	return _get_mesh(part).get_aabb()
+	# Collision dimensions depend on the original mesh, not on its paint.
+	# Avoid holding earlier models and their texture sets for the entire game.
+	if not _part_bounds.has(part):
+		var source := load(PARTS[part]) as PackedScene
+		var state := source.get_state()
+		for i in state.get_node_count():
+			if state.get_node_type(i) != &"MeshInstance3D":
+				continue
+			for j in state.get_node_property_count(i):
+				if state.get_node_property_name(i,j) == &"mesh":
+					var mesh := state.get_node_property_value(i,j) as Mesh
+					_part_bounds[part] = mesh.get_aabb()
+					return _part_bounds[part]
+			break
+		_part_bounds[part] = mesh_from_scene(source).get_aabb()
+	return _part_bounds[part]
 
 static func scatter(parent: Node3D, part: StringName, placements: Array[Transform3D]) -> void:
 	var batch := MultiMesh.new()

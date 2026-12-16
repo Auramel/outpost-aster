@@ -22,6 +22,35 @@ const MODEL_PARTS := [
 ]
 const HEAD_HEIGHTS := [0.79, 0.97, 1.04, 0.97]
 const REST_ELEVATIONS := [0.0, 0.0, 15.0, 56.0]
+# Valid only between the projectile step and the end of one turret loop.
+# Building this lazily keeps idle ticks free and preserves roster order on ties.
+class TargetScan:
+	const DIRECT := 1
+	const AIR := 2
+	const ROCKET := 4
+
+	var prepared := false
+	var points := PackedVector3Array()
+	var masks := PackedByteArray()
+
+	func prepare(enemies: Array) -> void:
+		points.resize(enemies.size())
+		masks.resize(enemies.size())
+		for index in range(enemies.size()):
+			var enemy: AsterBug = enemies[index]
+			if not is_instance_valid(enemy) or enemy.hp <= 0.0:
+				masks[index] = 0
+				continue
+			var point := enemy.hit_point()
+			points[index] = point
+			var mask := DIRECT
+			if enemy.is_airborne():
+				mask |= AIR
+			elif point.z >= AsterTerrain.FRONT_APPROACH_Z and enemy.state != &"incoming":
+				mask |= ROCKET
+			masks[index] = mask
+		prepared = true
+
 var title: String
 var hp: float
 var max_hp: float
@@ -63,8 +92,8 @@ var _shot_timer := 0.0
 var _salvo_left := 0
 var _salvo_started := false
 var _salvo_aim := Vector3.ZERO
-var _tracking_exclusions: Array[RID] = []
-var _muzzle_exclusions: Array[RID] = []
+var _tracking_query := PhysicsRayQueryParameters3D.new()
+var _muzzle_query := PhysicsRayQueryParameters3D.new()
 var _fire_cover: CollisionObject3D
 var _target_box: CollisionObject3D
 
@@ -78,11 +107,13 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 	title = name_on_base
 	wall = base_wall
 	direct_ramp = via_ramp
+	var tracking_exclusions: Array[RID] = []
+	var muzzle_exclusions: Array[RID] = []
 	if is_instance_valid(wall):
 		wall.support = self
 		facing = wall.outward
 		if is_instance_valid(wall.turret_bay_cover):
-			_tracking_exclusions.append(wall.turret_bay_cover.get_rid())
+			tracking_exclusions.append(wall.turret_bay_cover.get_rid())
 	max_hp = site.fortified_health()
 	hp = max_hp
 	_game.fortification_tuning.upgraded.connect(_upgrade_fortification)
@@ -106,8 +137,8 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 		_barrels.append(AsterTurretMeshes.attach(_visual_carriage, Type.THRESHER, &"thresher_right"))
 		if is_instance_valid(wall) and wall.is_outwork:
 			_fire_cover = AsterArt.collider(self, Vector3(1.54, 1.18, 1.68), Vector3(0, .76, -.04), AsterArt.TURRET_FIRE_COVER)
-			_tracking_exclusions.append(_fire_cover.get_rid())
-			_muzzle_exclusions.append(_fire_cover.get_rid())
+			tracking_exclusions.append(_fire_cover.get_rid())
+			muzzle_exclusions.append(_fire_cover.get_rid())
 		_kit = AsterTurretKit.new()
 		_kit.setup(_head, _complete, _base_model, _visual_elevation, _barrels)
 		_damage_light = AsterTurretMeshes.attach(_head, Type.THRESHER, &"turret_damage_light")
@@ -160,6 +191,10 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 				_show_upgrade(path, rank)
 	AsterTurretMeshes.attach(_wreck, tuning.type, parts[4])
 	_wreck.hide()
+	_tracking_query.collision_mask = AsterArt.SOLID | AsterArt.TURRET_FIRE_COVER
+	_muzzle_query.collision_mask = _tracking_query.collision_mask
+	_tracking_query.exclude = tracking_exclusions
+	_muzzle_query.exclude = muzzle_exclusions
 	_refresh_visual()
 
 func _setup_visual_pivots(offset: Vector3) -> void:
@@ -283,12 +318,13 @@ func _refresh_visual() -> void:
 	elif _stinger_magazine != null:
 		_stinger_magazine.visible = has_box
 
-func tick(delta: float, enemies: Array) -> void:
+func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 	_shot_timer = maxf(-delta, _shot_timer - delta)
-	_kick = maxf(0.0, _kick - delta * 2.6)
-	_pose_recoil(_carriage, _kick)
-	if _visual_carriage != null:
-		_pose_recoil(_visual_carriage, _kick)
+	if _kick > 0.0:
+		_kick = maxf(0.0, _kick - delta * 2.6)
+		_pose_recoil(_carriage, _kick)
+		if _visual_carriage != null:
+			_pose_recoil(_visual_carriage, _kick)
 	for index in range(_barrels.size()):
 		var travel := _barrels[index].position.z
 		if travel > 0.0:
@@ -307,7 +343,7 @@ func tick(delta: float, enemies: Array) -> void:
 	_search -= delta
 	if _search <= 0.0:
 		_search = 0.15
-		target = _find_enemy(enemies, pivot)
+		target = _find_enemy(enemies, pivot, scan, detection)
 	if not is_instance_valid(target) or target.hp <= 0.0:
 		return
 	var current_hit: Vector3 = target.hit_point()
@@ -456,23 +492,34 @@ func _visual_muzzle(side: float) -> Vector3:
 	return STINGER_MUZZLE
 
 func _clear_shot_path(world: World3D, pivot: Vector3, tip: Vector3, point: Vector3) -> bool:
-	const COVER := AsterArt.SOLID | AsterArt.TURRET_FIRE_COVER
-	return (AsterArt.ray(world, pivot, tip, COVER, false, _tracking_exclusions).is_empty()
-		and AsterArt.ray(world, tip, point, COVER, false, _muzzle_exclusions).is_empty())
+	return (_unobstructed(world, _tracking_query, pivot, tip)
+		and _unobstructed(world, _muzzle_query, tip, point))
+
+func _unobstructed(world: World3D, query: PhysicsRayQueryParameters3D, start: Vector3, end: Vector3) -> bool:
+	query.from = start
+	query.to = end
+	return world.direct_space_state.intersect_ray(query).is_empty()
 
 func detection_range() -> float:
 	return _game.daylight.turret_detection_range(tuning.stat(Path.RANGE))
 
-func sees(point: Vector3) -> bool:
+func sees(point: Vector3, range_squared := -1.0) -> bool:
 	if hp <= 0.0 or rebuilding:
 		return false
+	if range_squared < 0.0:
+		range_squared = detection_range() ** 2
 	var origin := _head.global_position
-	return origin.distance_squared_to(point) <= detection_range() ** 2 \
-		and AsterArt.ray(get_world_3d(), origin, point, AsterArt.SOLID | AsterArt.TURRET_FIRE_COVER, false, _tracking_exclusions).is_empty()
+	return origin.distance_squared_to(point) <= range_squared \
+		and _unobstructed(get_world_3d(), _tracking_query, origin, point)
 
-func _find_enemy(enemies: Array, pivot: Vector3) -> AsterBug:
+func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detection := -1.0) -> AsterBug:
+	if scan == null:
+		scan = TargetScan.new()
+	if not scan.prepared:
+		scan.prepare(enemies)
+	if detection < 0.0:
+		detection = detection_range()
 	var selected: AsterBug
-	var detection := detection_range()
 	var limit := detection * detection
 	var best_distance := limit
 	var best_hp := -INF
@@ -482,21 +529,22 @@ func _find_enemy(enemies: Array, pivot: Vector3) -> AsterBug:
 	var muzzle := _muzzle(side)
 	var alternate_muzzle := _muzzle(-side)
 	var clusters: Dictionary[AsterBug, int]
-	if tuning.type == Type.BULBA:
-		clusters = _game.assault.ground_clusters(enemies, tuning.rocket_radius() ** 2)
-	for enemy: AsterBug in enemies:
-		if not is_instance_valid(enemy) or enemy.hp <= 0.0:
+	var indirect := tuning.type == Type.BULBA
+	var required := TargetScan.ROCKET if indirect else TargetScan.AIR if tuning.type == Type.DRAGONFLY else TargetScan.DIRECT
+	var points := scan.points
+	var masks := scan.masks
+	for index in range(points.size()):
+		if (masks[index] & required) == 0:
 			continue
-		var flying := enemy.is_airborne()
-		if (tuning.type == Type.DRAGONFLY and not flying) or (tuning.type == Type.BULBA and flying):
-			continue
-		var point := enemy.hit_point()
+		var point := points[index]
 		var distance := pivot.distance_squared_to(point)
 		if distance >= limit:
 			continue
-		if tuning.type == Type.BULBA:
-			if point.z < AsterTerrain.FRONT_APPROACH_Z or enemy.state == &"incoming":
-				continue
+		var enemy: AsterBug = enemies[index]
+		if indirect:
+			if best_group < 0:
+				# Count neighbours from the full roster, including those outside range.
+				clusters = _game.assault.ground_clusters(enemies, tuning.rocket_radius() ** 2)
 			var group := int(clusters.get(enemy, 1))
 			if group < best_group or (group == best_group and distance >= best_distance):
 				continue

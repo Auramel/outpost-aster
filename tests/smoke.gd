@@ -2463,7 +2463,9 @@ func _threshers_against_tank() -> void:
 	_hold_fire()
 	var mounts: Array[AsterTurret] = []
 	mounts.assign(game.turrets.slice(0, 5))
-	var tank: AsterBug = game.assault.spawn_enemy(Vector3(0, 0.06, 42))
+	var tank: AsterBug = game.assault.spawn_enemy(Vector3(0, 0.06, 42), AsterBug.Kind.TANK)
+	_expect(tank.kind == AsterBug.Kind.TANK and tank.max_hp == game.balance.tank_hp,
+		"the overlapping fire lane uses a regular Tank at its actual health")
 	tank.set_physics_process(false)
 	var firing := 0
 	var best_position := tank.global_position

@@ -16,8 +16,30 @@ const ORGAN_SOURCE := &"legacy_organ_bounds"
 static var _cache: Dictionary[int, Dictionary] = {}
 static var _membrane_finish: StandardMaterial3D
 
+# Schedule each family once, ahead of the first possible encounter.
+# Only the loader reads assets off-thread. The main thread builds the parts.
+static var _requested: Dictionary[int, String] = {}
+
+static func request(kind: int) -> void:
+	if _cache.has(kind) or _requested.has(kind):
+		return
+	var path := DIRECTORY.path_join(FAMILIES[kind] + ".glb")
+	if ResourceLoader.load_threaded_request(path,"PackedScene") == OK:
+		_requested[kind] = path
+
+static func finish_requests() -> void:
+	# A match may finish before the first spawn. Balance every threaded request.
+	for path: String in _requested.values():
+		ResourceLoader.load_threaded_get(path)
+	_requested.clear()
+
 static func _load_parts(kind: int) -> Dictionary:
-	var source := load(DIRECTORY.path_join(FAMILIES[kind] + ".glb")) as PackedScene
+	var source: PackedScene
+	if _requested.has(kind):
+		source = ResourceLoader.load_threaded_get(_requested[kind]) as PackedScene
+		_requested.erase(kind)
+	if source == null:
+		source = load(DIRECTORY.path_join(FAMILIES[kind] + ".glb")) as PackedScene
 	var assembly := source.instantiate()
 	var meshes := {}
 	for member: MeshInstance3D in assembly.find_children("*", "MeshInstance3D", true, false):

@@ -45,16 +45,25 @@ func _update_module(path: int, level: float) -> void:
 	_kit.update_rank(path, floori(level))
 
 func tick(delta: float, alert: float) -> void:
-	_kick = move_toward(_kick, 0.0, delta * 1.6)
-	_barrels.position.z = _kick
+	if _kick > 0.0:
+		_kick = move_toward(_kick, 0.0, delta * 1.6)
+		_barrels.position.z = _kick
 	var warning := alert > 0.12
 	if _red_glow.visible != warning:
 		_kit.set_warning(warning)
 		_red_glow.visible = warning
-	_red_glow.light_energy = alert * 1.55
+	if alert > 0.0 or _red_glow.light_energy != 0.0:
+		_red_glow.light_energy = alert * 1.55
 	if not aim_point.is_finite():
-		_head.rotation.y = rotate_toward(_head.rotation.y, PI, delta * 0.39)
-		_elevation.rotation.x = move_toward(_elevation.rotation.x, 0.04, delta * 0.39)
+		# Compare at Node3D's precision so a parked gun stays still.
+		var head := _head.rotation
+		var elevation := _elevation.rotation
+		head.y = rotate_toward(head.y, PI, delta * 0.39)
+		elevation.x = move_toward(elevation.x, 0.04, delta * 0.39)
+		if head != _head.rotation:
+			_head.rotation = head
+		if elevation != _elevation.rotation:
+			_elevation.rotation = elevation
 	else:
 		var direction := _elevation.global_position.direction_to(aim_point)
 		_head.rotation.y = rotate_toward(_head.rotation.y, atan2(-direction.x, -direction.z), delta * 0.72)

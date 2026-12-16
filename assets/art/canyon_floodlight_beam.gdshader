@@ -11,17 +11,37 @@ uniform float spread = 0.25;
 uniform float scattering = 0.06;
 uniform float draw_distance = 145.0;
 
-void fragment() {
-	vec3 ray = normalize((INV_VIEW_MATRIX * vec4(normalize(VERTEX), 0.0)).xyz);
+// The emitter and camera are constant across a draw. Rotate the cone once
+// per vertex so the fragment ray can stay in view space.
+varying flat vec4 axis_and_height;
+varying flat vec4 radial_and_c;
+
+void vertex() {
 	vec3 origin = CAMERA_POSITION_WORLD - beam_origin;
-	float axial_origin = dot(origin, beam_axis);
-	float axial_step = dot(ray, beam_axis);
-	vec3 radial_origin = origin - beam_axis * axial_origin;
-	vec3 radial_step = ray - beam_axis * axial_step;
+	float axial = dot(origin, beam_axis);
+	vec3 radial = origin - beam_axis * axial;
+	float radius = tip_radius + spread * axial;
+	axis_and_height = vec4(mat3(VIEW_MATRIX) * beam_axis, axial);
+	radial_and_c = vec4(mat3(VIEW_MATRIX) * radial, dot(radial, radial) - radius * radius);
+}
+
+void fragment() {
+	vec3 ray = normalize(VERTEX);
+	float axial_origin = axis_and_height.w;
+	float axial_step = dot(ray, axis_and_height.xyz);
 	float depth = texture(scene_depth, SCREEN_UV).r;
-	vec4 solid = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	float near_hit = 0.0;
-	float far_hit = min(draw_distance, length(solid.xyz / max(solid.w, 0.00001)));
+	float far_hit;
+	if (PROJECTION_MATRIX[3].w == 0.0) {
+		// In perspective the inverse projection returns z = -1 before
+		// division by w. Convert axial scene depth to distance along the ray.
+		float w = INV_PROJECTION_MATRIX[2].w * depth + INV_PROJECTION_MATRIX[3].w;
+		far_hit = min(draw_distance, 1.0 / (max(w, 0.00001) * -ray.z));
+	} else {
+		// Preserve the original reconstruction for orthographic views.
+		vec4 solid = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
+		far_hit = min(draw_distance, length(solid.xyz / max(solid.w, 0.00001)));
+	}
 	// Intersect the interval between the lamp and the end of the beam first.
 	if (abs(axial_step) > 0.00001) {
 		float first = -axial_origin / axial_step;
@@ -31,12 +51,17 @@ void fragment() {
 	} else if (axial_origin < 0.0 || axial_origin > beam_length) {
 		discard;
 	}
+	if (far_hit <= near_hit) {
+		discard;
+	}
+	vec3 radial_origin = radial_and_c.xyz;
+	vec3 radial_step = ray - axis_and_height.xyz * axial_step;
 	// The ray is in the shaft wherever radial distance is below its growing radius.
 	float r = tip_radius + spread * axial_origin;
 	float r_step = spread * axial_step;
 	float a = dot(radial_step, radial_step) - r_step * r_step;
 	float b = dot(radial_origin, radial_step) - r * r_step;
-	float c = dot(radial_origin, radial_origin) - r * r;
+	float c = radial_and_c.w;
 	if (abs(a) < 0.00001) {
 		if (b > 0.00001) {
 			far_hit = min(far_hit, -c / (2.0 * b));

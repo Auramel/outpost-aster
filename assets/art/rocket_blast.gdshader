@@ -30,15 +30,23 @@ void fragment() {
 	float density = smoothstep(0.17, 0.53, ridge + (1.0 - radius) * 0.11);
 	float opacity = silhouette * density * fade;
 
+	// The secondary plume and the cooling blast have no flame component.
+	float flames = (1.0 - smoothstep(0.04, 0.74, age)) * flame_scale;
+	vec3 fire = vec3(0.0);
+	if (flames > 0.0) {
+		float fire_edge = length(centered + vec2(0.0, 0.06)) + (0.57 - ridge) * 1.20;
+		float core = (1.0 - smoothstep(0.15, 0.36 * flames + 0.23, fire_edge)) * flames;
+		float seams = (1.0 - smoothstep(0.012, 0.11, abs(curls + broad * 0.25 - 0.63)))
+			* smoothstep(0.36, 0.65, detail * 0.58 + broad * 0.42)
+			* silhouette * flames * (1.0 - smoothstep(0.50, 0.92, radius));
+		fire = vec3(2.15, 0.36, 0.032) * seams + vec3(5.7, 2.75, 0.47) * core;
+		opacity = max(opacity, core);
+	}
+	if (opacity <= 0.0) {
+		discard;
+	}
 	float shell_light = smoothstep(0.23, 0.75, broad * 0.75 + curls * 0.25 - centered.y * 0.12);
 	vec3 soot = smoke_tone * mix(0.23, 1.65, shell_light);
-	float flames = (1.0 - smoothstep(0.04, 0.74, age)) * flame_scale;
-	float fire_edge = length(centered + vec2(0.0, 0.06)) + (0.57 - ridge) * 1.20;
-	float core = (1.0 - smoothstep(0.15, 0.36 * flames + 0.23, fire_edge)) * flames;
-	float seams = (1.0 - smoothstep(0.012, 0.11, abs(curls + broad * 0.25 - 0.63)))
-		* smoothstep(0.36, 0.65, detail * 0.58 + broad * 0.42)
-		* silhouette * flames * (1.0 - smoothstep(0.50, 0.92, radius));
-	vec3 fire = vec3(2.15, 0.36, 0.032) * seams + vec3(5.7, 2.75, 0.47) * core;
 	ALBEDO = soot + fire;
 
 	// Intersect softly with opaque rocks and ground using linear eye-space depth.
@@ -50,5 +58,5 @@ void fragment() {
 #endif
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	float gap = VERTEX.z - behind.z / behind.w;
-	ALPHA = max(opacity, core) * smoothstep(0.0, contact_fade, gap);
+	ALPHA = opacity * smoothstep(0.0, contact_fade, gap);
 }

@@ -164,11 +164,11 @@ func _build_jaws() -> void:
 		_new_part(joint, &"Jaw", &"mandible", Vector3.ZERO, Vector3(side, 1, 1), false)
 
 func _pose_jaws(openness: float, impact: float) -> void:
+	var pitch := .035 * sin(_phase * 1.23) + openness * .087
+	var yaw := -.10 - openness * .26 + impact * .20
 	for index in range(_jaws.size()):
-		var side := -1.0 if index == 0 else 1.0
-		_jaws[index].rotation.y = side * (-.10 - openness * .26 + impact * .20)
-		_jaws[index].rotation.x = .035 * sin(_phase * 1.23) + openness * .087
-
+		var jaw := _jaws[index]
+		jaw.rotation = Vector3(pitch, -yaw if index == 0 else yaw, jaw.rotation.z)
 
 func set_entry_path(points: PackedVector3Array, confined_points := 0) -> void:
 	if not points.is_empty():
@@ -830,15 +830,16 @@ func _walk(point: Vector3, delta: float) -> void:
 			_detour_index += 1
 			offset = AsterArt.horizontal((_detour[_detour_index] if _detour_index < _detour.size() else point) - at)
 	var direction := offset.normalized()
-	var speed_now := minf(_speed * _leg_speed_factor(), offset.length() / delta)
-	var stagger := smoothstep(0.48, 1.85, offset.length())
+	var distance := offset.length()
+	var speed_now := minf(_speed * _leg_speed_factor(), distance / delta)
+	var stagger := smoothstep(0.48, 1.85, distance)
 	var gait := direction
 	if not confined and _detour_index >= _detour.size() and stagger > 0.0 and state in [&"incoming", &"front", &"approach", &"inside"]:
 		gait = direction.lerp(_game.assault.spacing_velocity(self, direction), stagger)
-	velocity.x = gait.x * speed_now
-	velocity.z = gait.z * speed_now
+	var vertical := velocity.y
 	if not is_on_floor():
-		velocity.y -= 18.0 * delta
+		vertical -= 18.0 * delta
+	velocity = Vector3(gait.x * speed_now, vertical, gait.z * speed_now)
 	_turn(gait, delta)
 	move_and_slide()
 	if can_detour and (global_position - at).dot(direction) < speed_now * delta * 0.38:
@@ -900,22 +901,25 @@ func _update_pose(delta: float) -> void:
 		slope_tilt = Vector2(atan2(up.z, up.y), -atan2(up.x, up.y)).limit_length(0.59)
 	_ground_tilt = _ground_tilt.lerp(slope_tilt, minf(1.0, delta * 8.5))
 	var heave := cos(_phase * 2.0)
-	var sway := sin(_phase)
+	var phase_sine := sin(_phase)
+	var sway := phase_sine
 	if kind == Kind.GROUND:
 		heave = lerpf(heave, cos(_stride_phase * TAU * 2.0), _stride_weight)
 		sway = lerpf(sway, sin(_stride_phase * TAU), _stride_weight)
-	_look.position = Vector3(0.0, heave * _chassis_lift + windup * 0.086,
+	var offset := Vector3(0.0, heave * _chassis_lift + windup * 0.086,
 		windup * 0.11 - strike * 0.23)
-	_look.rotation.x = _ground_tilt.x + windup * 0.19 - strike * 0.28
-	_look.rotation.z = _ground_tilt.y + sway * _chassis_lift * 0.87
+	var tilt := Vector3(_ground_tilt.x + windup * 0.19 - strike * 0.28, _look.rotation.y,
+		_ground_tilt.y + sway * _chassis_lift * 0.87)
 	if kind == Kind.GROUND:
-		_look.position += _hit_recoil * flinch * .062
-		_look.rotation.z += _hit_recoil.x * flinch * .11
+		offset += _hit_recoil * flinch * .062
+		tilt.z += _hit_recoil.x * flinch * .11
 	else:
-		_look.position.z += flinch * .06
-		_look.rotation.z += sin(_phase) * flinch * .065
+		offset.z += flinch * .06
+		tilt.z += phase_sine * flinch * .065
+	_look.position = offset
+	_look.rotation = tilt
 	_tail.rotation = Vector3(0.04 + windup * 0.20 - strike * 0.27 + cos(_phase) * (0.071 if moving else 0.028),
-		sin(_phase * 0.62) * 0.095, -sin(_phase) * 0.058)
+		sin(_phase * 0.62) * 0.095, -phase_sine * 0.058)
 	_sting.rotation.x = -0.063 - windup * 0.18 + strike * 0.29 + sin(_phase - 0.58) * 0.091
 	_pose_jaws(windup, strike)
 	if state == &"carried":
@@ -938,19 +942,28 @@ func _update_pose(delta: float) -> void:
 			phase += 2.66 if socket == 2 else 0.0
 			var stride := 0.35 if moving else 0.024
 			var sweep := side * (0.12 if socket == 1 else -0.44)
-			leg.rotation = Vector3(stride * sin(phase), sweep + side * sin(phase) * stride * 0.21,
+			var motion := sin(phase)
+			leg.rotation = Vector3(stride * motion, sweep + side * motion * stride * 0.21,
 				side * maxf(0.0, cos(phase)) * stride * 0.57)
 
 func _pose_tripods(windup: float, strike: float) -> void:
 	const STANCE := 0.61
 	const REST_YAW := [0.045, 0.12, -0.44]
+	# Three joints share each stride. Keep full precision until assigning the rotations.
+	var phase_a := fposmod(_stride_phase + .50, 1.0)
+	var phase_b := fposmod(_stride_phase, 1.0)
+	var swing_a := clampf((phase_a - STANCE) / (1.0 - STANCE), 0.0, 1.0)
+	var swing_b := clampf((phase_b - STANCE) / (1.0 - STANCE), 0.0, 1.0)
+	var sweep_a := lerpf(-1.0, 1.0, minf(1.0, phase_a / STANCE)) - 2.0 * smoothstep(0.0, 1.0, swing_a)
+	var sweep_b := lerpf(-1.0, 1.0, minf(1.0, phase_b / STANCE)) - 2.0 * smoothstep(0.0, 1.0, swing_b)
+	var lift_a := sin(PI * swing_a) * _stride_weight
+	var lift_b := sin(PI * swing_b) * _stride_weight
 	for index in range(_legs.size()):
 		var side := -1.0 if index < 3 else 1.0
 		var socket := index % 3
-		var phase := fposmod(_stride_phase + (0.50 if index % 2 == 0 else 0.0), 1.0)
-		var swing := clampf((phase - STANCE) / (1.0 - STANCE), 0.0, 1.0)
-		var sweep := lerpf(-1.0, 1.0, minf(1.0, phase / STANCE)) - 2.0 * smoothstep(0.0, 1.0, swing)
-		var lift := sin(PI * swing) * _stride_weight
+		var first := index % 2 == 0
+		var sweep := sweep_a if first else sweep_b
+		var lift := lift_a if first else lift_b
 		var rest: float = REST_YAW[socket]
 		var excursion := sweep * _stride_weight
 		var pitch := excursion * .055

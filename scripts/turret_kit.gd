@@ -10,6 +10,7 @@ const BRANCHES := ["rate", "range", "ammo", "stability", "incendiary"]
 var _ranked: Dictionary[int, Array] = {}
 var _dock: MeshInstance3D
 var _mounted_box := Node3D.new()
+var _visible_layers := -1
 var _round_layers: Array[Node3D] = []
 
 func setup(head: Node3D, mount: Node3D, base: MeshInstance3D, elevation: Node3D,
@@ -47,8 +48,11 @@ func setup(head: Node3D, mount: Node3D, base: MeshInstance3D, elevation: Node3D,
 
 func set_loaded(loaded: bool, fraction: float) -> void:
 	_mounted_box.visible = loaded
-	var layers := _round_layers[0]
 	var level := ceili(fraction * 5.0)
+	if level == _visible_layers:
+		return
+	_visible_layers = level
+	var layers := _round_layers[0]
 	for index in range(layers.get_child_count()):
 		layers.get_child(index).visible = index < level
 

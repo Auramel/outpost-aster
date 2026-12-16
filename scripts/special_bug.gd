@@ -514,13 +514,18 @@ func _shooter_victim() -> Node3D:
 		return player if _player_visible and _in_shooting_range(player) else null
 	var nearest := _balance.shooter_range ** 2
 	var selected: Node3D
-	for building: Node3D in _game.walls + _game.turrets + _game.active_sites + _game.engineering.robots + [_game.core]:
-		if not _valid_target(building) or (building is AsterStructure and building.is_gate and not building.blocking):
-			continue
-		var distance := hit_point().distance_squared_to(_shot_target(building))
-		if distance < nearest and _in_shooting_range(building):
-			nearest = distance
-			selected = building
+	var center := hit_point()
+	var origin := _quill_origin()
+	# Keep the original iteration order, including ties at the same distance.
+	for group: Array in [_game.walls, _game.turrets, _game.active_sites, _game.engineering.robots, [_game.core]]:
+		for building: Node3D in group:
+			if not _valid_target(building) or (building is AsterStructure and building.is_gate and not building.blocking):
+				continue
+			var point := _shot_target(building)
+			var distance := center.distance_squared_to(point)
+			if distance < nearest and _can_reach_point(building, point, origin):
+				nearest = distance
+				selected = building
 	return selected
 
 func _quill_origin() -> Vector3:
@@ -536,15 +541,18 @@ func _shot_target(enemy: Node3D) -> Vector3:
 func _in_shooting_range(enemy: Node3D) -> bool:
 	if enemy == null:
 		return false
-	var point := _shot_target(enemy)
-	var distance := _quill_origin().distance_to(point)
-	return distance > 2.0 and distance <= _balance.shooter_range and _quill_clear(point, enemy)
+	return _can_reach_point(enemy, _shot_target(enemy), _quill_origin())
 
-func _quill_clear(point: Vector3, enemy: Node3D) -> bool:
-	var hit := AsterArt.ray(get_world_3d(), _quill_origin(), point, AsterArt.SOLID | AsterArt.ACCESS)
+func _can_reach_point(enemy: Node3D, point: Vector3, origin: Vector3) -> bool:
+	var distance := origin.distance_to(point)
+	if not (distance > 2.0 and distance <= _balance.shooter_range):
+		return false
+	var hit := AsterArt.ray(get_world_3d(), origin, point, AsterArt.SOLID | AsterArt.ACCESS)
 	return hit.is_empty() or AsterArt.hit_target(hit.collider) == enemy
 
-func _valid_target(target: Node3D) -> bool:
+# A destroyed drone can be freed between acquiring it and firing.
+# Accept the stale reference long enough to reject it with is_instance_valid.
+func _valid_target(target: Variant) -> bool:
 	return is_instance_valid(target) and target.hp > 0.0 and not (target is AsterTurret and target.rebuilding)
 
 func _update_pose(delta: float) -> void:

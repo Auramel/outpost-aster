@@ -154,19 +154,41 @@ func _clear_assignments() -> void:
 			gun.aim_point = Vector3.INF
 	_series_guns.clear()
 
+func _any_in_range(points: PackedVector3Array) -> bool:
+	for gun in _series_guns:
+		if not is_instance_valid(gun):
+			continue
+		var origin := gun.global_position
+		var reach := gun.detection_range()
+		var limit := reach * reach
+		for point in points:
+			if origin.distance_squared_to(point) <= limit:
+				return true
+	return false
+
 func _assign(enemies: Array[AsterBug]) -> void:
 	var positions := PackedVector3Array()
 	var candidates: Array[AsterBug] = []
 	for enemy in enemies:
-		if not _ground_target(enemy):
-			continue
-		var point := enemy.hit_point()
+		if _ground_target(enemy):
+			candidates.append(enemy)
+			positions.append(enemy.hit_point())
+	# A target must be in range at its actual position as well as at the
+	# predicted impact. Once one is in range, all neighbours still count.
+	if not _any_in_range(positions):
+		_assigned.fill(null)
+		for gun in _series_guns:
+			if is_instance_valid(gun):
+				gun.aim_point = Vector3.INF
+		return
+	for index in range(positions.size()):
+		var enemy := candidates[index]
+		var point := positions[index]
 		var lead := minf(1.12, point.z / AsterBallistics.TURRET_SPEED)
 		var predicted := point + enemy.velocity * lead
 		var ground_offset := point.y - AsterTerrain.surface_height(point.x, point.z)
 		predicted.y = AsterTerrain.surface_height(predicted.x, predicted.z) + clampf(ground_offset, 0.40, 1.8)
-		positions.append(predicted)
-		candidates.append(enemy)
+		positions[index] = predicted
 	var radius := _tuning.stat(Support.BLAST_RADIUS)
 	var radius_squared := radius * radius
 	var densities := PackedInt32Array()
@@ -209,20 +231,20 @@ func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], positi
 			score -= 5.0 * (1.0 - smoothstep(inner, spread, point.distance_to(previous)))
 		if (priority > best_priority or (priority == best_priority and score > best_score)) \
 				and gun.in_detection_range(target.hit_point()) and gun.can_hit(point) \
-				and (heavy or _group_still_dense(point, candidates)):
+				and (heavy or _group_still_dense(point, candidates, true)):
 			best_priority = priority
 			best_score = score
 			best = index
 	return best
 
-func _group_still_dense(point: Vector3, enemies: Array[AsterBug]) -> bool:
+func _group_still_dense(point: Vector3, enemies: Array[AsterBug], prefiltered := false) -> bool:
 	var radius := _tuning.stat(Support.BLAST_RADIUS)
 	var radius_squared := radius * radius
 	var world: World3D = _game.get_world_3d()
 	var origin := point + Vector3.UP * 0.08
 	var count := 0
 	for enemy in enemies:
-		if not _ground_target(enemy):
+		if not prefiltered and not _ground_target(enemy):
 			continue
 		var contact := enemy.hit_point()
 		if point.distance_squared_to(contact) >= radius_squared or not AsterArt.ray(world, origin, contact, AsterArt.SOLID).is_empty():

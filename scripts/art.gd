@@ -115,8 +115,18 @@ static func lettering(parent: Node3D, words: String, center: Vector3, size: int,
 	parent.add_child(label)
 	return label
 
+# All game rays run synchronously on the physics/main thread. The common
+# query has no exclusions. Never let a previous turret's exclusions leak.
+static var _plain_ray := PhysicsRayQueryParameters3D.new()
+
 static func ray(world: World3D, from: Vector3, to: Vector3, mask: int, areas: bool = false, exclusions: Array[RID] = []) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(from, to, mask, exclusions)
+	var query := _plain_ray
+	if exclusions.is_empty():
+		query.from = from
+		query.to = to
+		query.collision_mask = mask
+	else:
+		query = PhysicsRayQueryParameters3D.create(from, to, mask, exclusions)
 	query.collide_with_areas = areas
 	return world.direct_space_state.intersect_ray(query)
 

@@ -35,8 +35,39 @@ static var _dragonfly_muzzles: Dictionary[StringName, Vector3] = {}
 static var _bulba_markers: Dictionary[StringName, Vector3] = {}
 static var _fortress_finishes: Dictionary[StandardMaterial3D, StandardMaterial3D] = {}
 
+# Read the frame assets as the terrain builds. Only completed mounts need
+# wreck and service parts, so other kits wait until the first order.
+static var _pending_meshes: Dictionary[String, bool] = {}
+
+const FRAME_PATHS := [THRESHER_V2, STINGER_ZHALO, DRAGONFLY_STREKOZA, BULBA_T4]
+
+static func request_frames() -> void:
+	for kind in FRAME_PATHS.size():
+		if not _families.has(kind):
+			_request(FRAME_PATHS[kind])
+
+static func request_service(kind: int) -> void:
+	if kind == AsterTurretTuning.Type.DREADNOUGHT or _service_parts.has(kind):
+		return
+	_request(DIRECTORY.path_join(FILES[kind] + ".glb"))
+
+static func _request(path: String) -> void:
+	if not _pending_meshes.has(path) and ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
+		_pending_meshes[path] = true
+
+static func finish_requests() -> void:
+	# A cancelled order may never reach get_mesh().
+	for path: String in _pending_meshes:
+		ResourceLoader.load_threaded_get(path)
+	_pending_meshes.clear()
+
 static func _load_meshes(path: String, allowed: Array = []) -> Dictionary:
-	var scene := (load(path) as PackedScene).instantiate()
+	var source: PackedScene
+	if _pending_meshes.erase(path):
+		source = ResourceLoader.load_threaded_get(path) as PackedScene
+	if source == null:
+		source = load(path) as PackedScene
+	var scene := source.instantiate()
 	var meshes := {}
 	for visual: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var part := String(visual.name).trim_suffix("Mesh")
@@ -114,17 +145,7 @@ static func _load_fleet(kind: int) -> Dictionary:
 
 static func _family_meshes(kind: int) -> Dictionary:
 	if not _families.has(kind):
-		match kind:
-			AsterTurretTuning.Type.THRESHER:
-				_families[kind] = _load_meshes(THRESHER_V2)
-			AsterTurretTuning.Type.STINGER:
-				_families[kind] = _load_meshes(STINGER_ZHALO)
-			AsterTurretTuning.Type.DRAGONFLY:
-				_families[kind] = _load_meshes(DRAGONFLY_STREKOZA)
-			AsterTurretTuning.Type.BULBA:
-				_families[kind] = _load_meshes(BULBA_T4)
-			_:
-				_families[kind] = _load_fleet(kind)
+		_families[kind] = _load_meshes(FRAME_PATHS[kind]) if kind < FRAME_PATHS.size() else _load_fleet(kind)
 	return _families[kind]
 
 static func thresher_parts() -> Array:

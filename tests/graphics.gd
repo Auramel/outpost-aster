@@ -211,9 +211,16 @@ func _in_game_controls(menu: Node) -> void:
 			"AO and reflection quality reach the active environment")
 		panel._set_override(0, &"ao")
 		_check(not environment.ssao_enabled and environment.ssr_enabled, "AO can be disabled independently")
-	panel.view_distance_slider.value = AsterSettings.MIN_VIEW_DISTANCE
-	_check(is_equal_approx(game.daylight._environment.fog_depth_end, float(AsterSettings.MIN_VIEW_DISTANCE)),
-		"the original view distance control works in the shared graphics section")
+	# R5 keeps the camera far plane beyond the hive. In clear weather the
+	# canyon fog ends at 4.45 times the value sent by the slider.
+	for distance in [AsterSettings.MAX_VIEW_DISTANCE, AsterSettings.MIN_VIEW_DISTANCE]:
+		panel.view_distance_slider.value = distance
+		_check(AsterSettings.view_distance == distance and is_equal_approx(game.daylight._view_distance, float(distance)),
+			"the view distance slider sends %d to the active scene" % distance)
+		_check(is_zero_approx(game.daylight.storm_strength)
+			and is_equal_approx(game.daylight._environment.fog_depth_end, distance * 4.45)
+			and is_equal_approx(game.player.eye.far, AsterCargoDrops.ORBIT_DRAW_DISTANCE),
+			"clear R5 fog and orbital far plane at distance %d" % distance)
 	var event := InputEventKey.new()
 	event.keycode = KEY_F3
 	event.pressed = true

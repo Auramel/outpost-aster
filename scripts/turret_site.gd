@@ -90,6 +90,7 @@ func can_order() -> bool:
 func begin() -> bool:
 	if not can_order():
 		return false
+	AsterTurretMeshes.request_service(type)
 	building = true
 	progress = 0.0
 	max_hp = fortified_health() * _balance.construction_initial_hp

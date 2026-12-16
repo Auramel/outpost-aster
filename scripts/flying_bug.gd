@@ -193,22 +193,30 @@ func _launch(delta: float) -> void:
 func _choose_victim() -> Node3D:
 	if _player_visible and _game.player.alive:
 		return _game.player
-	var robot: Node3D = _game.closest_support(global_position, 5.0, global_position.z < AsterTerrain.FRONT_Z)
+	var at := global_position
+	var robot: Node3D = _game.closest_support(at, 5.0, at.z < AsterTerrain.FRONT_Z)
 	if is_instance_valid(robot) and _clear_to(robot.attack_position(), robot):
 		return robot
 	var selected: Node3D
 	var nearest := INF
-	for mount: Node3D in _game.turrets + _game.active_sites:
-		if mount.hp > 0.0 and not (mount is AsterTurret and mount.rebuilding):
-			var distance := global_position.distance_squared_to(mount.global_position)
-			if distance < nearest:
-				selected = mount
-				nearest = distance
+	for group: Array in [_game.turrets, _game.active_sites]:
+		for mount: Node3D in group:
+			if mount.hp > 0.0 and not (mount is AsterTurret and mount.rebuilding):
+				var distance := at.distance_squared_to(mount.global_position)
+				if distance < nearest:
+					selected = mount
+					nearest = distance
 	if selected != null:
 		return selected
-	for structure: AsterStructure in [_game.core] + _game.walls:
+	var core: AsterStructure = _game.core
+	if core.hp > 0.0:
+		var distance := at.distance_squared_to(core.global_position)
+		if distance < nearest:
+			selected = core
+			nearest = distance
+	for structure: AsterStructure in _game.walls:
 		if structure.hp > 0.0:
-			var distance := global_position.distance_squared_to(structure.global_position)
+			var distance := at.distance_squared_to(structure.global_position)
 			if distance < nearest:
 				selected = structure
 				nearest = distance
@@ -286,48 +294,50 @@ func _update_pose(delta: float) -> void:
 	if state == &"launch" and _launch_wait > 0.0:
 		swing = -0.65
 	var strike := smoothstep(0.0, 1.0, _strike_left / STRIKE_TIME)
-	_look.position.y = sin(_phase) * (0.025 if crawling else 0.064) * stride
-	_look.rotation.x = lerpf(_look.rotation.x, (0.12 if crawling else clampf(velocity.y * 0.054, -0.35, 0.29)) - strike * 0.16, minf(delta * 10.0, 1.0))
+	var body_position := _look.position
+	body_position.y = sin(_phase) * (0.025 if crawling else 0.064) * stride
+	var tilt := _look.rotation
+	tilt.x = lerpf(tilt.x, (0.12 if crawling else clampf(velocity.y * 0.054, -0.35, 0.29)) - strike * 0.16, minf(delta * 10.0, 1.0))
 	var bank := clampf(global_basis.x.dot(velocity) * 0.042, -0.26, 0.26)
-	if kind == Kind.FLYER and not _flight_disabled:
+	var responsive := kind == Kind.FLYER and not _flight_disabled
+	if responsive:
+		# Body lag intentionally uses the previous bank. Wings use the new one.
 		bank += _wing_bank + _hit_recoil.x * (_flash / .16) * .14
-	_look.rotation.z = lerpf(_look.rotation.z, bank, minf(delta * 8.0, 1.0))
-	_tail.rotation.x = sin(_phase - 0.8) * 0.12 + strike * 0.48
-	_tail.rotation.y = sin(_phase * 0.68) * 0.08
-	_pose_jaws(.10 + .14 * swing, strike)
+	tilt.z = lerpf(tilt.z, bank, minf(delta * 8.0, 1.0))
+	var tail := _tail.rotation
+	tail.x = sin(_phase - 0.8) * 0.12 + strike * 0.48
+	tail.y = sin(_phase * 0.68) * 0.08
 	if kind == Kind.FLYER:
 		_tail_fold = move_toward(_tail_fold, 1.0 if crawling else 0.0, delta * 3.5)
-		_tail.rotation.z = _tail_fold * 1.06
+		tail.z = _tail_fold * 1.06
+		var turn := angle_difference(_wing_yaw, rotation.y)
+		_wing_yaw = rotation.y
+		if responsive:
+			_wing_bank = lerpf(_wing_bank, clampf(turn / delta * .095, -.35, .35), minf(1.0, delta * 6.0))
+			_wing_tuck = move_toward(_wing_tuck, 1.0 if state == &"dive" else 0.0, delta * 5.0)
+			body_position.x = _hit_recoil.x * (_flash / .16) * .065
+			tail.y -= _wing_bank * .69
+		else:
+			body_position.x = 0.0
+	_look.position = body_position
+	_look.rotation = tilt
+	_tail.rotation = tail
+	_pose_jaws(.10 + .14 * swing, strike)
 	for index in range(_flight_legs.size()):
 		var cycle := _phase + index * PI
 		_flight_legs[index].rotation.x = (sin(cycle * (2 if crawling else 1)) * .16 * stride) \
 			+ (.22 if crawling else .035 * swing)
-	_wings[0].rotation = Vector3(0.055 * swing, -0.08 * swing, -0.20 - swing * 0.58)
-	_wings[1].rotation = Vector3(0.055 * swing, 0.08 * swing, 0.20 + swing * 0.58)
-	if crawling:
-		# A grounded flyer carries the remaining wing(s) swept back above its legs.
-		_wings[0].rotation.y += .72
-		_wings[1].rotation.y -= .72
-	if kind == Kind.FLYER:
-		_pose_flight_response(delta, swing)
-
-func _pose_flight_response(delta: float, swing: float) -> void:
-	var turn := angle_difference(_wing_yaw, rotation.y)
-	_wing_yaw = rotation.y
-	if _flight_disabled:
-		_look.position.x = 0.0
-		return
-	_wing_bank = lerpf(_wing_bank, clampf(turn / delta * .095, -.35, .35), minf(1.0, delta * 6.0))
-	_wing_tuck = move_toward(_wing_tuck, 1.0 if state == &"dive" else 0.0, delta * 5.0)
-	var flinch := _flash / .16
-	_look.position.x = _hit_recoil.x * flinch * .065
-	_tail.rotation.y -= _wing_bank * .69
 	for index in range(_wings.size()):
 		var side := -1.0 if index == 0 else 1.0
-		var wing := _wings[index]
-		wing.rotation.y -= side * _wing_tuck * .24
-		wing.rotation.z = side * (.20 + swing * lerpf(.56, .31, _wing_tuck)) - _wing_bank * .30
-		wing.rotation.x += .11 * _wing_tuck + .035 * sin(_phase * 15.0 - .7 * side)
+		var pose := Vector3(0.055 * swing, side * 0.08 * swing, side * (0.20 + swing * 0.58))
+		if crawling:
+			# Fold the remaining wing(s) back above the legs.
+			pose.y -= side * .72
+		elif responsive:
+			pose.y -= side * _wing_tuck * .24
+			pose.z = side * (.20 + swing * lerpf(.56, .31, _wing_tuck)) - _wing_bank * .30
+			pose.x += .11 * _wing_tuck + .035 * sin(_phase * 15.0 - .7 * side)
+		_wings[index].rotation = pose
 
 func _update_fall(delta: float) -> void:
 	velocity *= maxf(0.0, 1.0 - delta * 1.5)

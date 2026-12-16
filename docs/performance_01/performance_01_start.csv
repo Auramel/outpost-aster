@@ -1,0 +1,8 @@
+experiment,menu_ms,boot_ms,map_ms,restart_ms,matches,first_max_ms,seconds,restart
+session-A,501,3728,2981,525,2,277.129,4.00159,True
+session-B,501,2101,2897,523,2,34.014,4.00805,True
+session-A2,499,3729,2972,530,2,276.843,4.01429,True
+session-B2,495,2098,2901,524,2,33.735,4.0082,True
+session-A3,499,2146,2962,521,2,278.93,4.00239,True
+session-B3,499,3675,2904,526,2,34.199,4.00793,True
+soak,496,2038,2888,527,6,32.795,1800.00394,True

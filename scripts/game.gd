@@ -41,11 +41,20 @@ var paused := false
 var loss_reason := ""
 var automated := false
 var _rocket_launch_wait := 0.0
+var _target_scan := AsterTurret.TargetScan.new()
 
 func _ready() -> void:
 	automated = OS.get_cmdline_user_args().has("--automated")
 	points = balance.respawn_points
 	_configure_input()
+	AsterFaunaModels.request(AsterBug.Kind.GROUND)
+	AsterFaunaModels.request(AsterBug.Kind.FLYER)
+	AsterTurretMeshes.request_frames()
+	for mount: Dictionary in DEFENSE_POSITIONS.data:
+		var kind := int(mount.tier) - 1
+		var installed: bool = balance.initial_turrets[kind] > 0 if kind < balance.initial_turrets.size() else mount.installed
+		if installed:
+			AsterTurretMeshes.request_service(kind)
 	_build_map()
 	core.destroyed.connect(func(_structure: AsterStructure) -> void: defeat("Ворота бункера уничтожены"))
 	barrage.setup(self, dreadnoughts)
@@ -102,6 +111,9 @@ func _ready() -> void:
 	if not automated and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_window().focus_exited.connect(_window_blurred)
+
+func _exit_tree() -> void:
+	AsterTurretMeshes.finish_requests()
 
 func apply_view_distance() -> void:
 	player.eye.far = AsterCargoDrops.ORBIT_DRAW_DISTANCE
@@ -163,8 +175,10 @@ func _physics_process(delta: float) -> void:
 	ballistics.tick(delta)
 	dust.march(delta, assault.enemies, player.eye.global_position)
 	dust.storm(delta, player.eye)
+	# All rounds fired below are resolved by ballistics on the next step.
+	_target_scan.prepared = false
 	for turret in turrets:
-		turret.tick(delta, assault.enemies)
+		turret.tick(delta, assault.enemies, _target_scan)
 	barrage.tick(delta, assault.enemies)
 	orbital.tick(delta)
 	_tick_command_screens(delta)
@@ -244,13 +258,16 @@ func purchase_tuning(target: Variant, path: int) -> bool:
 
 func command_contacts() -> Array[AsterBug]:
 	var contacts: Array[AsterBug] = []
+	var ranges := PackedFloat64Array()
+	for turret in turrets:
+		ranges.append(turret.detection_range() ** 2)
 	for bug in assault.enemies:
 		if not is_instance_valid(bug) or bug.hp <= 0.0 or is_instance_valid(bug.transport):
 			continue
 		var point := bug.hit_point()
 		var seen := false
-		for turret in turrets:
-			if turret.sees(point):
+		for index in range(turrets.size()):
+			if turrets[index].sees(point, ranges[index]):
 				seen = true
 				break
 		if not seen:
@@ -460,10 +477,11 @@ func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: fl
 		effects.barrage_impact(point, normal, radius)
 	dust.artillery(point)
 	for bug: AsterBug in assault.enemies.duplicate():
-		var distance := bug.hit_point().distance_to(point)
-		if distance < radius and AsterArt.ray(get_world_3d(), point + normal * 0.08, bug.hit_point(), AsterArt.SOLID).is_empty():
-			var outward := (bug.hit_point() - point).normalized()
-			bug.damage(damage * lerpf(1.0, 0.36, distance / radius), bug.hit_point(), -outward, penetration, -1, true, source)
+		var contact := bug.hit_point()
+		var distance := contact.distance_to(point)
+		if distance < radius and AsterArt.ray(get_world_3d(), point + normal * 0.08, contact, AsterArt.SOLID).is_empty():
+			var outward := (contact - point).normalized()
+			bug.damage(damage * lerpf(1.0, 0.36, distance / radius), contact, -outward, penetration, -1, true, source)
 
 func special_round_impact(payload: AsterTurretTuning.Payload, point: Vector3, normal: Vector3, damage: float, penetration: float, direct: AsterBug, glanced: bool, source: Node3D) -> void:
 	const Payload = AsterTurretTuning.Payload

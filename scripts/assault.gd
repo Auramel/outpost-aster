@@ -25,7 +25,8 @@ var enemies: Array[AsterBug] = []
 var flyer_count := 0
 var _timer := 0.65
 var _grid_timer := 0.0
-var _cells: Dictionary = {}
+var _cells: Dictionary[Vector2i, Array] = {}
+var _neighborhoods: Dictionary[Vector2i, Array] = {}
 var _airborne: Array[AsterFlyingBug] = []
 var _cluster_frame := -1
 var _cluster_radius_squared := 0.0
@@ -35,6 +36,7 @@ var _balance: AsterBalance
 var _rng := RandomNumberGenerator.new()
 var _flyer_rng := RandomNumberGenerator.new()
 var _special_rng := RandomNumberGenerator.new()
+var _warm_queue: Array = []
 var _cave_cursor := 0
 var _cave_routes: Array[PackedVector3Array] = []
 var _cave_branches: Dictionary[int, Array] = {}
@@ -45,10 +47,24 @@ var _super_tank_routes_ready := false
 func setup(game: Node) -> void:
 	_game = game
 	_balance = game.balance
+	# Offset independent reads to avoid a single burst of texture uploads.
+	var opening := maxf(0.0, _balance.special_start - 10.0)
+	_warm_queue = [
+		[opening,AsterBug.Kind.SHOOTER],
+		[opening+1,AsterBug.Kind.RAM],
+		[opening+2,AsterBug.Kind.CATAPULT],
+		[opening+3,AsterBug.Kind.KAMIKAZE],
+		[opening+4,AsterBug.Kind.TRANSPORTER],
+		[_balance.tank_start-5.0,AsterBug.Kind.TANK],
+		[_balance.super_tank_first.x-5.0,AsterBug.Kind.SUPER_TANK],
+	]
 	_rng.randomize()
 	_flyer_rng.randomize()
 	_special_rng.randomize()
 	_next_super_tank = _special_rng.randf_range(_balance.super_tank_first.x, _balance.super_tank_first.y)
+
+func _exit_tree() -> void:
+	AsterFaunaModels.finish_requests()
 
 func ground_cap() -> int:
 	return clampi(_balance.active_limit, 1, GROUND_CAP)
@@ -74,6 +90,8 @@ func _physics_process(delta: float) -> void:
 	if _game.lost:
 		return
 	elapsed += delta
+	if not _warm_queue.is_empty() and elapsed >= _warm_queue[0][0]:
+		AsterFaunaModels.request(_warm_queue.pop_front()[1])
 	if _cave_cursor < AsterRedCanyon.ground_size():
 		_prepare_cave(_game.get_world_3d())
 	_grid_timer -= delta
@@ -283,6 +301,7 @@ func _ground_route(route: PackedVector3Array) -> PackedVector3Array:
 	return route
 
 func _entry_is_clear(world: World3D, route: PackedVector3Array, clearance := 0.55, ray_height := 0.57, obstacle_mask := AsterArt.SPAWN_SCREEN) -> bool:
+	var lift := Vector3.UP * ray_height
 	var previous := route[0]
 	var step := _entry_floor(world, previous, Vector3.ZERO)
 	if step == Vector3.INF:
@@ -292,16 +311,17 @@ func _entry_is_clear(world: World3D, route: PackedVector3Array, clearance := 0.5
 		var travel := AsterArt.horizontal(goal - previous)
 		var direction := travel.normalized()
 		var width := direction.cross(Vector3.UP) * clearance
+		var left := lift - width
+		var right := lift + width
 		var intervals := maxi(1, ceili(travel.length() / ENTRY_STEP))
 		for sample in range(1, intervals + 1):
 			var next := _entry_floor(world, previous.lerp(goal, float(sample) / intervals), direction)
 			if next == Vector3.INF:
 				return false
-			var lift := Vector3.UP * ray_height
-			for side: float in [-1.0, 0.0, 1.0]:
-				var offset := lift + width * side
-				if not AsterArt.ray(world, step + offset, next + offset, obstacle_mask).is_empty():
-					return false
+			if not AsterArt.ray(world, step + left, next + left, obstacle_mask).is_empty() \
+					or not AsterArt.ray(world, step + lift, next + lift, obstacle_mask).is_empty() \
+					or not AsterArt.ray(world, step + right, next + right, obstacle_mask).is_empty():
+				return false
 			step = next
 		previous = goal
 	return true
@@ -378,20 +398,24 @@ func ground_clusters(candidates: Array, radius_squared: float) -> Dictionary[Ast
 
 func _rebuild_grid() -> void:
 	_cells.clear()
+	_neighborhoods.clear()
 	_airborne.clear()
+	var flight_positions := PackedVector3Array()
 	for bug in enemies:
+		var at := bug.global_position
 		if bug is AsterFlyingBug and bug.is_airborne() and bug.state not in [&"launch", &"falling"]:
 			bug.air_drift = Vector3.ZERO
 			_airborne.append(bug)
-		var cell := _cell(bug.global_position)
+			flight_positions.append(at)
+		var cell := _cell(at)
 		if not _cells.has(cell):
 			_cells[cell] = []
 		_cells[cell].append(bug)
 	for index in range(_airborne.size()):
 		var first := _airborne[index]
+		var at := flight_positions[index]
 		for neighbor in range(index + 1, _airborne.size()):
-			var second := _airborne[neighbor]
-			var offset := second.global_position - first.global_position
+			var offset := flight_positions[neighbor] - at
 			var distance_sq := offset.length_squared()
 			if distance_sq >= AIR_SPACING * AIR_SPACING:
 				continue
@@ -399,6 +423,7 @@ func _rebuild_grid() -> void:
 			var away := -offset / distance if distance > 0.01 else Vector3.RIGHT
 			var separation := away * (2.7 * (1.0 - distance / AIR_SPACING))
 			first.air_drift += separation
+			var second := _airborne[neighbor]
 			second.air_drift -= separation
 
 func can_dive_at_player() -> bool:
@@ -410,40 +435,50 @@ func can_dive_at_player() -> bool:
 				return false
 	return true
 
+# Cache membership only, in the same x/z and spawn order used for steering.
+# Actors can move, die or cross cells between grid updates.
+func _nearby(cell: Vector2i) -> Array:
+	if _neighborhoods.has(cell):
+		return _neighborhoods[cell]
+	var nearby := []
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			var neighbor := cell + Vector2i(x, z)
+			if _cells.has(neighbor):
+				nearby.append_array(_cells[neighbor])
+	_neighborhoods[cell] = nearby
+	return nearby
+
 func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 	var at := bug.global_position
 	var cell := _cell(at)
 	var lateral := Vector3(-direction.z, 0, direction.x)
 	var steer := 0.0
 	var brake := 0.0
-	for x in range(-1, 2):
-		for z in range(-1, 2):
-			var neighbor := cell + Vector2i(x, z)
-			if not _cells.has(neighbor):
-				continue
-			for entry in _cells[neighbor]:
-				if not is_instance_valid(entry) or entry == bug:
-					continue
-				var other: AsterBug = entry
-				if other.hp <= 0.0:
-					continue
-				var offset := other.global_position - at
-				if absf(offset.y) > 0.8:
-					continue
-				offset.y = 0.0
-				var clearance := 3.0 if bug.is_tank() or other.is_tank() else SPACING
-				var distance_sq := offset.length_squared()
-				if distance_sq >= clearance * clearance:
-					continue
-				var distance := sqrt(distance_sq)
-				var closeness := 1.0 - distance / clearance
-				var across := offset.dot(lateral)
-				var ahead := offset.dot(direction)
-				# For directly aligned neighbors, opposite choices open up the column.
-				var side := signf(across) if absf(across) > 0.16 else (1.0 if bug.get_instance_id() < other.get_instance_id() else -1.0)
-				steer -= side * closeness
-				if ahead > 0.0:
-					brake = maxf(brake, closeness * (1.0 - absf(across) / clearance))
+	var tank := bug.is_tank()
+	for entry in _nearby(cell):
+		if not is_instance_valid(entry) or entry == bug:
+			continue
+		var other: AsterBug = entry
+		if other.hp <= 0.0:
+			continue
+		var offset := other.global_position - at
+		if absf(offset.y) > 0.8:
+			continue
+		offset.y = 0.0
+		var clearance := 3.0 if tank or other.is_tank() else SPACING
+		var distance_sq := offset.length_squared()
+		if distance_sq >= clearance * clearance:
+			continue
+		var distance := sqrt(distance_sq)
+		var closeness := 1.0 - distance / clearance
+		var across := offset.dot(lateral)
+		var ahead := offset.dot(direction)
+		# For directly aligned neighbors, opposite choices open up the column.
+		var side := signf(across) if absf(across) > 0.16 else (1.0 if bug.get_instance_id() < other.get_instance_id() else -1.0)
+		steer -= side * closeness
+		if ahead > 0.0:
+			brake = maxf(brake, closeness * (1.0 - absf(across) / clearance))
 	return direction * (1.0 - brake * 0.53) + lateral * clampf(steer, -0.63, 0.63)
 
 func _is_screened(world: World3D, eye: Vector3, point: Vector3, offsets: Array[Vector3] = GROUND_SCREEN_OFFSETS) -> bool:

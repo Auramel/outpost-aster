@@ -11,41 +11,82 @@ const MIXED_AIR := [Kind.FLYER, Kind.FLYER, Kind.KAMIKAZE, Kind.FLYER, Kind.TRAN
 var game: Node
 var directory: String
 
+var args := OS.get_cmdline_user_args()
+var run_index := 0
+var map_ms := 0.0
+var spawn_ms := []
+var build_ms := 0.0
+
+func option(flag: String, fallback: String) -> String:
+	var index := args.find(flag)
+	return args[index+1] if index >= 0 and index+1 < args.size() else fallback
+
 func _initialize() -> void:
-	call_deferred(&"_measure")
+	call_deferred(&"_repeat")
+
+func _repeat() -> void:
+	Engine.max_fps = 0
+	for index in maxi(1, int(option("--repeat", "1"))):
+		run_index = index
+		await _measure()
+		if game != null and is_instance_valid(game):
+			game.queue_free()
+			await process_frame
+			await process_frame
+	quit()
 
 func _measure() -> void:
-	var arguments := OS.get_cmdline_user_args()
-	if "--target-viewport" in arguments:
+	spawn_ms = []
+	var arguments := args
+	var natural := "--natural" in args
+	var empty := "--empty" in args
+	var key := int(option("--seed","723"))
+	var warmup := maxf(0, float(option("--warmup","2.7")))
+	var seconds := maxf(.1, float(option("--seconds","10")))
+	var clock := float(option("--clock","384" if "--night" in args else "45"))
+	seed(key)
+	spawn_ms.clear()
+	if "--hd" in args:
+		await AsterDisplay.apply(root, AsterDisplay.Mode.WINDOWED,Vector2i(1920,1080))
+		root.content_scale_size = Vector2i(1920,1080)
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	elif "--target-viewport" in args:
 		await AsterDisplay.apply(root, AsterDisplay.Mode.FULLSCREEN, PROFILE_SIZE)
-		# Keep the renderer under the same explicitly checked load even when the OS changes the drawable asynchronously.
 		root.content_scale_size = PROFILE_SIZE
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 		print("ASTER DISPLAY mode=", root.mode, " size=", root.size, " screen=", AsterDisplay.screen_pixels(AsterDisplay.screen_id(root)))
-	var mixed := "--mixed-beetles" in arguments
-	directory = arguments[arguments.find("--capture-dir") + 1] if "--capture-dir" in arguments else OS.get_temp_dir()
-	var quality_option := arguments.find("--graphics")
-	if quality_option >= 0 and quality_option + 1 < arguments.size():
-		AsterSettings.graphics_quality = arguments[quality_option + 1].to_int()
-	var scale_option := arguments.find("--render-scale")
-	if scale_option >= 0 and scale_option + 1 < arguments.size():
-		AsterSettings.graphics_overrides = AsterGraphics.valid_overrides({&"scale": arguments[scale_option + 1].to_int()})
-	var count_option := arguments.find("--stress-count")
-	var requested := int(arguments[count_option + 1]) if count_option >= 0 and count_option + 1 < arguments.size() else -1
+	var mixed := "--mixed-beetles" in args
+	directory = option("--capture-dir",OS.get_temp_dir())
+	if "--capture-dir" in args:
+		DirAccess.make_dir_recursive_absolute(directory)
+	AsterSettings.graphics_quality = int(option("--graphics","2"))
+	var overrides := {}
+	for prop in ["scale","upscale","aa","ao","reflections","lighting","shadows","texture","effects","particles","models"]:
+		var flag: String = "--render-scale" if prop == "scale" else "--"+prop
+		if flag in args:
+			overrides[StringName(prop)] = int(option(flag,"0"))
+	AsterSettings.graphics_overrides = AsterGraphics.valid_overrides(overrides)
+	var requested := int(option("--stress-count","-1"))
+	var setup_start := Time.get_ticks_usec()
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
-	if mixed:
+	if mixed and not natural:
 		game.balance.drone_initial_count = game.balance.drone_limit
 		game.balance.engineer_initial_count = game.balance.engineer_limit
-	if "--metrics" in arguments:
+	if not natural:
 		game.balance.first_storm_delay = Vector2(3600.0, 3600.0)
 	if requested > 0:
 		game.balance.active_limit = clampi(requested, 1, AsterAssault.GROUND_CAP)
 	var max_all := "--all-turret-upgrades" in arguments
 	if max_all or "--max-turrets" in arguments:
 		game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
+	if empty and not max_all and "--max-turrets" not in args:
+		game.balance.initial_turrets = PackedInt32Array([0,0,0,0])
 	root.add_child(game)
+	map_ms = (Time.get_ticks_usec()-setup_start)/1000.0
+	var build_start := Time.get_ticks_usec()
 	if "--barrage" in arguments:
 		for site: AsterTurretSite in game.turret_sites:
 			if site.type == AsterTurretTuning.Type.DREADNOUGHT:
@@ -71,16 +112,22 @@ func _measure() -> void:
 					tuning.apply_upgrade(path)
 	var assault: AsterAssault = game.assault
 	var ground_count := assault.ground_cap()
-	seed(723)
-	assault._rng.seed = 723
-	assault._flyer_rng.seed = 724
-	assault._special_rng.seed = 725
+	build_ms = (Time.get_ticks_usec()-build_start)/1000.0
+	seed(key)
+	assault._rng.seed = key
+	assault._flyer_rng.seed = key+1
+	assault._special_rng.seed = key+2
+	assault._next_super_tank = assault._special_rng.randf_range(game.balance.super_tank_first.x,game.balance.super_tank_first.y)
+	game.daylight._weather_rng.seed = key+3
+	game.dust._rng.seed = key+4
+	game.bug_movement_audio._rng.seed = key+5
+	game.machine_audio._rng.seed = key+6
 	current_scene = game
-	game.assault.set_physics_process(false)
-	if "--metrics" in arguments:
-		game.daylight.set_clock(384.0 if "--night" in arguments else AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
+	assault.set_physics_process(false)
+	game.daylight.set_clock(clock)
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	await create_timer(0.8).timeout
-	if "--target-viewport" in arguments:
+	if "--target-viewport" in arguments and "--hd" not in args:
 		var buffers: Dictionary = game.daylight.render_sample.last
 		if buffers.get("viewport") != PROFILE_SIZE:
 			printerr("ASTER RENDER expected GPU viewport ", PROFILE_SIZE, ", actual ", buffers)
@@ -89,27 +136,37 @@ func _measure() -> void:
 		print("ASTER GPU BUFFERS ", buffers)
 	if "--no-capture" not in arguments:
 		await _capture("aster-preparation")
-	game.assault.elapsed = game.balance.assault_ramp_time
-	if "--night" in arguments:
-		game.daylight.set_clock(384.0)
-	game.core.hp = 30000
-	game.core.max_hp = 30000
-	for section: AsterStructure in game.walls:
-		section.hp = 30000
-		section.max_hp = 30000
-	var turret: AsterTurret = game.turrets[0]
-	game.player.global_position = turret.global_position - turret.facing * 1.60 + Vector3(1.05, 0.05, 0)
+	if not natural:
+		game.assault.elapsed = game.balance.assault_ramp_time
+		game.core.hp = 30000
+		game.core.max_hp = 30000
+		for section: AsterStructure in game.walls:
+			section.hp = 30000
+			section.max_hp = 30000
 	var player: AsterPlayer = game.player
+	if not game.turrets.is_empty():
+		var turret: AsterTurret = game.turrets[0]
+		player.global_position = turret.global_position - turret.facing * 1.60 + Vector3(1.05, 0.05, 0)
 	player.rotation.y = PI + 0.25
 	player.eye.rotation.x = -0.19
-	if "--command-room" in arguments:
+	if "--command-room" in args:
 		player.global_position = AsterCommandLift.CENTER + Vector3(0, .06, 2.9)
 		player.rotation.y = PI
 		player.eye.rotation.x = -.028
+	if "--camera" in args:
+		var v := option("--camera","").split_floats(",")
+		if v.size() != 5:
+			quit(2)
+			return
+		player.global_position = Vector3(v[0],v[1],v[2])
+		player.rotation.y = v[3]
+		player.eye.rotation.x = v[4]
+	if "--still" in args:
+		seed(key)
 	var count_by_kind := PackedInt32Array()
 	count_by_kind.resize(Kind.size())
 	const LANES := 18
-	for index in range(assault.active_cap()):
+	for index in range(0 if natural or empty else assault.active_cap()):
 		var flying := index >= ground_count
 		var slot := index - ground_count if flying else index
 		var lane := slot % LANES
@@ -128,7 +185,22 @@ func _measure() -> void:
 				kind = Kind.SUPER_TANK
 			else:
 				kind = MIXED_GROUND[slot % MIXED_GROUND.size()]
+		if "--two-groups" in args and kind == Kind.TANK and count_by_kind[kind] < 2:
+			# Put two of the existing tanks into distinct sectors reachable
+			# from the command roof. They move and take damage normally.
+			at.x = -12.0 if count_by_kind[kind] == 0 else 22.0
+			at.z = 72.0
+			at.y = AsterTerrain.surface_height(at.x, at.z) + .06
+		var spawn_start := Time.get_ticks_usec()
 		var bug := assault.spawn_enemy(at, kind)
+		if count_by_kind[kind] == 0:
+			spawn_ms.append([kind,(Time.get_ticks_usec()-spawn_start)/1000.0])
+		# Decouple the synthetic animation phase from allocation IDs.
+		bug._phase = float((key+index*17)%37)
+		bug._stride_phase = fmod(bug._phase*.27,1.0)
+		bug._sight_left = fmod(bug._phase,7.0)*.018
+		if bug is AsterFlyingBug:
+			bug._turn_side = -1.0 if index%2 == 0 else 1.0
 		bug.hp = maxf(100000.0, bug.hp) if mixed else 10000.0
 		count_by_kind[kind] += 1
 	if mixed:
@@ -137,71 +209,185 @@ func _measure() -> void:
 			" | turrets=", game.turrets.size(), " | artillery=", game.dreadnoughts.size(),
 			" | drone_slots=", game.balance.drone_initial_count, " | engineer_slots=", game.balance.engineer_initial_count,
 			" | vsync=", DisplayServer.window_get_vsync_mode())
-	game.player.hp = 30000
+	if not natural:
+		game.player.hp = 30000
 	if "--engage-logistics" in arguments:
-		for index in game.ammo_fleet.drones.size():
+		for index in mini(game.ammo_fleet.drones.size(), game.turrets.size()):
 			var mount: AsterTurret = game.turrets[index]
 			mount.rounds = mini(mount.rounds, roundi(mount.capacity() * 0.25))
 			game.ammo_fleet.drones[index].dispatch(mount)
 		for index in game.engineering.robots.size():
 			var wall: AsterStructure = game.walls[index]
 			wall.hp *= 0.75
-	game.assault.set_physics_process(true)
-	await create_timer(1.7).timeout
-	if "--no-capture" not in arguments:
-		await _capture("aster-combat")
-	await create_timer(1.0).timeout
-	if "--storm" in arguments:
+	assault.set_physics_process(not empty)
+	game.daylight.set_clock(clock)
+	if "--storm" in args:
 		game.daylight._storm_wait = 0.0
-		await create_timer(5.6).timeout
-		if "--no-capture" not in arguments:
-			await _capture("aster-sandstorm")
-	var since := Time.get_ticks_usec()
-	var previous := since
+		game.balance.storm_duration = Vector2(50,50)
+	if "--still" in args:
+		# Timed rendering-only comparison from the same unadvanced formation.
+		game.process_mode = Node.PROCESS_MODE_DISABLED
+	if "--capture-set" not in args:
+		await create_timer(warmup).timeout
+	if "--no-capture" not in args:
+		await _capture("aster-sandstorm" if "--storm" in args else "aster-combat")
+
+	if "--first-use" in args:
+		await _first_use()
+		return
+	if "--isolate" in args:
+		await _isolate(option("--isolate","base"),float(option("--slice","1.65")))
+		return
+	if "--frozen" in args:
+		game.process_mode = Node.PROCESS_MODE_DISABLED
+	if "--capture-set" in args:
+		await _gallery()
+		return
+	if "--shelter" in args:
+		await _shelter()
+	var installed := _mount_totals()
+	var before := _shots()
+	var samples := [_state()]
+	var next_sample := 1.0
+	var ticks := Engine.get_physics_frames()
 	var times := PackedFloat64Array()
 	var metrics := Vector3.ZERO
-	var measured := "--metrics" in arguments
-	while Time.get_ticks_usec() - since < 10_000_000:
-		if mixed:
-			await RenderingServer.frame_post_draw
-		else:
-			await process_frame
+	var burst := "--attrition" in args
+	var since := Time.get_ticks_usec()
+	var previous := since
+	while previous - since < seconds * 1e6:
+		await RenderingServer.frame_post_draw
 		var current := Time.get_ticks_usec()
 		times.append((current - previous) / 1000.0)
 		previous = current
-		if measured:
-			metrics += _render_counts()
-	var total := (previous - since) / 1_000_000.0
+		metrics += _render_counts()
+		if burst and current - since >= 1000000:
+			burst = false
+			# One controlled pulse. All subsequent spawns use the director.
+			for victim: AsterBug in assault.enemies.duplicate():
+				if is_instance_valid(victim) and victim.hp > 0.0:
+					victim.damage(1e8, victim.hit_point(), Vector3.UP, 1e6, -1, true)
+		if current - since >= next_sample * 1e6:
+			samples.append(_state())
+			next_sample += 1.0
+		if game.lost:
+			break
+	var total := (previous - since) / 1e6
+	var shots := _shots()
+	for i in shots.size():
+		shots[i] -= before[i]
+	var per_mount := _mount_totals()
+	for id in per_mount:
+		per_mount[id] -= installed.get(id, 0)
 	var frame_count := times.size()
 	times.sort()
-	var measured_viewport: Vector2i = game.daylight.render_sample.last.get("viewport", root.size)
-	print("ASTER RENDER ", measured_viewport, " | scale=", root.scaling_3d_scale, " | active=", game.assault.enemies.size(), " | frames=", frame_count, " | seconds=", total, " | fps=", frame_count / total, " | p95_ms=", times[floori(frame_count * 0.95) - 1], " | p99_ms=", times[floori(frame_count * 0.99) - 1], " | worst_ms=", times[frame_count - 1])
-	if measured:
-		_print_metrics(metrics / frame_count, times, total)
-	if max_all or "--special-ammo" in arguments:
-		var shots := PackedInt32Array([0, 0, 0, 0])
-		for mount: AsterTurret in game.turrets:
-			shots[mount.tuning.type] += mount.shots_fired
-		print("ASTER RENDER special rounds by turret type=", shots)
-	if "--barrage" in arguments:
-		var salvos := 0
-		for gun: AsterDreadnought in game.dreadnoughts:
-			salvos += gun.shots_fired
-		print("ASTER RENDER artillery salvos=", salvos)
-	if "--capture-tuning" in arguments:
-		game.combat_points = 500
-		player.global_position = game.tuning_terminal.global_position + game.tuning_terminal.global_basis.z * 1.9
-		game.set_tuning(true)
-		game.hud._tuning.select_armory(5)
-		await _capture("aster-rifle-tuning")
-		game.set_tuning(false)
-		player.global_position = game.tuning_terminal.global_position + game.tuning_terminal.global_basis.z * 1.9
-		game.set_tuning(true)
-		await _capture("aster-turret-tuning")
-		game.set_tuning(false)
-	if measured:
+	var result := _summary(times, total, metrics/frame_count)
+	result.merge({"shots":shots, "per_mount":per_mount, "seed":key, "run":run_index, "samples":samples,
+		"ticks":Engine.get_physics_frames()-ticks, "start":before, "end":_state(),
+		"warmup":warmup, "args":Array(args), "display":str(root.size), "gpu_buffers":game.daylight.render_sample.last,
+		"map_ms":map_ms, "spawn_ms":spawn_ms, "build_ms":build_ms, "lost":game.lost,
+		"vsync":DisplayServer.window_get_vsync_mode(), "max_fps":Engine.max_fps})
+	print("ASTER RESULT ",JSON.stringify(result))
+	if "--capture-tuning" in args:
+		for page in [AsterTuningPanel.Page.ARMORY, AsterTuningPanel.Page.BASE, AsterTuningPanel.Page.COMMANDER]:
+			_open_page(page)
+			await _capture("terminal-%d" % page)
+			game.set_tuning(false)
+	if "--sweep" in args:
+		await _sweep()
+	if "--lod" in args:
 		await _measure_lod()
-	quit()
+
+func _first_use() -> void:
+	# Synchronous construction call and first frames are different costs.
+	# Start without any installed families. Never fold this into steady FPS.
+	var seen := {}
+	var records := []
+	var player: AsterPlayer = game.player
+	player.global_position = Vector3(0, .3, 35)
+	player.rotation.y = PI
+	player.eye.rotation.x = -.10
+	await create_timer(.5).timeout
+	for site: AsterTurretSite in game.turret_sites:
+		if seen.has(site.type) or not site.can_order():
+			continue
+		seen[site.type] = true
+		await RenderingServer.frame_post_draw
+		var t := Time.get_ticks_usec()
+		var ordered := site.begin()
+		if "--assembly" in args:
+			records.append(await _cost("order%d" % (site.type + 1), t))
+			t = Time.get_ticks_usec()
+		var built := ordered and site.repair(game.balance.construction_work[site.type])
+		if not built:
+			printerr("FAIL construction ",site.type)
+		records.append(await _cost("T%d" % (site.type + 1), t))
+	if seen.size() != 5:
+		printerr("FAIL first-use requires --empty without prebuilt turrets")
+	var point := Vector3(0,AsterTerrain.surface_height(0, 43),43)
+	for effect in ["rocket","barrage","kamikaze"]:
+		await RenderingServer.frame_post_draw
+		var t := Time.get_ticks_usec()
+		match effect:
+			"rocket": game.effects.rocket_impact(point,Vector3.UP,3.0)
+			"barrage": game.effects.barrage_impact(point,Vector3.UP,5.0)
+			"kamikaze": game.effects.kamikaze_impact(point,3.0)
+		records.append(await _cost(effect, t))
+	print("ASTER FIRST ",JSON.stringify(records))
+
+func _cost(label: String, start: int) -> Dictionary:
+	var call_ms := (Time.get_ticks_usec() - start) / 1000.0
+	var worst := 0.0
+	for frame in 36:
+		await RenderingServer.frame_post_draw
+		var now := Time.get_ticks_usec()
+		worst = maxf(worst,(now-start)/1000.0)
+		start = now
+	return {"event":label, "call_ms":call_ms, "max_ms":worst}
+
+func _open_page(page: int) -> void:
+	var station: Node3D = game.terminals[page]
+	var player: AsterPlayer = game.player
+	player.global_position = Vector3(station.global_position.x, AsterCommandLift.FLOOR_Y + .06,
+		station.global_position.z) + station.global_basis.z * 1.85
+	var direction := player.eye.global_position.direction_to(station.to_global(Vector3(0, 1.05, .32)))
+	player.rotation.y = atan2(-direction.x, -direction.z)
+	player.eye.rotation.x = asin(direction.y)
+	game.set_tuning(true, page)
+	if not game.tuning_open:
+		printerr("FAIL terminal ",page)
+
+func _shelter() -> void:
+	var player: AsterPlayer = game.player
+	for inside in [false,true,false]:
+		player.global_position = AsterCommandLift.CENTER + Vector3(0,.06,2.9) if inside else Vector3(0,1.8,53)
+		player.rotation.y = PI
+		player.eye.rotation.x = -.028
+		await create_timer(.8).timeout
+		var cycle: AsterDaylight = game.daylight
+		print("ASTER SHELTER ",player.eye.global_position, " protected=", cycle.sheltered,
+			" blend=",cycle._shelter_blend," strength=",cycle.storm_strength)
+		if cycle.sheltered != inside or cycle.storm_strength < .99 or absf(cycle._shelter_blend - float(inside)) > .01:
+			printerr("FAIL shelter ",inside)
+		await _capture("shelter" if inside else "outside")
+
+func _sweep() -> void:
+	# Captures are deliberately taken outside the timing window.
+	var player: AsterPlayer = game.player
+	# Clear the parapet before inspecting distant edges through binoculars.
+	player.global_position = Vector3(0, AsterTerrain.surface_height(0, 61) + .08, 61)
+	player.rotation.y = PI - .378
+	player.eye.rotation.x = .035
+	await create_timer(.5).timeout
+	var start := player.rotation.y
+	for i in 64:
+		player.rotation.y = start + i * .006
+		await RenderingServer.frame_post_draw
+		if i in [24,26,63]:
+			await _capture("pan-%d" % i)
+	player.set_tool(AsterPlayer.BINOCULAR_SLOT)
+	await create_timer(.5).timeout
+	await _capture("zoom")
 
 func _render_counts() -> Vector3:
 	return Vector3(
@@ -209,19 +395,69 @@ func _render_counts() -> Vector3:
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
 
-func _print_metrics(counts: Vector3, times: PackedFloat64Array, total: float) -> void:
-	var slow_count := maxi(1, ceili(times.size() * .01))
-	var slow_time := 0.0
-	for index in range(times.size() - slow_count, times.size()):
-		slow_time += times[index]
-	var median := (times[floori((times.size() - 1) * .5)] + times[floori(times.size() * .5)]) * .5
-	print("ASTER METRICS avg_ms=%.3f | median_ms=%.3f | low_1pct_fps=%.2f | draw_calls=%.1f | primitives=%.0f | objects=%.1f" % [
-		total * 1000.0 / times.size(), median, 1000.0 * slow_count / slow_time, counts.x, counts.y, counts.z])
-	print("ASTER MEMORY static_mib=%.1f | renderer_mib=%.1f | texture_mib=%.1f | buffer_mib=%.1f" % [
-		Performance.get_monitor(Performance.MEMORY_STATIC) / MIB,
-		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / MIB,
-		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / MIB,
-		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / MIB])
+
+func _mount_totals() -> Dictionary:
+	var counts := {}
+	for mount in game.turrets + game.dreadnoughts:
+		counts[String(mount.name)] = mount.shots_fired
+	return counts
+
+func _shots() -> Array:
+	var shots := [0,0,0,0,0]
+	for mount: AsterTurret in game.turrets:
+		shots[mount.tuning.type] += mount.shots_fired
+	for gun: AsterDreadnought in game.dreadnoughts:
+		shots[4] += gun.shots_fired
+	return shots
+
+func _state() -> Dictionary:
+	var drones := 0
+	var workers := 0
+	var units := [0,0,0,0,0,0,0,0,0]
+	var near := 0
+	var center := Vector3.ZERO
+	for bug: AsterBug in game.assault.enemies:
+		units[bug.kind] += 1
+		center += bug.global_position
+		if bug.global_position.distance_squared_to(game.player.global_position) < 60*60:
+			near += 1
+	for drone: AsterAmmoDrone in game.ammo_fleet.drones:
+		drones += int(drone.flight != AsterAmmoDrone.Flight.PARKED)
+	for robot: AsterEngineer in game.engineering.robots:
+		workers += int(robot.assignment != null)
+	var view := root.get_viewport_rid()
+	return {"at":Time.get_ticks_msec(), "active":game.assault.enemies.size(),"near":near, "units":units,
+		"center":str(center/maxi(1,game.assault.enemies.size())), "eye":str(game.player.eye.global_position),
+		"turrets":game.turrets.size(), "battery":game.dreadnoughts.size(),
+		"drones":drones,"engineers":workers,"fill":game.warehouse.fill_fraction(),"stock":Array(game.warehouse._stock),
+		"clock":game.daylight.elapsed,"storm":game.daylight.storm_strength,"kills":game.kills,
+		"physics_ms":1000*Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS),
+		"process_ms":1000*Performance.get_monitor(Performance.TIME_PROCESS),
+		"setup_ms":RenderingServer.get_frame_setup_time_cpu(),
+		"view_cpu":RenderingServer.viewport_get_measured_render_time_cpu(view),
+		"view_gpu":RenderingServer.viewport_get_measured_render_time_gpu(view),
+		"objects":Performance.get_monitor(Performance.OBJECT_COUNT),
+		"nodes":Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		"orphans":Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
+		"static_mib":Performance.get_monitor(Performance.MEMORY_STATIC) / MIB,
+		"renderer_mib":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / MIB,
+		"texture_mib":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / MIB,
+		"buffer_mib":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / MIB,
+		"audio_latency":Performance.get_monitor(Performance.AUDIO_OUTPUT_LATENCY)}
+
+func _summary(times: PackedFloat64Array, total: float, counts: Vector3) -> Dictionary:
+	var n := times.size()
+	var k := ceili(n * .01)
+	var slow := 0.0
+	for index in range(n-k,n):
+		slow += times[index]
+	var r := {"frames":n,"seconds":total,"fps":n/total,"ms":1000*total/n,
+		"median":(times[(n-1)>>1]+times[n>>1])*.5,"p95":times[ceili(.95*n)-1],
+		"p99":times[ceili(.99*n)-1],"low":1000*k/slow,"max":times[n-1],
+		"draws":counts.x,"primitives":counts.y,"rendered":counts.z}
+	for threshold in [16.67,33.33,50.0]:
+		r["over_"+str(threshold)] = 100.0 * (n-times.bsearch(threshold,false)) / n
+	return r
 
 func _measure_lod() -> void:
 	game.process_mode = Node.PROCESS_MODE_DISABLED
@@ -235,6 +471,8 @@ func _measure_lod() -> void:
 	await _lod_sample("normal")
 	root.debug_draw = Viewport.DEBUG_DRAW_DISABLE_LOD
 	await _lod_sample("disabled")
+	root.debug_draw = Viewport.DEBUG_DRAW_DISABLED
+	camera.queue_free()
 
 func _lod_sample(mode: String) -> void:
 	for index in range(45):
@@ -255,3 +493,179 @@ func _capture(label: String) -> void:
 	var path := directory.path_join(label + ".png")
 	var status := graphic.save_png(path)
 	print("ASTER CAPTURE ", path, " ", graphic.get_size(), " ", status)
+
+# The paused comparison never contributes frames to the live benchmark.
+func _isolate(names: String, seconds: float) -> void:
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	var sky: AsterDaylight = game.daylight
+	var env := sky._environment
+	var groups := {}
+	for name in ["Ground", "Cliffs", "Scree", "MotherHive", "RedCanyonFortress"]:
+		var part := game.find_child(name, true, false) as Node3D
+		if part:
+			groups[name] = [part]
+	groups.bugs = game.assault.enemies
+	groups.mounts = game.turrets + game.dreadnoughts
+	groups.effects = [game.dust, game.bug_fx, game.effects, game.ballistics]
+	groups.hud = [game.hud]
+	groups.dust = [game.dust]
+	groups.particles = [game.bug_fx]
+	groups.tracers = [game.ballistics]
+	groups.flashes = game.effects._gun_lights + game.effects._muzzles + game.effects._gun_jets
+	groups.fumes = []
+	for puff in game.effects._fumes:
+		groups.fumes.append(puff.sprite)
+	groups.blasts = []
+	for blast in game.effects._blasts:
+		groups.blasts.append_array([blast.plate, blast.plume, blast.embers, blast.light, blast.wave])
+	groups.sun = [sky._sun]
+	groups.bounce = [sky._moon_bounce]
+	groups.beams = []
+	groups.lamps = []
+	groups.floods = []
+	groups.wings = []
+	groups.bug_shadows = []
+	for lamp in sky._fixtures:
+		if lamp.has_meta(&"red_canyon_shaft"):
+			groups.beams.append(lamp.get_meta(&"red_canyon_shaft"))
+			groups.floods.append(lamp)
+		else:
+			groups.lamps.append(lamp)
+	groups.backfaces = []
+	groups.frustum = []
+	var frustum: Array[Plane] = game.player.eye.get_frustum()
+	for lamp in sky._fixtures:
+		if lamp is SpotLight3D and not lamp.has_meta(&"red_canyon_shaft"):
+			for plane in frustum:
+				var cosine := clampf(plane.normal.dot(lamp.global_basis.z),-1.,1.)
+				var extent: float = lamp.spot_range*maxf(0,cos(maxf(0,acos(cosine)-deg_to_rad(lamp.spot_angle))))
+				if plane.distance_to(lamp.global_position) > extent+.01:
+					groups.frustum.append(lamp)
+					break
+	for bug in game.assault.enemies:
+		for part in bug.find_children("*","MeshInstance3D",true,false):
+			var mat: StandardMaterial3D = part.mesh.surface_get_material(0) if part.mesh != null else null
+			if mat and mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and mat.cull_mode == BaseMaterial3D.CULL_DISABLED and mat not in groups.backfaces:
+				groups.backfaces.append(mat)
+			if "wing" in part.name.to_lower():
+				groups.wings.append(part)
+			if part.cast_shadow:
+				groups.bug_shadows.append(part)
+	var switches := {
+		"ssr":[env,"ssr_enabled",false],
+		"ssao":[env,"ssao_enabled",false], "glow":[env,"glow_enabled",false],
+		"fog":[env,"fog_enabled",false], "sky":[env,"background_mode",Environment.BG_COLOR],
+		"scatter":[env,"fog_sun_scatter",0.0], "cascades":[sky._sun,"shadow_enabled",false],
+		"single":[sky._sun,"directional_shadow_mode",DirectionalLight3D.SHADOW_ORTHOGONAL],
+		"smaa":[root,"screen_space_aa",Viewport.SCREEN_SPACE_AA_DISABLED],
+		"lod":[root,"debug_draw",Viewport.DEBUG_DRAW_DISABLE_LOD],
+	}
+	var records := []
+	for label in names.split(",",false):
+		var restore := []
+		if switches.has(label):
+			var op: Array = switches[label]
+			restore.append([op[0],op[1],op[0].get(op[1])])
+			op[0].set(op[1],op[2])
+		elif label == "backfaces":
+			for mat: StandardMaterial3D in groups.backfaces:
+				restore.append([mat,"cull_mode",mat.cull_mode])
+				mat.cull_mode = BaseMaterial3D.CULL_BACK
+		elif label == "local":
+			for light in sky._fixtures:
+				if light.shadow_enabled:
+					restore.append([light, "shadow_enabled", true])
+					light.shadow_enabled = false
+		elif groups.has(label):
+			for item in groups[label]:
+				if item == null:
+					continue
+				var prop := "cast_shadow" if label == "bug_shadows" else "visible"
+				restore.append([item,prop,item.get(prop)])
+				item.set(prop,0 if label == "bug_shadows" else false)
+		elif label != "base":
+			push_error("Unknown isolation: " + label)
+			quit(2)
+			return
+		for i in 20:
+			await RenderingServer.frame_post_draw
+		var since := Time.get_ticks_usec()
+		var count := 0
+		var counts := Vector3.ZERO
+		while Time.get_ticks_usec()-since < seconds * 1e6:
+			await RenderingServer.frame_post_draw
+			count += 1
+			counts += _render_counts()
+		var ms := (Time.get_ticks_usec()-since) / (1000.0*count)
+		records.append([label, restore.size(), ms, counts.x/count, counts.y/count, counts.z/count])
+		for change in restore:
+			change[0].set(change[1],change[2])
+	print("ASTER ISOLATE ",JSON.stringify(records))
+
+func _gallery() -> void:
+	# Poses, time and camera are fixed for comparisons, including close views.
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	game.hud.hide()
+	game.player.visible = false
+	var view := Camera3D.new()
+	root.add_child(view)
+	view.far = game.player.eye.far
+	view.make_current()
+	for i in game.assault.enemies.size():
+		var bug: AsterBug = game.assault.enemies[i]
+		bug._phase = float(i%11)
+		bug._stride_phase = (i%9)/9.0
+		bug._update_pose(1./60)
+	var views := [
+		["front", Vector3(-14.59697,3.978656,17.30684), Vector3(-9,2,43), 72],
+		["lamps",Vector3(2.2,12.3,53),Vector3(3.25,8,12.1),54],
+		["court",Vector3(0,8.57,.196),Vector3(-10,9,-3),65],
+		["bridge",Vector3(14.03,17.73,2.50),Vector3(19,17.30,8.35),70],
+		["glass",Vector3(13.02,17.39,10.48),Vector3(13,13.50,30),61],
+		["valley",Vector3(-3.2,2.2,61),Vector3(0,17,561),64],
+		["zoom",Vector3(-3.2,2.2,61),Vector3(0,23,685),11],
+	]
+	for phase in ["light","dark","storm"]:
+		game.daylight.storm_strength = 1.0 if phase=="storm" else 0.0
+		game.daylight.set_clock(384.0 if phase=="dark" else 75.0)
+		for shot in views:
+			view.position = shot[1]
+			view.look_at(shot[2])
+			view.fov = shot[3]
+			if phase == "storm":
+				game.daylight.sheltered = game.dust._covered(AABB(view.position, Vector3(.3,.3,.3)))
+				game.daylight._shelter_blend = float(game.daylight.sheltered)
+				game.daylight._update_fog_start()
+			for i in 12:
+				await RenderingServer.frame_post_draw
+			await _capture(phase+"-"+shot[0])
+	game.daylight.storm_strength = 0.0
+	game.daylight.set_clock(75.0)
+	# The formation above stays intact in the overview. For close-ups keep
+	# neighbouring bodies out of the optical path, including the super tank.
+	for actor: AsterBug in game.assault.enemies:
+		actor.hide()
+	var done := {}
+	for bug: AsterBug in game.assault.enemies:
+		if done.has(bug.kind):
+			continue
+		done[bug.kind] = true
+		bug.global_position = Vector3(0, AsterTerrain.surface_height(0,42) + (2.5 if bug.is_airborne() else .04), 42)
+		bug.rotation.y = 0
+		bug.show()
+		view.fov = 43
+		view.position = bug.hit_point() + Vector3(.84,.55,-1)
+		view.look_at(bug.hit_point())
+		var bounds := AABB(view.to_local(bug.hit_point()), Vector3.ZERO)
+		var inverse := view.global_transform.affine_inverse()
+		for part: MeshInstance3D in bug.find_children("*","MeshInstance3D",true,false):
+			if part.is_visible_in_tree() and part.mesh:
+				bounds = bounds.merge((inverse * part.global_transform) * part.get_aabb())
+		var radius := maxf(bounds.size.y, bounds.size.x * root.size.y / root.size.x) * .59
+		var distance := bounds.size.z * .5 + radius / tan(deg_to_rad(view.fov) * .5)
+		view.position = view.to_global(bounds.get_center() + Vector3.BACK * distance)
+		for i in 5:
+			await RenderingServer.frame_post_draw
+		await _capture("kind-%d" % bug.kind)
+		bug.hide()
+	view.queue_free()

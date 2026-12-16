@@ -206,6 +206,8 @@ func _pay_for_construction(site: AsterTurretSite, built: float) -> void:
 
 func _pay_for_repair(target: Node3D, restored: float) -> void:
 	var id := target.get_instance_id()
+	if (target is AsterEngineer or target is AsterAmmoDrone) and not _manual_repair.has(id):
+		target.connect(&"destroyed", _forget_repair, CONNECT_ONE_SHOT)
 	var previous: float = _manual_repair.get(id, 0.0)
 	var credit := clampf(restored, 0.0, target.max_hp - previous)
 	_manual_repair[id] = previous + credit
@@ -214,6 +216,9 @@ func _pay_for_repair(target: Node3D, restored: float) -> void:
 	if reward > 0:
 		_repair_credit -= reward * _balance.repair_hp_per_command_point
 		_game.command_points += reward
+
+func _forget_repair(target: Node3D) -> void:
+	_manual_repair.erase(target.get_instance_id())
 
 func _update_orders() -> void:
 	if robots.is_empty():
@@ -230,8 +235,10 @@ func _update_orders() -> void:
 		if turret.rebuilding and not turret._mount_ready():
 			foundations[turret.wall] = true
 	var priorities: Dictionary[Node3D, float] = {}
+	var points: Dictionary[Node3D, Vector3] = {}
 	for target in worksite:
 		priorities[target] = _priority(target, foundations.has(target))
+		points[target] = _service_point(target)
 	var assigned := {}
 	for robot in robots:
 		var best: Node3D
@@ -239,7 +246,7 @@ func _update_orders() -> void:
 		for target in worksite:
 			if target == robot:
 				continue
-			var distance := robot.global_position.distance_to(_service_point(target))
+			var distance := robot.global_position.distance_to(points[target])
 			var count: int = assigned.get(target, 0)
 			var rating := priorities[target] - distance * 0.22 - float(count) * 6.0
 			if target == robot.assignment:
@@ -250,13 +257,13 @@ func _update_orders() -> void:
 		if best != null:
 			assigned[best] = int(assigned.get(best, 0)) + 1
 		var at_station := best == null and robot.hp < robot.max_hp
-		var moving_target := best is AsterEngineer and robot.global_position.distance_squared_to(_service_point(best)) > 3.25 and not robot.is_traveling()
+		var moving_target := best is AsterEngineer and robot.global_position.distance_squared_to(points[best]) > 3.25 and not robot.is_traveling()
 		var park := _parking_spot(robot.parking_slot)
 		var needs_parking := best == null and not robot.is_traveling() and robot.global_position.distance_squared_to(park) > 0.16
 		var needs_work_route := best != null and not robot.is_traveling() and not in_work_range(robot, best)
 		if best != robot.assignment or at_station != robot.servicing or robot.needs_route() or moving_target or needs_parking or needs_work_route:
 			var spread := Vector3.RIGHT * (float(robot.number % 3) - 1.0) * 0.40
-			var destination := _service_point(best) + spread if best != null else park
+			var destination := points[best] + spread if best != null else park
 			robot.set_task(best, at_station, _path(robot.global_position, destination, not robot.needs_route()))
 
 func _priority(target: Node3D, foundation: bool) -> float:

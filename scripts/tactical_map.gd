@@ -11,7 +11,7 @@ const BASE := Color("#c1c3c5")
 const CONTACT := Color("#ff807d")
 const DESIGNATION := Color("#ffc375")
 const FOOTPRINT := Color("#d7d7d739")
-static var _base_layer: ImageTexture
+const CONTOURS := preload("res://assets/art/models/red_canyon/tactical_contours.res")
 
 var game: Node
 var contacts: Array[AsterBug] = []
@@ -99,12 +99,10 @@ func _draw() -> void:
 	var plot := _plot()
 	if plot.size.x <= 0.0:
 		return
-	if _base_layer == null:
-		_base_layer = _terrain_image()
 	if _static_outlines.is_empty():
 		_build_outlines()
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#101112"))
-	draw_texture_rect(_base_layer, plot, false)
+	draw_texture_rect(CONTOURS, plot, false)
 	draw_rect(plot, AsterUI.FRAME, false, 1.0)
 	for x in range(-75, 76, 25):
 		var row := _pixel(Vector2(x, BOUNDS.position.y), plot)
@@ -214,19 +212,3 @@ func _draw_designation(plot: Rect2) -> void:
 	draw_arc(center, 9.0, 0.0, TAU, 24, DESIGNATION, 2.0, true)
 	draw_line(center - Vector2(16, 0), center + Vector2(16, 0), DESIGNATION, 1.0)
 	draw_line(center - Vector2(0, 16), center + Vector2(0, 16), DESIGNATION, 1.0)
-
-static func _terrain_image() -> ImageTexture:
-	var image := Image.create_empty(320, 204, false, Image.FORMAT_RGB8)
-	var shade := Color("#1c1d1d")
-	var ridge := Color("#565653")
-	for y in range(image.get_height()):
-		var local_x := BOUNDS.position.x + y * BOUNDS.size.x / (image.get_height() - 1)
-		for x in range(image.get_width()):
-			var z := BOUNDS.position.y + x * BOUNDS.size.y / (image.get_width() - 1)
-			var height := AsterTerrain.surface_height(local_x, z)
-			var neighbor := AsterTerrain.surface_height(local_x + 1.0, z + 1.0)
-			var color := shade.lerp(ridge, smoothstep(-3.0, 24.0, height) * 0.88)
-			if floori(height / 2.25) != floori(neighbor / 2.25):
-				color = color.lightened(0.12)
-			image.set_pixel(x, y, color)
-	return ImageTexture.create_from_image(image)

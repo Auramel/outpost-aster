@@ -1,11 +1,11 @@
 class_name AsterCanyonPracticals
-extends RefCounted
+extends Node3D
 
 const SOURCE := preload("res://assets/art/models/red_canyon/night_practicals.tres")
 const WATT_GAIN := 0.0031
 
 static func install(outpost: Node3D) -> void:
-	var practicals := Node3D.new()
+	var practicals := AsterCanyonPracticals.new()
 	practicals.name = "AuthoredNightPracticals"
 	outpost.add_child(practicals)
 	for source: Dictionary in SOURCE.get_meta(&"emitters"):
@@ -35,3 +35,54 @@ static func install(outpost: Node3D) -> void:
 			light.hide()
 		else:
 			AsterDaylight.fixture(light)
+			light.visibility_changed.connect(practicals._invalidate)
+			practicals._lights.append(light)
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.frame_pre_draw.connect(practicals._cull_cones)
+
+# Only the fixed, unshadowed authored spotlights share this camera. The
+# moon bounce, moving lamps and shadow maps stay on their normal path.
+var _lights: Array[SpotLight3D] = []
+var _previous: Array[Plane] = []
+
+var _submitted := PackedByteArray()
+
+func _invalidate() -> void:
+	_previous.clear()
+	_submitted.clear()
+
+func _cull_cones() -> void:
+	if not is_inside_tree():
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or not camera.is_inside_tree():
+		return
+	var planes := camera.get_frustum()
+	if planes == _previous:
+		return
+	_previous = planes
+	var reset := _submitted.size() != _lights.size()
+	if reset:
+		_submitted.resize(_lights.size())
+	for i in _lights.size():
+		var light := _lights[i]
+		var in_view := light.is_visible_in_tree() and _intersects(planes, light.global_position,
+			light.global_basis.z, light.spot_range, deg_to_rad(light.spot_angle))
+		# The game still sees a powered fixture. Only the renderer skips it.
+		if reset or int(in_view) != _submitted[i]:
+			RenderingServer.instance_set_visible(light.get_instance(), in_view)
+			_submitted[i] = int(in_view)
+
+static func _intersects(planes: Array[Plane], origin: Vector3, back: Vector3, reach: float, angle: float) -> bool:
+	# A spot's lit region is contained in the intersection of its range
+	# sphere and cone. Discard only if the entire sector lies past a plane.
+	for plane in planes:
+		var outside := plane.distance_to(origin) - .05
+		if outside <= 0.0:
+			continue
+		if outside > reach:
+			return false
+		var separation := acos(clampf(back.dot(plane.normal), -1.0, 1.0))
+		if separation > angle and outside > reach * cos(separation-angle):
+			return false
+	return true
