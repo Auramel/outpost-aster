@@ -12,7 +12,7 @@ var _surfaces: Array[Surface] = []
 func setup(map: Node3D) -> void:
 	var meshes: Dictionary = {}
 	for visual: VisualInstance3D in map.find_children("*", "VisualInstance3D", true, false):
-		if not visual.is_visible_in_tree():
+		if not visual.is_visible_in_tree() or visual.has_meta(&"aster_map_ignore"):
 			continue
 		if visual is MeshInstance3D and visual.mesh != null:
 			_add(visual.mesh, visual.global_transform, meshes)

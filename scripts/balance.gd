@@ -34,7 +34,7 @@ const COMMAND_PRICE_CAP := 5000
 @export_range(0.1, 1.0, 0.01) var turret_foundation_fraction := 0.60
 @export var core_hp: float = 680.0
 @export var turret_hp: float = 185.0
-@export var specialized_turret_hp := PackedFloat32Array([270.0, 225.0, 290.0])
+@export var specialized_turret_hp := PackedFloat32Array([270.0, 225.0, 290.0, 400.0])
 @export var turret_capacity: int = 1000
 @export var turret_rate: float = 7.2
 @export var turret_damage: float = 14.0
@@ -43,7 +43,6 @@ const COMMAND_PRICE_CAP := 5000
 
 @export_group("Тюнинг")
 @export var rate_gain: float = 6.8
-@export var damage_gain: float = 6.0
 @export var range_gain: float = 30.0
 @export var capacity_gain: int = 2200
 @export_range(0.0, 1.0) var thresher_stability_gain: float = 0.48
@@ -74,13 +73,17 @@ const COMMAND_PRICE_CAP := 5000
 @export_group("Специализированные турели")
 ## Для каждого параметра указаны базовое значение и максимальная прибавка.
 @export var stinger_rate := 0.52
-@export var stinger_stats: Array[Vector2] = [Vector2(0, 18), Vector2(83, 93), Vector2(72, 43), Vector2(64, 96)]
+@export var stinger_damage: float = 83.0
+@export var stinger_stats: Array[Vector2] = [Vector2(0, 18), Vector2(72, 43), Vector2(64, 96)]
 @export var stinger_spread := 0.00076
-@export var dragonfly_stats: Array[Vector2] = [Vector2(12, 12), Vector2(7, 11), Vector2(64, 50), Vector2(1350, 2150)]
-@export var bulba_stats: Array[Vector2] = [Vector2(13.75, -4.25), Vector2(67, 55), Vector2(83, 64), Vector2(12, 24), Vector2(4.2, 1.2)]
+@export var dragonfly_damage: float = 7.0
+@export var dragonfly_stats: Array[Vector2] = [Vector2(12, 12), Vector2(64, 50), Vector2(1350, 2150)]
+@export var bulba_damage: float = 67.0
+@export var bulba_stats: Array[Vector2] = [Vector2(13.75, -4.25), Vector2(83, 64), Vector2(12, 24), Vector2(4.2, 1.2)]
 @export var bulba_stock_salvo := 3
 @export var bulba_salvo_prices := PackedInt32Array([1000, 2500])
-@export var dreadnought_stats: Array[Vector2] = [Vector2(3, 5), Vector2(440, 550), Vector2(138, 60), Vector2(5.6, 3.4)]
+@export var dreadnought_damage: float = 440.0
+@export var dreadnought_stats: Array[Vector2] = [Vector2(3, 5), Vector2(138, 60), Vector2(5.6, 3.4)]
 
 @export_group("Особые боеприпасы")
 @export var special_ammo_price: int = 10000
@@ -263,9 +266,10 @@ const COMMAND_PRICE_CAP := 5000
 
 @export_group("Engineering")
 ## T-1 to T-4, in map slot order.
-@export var initial_turrets := PackedInt32Array([2, 0, 1, 0])
-@export var construction_prices := PackedInt32Array([140, 270, 200, 415])
-@export var construction_work := PackedFloat32Array([200.0, 325.0, 260.0, 450.0])
+# Empty by default. Scenario fixtures may override the authored starting roster by family.
+@export var initial_turrets := PackedInt32Array()
+@export var construction_prices := PackedInt32Array([140, 270, 200, 415, 1500])
+@export var construction_work := PackedFloat32Array([200.0, 325.0, 260.0, 450.0, 900.0])
 @export var construction_initial_hp := 0.10
 @export_range(0.05, 1.0) var restoration_factor := 0.48
 @export var engineer_initial_count := 1
@@ -306,7 +310,6 @@ const COMMAND_PRICE_CAP := 5000
 @export var threat_critical := 0.86
 
 @export_group("Emergency abilities")
-@export var barrage_price := 10000
 @export var orbital_price := 10000
 @export var orbital_cooldown := 60.0
 @export var orbital_radius := 200.0
@@ -315,6 +318,7 @@ const COMMAND_PRICE_CAP := 5000
 @export var barrage_interval := 2.1
 @export var barrage_target_timeout := 5.4
 @export var barrage_last_impact_delay := 1.30
+@export_range(2, 10) var barrage_group_minimum := 3
 @export var recovery_price := 5000
 @export var recovery_cooldown := 120.0
 @export_range(0.0, 1.0) var recovery_fraction := 0.5

@@ -26,7 +26,6 @@ var _map: AsterTacticalMap
 var _funds: Label
 var _contact_count: Label
 var _scale: Label
-var _barrage: SupportCard
 var _strike: SupportCard
 var _recovery: SupportCard
 var _cancel_strike: Button
@@ -112,7 +111,6 @@ func _build_map_page(body: VBoxContainer) -> void:
 	support.add_theme_constant_override(&"separation", 12)
 	_map_page.add_child(support)
 	AsterUI.label(support, "Поддержка", 25, AsterUI.INK, &"UIHeading")
-	_barrage = _support_card(support, "Батарея «Дредноут»", "Вызвать залп", func() -> void: game.purchase_support())
 	_strike = _support_card(support, "Орбитальный удар", "Выбрать точку", _strike_action)
 	_cancel_strike = AsterUI.button(_strike.actions, "Отмена", 38)
 	_cancel_strike.pressed.connect(_cancel_targeting)
@@ -254,13 +252,7 @@ func _refresh() -> void:
 		Tab.STOCK: _stock.refresh()
 
 func _refresh_support() -> void:
-	var battery: AsterDreadnoughtBattery = game.barrage
 	var balance: AsterBalance = game.balance
-	var shells: int = game.warehouse.stock(AsterSupply.Ammo.DREADNOUGHT)
-	var battery_state := "Залп в процессе" if battery.active else "Недостаточно снарядов" if shells < battery.shells() else "Недостаточно БО" if game.combat_points < balance.barrage_price else ""
-	_support_state(_barrage, battery.cooldown, balance.barrage_cooldown, battery_state,
-		"Снаряды %d / %d · %d залпа" % [shells, battery.shells(), battery.salvos()], balance.barrage_price, "БО",
-		"Вызвать залп", not battery.can_start(game.combat_points))
 	var storm: bool = game.daylight.storm_active()
 	var pending: bool = game.orbital.point.is_finite()
 	var strike_state := "Приостановлен · буря" if storm and pending else "Недоступен · буря" if storm else "Удар в пути" if pending else "Недостаточно БО" if game.combat_points < balance.orbital_price else ""
@@ -311,6 +303,12 @@ func _refresh_turrets() -> void:
 	var rows := [[], [], [], [], []]
 	var built := 0
 	for site: AsterTurretSite in game.turret_sites:
+		if site.type == AsterTurretTuning.Type.DREADNOUGHT:
+			var installed := is_instance_valid(site.dreadnought)
+			built += int(installed)
+			rows[site.type].append([str(site.ordinal), _health(site.hp, site.max_hp) if site.building else "—", "—", "—",
+				[AsterEngineeringPanel.site_status(site), AsterUI.INK]])
+			continue
 		var mount := site.turret
 		var installed := is_instance_valid(mount)
 		var hp := _health(mount.hp, mount.max_hp) if installed else _health(site.hp, site.max_hp) if site.building else "—"
@@ -323,9 +321,13 @@ func _refresh_turrets() -> void:
 			[state, AsterUI.DANGER if installed and (mount.hp <= 0.0 or state == "Нет БК") else AsterUI.INK]])
 	var battery: AsterDreadnoughtBattery = game.barrage
 	var stock: int = game.warehouse.stock(AsterSupply.Ammo.DREADNOUGHT)
-	var state := "Залп в процессе" if battery.active else AsterUI.timer(battery.cooldown) if battery.cooldown > 0.0 else "БК недостаточно" if stock < battery.shells() else "Готова"
-	rows[4].append(["Батарея · %d/%d" % [game.dreadnoughts.size(), game.dreadnoughts.size()], "—", "—", "%d / %d" % [stock, battery.shells()], state])
-	_turret_totals.text = "Огневые установки   %d/%d  ·  Дредноуты %d" % [built, game.turret_sites.size(), game.dreadnoughts.size()]
+	if not game.dreadnoughts.is_empty():
+		var status := battery.status()
+		if battery.cooldown > 0.0:
+			status += " · " + AsterUI.timer(battery.cooldown)
+		rows[AsterTurretTuning.Type.DREADNOUGHT].append(["Батарея", "—", "—", "%d / %d" % [stock, battery.shells()],
+			[status, AsterUI.INK]])
+	_turret_totals.text = "Огневые установки   %d/%d" % [built, game.turret_sites.size()]
 	for kind in range(_turrets.size()):
 		_turrets[kind].update_rows(rows[kind])
 

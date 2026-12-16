@@ -64,8 +64,8 @@ func _card_layout() -> void:
 	var size := rate.size
 	var button_size := rate.button.size
 	var button_position := rate.button.position
-	_check(panel._cards.size() == 6 and panel._grid.columns == 2 and panel._page_body.size.y <= panel._scroll.size.y,
-		"all six T-1 cards fit in two columns and three rows without scrolling")
+	_check(panel._cards.size() == 5 and panel._grid.columns == 2 and panel._page_body.size.y <= panel._scroll.size.y,
+		"all five T-1 cards fit in two columns and three rows without scrolling")
 	_check(technology.readout.is_empty() and technology.figures == null and technology._rank.value == "0/1",
 		"one-level technology has an explanation and a rank ring")
 	_check(rate.figures == null and rate.caption.text.ends_with("(выстр./с)") and rate.readout.size() == 3,
@@ -73,7 +73,7 @@ func _card_layout() -> void:
 	_check(_readout_geometry(rate) and AsterUI.amount(-1234567.25) == "−1 234 567,25",
 		"the outside groups align to edges, the middle stays centered and the arrow clears both numbers")
 	_check(rate._rank.fraction == 0.0 and rate._rank.value == "0/5", "zero levels show only the track")
-	await _capture("01-t1-shest-kartochek")
+	await _capture("01-t1-pyat-kartochek")
 
 	var original_prices: Array[int] = game.balance.tuning_prices
 	var prices := original_prices.duplicate()
@@ -115,6 +115,9 @@ func _card_layout() -> void:
 		panel.select_armory(tab)
 		await _settle()
 		_check(_consistent_grids(bounds), "armory tab %d fits the shared window and uses equal cards" % tab)
+		if tab < Type.size():
+			_check(not panel._cards.any(func(card: AsterUpgradeCard) -> bool: return card.caption.text.begins_with("Урон")),
+				"turret family %d has no damage upgrade card" % tab)
 	panel.select_armory(Type.BULBA)
 	var bulba: AsterTurretTuning = game.turret_tunings[Type.BULBA]
 	var salvo := panel.card_for(bulba, AsterTurretTuning.BulbaPath.SALVO_SIZE)
@@ -166,16 +169,16 @@ func _construction() -> void:
 	_check(builder._selected[Type.THRESHER] == fourth and not fourth.building and order.disabled
 		and order.tooltip_text == "Недостаточно КО", "an unaffordable order keeps the selected site and costs nothing")
 	var price: int = game.balance.construction_prices[Type.THRESHER]
-	game.command_points = price * 4
+	game.command_points = price * 8
 	panel.refresh()
 	await _capture("07-stroitelstvo-do")
 	_click(order)
 	_check(fourth.building and builder._selected[Type.THRESHER] == t1_sites[4] and game.active_sites.size() == 1
-		and game.command_points == price * 3 and "%s КО" % AsterUI.count(price * 3) == panel._funds.text,
+		and game.command_points == price * 7 and "%s КО" % AsterUI.count(price * 7) == panel._funds.text,
 		"ordering T-1 number 4 charges once and immediately selects number 5")
 	await _capture("08-stroitelstvo-posle")
 	_click(order)
-	_check(t1_sites[4].building and builder._selected[Type.THRESHER] == t1_sites[5] and game.command_points == price * 2,
+	_check(t1_sites[4].building and builder._selected[Type.THRESHER] == t1_sites[5] and game.command_points == price * 6,
 		"another click on the same button orders number 5 and selects number 6")
 	_check(builder._next_open_site(Type.THRESHER, fourth) == t1_sites[5], "searching from number 4 skips the reserved number 5")
 	await _capture("09-stroitelstvo-vtoroy-zakaz")
@@ -183,13 +186,15 @@ func _construction() -> void:
 	recovering.destroy()
 	recovering.repair(1.0)
 	_check(recovering.rebuilding and not t1_sites[0].can_order(), "a recovering turret keeps its site unavailable for new construction")
-	_click(order)
-	_check(t1_sites[5].building and builder._selected[Type.THRESHER] == t1_sites[2], "the list wraps and skips built and ordered positions")
+	for slot in range(5, 10):
+		_click(order)
+		_check(t1_sites[slot].building, "T-1 number %d accepts the order" % (slot + 1))
+	_check(t1_sites[9].building and builder._selected[Type.THRESHER] == t1_sites[2], "the list wraps and skips built and ordered positions")
 	_click(order)
 	var queued: int = game.active_sites.size()
 	order.pressed.emit()
 	_check(order.disabled and "Нет свободных" in order.text and builder._selected[Type.THRESHER] == null
-		and queued == 4 and queued == game.active_sites.size() and game.command_points == 0,
+		and queued == 8 and queued == game.active_sites.size() and game.command_points == 0,
 		"a full family has no selected site and an extra click creates no order")
 
 	game.set_test_funds()

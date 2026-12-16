@@ -4,6 +4,70 @@
 
 Действующую карту собирают [скрипты местности](../scripts/terrain.gd), [укреплений](../scripts/structure.gd) и [технического двора](../scripts/base_extension.gd). Орбитальная сцена главного меню описана в [реестре menu_orbit](menu_orbit/README.md). Материалы отдельного прохода Environment Revision 01 доступны в [историческом коммите](https://github.com/Auramel/outpost-aster/tree/06ae70b2351a13360297718e22d5a9ee4efa842d/art_source).
 
+## Красный каньон
+
+### Карта R5
+
+16 декабря 2026 года, исходный срез `07646a36`. В [редактируемой сцене R5](maps/red-canyon/R5/Outpost-R5.blend) сохранён полный авторский комплект Blender. Игровой экспорт использует три обновлённых участка на основе R4. Замена содержит 37 визуальных мешей, четыре светильника склада и 19 форм коллизии. В двух основных файлах крепости убраны заменённые объекты и старый склад. Динамические секции, долина, улей, исходные светильники и привязки игровых мест используют действующие ресурсы. `art_source/.gdignore` исключает Blender-исходники из импорта Godot. [Экспорт R5](maps/red-canyon/r5_delta.py) · [Игровые ресурсы](../assets/art/models/red_canyon).
+
+Сохранённая сцена занимает 80,34 МиБ после перекомпрессии Zstandard. Распакованный поток совпадает с исходным `.blend` из архива. Для повторной упаковки сохраните сцену в Blender с компрессией и прогоните `zstd -dc saved.blend | zstd -15 --long=24 -c > Outpost-R5.blend` в отдельном каталоге. Готовый файл открывается в Blender 5.3.1.
+
+Для повторной подготовки укажите в `r4_input` и `r5_input` каталоги с содержимым исходных архивов соответствующих версий. R5 требует оба `Red-Canyon-*.glb` и `Changes-from-R4.json`. Запускайте команды из корня проекта.
+
+```sh
+aster_map_src=art_source/maps/red-canyon
+aster_r4_runtime=.tools/tmp/red-canyon-r5/baseline
+aster_r5_runtime=.tools/tmp/red-canyon-r5/export
+mkdir -p "$aster_r4_runtime"
+python3 "$aster_map_src/r4_base.py" "$r4_input" "$aster_r4_runtime"
+python3 "$aster_map_src/r4_collision.py" "$r4_input" "$aster_r4_runtime/fortress_collision.glb"
+python3 "$aster_map_src/r5_delta.py" "$r5_input" "$aster_r4_runtime" "$aster_r5_runtime"
+```
+
+Сценовые файлы `fortress_static.glb` и `fortress_collision.glb` идут в `assets/art/models/red_canyon` вместе с `fortress_r5.glb` и `fortress_r5_collision.glb`. Имена форм R5 остаются такими же, как в манифесте. Для файла коллизий R5 в Godot отключены генерация LOD, касательные, теневые меши и компрессия, чтобы сохранить физические поверхности. [Сборка крепости](../scripts/canyon_fortress.gd) · [Параметры импорта формы](../assets/art/models/red_canyon/fortress_r5_collision.glb.import) · [Варианты склада](../scripts/red_canyon_depot.gd).
+
+### База R4
+
+16 декабря 2026 года, исходный срез `07646a36`. В [редактируемой сцене](maps/red-canyon/R4/Outpost-R4.blend) оставлены конструкции базы, их коллизии, свет, камеры, игровые позиции и отключаемая демонстрационная коллекция. Из сцены исключены долина, улей, их коллизии и метки гнёзд. Текстуры упакованы. В исходном игровом экспорте R4 было 76 неподвижных мешей, 13 отдельных секций и 19 дополнительных источников света. Установки и створки собирает игра.
+
+Для повторного экспорта укажите в `r4_input` каталог распакованного `Outpost-Aster-Red-Canyon-R4.zip` с двумя GLB и Positions.json. Команды запускаются из корня проекта. Маркеры задаются в игровых метрах. [Сборка](../scripts/outpost.gd).
+
+```sh
+aster_map_src=art_source/maps/red-canyon
+aster_map_out=assets/art/models/red_canyon
+python3 "$aster_map_src/r4_base.py" "$r4_input" "$aster_map_out"
+python3 "$aster_map_src/r4_collision.py" "$r4_input" "$aster_map_out/fortress_collision.glb"
+cp "$r4_input/Positions.json" "$aster_map_out/Positions.json"
+```
+
+### Исходный комплект от 12 декабря
+
+Пакет Red Canyon Floodlights от 12 декабря 2026 года интегрирован на исходном коммите `07646a36`. Архив пользователя содержит редактируемую сцену, исходный экспорт, сценарии авторской сборки и контрольные ракурсы. В проекте сохранены сцена, экспорт, данные `Source/` и референсы фасада, долины, улья и света. `art_source/.gdignore` исключает исходный комплект из импорта Godot. [Сцена Blender](maps/red-canyon/Canyon.blend) · [Исходный GLB](maps/red-canyon/Canyon.glb) · [Паспорт архива](maps/red-canyon/START.md) · [Референсы](maps/red-canyon/Renders)
+
+Идентификаторы SHA‑256 исходных файлов:
+
+| Файл | SHA‑256 |
+| --- | --- |
+| `Canyon.blend` | `15a41ecac1f786e271a409a3437775d459ddc5d752b483e3b10903a7998024b1` |
+| `Canyon.glb` | `65684f647a8e7d7164456bd6f21d793d52620e107f39bd4ee7a599fe58e8df30` |
+
+Фасады, кровли, рельеф, скалы и улей размещены в одном масштабе 0,52. Начало игрового мира смещено на `(4.16, 0, 4.096)`, чтобы центр авторского въезда оказался на оси `X = 0`. Авторские материалы и цвета вершин сохранены. Локальные правки по меткам меняют заданные проёмы, настилы, башню и тыловые фасады при сегментном экспорте. Игровые сцены отдельно подключают створки, разрушаемые стены, рабочие экраны и установки. Динамическая осада использует авторские устья и гнёзда. Уровень корректирует траектории по проходимости реальных склонов и камней. [Игровые ресурсы](../assets/art/models/red_canyon/) · [Требования к карте](../docs/GRAPHICS.md)
+
+Команды ниже воспроизводят комплект от 12 декабря в отдельном каталоге. Версию крепости R4 создают команды предыдущего раздела. Сравнить подготовленный экспорт с действующими ресурсами можно в `.tools`.
+
+```sh
+aster_map_src=art_source/maps/red-canyon
+aster_map_out=.tools/red-canyon-export
+python3 "$aster_map_src/canyon_segments.py" "$aster_map_src/Canyon.glb" "$aster_map_out"
+python3 "$aster_map_src/canyon_clinic.py" "$aster_map_src/Canyon.glb" "$aster_map_out/medical_booth.glb"
+python3 "$aster_map_src/gate_leaves.py" "$aster_map_src/Canyon.glb" "$aster_map_out/gate_leaves.glb"
+python3 "$aster_map_src/authored_valley.py" "$aster_map_src" "$aster_map_out"
+python3 "$aster_map_src/author_navigation.py" "$aster_map_src" "$aster_map_out/authored_routes.tres"
+python3 "$aster_map_src/extract_floodlights.py" "$aster_map_src/Canyon.glb" "$aster_map_out/floodlights.glb"
+blender --background "$aster_map_src/Canyon.blend" --disable-autoexec --python-exit-code 1 \
+  --python "$aster_map_src/extract_practicals.py" -- "$aster_map_out/night_practicals.tres"
+```
+
 ## Blender-пакет приоритета 1
 
 Редактируемый исходник `priority_1/priority_1.blend` содержит 83 исходных меша исторического прохода в коллекциях Turrets, Beetles, Carbine и Fortifications и упакованные карты контактного AO. Прежние GLB остались исходными сетками. Для первого прохода Blender запёк AO по второму UV-каналу. Повторяемые карты цвета, normal и roughness остаются на первом UV. Состав и единицы модели проверены перед заменой. Дневная и ночная проверка в Godot описана в [графической спецификации](../docs/GRAPHICS.md).

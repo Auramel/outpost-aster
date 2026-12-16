@@ -74,7 +74,7 @@ func _physics_process(delta: float) -> void:
 	if _game.lost:
 		return
 	elapsed += delta
-	if _cave_cursor < AsterTerrain.CAVE_SITES.size():
+	if _cave_cursor < AsterRedCanyon.ground_size():
 		_prepare_cave(_game.get_world_3d())
 	_grid_timer -= delta
 	if _grid_timer <= 0.0:
@@ -107,8 +107,15 @@ func _spawn_ground(count: int) -> bool:
 		var offset := Vector2(_rng.randf_range(-1.7, 1.7), _rng.randf_range(0.0, 1.50))
 		var bug := spawn_enemy(path[0], _wave_kind(false), offset)
 		if bug != null:
-			bug.set_entry_path(path.slice(1), path.size() - OPEN_ROUTE_POINTS - 1)
+			bug.set_entry_path(path.slice(1), _cave_throat_points(path))
 	return giant_spawned or not routes.is_empty()
+
+func _cave_throat_points(path: PackedVector3Array) -> int:
+	var open_valley := path[0].z - AsterRedCanyon.CAVE_THROAT_DEPTH
+	for index in range(1, path.size()):
+		if path[index].z <= open_valley:
+			return index - 1
+	return path.size() - 1
 
 func _try_super_tank() -> bool:
 	if elapsed < _next_super_tank or not _game.daylight.dark:
@@ -135,13 +142,9 @@ func _try_super_tank() -> bool:
 
 func _build_super_tank_routes(world: World3D) -> void:
 	_super_tank_routes_ready = true
-	for lane: float in AsterTerrain.CAVE_LANES:
-		for depth: float in [143.0, 129.0, 109.0]:
-			var point := Vector3(lane, AsterTerrain.surface_height(lane, depth) + 0.06, depth)
-			var route := PackedVector3Array([point, Vector3(lane, 0, 73.0), Vector3(lane, 0, AsterTerrain.SCREEN_Z - 13.5)])
-			if _entry_is_clear(world, route, 1.82, 1.22):
-				_super_tank_routes.append(route)
-				break
+	var route := _ground_route(AsterRedCanyon.heavy_route())
+	if _entry_is_clear(world, route, 1.82, 1.22):
+		_super_tank_routes.append(route)
 
 func _wave_kind(flying: bool) -> AsterBug.Kind:
 	var ramp := _balance.air_special_ramp_time if flying else _balance.special_ramp_time
@@ -227,7 +230,7 @@ func _scatter(count: int) -> Array[PackedVector3Array]:
 	var world: World3D = _game.get_world_3d()
 	if count <= 0:
 		return routes
-	while _cave_cursor < AsterTerrain.CAVE_SITES.size():
+	while _cave_cursor < AsterRedCanyon.ground_size():
 		_prepare_cave(world)
 	var caves := range(_cave_routes.size())
 	for remaining in range(caves.size(), 0, -1):
@@ -243,11 +246,20 @@ func _scatter(count: int) -> Array[PackedVector3Array]:
 	return routes
 
 func _prepare_cave(world: World3D) -> void:
-	var route := _cave_route(_cave_cursor)
+	var alternatives: Array[PackedVector3Array] = []
+	for choice in range(2):
+		var route := _cave_route(_cave_cursor, choice)
+		if _entry_is_clear(world, route, 0.72):
+			alternatives.append(route)
 	_cave_cursor += 1
-	if _entry_is_clear(world, route, 0.72):
-		_cave_branches[_cave_routes.size()] = _branch_cave_route(world, route)
-		_cave_routes.append(route)
+	if alternatives.is_empty():
+		return
+	var route := alternatives[0]
+	var branches := _branch_cave_route(world, route)
+	if alternatives.size() == 2:
+		branches.append(alternatives[1])
+	_cave_branches[_cave_routes.size()] = branches
+	_cave_routes.append(route)
 
 func _branch_cave_route(world: World3D, original: PackedVector3Array) -> Array[PackedVector3Array]:
 	var variants: Array[PackedVector3Array] = [original]
@@ -260,22 +272,14 @@ func _branch_cave_route(world: World3D, original: PackedVector3Array) -> Array[P
 			variants.append(candidate)
 	return variants
 
-func _cave_route(index: int) -> PackedVector3Array:
-	var passage := AsterTerrain.CAVE_PASSAGE
-	var pose := AsterTerrain.cave_transform(index)
-	var route := PackedVector3Array()
-	for turn_index in range(passage.size() - 2, -1, -1):
-		var turn: Vector2 = passage[turn_index]
-		var point := pose * Vector3(turn.x, 0, turn.y)
-		point.y = AsterTerrain.surface_height(point.x, point.z) + 0.060
-		route.append(point)
-	var far_exit := pose * Vector3(0, 0, -2.8 if index == 8 else -8.7)
-	var lane: float = AsterTerrain.CAVE_LANES[index]
-	route.append(far_exit)
-	if AsterTerrain.CAVE_CROSSOVERS.has(index):
-		route.append(far_exit + Vector3(AsterTerrain.CAVE_CROSSOVERS[index], 0, -8.0))
-	route.append(Vector3(lane, 0, 73.0))
-	route.append(Vector3(lane, 0, AsterTerrain.SCREEN_Z - 13.5))
+func _cave_route(index: int, variation := 0) -> PackedVector3Array:
+	return _ground_route(AsterRedCanyon.route(index, variation))
+
+func _ground_route(route: PackedVector3Array) -> PackedVector3Array:
+	for index_route in range(route.size()):
+		var point := route[index_route]
+		point.y = AsterTerrain.surface_height(point.x, point.z) + 0.06
+		route[index_route] = point
 	return route
 
 func _entry_is_clear(world: World3D, route: PackedVector3Array, clearance := 0.55, ray_height := 0.57, obstacle_mask := AsterArt.SPAWN_SCREEN) -> bool:

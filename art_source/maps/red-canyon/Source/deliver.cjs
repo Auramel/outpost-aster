@@ -1,0 +1,24 @@
+const fs=require('node:fs'),assert=require('node:assert'),vm=require('node:vm');
+const source=fs.readFileSync('viewer.html','utf-8'),glb=fs.readFileSync('Canyon.glb'),views=JSON.parse(fs.readFileSync('views.json'));
+const swarm=JSON.parse(fs.readFileSync('swarm.json'));
+assert(swarm.agents.length===75&&swarm.paths.length===38&&swarm.rolls.length===25);
+assert.equal(new Set(swarm.agents.map(a=>a.kind)).size,9);
+const zlib=require('node:zlib');
+let template=source.replace('__FLOODS__',fs.readFileSync('sources.glsl','utf8')).replace('__FLIGHTS__',fs.readFileSync('flights.json','utf8')).replace('const swarm=__SWARM__;','const swarm='+JSON.stringify(swarm)+';');
+template=template.replace('const views=__VIEWS__;','const views='+JSON.stringify(views)+';');
+let target='out/Red-Canyon-Floodlights.html';
+fs.writeFileSync(target,template.replace('__GLB__',zlib.gzipSync(glb,{level:7}).toString('base64')));
+const out=fs.readFileSync(target,'utf-8');const script=out.split('<script>')[1].split('</script>')[0];new vm.Script(script);
+const packed=Buffer.from(out.match(/octet-stream">([^<]+)<\/script>/)[1],'base64');
+const bin=zlib.gunzipSync(packed);
+assert(glb.equals(bin)&&glb.readUInt32LE(8)===glb.length);assert.equal(views.length,26);
+const doc=JSON.parse(bin.subarray(20,20+bin.readUInt32LE(12)).toString());
+assert(!doc.buffers.some(x=>x.uri)&&!(doc.images||[]).some(x=>x.uri));assert.equal(doc.nodes.filter(x=>x.name?.includes('plinth')).length,27);assert.equal(doc.nodes.filter(x=>/^Terminal_[0-9]+$/.test(x.name)).length,3);
+console.log('Verified embedded scene',bin.length,doc.nodes.length,'nodes',doc.materials.length,'materials');
+
+for (const [prefix,count] of [['Cave_',12],['Nest_',13],['Swarm_',225],['Hive_crown',1]]) assert.equal(doc.nodes.filter(x=>x.name?.startsWith(prefix)).length,count);
+assert(!out.includes('__FLIGHTS__')&&!out.includes('__VIEWS__')&&!out.includes('__SWARM__')&&!out.includes('__GLB__'));
+console.log('Complete HTML',fs.statSync(target).size,'bytes');
+assert(!out.includes('__FLOODS__'));
+assert.equal(out.match(/Flood\(vec3\(/g).length,7);
+assert(out.includes(fs.readFileSync('sources.glsl','utf8')));

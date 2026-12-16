@@ -37,7 +37,8 @@ func refresh() -> void:
 		aimed = hit.collider.get_meta(&"target")
 		aimed_point = hit.position
 	usable = null
-	var candidates: Array[Node3D] = [game.gate, game.core, game.command_lift.upper_door]
+	var candidates: Array[Node3D] = [game.command_lift.lower_door, game.command_lift.upper_door]
+	candidates.append_array(game.entry_gates)
 	candidates.append_array(game.terminals)
 	if aimed in candidates and can_reach(aimed):
 		usable = aimed
@@ -46,7 +47,10 @@ func refresh() -> void:
 	for candidate in candidates:
 		if not can_reach(candidate):
 			continue
-		var distance := from.distance_to(anchor(candidate))
+		var offset := anchor(candidate) - from
+		var distance := offset.length()
+		if _is_entry(candidate) and -player.eye.global_basis.z.dot(offset.normalized()) > .48:
+			distance -= game.balance.use_range
 		if distance < nearest:
 			nearest = distance
 			usable = candidate
@@ -58,6 +62,9 @@ func anchor(node: Node3D) -> Vector3:
 		return node.to_global(Vector3(0, 1.12, 0.46))
 	return node.global_position + Vector3.UP * 1.08
 
+func _is_entry(node: Node3D) -> bool:
+	return node is AsterStructure and node in game.entry_gates
+
 func can_reach(node: Node3D) -> bool:
 	if not is_instance_valid(node):
 		return false
@@ -68,13 +75,13 @@ func can_reach(node: Node3D) -> bool:
 	if node is AsterTurret and absf(player.global_position.y - node.global_position.y) > 1.52:
 		return false
 	var obstruction := AsterArt.ray(player.get_world_3d(), from, point, AsterArt.SOLID)
-	return obstruction.is_empty() or ((node == game.gate or node == game.core) and obstruction.collider.get_meta(&"target", false) == node)
+	return obstruction.is_empty() or ((_is_entry(node) or node == game.core) and obstruction.collider.get_meta(&"target", false) == node)
 
 func start() -> void:
 	if not player.alive or game.tuning_open or is_instance_valid(_pending) or not (usable is Node3D and can_reach(usable)):
 		return
 	_pending = usable
-	var base: float = game.balance.gate_access_time if usable == game.gate else game.balance.terminal_access_time
+	var base: float = game.balance.gate_access_time if _is_entry(usable) else game.balance.terminal_access_time
 	access_left = base
 
 func cancel() -> void:
@@ -86,10 +93,10 @@ func _finish() -> void:
 	cancel()
 	if target in game.terminals:
 		game.set_tuning(true, game.terminals.find(target))
-	elif target == game.gate:
-		game.gate.toggle_gate()
-	elif target == game.core or target == game.command_lift.upper_door:
-		game.command_lift.travel(player, target == game.core)
+	elif _is_entry(target):
+		(target as AsterStructure).toggle_gate()
+	elif target == game.command_lift.lower_door or target == game.command_lift.upper_door:
+		game.command_lift.travel(player, target == game.command_lift.lower_door)
 
 func action_hint() -> String:
 	if aimed is AsterTurretSite:
@@ -108,9 +115,9 @@ func action_hint() -> String:
 		return "Склад · Патроны автомата: %d" % stock if stock > 0 else "Склад · Патроны автомата закончились"
 	if usable in game.terminals:
 		return "E · %s" % game.TERMINAL_TITLES[game.terminals.find(usable)]
-	if usable == game.gate:
-		return "E · Управление воротами"
-	if usable == game.core:
+	if _is_entry(usable):
+		return "E · %s" % (usable as AsterStructure).title
+	if usable == game.command_lift.lower_door:
 		return "E · Лифт в командный пункт"
 	if usable == game.command_lift.upper_door:
 		return "E · Лифт во двор"

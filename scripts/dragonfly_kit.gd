@@ -5,7 +5,6 @@ const KIND := AsterTurretTuning.Type.DRAGONFLY
 const Path = AsterTurretTuning.Path
 const BRANCHES := {
 	"rate": Path.RATE,
-	"damage": Path.DAMAGE,
 	"range": Path.RANGE,
 	"ammo": Path.CAPACITY,
 	"stability": Path.STABILITY,
@@ -37,8 +36,10 @@ func setup(base: Node3D, head: Node3D, carriage: Node3D) -> void:
 			"fixed":
 				AsterTurretMeshes.attach(parents[tokens[1]], KIND, part)
 			"up":
-				var piece := AsterTurretMeshes.attach(parents[tokens[3]], KIND, part)
+				if not BRANCHES.has(tokens[1]):
+					continue
 				var path: int = BRANCHES[tokens[1]]
+				var piece := AsterTurretMeshes.attach(parents[tokens[3]], KIND, part)
 				_upgrades[path][piece] = tokens[2].to_int()
 			"rank":
 				_cassettes[tokens[2].to_int()] = AsterTurretMeshes.attach(magazine, KIND, part)

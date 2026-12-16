@@ -10,7 +10,9 @@ const TANK_RADIUS := 0.90
 const TANK_LENGTH := 2.80
 const TANK_CAVE_RADIUS := 0.68
 const TANK_CAVE_LENGTH := 2.24
-const TANK_CAVE_CLEARANCE := 14.3
+# The authored cave guides retain their original first 26 metres before
+# joining the open valley path.
+const TANK_CAVE_CLEARANCE := 26.0
 const LIMB_SHADOW_DISTANCE := 16.0
 
 var _target: Node3D
@@ -28,6 +30,7 @@ var _scoop_socket: Node3D
 var _quills: MeshInstance3D
 var _tank_body: CollisionShape3D
 var _tank_in_cave := false
+var _tank_cave_exit_z := 0.0
 var _tank_scale := 1.0
 var _limb_meshes: Array[MeshInstance3D] = []
 var _limb_shadows := true
@@ -140,6 +143,7 @@ func set_entry_path(points: PackedVector3Array, confined_points := 0) -> void:
 	if is_tank() and not points.is_empty():
 		var approach := points[0] - global_position
 		rotation.y = atan2(-approach.x, -approach.z)
+		_tank_cave_exit_z = global_position.z - TANK_CAVE_CLEARANCE
 		_fit_tank(kind == Kind.TANK)
 
 func _fit_tank(in_cave: bool) -> void:
@@ -153,8 +157,7 @@ func _follow_entry(delta: float) -> void:
 	super._follow_entry(delta)
 	if not _tank_in_cave:
 		return
-	var passed_exit := _entry_index >= _confined_entry_points if _confined_entry_points > 0 else global_position.distance_squared_to(_entry[0]) > TANK_CAVE_CLEARANCE * TANK_CAVE_CLEARANCE
-	if state != &"incoming" or passed_exit:
+	if state != &"incoming" or global_position.z < _tank_cave_exit_z:
 		_fit_tank(false)
 
 func _rock_clearance() -> float:
@@ -210,9 +213,15 @@ func _move(delta: float) -> void:
 
 func _move_ram(delta: float) -> void:
 	if not _valid_target(_target):
+		var breached: bool = is_instance_valid(_target) and _target == _game.outer_gate and _target.hp <= 0.0
 		_target = _game.nearest_building(hit_point(), true, true)
-		if absf(global_position.x) < 1.2 and global_position.z >= AsterTerrain.FRONT_Z and _game.gate.hp > 0.0:
+		if breached and _game.gate.hp > 0.0:
 			_target = _game.gate
+		elif absf(global_position.x) < 1.2:
+			for entry: AsterStructure in _game.entry_gates:
+				if global_position.z >= entry.global_position.z - .12 and entry.hp > 0.0:
+					_target = entry
+					break
 		state = &"ram_approach"
 		if _target == null:
 			_stop(delta)
@@ -258,7 +267,7 @@ func _move_ram(delta: float) -> void:
 				_stop(delta)
 			else:
 				var waypoint := _ram_waypoint(contact)
-				_walk(AsterTerrain.front_waypoint(global_position, waypoint, _formation_offset.y), delta)
+				_walk(waypoint, delta)
 
 func _ram_retreat() -> void:
 	state = &"ram_retreat"
@@ -266,14 +275,24 @@ func _ram_retreat() -> void:
 
 func _ram_contact() -> Vector3:
 	var section := _target as AsterStructure
+	if section != null and not section.authored_section.is_empty():
+		if section.is_core:
+			return section.closest_point(hit_point())
+		var at := section.global_position + Vector3.UP * (hit_point().y - global_position.y)
+		var face := AsterArt.ray(get_world_3d(), at + section.outward * 2.8,
+			at - section.outward * 2.2, AsterArt.SOLID)
+		if not face.is_empty() and AsterArt.hit_target(face.collider) == section:
+			return face.position
+		return at
 	if section != null and not section.is_core:
 		var local := section.to_local(hit_point())
 		var outside := local.z >= (0.0 if section.is_gate else AsterStructure.WALL_CENTER)
+		var height := clampf(local.y, .64, section.ceiling - .60) if section.is_gate else .74
 		if section.is_gate and section.gate_open:
-			return section.to_global(Vector3(1.74 if local.x >= 0.0 else -1.74, 0.74, 0.53 if outside else -0.53))
+			return section.to_global(Vector3(1.74 if local.x >= 0.0 else -1.74, height, 0.53 if outside else -0.53))
 		var face := AsterStructure.GATE_PANEL_DEPTH * 0.5 if section.is_gate else AsterStructure.OUTER_FACE
 		var depth := AsterStructure.GATE_PANEL_DEPTH if section.is_gate else AsterStructure.WALL_DEPTH
-		var contact := section.to_global(Vector3(clampf(local.x, -1.03, 1.03), 0.74, face if outside else face - depth))
+		var contact := section.to_global(Vector3(clampf(local.x, -1.03, 1.03), height, face if outside else face - depth))
 		contact.x = clampf(contact.x, -AsterTerrain.FLANK_PASS_X, AsterTerrain.FLANK_PASS_X)
 		return contact
 	return _target.closest_point(hit_point())
@@ -285,8 +304,10 @@ func _clear_ram_contact(contact: Vector3) -> bool:
 func _ram_waypoint(contact: Vector3) -> Vector3:
 	var at := global_position
 	var outside := at.z > AsterTerrain.FRONT_Z + 0.18
-	if _target == _game.gate and at.z > AsterTerrain.OUTWORK_BACK:
+	if _target is AsterStructure and _target.is_gate and at.z >= _target.global_position.z - .20:
 		return Vector3(clampf(contact.x, -1.0, 1.0), contact.y, contact.z)
+	if _target is AsterStructure and not _target.authored_section.is_empty() and not _target.is_core:
+		return contact + _target.outward * .42
 	if _target is AsterStructure and not _target.is_core and absf(at.x - contact.x) > 0.44:
 		var lane := contact.z + (1.96 if contact.z >= _target.global_position.z else -1.96)
 		return Vector3(at.x if absf(lane - at.z) > 0.25 and absf(at.z - contact.z) < 1.70 else contact.x, at.y, lane)

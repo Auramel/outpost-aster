@@ -2,7 +2,6 @@ class_name AsterDreadnought
 extends Node3D
 
 const MUZZLE := Vector3(0.73, 0.0, -4.70)
-const MUZZLE_SHROUD_EXTENSION := Vector3(0, 0, -0.0281)
 const BARRELS := 2
 const Support = AsterTurretTuning.SupportPath
 const KIND := AsterTurretTuning.Type.DREADNOUGHT
@@ -17,7 +16,6 @@ var _barrels := Node3D.new()
 var _kit := AsterDreadnoughtKit.new()
 var _red_glow: OmniLight3D
 var _kick := 0.0
-var _muzzle_extension := Vector3.ZERO
 
 var ordinal: int
 
@@ -44,10 +42,7 @@ func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 
 
 func _update_module(path: int, level: float) -> void:
-	var rank := floori(level)
-	_kit.update_rank(path, rank)
-	if path == Support.DAMAGE:
-		_muzzle_extension = MUZZLE_SHROUD_EXTENSION if rank == 5 else Vector3.ZERO
+	_kit.update_rank(path, floori(level))
 
 func tick(delta: float, alert: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 1.6)
@@ -80,17 +75,21 @@ func in_detection_range(point: Vector3) -> bool:
 	return global_position.distance_squared_to(point) <= reach * reach
 
 func can_hit(point: Vector3) -> bool:
-	return point.z > AsterTerrain.FRONT_APPROACH_Z + 7.0 and in_detection_range(point) \
-		and AsterArt.ray(get_world_3d(), _elevation.global_position, point, AsterArt.SOLID).is_empty()
+	if point.z <= AsterTerrain.FRONT_APPROACH_Z + 7.0 or not in_detection_range(point):
+		return false
+	# The pitch joint is forward of the yaw axis. On the command roof, checking
+	# its current position during rotation can alternate targets at the parapet.
+	var forward := AsterArt.horizontal(point - _head.global_position).normalized()
+	var pivot := _head.global_position + Vector3.UP * _elevation.position.y - forward * _elevation.position.z
+	return AsterArt.ray(get_world_3d(), pivot, point, AsterArt.SOLID).is_empty()
 
 func fire_salvo() -> void:
-	var damage := tuning.stat(AsterTurretTuning.SupportPath.DAMAGE)
+	var damage := tuning.damage()
 	var radius := tuning.stat(AsterTurretTuning.SupportPath.BLAST_RADIUS)
 	for side: float in [-1, 1]:
 		var muzzle := Vector3(side * MUZZLE.x, MUZZLE.y, MUZZLE.z)
 		var tip := _barrels.to_global(muzzle)
-		var flash := _barrels.to_global(muzzle + _muzzle_extension)
-		_game.fire_artillery(tip, tip.direction_to(aim_point), damage, radius, tip.distance_to(aim_point) + 1.1, self, flash)
+		_game.fire_artillery(tip, tip.direction_to(aim_point), damage, radius, tip.distance_to(aim_point) + 1.1, self, tip)
 	_kick = 1.05
 	shots_fired += 1
 

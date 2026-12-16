@@ -1,0 +1,416 @@
+[
+  {
+    "id": "BULBA_01",
+    "marker": "BULBA_01_Available",
+    "tier": 4,
+    "installed": false,
+    "blender_m": [
+      -25.48,
+      19.92,
+      19.347
+    ],
+    "godot_m": [
+      -25.48,
+      19.347,
+      -19.92
+    ],
+    "model_node": "BULBA_01",
+    "preview_only": true
+  },
+  {
+    "id": "BULBA_02",
+    "marker": "BULBA_02_Available",
+    "tier": 4,
+    "installed": false,
+    "blender_m": [
+      -5.2,
+      19.92,
+      19.347
+    ],
+    "godot_m": [
+      -5.2,
+      19.347,
+      -19.92
+    ],
+    "model_node": "BULBA_02",
+    "preview_only": true
+  },
+  {
+    "id": "BULBA_03",
+    "marker": "BULBA_03_Available",
+    "tier": 4,
+    "installed": false,
+    "blender_m": [
+      9.36,
+      19.92,
+      19.347
+    ],
+    "godot_m": [
+      9.36,
+      19.347,
+      -19.92
+    ],
+    "model_node": "BULBA_03",
+    "preview_only": true
+  },
+  {
+    "id": "BULBA_04",
+    "marker": "BULBA_04_Available",
+    "tier": 4,
+    "installed": false,
+    "blender_m": [
+      31.200001,
+      19.92,
+      19.347
+    ],
+    "godot_m": [
+      31.200001,
+      19.347,
+      -19.92
+    ],
+    "model_node": "BULBA_04",
+    "preview_only": true
+  },
+  {
+    "id": "DRAGONFLY_03",
+    "marker": "DRAGONFLY_03_Installed",
+    "tier": 3,
+    "installed": true,
+    "blender_m": [
+      -8.866,
+      -0.3468,
+      20.63
+    ],
+    "godot_m": [
+      -8.866,
+      20.63,
+      0.3468
+    ],
+    "model_node": "DRAGONFLY_03",
+    "preview_only": false
+  },
+  {
+    "id": "DRAGONFLY_04",
+    "marker": "DRAGONFLY_04_Available",
+    "tier": 3,
+    "installed": false,
+    "blender_m": [
+      -23.92,
+      -0.0608,
+      17.705
+    ],
+    "godot_m": [
+      -23.92,
+      17.705,
+      0.0608
+    ],
+    "model_node": "DRAGONFLY_04",
+    "preview_only": true
+  },
+  {
+    "id": "DRAGONFLY_05",
+    "marker": "DRAGONFLY_05_Available",
+    "tier": 3,
+    "installed": false,
+    "blender_m": [
+      1.612,
+      15.0036,
+      22.294
+    ],
+    "godot_m": [
+      1.612,
+      22.294,
+      -15.0036
+    ],
+    "model_node": "DRAGONFLY_05",
+    "preview_only": true
+  },
+  {
+    "id": "DRAGONFLY_06",
+    "marker": "DRAGONFLY_06_Available",
+    "tier": 3,
+    "installed": false,
+    "blender_m": [
+      33.279999,
+      10.5056,
+      22.502
+    ],
+    "godot_m": [
+      33.279999,
+      22.502,
+      -10.5056
+    ],
+    "model_node": "DRAGONFLY_06",
+    "preview_only": true
+  },
+  {
+    "id": "DREADNOUGHT_01",
+    "marker": "DREADNOUGHT_01_Installed",
+    "tier": 5,
+    "installed": true,
+    "blender_m": [
+      10.2804,
+      -8.2924,
+      19.018
+    ],
+    "godot_m": [
+      10.2804,
+      19.018,
+      8.2924
+    ],
+    "model_node": "DREADNOUGHT_01",
+    "preview_only": false
+  },
+  {
+    "id": "DREADNOUGHT_02",
+    "marker": "DREADNOUGHT_02_Installed",
+    "tier": 5,
+    "installed": true,
+    "blender_m": [
+      22.999599,
+      -8.2924,
+      19.018
+    ],
+    "godot_m": [
+      22.999599,
+      19.018,
+      8.2924
+    ],
+    "model_node": "DREADNOUGHT_02",
+    "preview_only": false
+  },
+  {
+    "id": "STINGER_01",
+    "marker": "STINGER_01_Available",
+    "tier": 2,
+    "installed": false,
+    "blender_m": [
+      0.0,
+      -11.3812,
+      9.645
+    ],
+    "godot_m": [
+      0.0,
+      9.645,
+      11.3812
+    ],
+    "model_node": "STINGER_01",
+    "preview_only": true
+  },
+  {
+    "id": "STINGER_02",
+    "marker": "STINGER_02_Available",
+    "tier": 2,
+    "installed": false,
+    "blender_m": [
+      -17.08024,
+      -8.7292,
+      7.0237
+    ],
+    "godot_m": [
+      -17.08024,
+      7.0237,
+      8.7292
+    ],
+    "model_node": "STINGER_02",
+    "preview_only": true
+  },
+  {
+    "id": "STINGER_03",
+    "marker": "STINGER_03_Available",
+    "tier": 2,
+    "installed": false,
+    "blender_m": [
+      21.39769,
+      -12.6864,
+      5.3077
+    ],
+    "godot_m": [
+      21.39769,
+      5.3077,
+      12.6864
+    ],
+    "model_node": "STINGER_03",
+    "preview_only": true
+  },
+  {
+    "id": "THRESHER_01",
+    "marker": "THRESHER_01_Installed",
+    "tier": 1,
+    "installed": true,
+    "blender_m": [
+      -15.859999,
+      -18.892599,
+      2.456
+    ],
+    "godot_m": [
+      -15.859999,
+      2.456,
+      18.892599
+    ],
+    "model_node": "THRESHER_01",
+    "preview_only": false
+  },
+  {
+    "id": "THRESHER_02",
+    "marker": "THRESHER_02_Installed",
+    "tier": 1,
+    "installed": true,
+    "blender_m": [
+      20.539999,
+      -21.2118,
+      2.456
+    ],
+    "godot_m": [
+      20.539999,
+      2.456,
+      21.2118
+    ],
+    "model_node": "THRESHER_02",
+    "preview_only": false
+  },
+  {
+    "id": "THRESHER_03",
+    "marker": "THRESHER_03_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      -24.674,
+      -16.063799,
+      2.456
+    ],
+    "godot_m": [
+      -24.674,
+      2.456,
+      16.063799
+    ],
+    "model_node": "THRESHER_03",
+    "preview_only": true
+  },
+  {
+    "id": "THRESHER_04",
+    "marker": "THRESHER_04_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      33.165596,
+      -16.84848,
+      2.456
+    ],
+    "godot_m": [
+      33.165596,
+      2.456,
+      16.84848
+    ],
+    "model_node": "THRESHER_04",
+    "preview_only": true
+  },
+  {
+    "id": "THRESHER_05",
+    "marker": "THRESHER_05_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      -7.259199,
+      -19.770359,
+      2.456
+    ],
+    "godot_m": [
+      -7.259199,
+      2.456,
+      19.770359
+    ],
+    "model_node": "THRESHER_05",
+    "preview_only": true
+  },
+  {
+    "id": "THRESHER_06",
+    "marker": "THRESHER_06_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      8.569599,
+      -20.895639,
+      2.456
+    ],
+    "godot_m": [
+      8.569599,
+      2.456,
+      20.895639
+    ],
+    "model_node": "THRESHER_06",
+    "preview_only": true
+  },
+  {
+    "id": "THRESHER_07",
+    "marker": "THRESHER_07_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      -8.75314,
+      -7.4552,
+      7.0237
+    ],
+    "godot_m": [
+      -8.75314,
+      7.0237,
+      7.4552
+    ],
+    "model_node": "THRESHER_07",
+    "preview_only": true
+  },
+  {
+    "id": "THRESHER_08",
+    "marker": "THRESHER_08_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      12.974,
+      -12.6136,
+      5.3077
+    ],
+    "godot_m": [
+      12.974,
+      5.3077,
+      12.6136
+    ],
+    "model_node": "THRESHER_08",
+    "preview_only": true
+  },
+  {
+    "id": "THRESHER_09",
+    "marker": "THRESHER_09_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      -25.1992,
+      -6.4828,
+      7.0237
+    ],
+    "godot_m": [
+      -25.1992,
+      7.0237,
+      6.4828
+    ],
+    "model_node": "THRESHER_09",
+    "preview_only": true
+  },
+  {
+    "id": "THRESHER_10",
+    "marker": "THRESHER_10_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      29.113859,
+      -9.3064,
+      5.3077
+    ],
+    "godot_m": [
+      29.113859,
+      5.3077,
+      9.3064
+    ],
+    "model_node": "THRESHER_10",
+    "preview_only": true
+  }
+]

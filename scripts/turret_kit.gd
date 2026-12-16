@@ -5,8 +5,7 @@ const DRONE_DOCK := -1
 const DRONE_PAD := Vector3(0.74, 0.46, -1.04)
 const KIND := AsterTurretTuning.Type.THRESHER
 const Path = AsterTurretTuning.Path
-const BRANCHES := ["rate", "damage", "range", "ammo", "stability", "incendiary"]
-const CARRIAGE_CLEARANCE := 0.1705
+const BRANCHES := ["rate", "range", "ammo", "stability", "incendiary"]
 
 var _ranked: Dictionary[int, Array] = {}
 var _dock: MeshInstance3D
@@ -26,6 +25,8 @@ func setup(head: Node3D, mount: Node3D, base: MeshInstance3D, elevation: Node3D,
 		if tokens[0] != "up":
 			continue
 		var path := BRANCHES.find(tokens[1])
+		if path < 0:
+			continue
 		var rank := tokens[2].to_int()
 		var piece := AsterTurretMeshes.attach(parents[tokens[3]], KIND, part)
 		piece.hide()
@@ -50,10 +51,6 @@ func set_loaded(loaded: bool, fraction: float) -> void:
 	var level := ceili(fraction * 5.0)
 	for index in range(layers.get_child_count()):
 		layers.get_child(index).visible = index < level
-
-func set_pitch(pitch: float) -> void:
-	for piece: MeshInstance3D in _ranked[Path.DAMAGE][2]:
-		piece.position.z = -CARRIAGE_CLEARANCE * maxf(0.0, sin(pitch))
 
 func update_rank(path: int, rank: float, limit: int) -> void:
 	if path == DRONE_DOCK:

@@ -26,6 +26,7 @@ var _home: Vector3
 var _pickup_offset := Vector3.ZERO
 var _route := PackedVector3Array()
 var _waypoint := 0
+var _side_approach := Vector3.INF
 var _loading := 0.0
 var _rotors: Array[Node3D] = []
 var _crate: MeshInstance3D
@@ -40,11 +41,11 @@ func setup(game: Node, index: int, number: int) -> void:
 	max_hp = upgrades.stat(AsterDroneTuning.Path.HP)
 	hp = max_hp
 	AsterArt.collider(self, Vector3(.94, .48, .83), Vector3.ZERO, AsterArt.TARGET, self, true)
-	_altitude = AsterTerrain.DRONE_STRIP.y + 3.35 + float(index % 8) * 0.31
+	_altitude = 25.8 + float(index % 8) * 0.31
 	var column := float(index % 4) - 1.5
-	var row := floorf(index / 4.0) - 1.0
-	_home = AsterTerrain.DRONE_STRIP + Vector3(column * .90, .065, row * .91) * AsterTerrain.AMMO_PAD_SCALE
-	_pickup_offset = Vector3(column * .95, 1.92, -.96 + row * .83)
+	var row := 0.5 - floorf(index / 4.0)
+	_home = AsterTerrain.DRONE_STRIP + Vector3(column * .90, .20, row * .91) * AsterTerrain.AMMO_PAD_SCALE
+	_pickup_offset = Vector3(column * .95, 1.92, 1.74 + row * .75)
 	AsterModels.attach(self, &"drone", Vector3.ZERO, Vector3.ONE, false)
 	for x: float in [-1, 1]:
 		for z: float in [-1, 1]:
@@ -95,19 +96,38 @@ func _dock() -> Vector3:
 
 func _turret_dock() -> Vector3:
 	var pad := AsterTurretKit.DRONE_PAD if turret.tuning.type == AsterTurretTuning.Type.THRESHER else Vector3(1.33, 0.15, -0.96)
-	return turret.global_position + pad + Vector3.UP * 0.24
+	# Keep the suspended crate clear of the observation cabin's raised rim.
+	var lift := .59 if turret.tuning.type == AsterTurretTuning.Type.DRAGONFLY else .24
+	return turret.global_position + turret.global_basis * pad + Vector3.UP * lift
 
 func _pickup() -> Vector3:
 	return _supply.global_position + _pickup_offset
 
 func _depart(destination: Vector3, next: Flight) -> void:
 	var launching := flight == Flight.PARKED and next == Flight.OUTBOUND
+	# Roofs above the second tier require a lateral approach to the loading port.
+	# Reverse that same leg on departure, including an interrupted handoff.
+	var takeoff := global_position
+	var approach := destination
+	if next == Flight.INBOUND:
+		var undercarriage := Vector3.DOWN * .32
+		approach = _game.engineering.flight_column(destination + undercarriage) - undercarriage
+		if not approach.is_finite():
+			cancel_delivery()
+			return
+	elif flight == Flight.INBOUND and _side_approach.is_finite() and _waypoint >= _route.size() - 1:
+		takeoff = _side_approach
+	_side_approach = Vector3.INF
 	flight = next
-	_route = PackedVector3Array([
-		Vector3(global_position.x, _altitude, global_position.z),
-		Vector3(destination.x, _altitude, destination.z),
-		destination,
-	])
+	_route.clear()
+	if not takeoff.is_equal_approx(global_position):
+		_route.append(takeoff)
+	_route.append(Vector3(takeoff.x, _altitude, takeoff.z))
+	_route.append(Vector3(approach.x, _altitude, approach.z))
+	_route.append(approach)
+	if not approach.is_equal_approx(destination):
+		_side_approach = approach
+		_route.append(destination)
 	_waypoint = 0
 	if launching:
 		_game.machine_audio.play_event(self, AsterAudio03Bank.DRONE, &"launch")

@@ -1,13 +1,18 @@
 class_name AsterSpecialFlyer
 extends AsterFlyingBug
 
+# Open landing points on the elevated central court, in map source units.
 const LANDING_SITES := [
-	Vector2(-4.9, 4.6), Vector2(-2.3, 2.5), Vector2(0.5, 3.6), Vector2(2.8, 5.4), Vector2(5.6, 2.8),
-	Vector2(-5.2, -1.8), Vector2(-2.7, -4.2), Vector2(0.1, -5.4),
+	Vector3(-15.7, 13.50, -9.8), Vector3(-12.2, 13.50, -10.0),
+	Vector3(-14.6, 13.50, -14.6), Vector3(-11.4, 13.50, -17.3),
 ]
+const DELIVERY_PASSAGE := Vector3(-11.2, 30.0, -2.0)
+const DELIVERY_CLEAR_HEIGHT := 5.6
 
 var _passenger: AsterBug
 var _drop_site := Vector3.ZERO
+var _delivery_route := PackedVector3Array()
+var _delivery_step := 0
 var _scan_left := 0.0
 var _grips: Array[Node3D] = []
 var _grips_disabled := false
@@ -169,8 +174,16 @@ func _pick_up(delta: float) -> void:
 	var offset := passenger_point - global_position
 	var clear := _clear_to(passenger_point)
 	if offset.length_squared() < 0.90 and clear:
-		_passenger.begin_carry()
 		_drop_site = _choose_drop_site()
+		if not _drop_site.is_finite():
+			_release(0.0)
+			_scan_left = 1.0
+			return
+		_passenger.begin_carry()
+		var passage := AsterRedCanyon.authored(DELIVERY_PASSAGE)
+		var approach := Vector3(passage.x, passage.y, maxf(global_position.z, 20.6))
+		_delivery_route = PackedVector3Array([approach, passage, _drop_site + Vector3.UP * DELIVERY_CLEAR_HEIGHT])
+		_delivery_step = 0
 		return
 	if AsterArt.horizontal(offset).length_squared() > 13.0 or not clear:
 		_cruise(passenger_point + Vector3.UP * 2.2, delta)
@@ -180,27 +193,30 @@ func _pick_up(delta: float) -> void:
 func _choose_drop_site() -> Vector3:
 	var first := randi_range(0, LANDING_SITES.size() - 1)
 	for attempt in range(LANDING_SITES.size()):
-		var site: Vector2 = LANDING_SITES[(first + attempt) % LANDING_SITES.size()]
-		var point := Vector3(site.x, AsterTerrain.surface_height(site.x, site.y), site.y)
-		var floor_hit := AsterArt.ray(get_world_3d(), point + Vector3.UP * 7.0, point - Vector3.UP * 0.5, COVER)
-		if not floor_hit.is_empty() and floor_hit.position.y < point.y + 0.13 and floor_hit.normal.y > 0.86:
-			return floor_hit.position
-	return Vector3(0, 0, 3.6)
+		var site: Vector3 = LANDING_SITES[(first + attempt) % LANDING_SITES.size()]
+		var point := AsterRedCanyon.authored(site)
+		var clear_column := true
+		for offset: Vector3 in [Vector3.ZERO, Vector3.LEFT * .72, Vector3.RIGHT * .72,
+				Vector3.FORWARD * .72, Vector3.BACK * .72]:
+			var at := point + offset
+			var floor_hit := AsterArt.ray(get_world_3d(), at + Vector3.UP * (DELIVERY_CLEAR_HEIGHT + 1.9),
+				at - Vector3.UP * .20, COVER)
+			if floor_hit.is_empty() or absf(floor_hit.position.y - point.y) > .16 or floor_hit.normal.y < .86:
+				clear_column = false
+				break
+		if clear_column:
+			return point
+	return Vector3.INF
 
 func _deliver(delta: float) -> void:
 	state = &"transport_delivery"
-	var goal := _drop_site + Vector3.UP * 5.6
-	var wall_clearance := AsterStructure.WALL_HEIGHT + 2.65
-	var outside := global_position.z > AsterTerrain.FRONT_Z - 0.55
-	if outside:
-		goal.y = maxf(goal.y, wall_clearance + 0.16)
-	if outside and global_position.y < wall_clearance:
-		_fly_toward(Vector3(global_position.x, wall_clearance + 0.45, global_position.z), _speed * 0.6, delta)
-	else:
-		_cruise(goal, delta)
+	var goal := _delivery_route[_delivery_step]
+	_cruise(goal, delta)
 	_hold_passenger()
 	if AsterArt.horizontal(goal - global_position).length_squared() < 0.44 and absf(goal.y - global_position.y) < 0.72:
-		_release(0.10)
+		_delivery_step += 1
+		if _delivery_step == _delivery_route.size():
+			_release(0.10)
 
 func _hold_passenger() -> void:
 	if is_instance_valid(_passenger) and _passenger.state == &"carried":

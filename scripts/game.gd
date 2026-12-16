@@ -2,7 +2,7 @@ extends AsterOutpost
 
 const TerminalPage = AsterTuningPanel.Page
 
-const SPAWN := Vector3(0, 0.09, 7.9)
+const SPAWN := Vector3(0, 7.08, 0.196)
 const ROCKET_LAUNCH_GAP := 0.27
 
 var player := AsterPlayer.new()
@@ -58,6 +58,7 @@ func _ready() -> void:
 	ballistics.setup(self)
 	add_child(turret_audio)
 	add_child(dust)
+	dust.setup(daylight, get_node("RedCanyon/Ground"))
 	add_child(engineering)
 	engineering.setup(self)
 	add_child(ammo_fleet)
@@ -161,10 +162,7 @@ func _physics_process(delta: float) -> void:
 	_rocket_launch_wait = maxf(0.0, _rocket_launch_wait - delta)
 	ballistics.tick(delta)
 	dust.march(delta, assault.enemies, player.eye.global_position)
-	var weather_view := player.eye.global_position
-	if AsterCommandLift.INTERIOR.has_point(weather_view):
-		weather_view.z = AsterCommandLift.INTERIOR.end.z + 16.0
-	dust.storm(delta, weather_view, daylight.storm_strength)
+	dust.storm(delta, player.eye)
 	for turret in turrets:
 		turret.tick(delta, assault.enemies)
 	barrage.tick(delta, assault.enemies)
@@ -242,14 +240,6 @@ func purchase_tuning(target: Variant, path: int) -> bool:
 	else:
 		combat_points -= price
 		command_points += balance.command_points_per_combat_upgrade
-	return true
-
-func purchase_support() -> bool:
-	if not commander_open() or not barrage.start(combat_points):
-		return false
-	combat_points -= balance.barrage_price
-	set_tuning(false)
-	notify("Дредноуты · приготовиться к залпу")
 	return true
 
 func command_contacts() -> Array[AsterBug]:

@@ -9,11 +9,31 @@ const DRAGONFLY_STREKOZA := "res://assets/art/models/turrets/dragonfly_strekoza.
 const BULBA_T4 := "res://assets/art/models/turrets/bulba_t4.glb"
 const FILES := ["thresher_naval", "stinger", "dragonfly", "bulba", "dreadnought"]
 const FLEET := ["thresher", "stinger", "dragonfly", "bulba", "dreadnought"]
+# Linear albedo averaged by surface area in the R4 fortress. The metallic
+# and roughness factors come from the corresponding Oxide materials.
+const SHELL := {"albedo": Color(.20333, .13411, .08472), "metallic": .61, "roughness": .50}
+const ARMOR := {"albedo": Color(.1257, .0834, .0608), "metallic": .62, "roughness": .50}
+const SOCKET_IRON := {"albedo": Color(.0597, .0452, .0373), "metallic": .63, "roughness": .49}
+const STEEL := {"albedo": Color(.2454, .1922, .1350), "metallic": .69, "roughness": .43}
+const FORTRESS_PAINT := {
+	"Окрашенная броня": SHELL,
+	"Графитовые панели": ARMOR,
+	"Матовый тёмный сплав": SOCKET_IRON,
+	"Тёмный сплав": SOCKET_IRON,
+	"Сатинированный серый сплав": STEEL,
+	"Сатинированный сплав": STEEL,
+}
+# T-1 and T-2 use the same weathering maps. Compensate their mean values
+# so the wear remains visible at the same finish as the untextured kits.
+const WEATHERING_ALBEDO := 0.7472
+const WEATHERING_ROUGHNESS := 0.7791
+const WEATHERING_METALLIC := 0.9504
 const THRESHER_SERVICE := ["thresher_dock", "thresher_wreck", "turret_damage_light", "turret_damage_heavy"]
 static var _families: Dictionary[int, Dictionary] = {}
 static var _service_parts: Dictionary[int, Dictionary] = {}
 static var _dragonfly_muzzles: Dictionary[StringName, Vector3] = {}
 static var _bulba_markers: Dictionary[StringName, Vector3] = {}
+static var _fortress_finishes: Dictionary[StandardMaterial3D, StandardMaterial3D] = {}
 
 static func _load_meshes(path: String, allowed: Array = []) -> Dictionary:
 	var scene := (load(path) as PackedScene).instantiate()
@@ -21,6 +41,8 @@ static func _load_meshes(path: String, allowed: Array = []) -> Dictionary:
 	for visual: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var part := String(visual.name).trim_suffix("Mesh")
 		if allowed.is_empty() or part in allowed:
+			if path in [THRESHER_V2, STINGER_ZHALO, DRAGONFLY_STREKOZA, BULBA_T4]:
+				apply_fortress_finish(visual.mesh as ArrayMesh)
 			meshes[StringName(part)] = visual.mesh
 	if path == DRAGONFLY_STREKOZA:
 		for marker: Node3D in scene.find_children("muzzle_*", "Node3D", true, false):
@@ -31,6 +53,29 @@ static func _load_meshes(path: String, allowed: Array = []) -> Dictionary:
 		_bulba_markers[&"pitch_pivot"] = (scene.get_node(^"pitch_pivot") as Node3D).position
 	scene.free()
 	return meshes
+
+static func apply_fortress_finish(mesh: ArrayMesh) -> void:
+	if mesh.has_meta(&"aster_fortress_finish"):
+		return
+	for surface in range(mesh.get_surface_count()):
+		var original := mesh.surface_get_material(surface) as StandardMaterial3D
+		if original == null:
+			continue
+		var paint := original.resource_name.get_slice(" · ", 1)
+		if not FORTRESS_PAINT.has(paint):
+			continue
+		if not _fortress_finishes.has(original):
+			var finish := original.duplicate() as StandardMaterial3D
+			var profile: Dictionary = FORTRESS_PAINT[paint]
+			var coat: Color = profile.albedo
+			if original.albedo_texture != null:
+				coat = Color(coat.r / WEATHERING_ALBEDO, coat.g / WEATHERING_ALBEDO, coat.b / WEATHERING_ALBEDO)
+			finish.albedo_color = coat.linear_to_srgb()
+			finish.metallic = profile.metallic / (WEATHERING_METALLIC if original.metallic_texture else 1.0)
+			finish.roughness = profile.roughness / (WEATHERING_ROUGHNESS if original.roughness_texture else 1.0)
+			_fortress_finishes[original] = finish
+		mesh.surface_set_material(surface, _fortress_finishes[original])
+	mesh.set_meta(&"aster_fortress_finish", true)
 
 static func _load_fleet(kind: int) -> Dictionary:
 	var family: String = FLEET[kind]

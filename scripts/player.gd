@@ -94,7 +94,7 @@ func setup(game: Node, spawn: Vector3) -> void:
 	_balance = game.balance
 	_native_mouse = OS.has_feature("macos") and not game.automated
 	collision_layer = AsterArt.PLAYER
-	collision_mask = AsterArt.SOLID | AsterArt.ACCESS | AsterArt.TANK
+	collision_mask = AsterArt.SOLID | AsterArt.ACCESS | AsterArt.TANK | AsterArt.OPERATOR_BARRIER
 	var clearance := SphereShape3D.new()
 	clearance.radius = WEAPON_CLEARANCE
 	_weapon_sweep.shape = clearance
@@ -259,8 +259,7 @@ func _physics_process(delta: float) -> void:
 	eye.h_offset = _jolt * cos(_jolt_phase * 1.53) * 0.63
 	eye.v_offset = _jolt * sin(_jolt_phase)
 	_walk_phase += delta * AsterArt.horizontal(velocity).length() * WALK_PHASE_PER_METRE
-	if reserve < reserve_capacity() and global_position.distance_squared_to(_game.supply.global_position) < 3.15 * 3.15:
-		reserve += _game.warehouse.take(AsterSupply.Ammo.RIFLE, reserve_capacity() - reserve)
+	reserve = AsterRedCanyonDepot.refill(global_position, _game as Node3D, _game.warehouse, reserve, reserve_capacity())
 	if reload_left > 0.0:
 		_advance_reload(delta)
 	_update_bolt()

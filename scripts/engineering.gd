@@ -4,10 +4,10 @@ extends Node3D
 const Robot = AsterEngineeringTuning.Robot
 const Station = AsterEngineeringTuning.Station
 const DOCK := AsterTerrain.ENGINEER_STRIP
-const FLIGHT_HEIGHT := 19.8
+const FLIGHT_HEIGHT := 25.8
 const FLIGHT_MASK := AsterArt.SOLID | AsterArt.ACCESS
 const VERTICAL_APPROACHES: Array[Vector3] = [
-	Vector3.ZERO, Vector3.BACK * 2.2, Vector3.FORWARD * 2.2,
+	Vector3.ZERO, Vector3.BACK * 2.2, Vector3.BACK * 3.4, Vector3.FORWARD * 2.2,
 	Vector3.LEFT * 2.4, Vector3.RIGHT * 2.4, Vector3.BACK * 5.3,
 	Vector3(3.9, 0, 3.9), Vector3(-3.9, 0, 3.9),
 ]
@@ -42,10 +42,6 @@ func setup(game: Node) -> void:
 	_depot.name = "EngineerDock"
 	add_child(_depot)
 	_depot.position = DOCK
-	for x: float in [-4.40, 4.40]:
-		AsterArt.box(_depot, Vector3(.45, .42, 2.8), Vector3(x, .26, 0), AsterArt.METAL).material_override = AsterModels.deck_finish()
-		for z: float in [-1.08, -.20, .91]:
-			AsterArt.box(_depot, Vector3(.29, .07, .17), Vector3(x, .50, z), AsterArt.CYAN, true)
 	station_tuning.visual_rank_changed.connect(_show_station_rank)
 	_assembly = AsterEngineer.build_model(self)
 	_assembly.position = DOCK + Vector3(0, 0.075, -1.77)
@@ -282,12 +278,12 @@ func _service_point(target: Node3D) -> Vector3:
 		var mount: AsterTurretSite = target if target is AsterTurretSite else target.site
 		var toward_yard := Vector3.FORWARD
 		if is_instance_valid(mount.wall) and mount.wall.is_outwork:
-			toward_yard = Vector3.BACK
+			return mount.global_position + Vector3(0, 1.04, .48)
 		elif mount.type == AsterTurretTuning.Type.DRAGONFLY:
 			toward_yard = Vector3.LEFT * signf(mount.global_position.x)
 		return mount.global_position + toward_yard * 1.42 + Vector3.UP * .50
 	if target is AsterStructure:
-		var offset := Vector3(0, 1.10, 2.64) if target.is_core else Vector3(0, 2.42, -4.32)
+		var offset := Vector3(0, 1.10, 1.12) if target.is_core else Vector3(0, 2.42, -4.32)
 		if target.is_outwork:
 			offset = Vector3(0, 1.48, 1.62)
 		return target.global_position + offset
@@ -309,8 +305,8 @@ func work_contact(robot: AsterEngineer, target: Node3D) -> Vector3:
 func _path(from: Vector3, to: Vector3, allow_direct := true) -> PackedVector3Array:
 	if allow_direct and _clear_flight(from, to):
 		return PackedVector3Array([to])
-	var takeoff := _flight_column(from)
-	var approach := _flight_column(to)
+	var takeoff := flight_column(from)
+	var approach := flight_column(to)
 	if not takeoff.is_finite() or not approach.is_finite():
 		return PackedVector3Array()
 	var altitude := maxf(FLIGHT_HEIGHT, maxf(from.y, to.y) + .40)
@@ -320,7 +316,7 @@ func _path(from: Vector3, to: Vector3, allow_direct := true) -> PackedVector3Arr
 		return PackedVector3Array()
 	return PackedVector3Array([takeoff, crest, descent, approach, to])
 
-func _flight_column(at: Vector3) -> Vector3:
+func flight_column(at: Vector3) -> Vector3:
 	for offset in VERTICAL_APPROACHES:
 		var step := at + offset
 		var top := Vector3(step.x, maxf(FLIGHT_HEIGHT, step.y + .4), step.z)
@@ -334,6 +330,11 @@ func _clear_flight(from: Vector3, to: Vector3) -> bool:
 	var heading := AsterArt.horizontal(to - from).normalized()
 	var edge := Vector3.RIGHT if heading.is_zero_approx() else heading.cross(Vector3.UP)
 	var world := get_world_3d()
+	if heading.is_zero_approx():
+		# Allow for the box corners and waypoint tolerance beneath the bridge.
+		for corner: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
+			if not AsterArt.ray(world, from + corner * .66, to + corner * .66, FLIGHT_MASK).is_empty():
+				return false
 	for offset: Vector3 in [Vector3.UP * .34, Vector3.UP * .64, Vector3.UP * .34 + edge * .41,
 			Vector3.UP * .34 - edge * .41, Vector3.UP * .18]:
 		if not AsterArt.ray(world, from + offset, to + offset, FLIGHT_MASK).is_empty():

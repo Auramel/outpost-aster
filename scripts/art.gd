@@ -12,6 +12,7 @@ const BUG_ORGAN := 128
 const ENGINEER := 256
 const SERVICE_POINT := 512
 const TURRET_FIRE_COVER := 1024
+const OPERATOR_BARRIER := 2048
 const FOOTSTEP_SURFACE := &"footstep_surface"
 const FOOTSTEP_METAL_FROM := &"footstep_metal_from"
 const CONCRETE := Color("#686f70")

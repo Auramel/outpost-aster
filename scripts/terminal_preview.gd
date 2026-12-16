@@ -64,11 +64,13 @@ func _armory() -> void:
 	const FIRST := AsterTurretTuning.Type.THRESHER
 	var tuning: AsterTurretTuning = _outpost.turret_tunings[FIRST]
 	_text(Vector2(16, 106), AsterTuningPanel.ARMORY_TABS[FIRST], 25, AsterUI.INK, &"UIHeading")
-	for path in range(4):
+	for path in range(AsterTuningPanel.TURRET_FIELDS.size()):
 		var rect := _card(path, 116)
 		var origin := rect.position + Vector2(11, 25)
 		var rank := tuning.upgrade_level(path)
-		var current := "%s %s" % [AsterUI.amount(tuning.stat(path)), AsterTuningPanel.TURRET_UNITS[path]]
+		var unit: String = AsterTuningPanel.TURRET_UNITS[path]
+		var value := tuning.stat(path) * (100.0 if unit == "%" else 1.0)
+		var current := "%s %s" % [AsterUI.amount(value), unit]
 		_text(origin, AsterTuningPanel.TURRET_FIELDS[path], 23, AsterUI.INK, &"UIHeading")
 		_text(origin + Vector2(0, 27), current, 22, AsterUI.INK, &"UIValue")
 		_text(origin + Vector2(202, 27), "Ранг %d / %d" % [rank, tuning.level_cap(path)], 19, AsterUI.MUTED)
@@ -110,7 +112,7 @@ func _construction() -> void:
 func _support() -> void:
 	const X := 456.0
 	_text(Vector2(X, 107), "Поддержка", 23, AsterUI.INK, &"UIHeading")
-	var names := ["Дредноут", "Орбитальный удар", "Аварийный ремонт"]
+	var names := ["Орбитальный удар", "Аварийный ремонт"]
 	for index in range(names.size()):
 		var top := 118.0 + index * 44.0
 		var rect := Rect2(X, top, 168, 36)

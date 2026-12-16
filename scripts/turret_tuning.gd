@@ -2,10 +2,10 @@ class_name AsterTurretTuning
 extends AsterTuning
 
 enum Type { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT }
-enum Path { RATE, DAMAGE, RANGE, CAPACITY, STABILITY, SPECIAL_AMMO }
-enum StingerPath { PENETRATION, DAMAGE, RANGE, CAPACITY }
-enum BulbaPath { SALVO_PAUSE, DAMAGE, RANGE, CAPACITY, BLAST_RADIUS, SPECIAL_AMMO, SALVO_SIZE }
-enum SupportPath { SALVOS, DAMAGE, RANGE, BLAST_RADIUS }
+enum Path { RATE, RANGE, CAPACITY, STABILITY, SPECIAL_AMMO }
+enum StingerPath { PENETRATION, RANGE, CAPACITY }
+enum BulbaPath { SALVO_PAUSE, RANGE, CAPACITY, BLAST_RADIUS, SPECIAL_AMMO, SALVO_SIZE }
+enum SupportPath { SALVOS, RANGE, BLAST_RADIUS }
 enum Payload { STANDARD, INCENDIARY, PIERCING, FRAGMENTATION, CLUSTER }
 
 const TITLES := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут"]
@@ -45,6 +45,14 @@ func upgrade_time(path: int) -> float:
 
 func payload() -> Payload:
 	return SPECIAL_PAYLOADS[type] if upgrade_level(Path.SPECIAL_AMMO) == 1 else Payload.STANDARD
+
+func damage() -> float:
+	match type:
+		Type.STINGER: return _balance.stinger_damage
+		Type.DRAGONFLY: return _balance.dragonfly_damage
+		Type.BULBA: return _balance.bulba_damage
+		Type.DREADNOUGHT: return _balance.dreadnought_damage
+	return _balance.turret_damage
 
 func firing_rate() -> float:
 	return _balance.stinger_rate if type == Type.STINGER else stat(Path.RATE)
@@ -86,8 +94,6 @@ func stat(path: int, preview_level: int = -1) -> float:
 	match path:
 		Path.RATE:
 			return _balance.turret_rate + gain * _balance.rate_gain
-		Path.DAMAGE:
-			return _balance.turret_damage + gain * _balance.damage_gain
 		Path.RANGE:
 			return _balance.turret_range + gain * _balance.range_gain
 		Path.CAPACITY:

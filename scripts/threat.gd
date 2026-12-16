@@ -70,7 +70,7 @@ func estimate(game: Node) -> float:
 	var load_improved: float = game.drone_tuning.stat(AsterDroneTuning.Path.SPEED) / tuning.drone_base_speed
 	var repair_improved: float = game.engineering.robot_tuning.stat(AsterEngineeringTuning.Robot.REPAIR) / tuning.engineer_repair
 	defense += tuning.threat_support_weight * (loaded * supply.fill_fraction() * sqrt(load_improved) + repair * sqrt(repair_improved))
-	if game.barrage.active or game.barrage.can_start(game.combat_points):
+	if ground.w > 0.0 and (game.barrage.active or game.barrage.can_engage()):
 		defense += tuning.threat_support_weight
 	if not game.daylight.storm_active() and (game.orbital.point.is_finite() or (game.orbital.cooldown <= 0.0 and game.combat_points >= tuning.orbital_price)):
 		defense += tuning.threat_support_weight
@@ -107,5 +107,5 @@ func _firepower(turret: AsterTurret, targets: Vector4, tuning: AsterBalance) -> 
 	var rate := turret.tuning.firing_rate()
 	if turret.tuning.type == Type.BULBA:
 		rate = turret.tuning.stat(AsterTurretTuning.BulbaPath.SALVO_SIZE) / maxf(1.0, rate)
-	var damage := AsterDamage.after_armor(turret.tuning.stat(AsterTurretTuning.Path.DAMAGE), targets.y / targets.x, turret.tuning.penetration())
+	var damage := AsterDamage.after_armor(turret.tuning.damage(), targets.y / targets.x, turret.tuning.penetration())
 	return damage * rate * readiness * reach * turret.hp / turret.max_hp / tuning.threat_turret_dps_unit

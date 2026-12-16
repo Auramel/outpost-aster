@@ -4,7 +4,6 @@ extends Node3D
 const MUZZLE := Vector3(0.410, 0.014, -1.617)
 const THRESHER_VISUAL_PIVOT := Vector3(0.0, 0.0, -0.3575)
 const THRESHER_VISUAL_MUZZLE := Vector3(0.14465, 0.0, -1.2529)
-const THRESHER_MUZZLE_FAIRING_Z := -1.30735
 const CASE_PORT := Vector3(0.552, 0.077, -0.223)
 const STINGER_MUZZLE := Vector3(0, 0.015, -2.61)
 const DRAGONFLY_MUZZLE := Vector3(0.72, 0.12, -1.69)
@@ -67,6 +66,7 @@ var _salvo_aim := Vector3.ZERO
 var _tracking_exclusions: Array[RID] = []
 var _muzzle_exclusions: Array[RID] = []
 var _fire_cover: CollisionObject3D
+var _target_box: CollisionObject3D
 
 static func base_health(balance: AsterBalance, kind: int) -> float:
 	return balance.turret_hp if kind == Type.THRESHER else balance.specialized_turret_hp[kind - 1]
@@ -113,7 +113,7 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 		_damage_light = AsterTurretMeshes.attach(_head, Type.THRESHER, &"turret_damage_light")
 		_damage_heavy = AsterTurretMeshes.attach(_head, Type.THRESHER, &"turret_damage_heavy")
 		AsterTerrain.headlight(_elevation, Vector3(0, 0.065, -0.46), Vector3(0, 0.0, -8), 2.15, 10.5, 23.0, 0.17)
-		AsterArt.collider(self, Vector3(1.74, 1.55, 1.61), Vector3(0, 0.73, 0), AsterArt.TARGET, self, true)
+		_target_box = AsterArt.collider(self, Vector3(1.74, 1.55, 1.61), Vector3(0, 0.73, 0), AsterArt.TARGET, self, true)
 	elif tuning.type == Type.STINGER:
 		_base_model.rotation.y = _head.rotation.y
 		_stinger_magazine = Node3D.new()
@@ -135,7 +135,7 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 		_bulba_kit.setup(_base_model, _head, _visual_carriage)
 		_set_elevation(_elevation.rotation.x)
 	if tuning.type != Type.THRESHER:
-		AsterArt.collider(self, Vector3(1.86, 1.71, 1.72), Vector3(0, 0.85, 0), AsterArt.TARGET, self, true)
+		_target_box = AsterArt.collider(self, Vector3(1.86, 1.71, 1.72), Vector3(0, 0.85, 0), AsterArt.TARGET, self, true)
 		if not is_instance_valid(wall) and position.y < 1.0:
 			AsterArt.collider(self, Vector3(1.74, 0.50, 1.62), Vector3(0, 0.25, 0), AsterArt.SOLID, self)
 	if _kit != null:
@@ -237,6 +237,11 @@ func damage(amount: float, penetration := 0.0) -> void:
 	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, armor, penetration))
 	if hp == 0.0:
 		destroy()
+
+func set_foundation_visible(present: bool) -> void:
+	if visible != present:
+		visible = present
+		_target_box.set_deferred(&"collision_layer", AsterArt.TARGET if present else 0)
 
 func destroy() -> void:
 	hp = 0.0
@@ -355,7 +360,7 @@ func tick(delta: float, enemies: Array) -> void:
 	if tuning.type == Type.THRESHER:
 		_pose_recoil(_visual_carriage, minf(_kick + recoil * steadiness, 0.21))
 		_set_barrel_travel(0 if side < 0.0 else 1, lerpf(.052, .095, steadiness))
-	_game.fire_round(tip, aim, detection + 3.0, tuning.stat(Path.DAMAGE), true, _carriage.to_global(port), _carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)))
+	_game.fire_round(tip, aim, detection + 3.0, tuning.damage(), true, _carriage.to_global(port), _carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)))
 	_record_shot(steadiness, recoil)
 
 func _set_elevation(pitch: float) -> void:
@@ -370,8 +375,6 @@ func _set_elevation(pitch: float) -> void:
 			_visual_elevation.rotation.x = deg_to_rad(angle)
 		if _dragonfly_kit != null or _bulba_kit != null:
 			_pose_recoil(_visual_carriage, _kick)
-	if _kit != null:
-		_kit.set_pitch(pitch)
 
 func _pose_recoil(pivot: Node3D, travel: float) -> void:
 	var slide := 0.0
@@ -399,7 +402,7 @@ func _launch_bulba(detection: float) -> void:
 	if _game.daylight.storm_strength > 0.0 and _head.global_position.distance_squared_to(aim) > detection * detection:
 		_finish_bulba_salvo()
 		return
-	if not _game.fire_rocket(tip, aim, tuning.stat(Path.DAMAGE), self, _carriage.to_global(_visual_muzzle(side))):
+	if not _game.fire_rocket(tip, aim, tuning.damage(), self, _carriage.to_global(_visual_muzzle(side))):
 		return
 	_salvo_started = true
 	_salvo_left -= 1
@@ -441,8 +444,6 @@ func _visual_muzzle(side: float) -> Vector3:
 			var barrel := _barrels[0 if side < 0.0 else 1]
 			var tip := THRESHER_VISUAL_MUZZLE
 			tip.x *= side
-			if tuning.upgrade_level(Path.DAMAGE) == AsterTuning.MAX_LEVEL:
-				tip.z = THRESHER_MUZZLE_FAIRING_Z
 			return _carriage.to_local(barrel.to_global(tip))
 		Type.STINGER:
 			return _stinger_muzzle.position

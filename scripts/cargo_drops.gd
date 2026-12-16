@@ -3,7 +3,6 @@ extends Node3D
 
 var _game: Node
 var _warehouse: AsterSupply
-var _extension_crates: Array[MeshInstance3D] = []
 var _display: Label3D
 var _cruiser := Node3D.new()
 var _fleet := Node3D.new()
@@ -42,15 +41,11 @@ func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 	_crate = AsterModels.attach(self, &"turret_cartridge", Vector3.ZERO, Vector3(1.75, 1.42, 1.45), false)
 	_cargo_offset = Vector3.UP * (0.035 - _crate.get_aabb().position.y * _crate.scale.y)
 	_park_on_ship()
-	for rank in range(AsterTuning.MAX_LEVEL):
-		var crate := AsterModels.attach(station, &"turret_cartridge", Vector3(1.52 + (rank % 2) * 0.85, 0.15 + floori(rank / 2.0) * 0.27, -0.32))
-		crate.hide()
-		_extension_crates.append(crate)
-	_display = AsterArt.lettering(station, "", Vector3(0, 1.345, 0.65), 20, AsterUI.INK)
+	# Inset display on the R5 counter, above the price-status modules.
+	_display = AsterArt.lettering(station, "", Vector3(0, 1.69, -5.502), 20, AsterUI.INK)
 	_display.pixel_size = 0.004
-	_update_rack(0, 0)
-	_warehouse.upgraded.connect(_update_rack)
-	_warehouse.visual_rank_changed.connect(_show_rack)
+	_update_display(AsterSupply.Path.PRICE, 0)
+	_warehouse.upgraded.connect(_update_display)
 	_warehouse.shipment_arrived.connect(_depart)
 
 func _build_fleet(at: Vector3) -> void:
@@ -92,13 +87,9 @@ func _fit_orbital_hull(ship: MeshInstance3D) -> void:
 			_hulls.append(finish)
 		ship.set_surface_override_material(surface, finish)
 
-func _show_rack(path: int, rank: float) -> void:
-	if path != AsterSupply.Path.CAPACITY:
+func _update_display(path: int, _level: int) -> void:
+	if path != AsterSupply.Path.PRICE:
 		return
-	for index in range(_extension_crates.size()):
-		AsterTuning.reveal_piece(_extension_crates[index], clampf(rank - index, 0.0, 1.0))
-
-func _update_rack(_path: int, _level: int) -> void:
 	_display.visible = _warehouse.upgrade_level(AsterSupply.Path.PRICE) > 0
 	_display.text = "СКИДКА %d%%" % roundi(_warehouse.stat(AsterSupply.Path.PRICE) * 100.0)
 

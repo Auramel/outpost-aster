@@ -11,6 +11,7 @@ var slot: int
 var ordinal: int
 var title: String
 var turret: AsterTurret
+var dreadnought: AsterDreadnought
 var wall: AsterStructure
 var direct_ramp: bool
 var service_point: Vector3
@@ -39,14 +40,26 @@ func setup(balance: AsterBalance, kind: AsterTurretTuning.Type, number: int, ind
 	if is_instance_valid(wall):
 		wall.destroyed.connect(_support_lost)
 	_frame = Node3D.new()
-	if type in [Type.THRESHER, Type.STINGER, Type.DRAGONFLY, Type.BULBA]:
+	if type != Type.DREADNOUGHT:
 		var facing := wall.outward if is_instance_valid(wall) else Vector3.BACK
 		_frame.rotation.y = atan2(-facing.x, -facing.z)
 	add_child(_frame)
-	var parts: Array = AsterTurret.MODEL_PARTS[type]
-	AsterTurretMeshes.attach(_frame, type, parts[0])
-	_assembly_final_height = AsterTurret.HEAD_HEIGHTS[type]
-	_assembly = AsterTurretMeshes.attach(_frame, type, parts[1], Vector3.UP * 0.75, Vector3.ONE, false)
+	if type == Type.DREADNOUGHT:
+		var model := AsterDreadnoughtKit.MODEL.instantiate()
+		var ring := model.get_node("FixedRing") as MeshInstance3D
+		_assembly = model.get_node("FixedHead") as MeshInstance3D
+		for part: MeshInstance3D in [ring, _assembly]:
+			AsterTurretMeshes.apply_fortress_finish(part.mesh as ArrayMesh)
+			part.owner = null
+			part.reparent(_frame, false)
+		_assembly.rotation.y = PI
+		_assembly_final_height = .72
+		model.free()
+	else:
+		var parts: Array = AsterTurret.MODEL_PARTS[type]
+		AsterTurretMeshes.attach(_frame, type, parts[0])
+		_assembly_final_height = AsterTurret.HEAD_HEIGHTS[type]
+		_assembly = AsterTurretMeshes.attach(_frame, type, parts[1], Vector3.UP * 0.75, Vector3.ONE, false)
 	_frame.hide()
 	_target_box = AsterArt.collider(self, Vector3(1.76, 1.30, 1.60), Vector3.UP * 0.65, 0, self, true)
 	if not service.is_finite():
@@ -72,7 +85,7 @@ func can_build() -> bool:
 	return not is_instance_valid(wall) or wall.supports_turret()
 
 func can_order() -> bool:
-	return not building and not is_instance_valid(turret) and can_build()
+	return not building and not is_instance_valid(turret) and not is_instance_valid(dreadnought) and can_build()
 
 func begin() -> bool:
 	if not can_order():

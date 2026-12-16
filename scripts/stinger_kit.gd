@@ -4,7 +4,7 @@ extends RefCounted
 const KIND := AsterTurretTuning.Type.STINGER
 const Stinger = AsterTurretTuning.StingerPath
 const Path = AsterTurretTuning.Path
-const BRANCHES := ["penetration", "damage", "range", "ammo", "base"]
+const BRANCHES := ["penetration", "range", "ammo", "base"]
 
 var _upgrades: Dictionary[MeshInstance3D, Vector2i] = {}
 var _cassettes: Array[MeshInstance3D] = []
@@ -20,8 +20,11 @@ func setup(base: Node3D, head: Node3D, elevation: Node3D, carriage: Node3D, maga
 			"fixed":
 				AsterTurretMeshes.attach(parents[tokens[1]], KIND, part)
 			"up":
+				var branch := BRANCHES.find(tokens[1])
+				if branch < 0:
+					continue
 				var piece := AsterTurretMeshes.attach(parents[tokens[3]], KIND, part)
-				_upgrades[piece] = Vector2i(BRANCHES.find(tokens[1]), tokens[2].to_int())
+				_upgrades[piece] = Vector2i(branch, tokens[2].to_int())
 			"rank":
 				_cassettes[tokens[2].to_int()] = AsterTurretMeshes.attach(magazine, KIND, part)
 

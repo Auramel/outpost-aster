@@ -1,15 +1,18 @@
 class_name AsterCommandLift
 extends Node3D
 
-const FLOOR_Y := 9.28
-const CENTER := Vector3(0, FLOOR_Y, -9.76)
-const INTERIOR := AABB(CENTER - Vector3(4.35, 0, 2.275), Vector3(8.7, 2.88, 4.55))
-const LANDING := Vector3(0, FLOOR_Y + .05, -11.33)
-const COURTYARD := Vector3(0, .06, -11.20)
+const FLOOR_Y := 16.1824
+const CENTER := Vector3(16.64, FLOOR_Y, 4.096)
+const INTERIOR := AABB(CENTER - Vector3(7.46, .06, 4.12), Vector3(14.92, 3.08, 12.78))
+const LANDING := Vector3(15.3608, FLOOR_Y + .08, -5.10)
+const COURTYARD := Vector3(15.3608, 7.08, -4.92)
+const LIFT_BASE := Vector3(15.3608, 7.02, -6.07)
+const LIFT_TOP := Vector3(15.3608, FLOOR_Y, LIFT_BASE.z)
 const TRANSIT_TIME := 1.25
 
 var room: AsterCommandRoom
 var upper_door := Node3D.new()
+var lower_door := Node3D.new()
 var window_bodies: Array[RID] = []
 var _player: AsterPlayer
 var _destination := Vector3.ZERO
@@ -20,16 +23,21 @@ var _shade: ColorRect
 func build() -> void:
 	name = "CommandRoom"
 	room = AsterCommandRoom.new()
+	room.name = "Interior"
 	room.position = CENTER
 	add_child(room)
-	window_bodies.append(room.build())
-	AsterArt.collider(self, Vector3(INTERIOR.size.x, .35, INTERIOR.size.z),
-		CENTER - Vector3.UP * .175, AsterArt.SOLID).set_meta(AsterArt.FOOTSTEP_SURFACE, &"metal")
-	upper_door.name = "LiftDoor"
-	add_child(upper_door)
-	upper_door.position = Vector3(0, FLOOR_Y, -11.76)
-	room.fit_lift(upper_door)
-	AsterArt.collider(upper_door, Vector3(2.35, 2.24, .20), Vector3(0, 1.12, .25), AsterArt.ACCESS, upper_door)
+	for key in AsterCanyonGuardrails.BRIDGE_WINDOWS:
+		var glass := get_parent().get_node(NodePath(key)) as StaticBody3D
+		window_bodies.append(glass.get_rid())
+	AsterCanyonFortress.add_collision(get_parent() as Node3D, "CommandLiftShell", &"metal")
+	_set_door(lower_door, "CourtLiftDoor", LIFT_BASE)
+	_set_door(upper_door, "LiftDoor", LIFT_TOP)
+
+func _set_door(door: Node3D, label: String, at: Vector3) -> void:
+	door.name = label
+	door.position = at
+	add_child(door)
+	AsterArt.collider(door, Vector3(1.72, 1.52, .26), Vector3(0, .85, .06), AsterArt.ACCESS, door)
 
 func travel(player: AsterPlayer, ascending: bool) -> bool:
 	if _left > 0.0 or not player.alive:

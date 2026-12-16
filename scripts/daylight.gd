@@ -7,13 +7,20 @@ const CYCLE_LENGTH := LIGHT_NIGHT_LENGTH + DARK_NIGHT_LENGTH
 const LIGHT_NIGHT_TITLE := "СВЕТЛАЯ НОЧЬ"
 const DARK_NIGHT_TITLE := "НОЧЬ"
 const MOON_ARC_MARGIN := 38.0
+const DARK_AMBIENT := 0.035
+const DEEP_NIGHT_AMBIENT := 0.006
+const DEEP_NIGHT_EXPOSURE := 0.88
+const MOONLIT_AMBIENT := 0.19
+const MOONLIT_LAMP_GAIN := 0.68
 const MOON_ALBEDO := preload("res://assets/art/moon_albedo.jpg")
 const SKY_SHADER := preload("res://assets/art/canyon_sky.gdshader")
-const HORIZON_SHADER := preload("res://assets/art/canyon_horizon.gdshader")
 
 var elapsed := 0.0
 var dark := false
 var storm_strength := 0.0
+var moonlight := 0.0
+var sheltered := false
+var _shelter_blend := 0.0
 var _weather: AsterBalance
 var _weather_rng := RandomNumberGenerator.new()
 var _storm_wait := 0.0
@@ -22,13 +29,13 @@ var _storm_left := 0.0
 var _storm_duration := 0.0
 var _view_distance := 180.0
 var _quality := AsterGraphics.Quality.ULTRA
+var _draw_dust_shafts := false
 var _update_left := 0.0
 var _environment := Environment.new()
 var render_sample: AsterGraphics.BufferSample
 var _sky := ShaderMaterial.new()
-var _horizon_material := ShaderMaterial.new()
-var _horizon: MeshInstance3D
 var _sun := DirectionalLight3D.new()
+var _moon_bounce: Light3D
 var _fixtures: Array[Light3D] = []
 
 func _ready() -> void:
@@ -63,15 +70,15 @@ func _ready() -> void:
 	_sun.shadow_blur = 1.18
 	_sun.directional_shadow_blend_splits = true
 	add_child(_sun)
-	_horizon = AsterModels.attach(self, &"canyon_horizon", Vector3.ZERO, Vector3.ONE, false)
-	_horizon_material.shader = HORIZON_SHADER
-	_horizon.material_override = _horizon_material
 	set_clock(0.0)
 
 func bind_fixtures(world: Node3D) -> void:
 	_fixtures.clear()
+	_moon_bounce = null
 	for fixture: Light3D in world.find_children("*", "Light3D", true, false):
-		if fixture.has_meta(&"night_energy"):
+		if fixture.has_meta(&"moon_bounce"):
+			_moon_bounce = fixture
+		elif fixture.has_meta(&"night_energy"):
 			_fixtures.append(fixture)
 			_apply_fixture_quality(fixture)
 	set_clock(elapsed)
@@ -98,6 +105,10 @@ func setup_weather(balance: AsterBalance) -> void:
 func advance(delta: float) -> bool:
 	elapsed += delta
 	var storm_started := _advance_weather(delta)
+	var cover := move_toward(_shelter_blend, 1.0 if sheltered else 0.0, delta * 4.0)
+	if cover != _shelter_blend:
+		_shelter_blend = cover
+		_update_fog_start()
 	_update_left -= delta
 	if _update_left <= 0.0 or dark != _is_dark(elapsed):
 		_update_left = 0.21 if _storm_left > 0.0 else 0.42
@@ -139,6 +150,7 @@ func apply_graphics(settings: Dictionary) -> void:
 	_environment.ssr_enabled = settings.reflections > 0 and AsterGraphics.forward_plus()
 	_environment.ssr_max_steps = [24, 24, 48, 96][settings.reflections]
 	_environment.glow_enabled = settings.lighting >= AsterGraphics.Quality.MEDIUM
+	_draw_dust_shafts = settings.lighting >= AsterGraphics.Quality.HIGH and AsterGraphics.forward_plus()
 	_sun.shadow_enabled = _quality != AsterGraphics.Quality.LOW
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if advanced else DirectionalLight3D.SHADOW_ORTHOGONAL
 	_apply_shadow_distance()
@@ -149,7 +161,13 @@ func _apply_shadow_distance() -> void:
 	_sun.directional_shadow_max_distance = maxf(.1, minf(AsterGraphics.SHADOW_DISTANCE[_quality], _view_distance * .72))
 
 func _apply_fixture_quality(fixture: Light3D) -> void:
-	fixture.shadow_enabled = _quality >= AsterGraphics.Quality.HIGH and bool(fixture.get_meta(&"night_shadow", false))
+	var shadow := bool(fixture.get_meta(&"night_shadow", false))
+	if _quality == AsterGraphics.Quality.HIGH:
+		shadow = shadow and bool(fixture.get_meta(&"red_canyon_high_shadow", true))
+	fixture.shadow_enabled = _quality >= AsterGraphics.Quality.HIGH and shadow
+	if fixture.has_meta(&"red_canyon_shaft"):
+		var shaft := fixture.get_meta(&"red_canyon_shaft") as MeshInstance3D
+		shaft.visible = _draw_dust_shafts
 
 func storm_active() -> bool:
 	return _storm_left > 0.0
@@ -176,6 +194,13 @@ func turret_detection_range(rated_range: float) -> float:
 func _storm_view_distance() -> float:
 	return minf(_view_distance, _weather.storm_visibility) if _weather != null else _view_distance
 
+func _update_fog_start() -> void:
+	# Keep the air clear inside the bridge and covered passages. The far limit
+	# and the storm's gameplay visibility remain the same on both sides.
+	var clear_start := _view_distance * 4.45 * lerpf(.04, .25, moonlight)
+	var storm_start := lerpf(4.0, minf(24.0, _storm_view_distance() * .55), _shelter_blend)
+	_environment.fog_depth_begin = lerpf(clear_start, storm_start, storm_strength)
+
 func set_clock(seconds: float) -> void:
 	elapsed = seconds
 	dark = _is_dark(seconds)
@@ -185,24 +210,36 @@ func set_clock(seconds: float) -> void:
 	var proximity := sin(orbit * PI)
 	var moonward := Vector3(lerpf(-1.05, 1.05, orbit), lerpf(-0.16, 0.43, proximity), 1.0).normalized()
 	var moon_radius := lerpf(0.021, 0.054, proximity)
-	var moonlight := pow(maxf(proximity, 0.0), 1.5) * smoothstep(0.0, 0.13, moonward.y)
+	moonlight = pow(maxf(proximity, 0.0), 1.5) * smoothstep(0.0, 0.13, moonward.y)
+	var direct_moon := moonlight * (1.0 - storm_strength * 0.62)
 	_sun.basis = Basis.looking_at(-moonward, Vector3.UP)
 	_sun.light_color = Color("#a9bfe9")
-	_sun.light_energy = moonlight * 0.68 * (1.0 - storm_strength * 0.62)
-	_sun.visible = _sun.light_energy > 0.01
+	_sun.light_energy = direct_moon * 0.36
+	_sun.visible = _sun.light_energy > 0.0001
+	if _moon_bounce != null:
+		_moon_bounce.visible = _sun.visible
+		_moon_bounce.light_energy = direct_moon * MOONLIT_LAMP_GAIN * float(_moon_bounce.get_meta(&"moon_bounce"))
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
-	_environment.ambient_light_color = Color("#526990").lerp(Color("#91abd6"), moonlight)
-	_environment.ambient_light_energy = lerpf(0.015, 0.15, moonlight) * (1.0 - storm_strength * 0.42)
-	var clear_air := Color("#071022").lerp(Color("#546889"), moonlight)
-	var dust := Color("#130f17").lerp(Color("#655563"), moonlight)
+	var phase_time := fposmod(seconds, CYCLE_LENGTH)
+	# Let the ambient light fall after moonset and return before moonrise.
+	var darkness := smoothstep(0.0, MOON_ARC_MARGIN, phase_time - LIGHT_NIGHT_LENGTH) \
+		* smoothstep(0.0, MOON_ARC_MARGIN, CYCLE_LENGTH - phase_time)
+	_environment.ambient_light_color = Color("#5582ca").lerp(Color("#b1b8c5"), moonlight)
+	var ambient_floor := lerpf(DARK_AMBIENT, DEEP_NIGHT_AMBIENT, darkness)
+	_environment.ambient_light_energy = lerpf(ambient_floor, MOONLIT_AMBIENT, moonlight) * (1.0 - storm_strength * 0.42)
+	_environment.tonemap_exposure = lerpf(1.0, DEEP_NIGHT_EXPOSURE, darkness)
+	var clear_air := Color("#0c1726").lerp(Color("#03050a"), darkness).lerp(Color("#465473"), moonlight)
+	var dust := Color("#0c0b11").lerp(Color("#050407"), darkness).lerp(Color("#655563"), moonlight)
 	_environment.fog_light_color = clear_air.lerp(dust, storm_strength)
 	_environment.fog_sun_scatter = moonlight * lerpf(.10, .035, storm_strength)
 	if _environment.fog_mode == Environment.FOG_MODE_DEPTH:
 		var storm_range := _storm_view_distance()
-		_environment.fog_depth_begin = lerpf(_view_distance * lerpf(.39, .28, moonlight), 4.0, storm_strength)
-		_environment.fog_depth_end = lerpf(_view_distance, storm_range, storm_strength)
-		_environment.fog_depth_curve = lerpf(lerpf(2.35, 2.0, moonlight), 1.25, storm_strength)
+		var canyon_view := _view_distance * 4.45
+		# A faint cool haze separates distant ridges from the unlit foreground.
+		_update_fog_start()
+		_environment.fog_depth_end = lerpf(canyon_view, storm_range, storm_strength)
+		_environment.fog_depth_curve = lerpf(lerpf(.85, 2.0, moonlight), 1.25, storm_strength)
 		_environment.fog_aerial_perspective = moonlight * lerpf(.33, .18, storm_strength)
 	else:
 		_environment.fog_density = lerpf(0.0044, 0.0030, moonlight)
@@ -211,15 +248,18 @@ func set_clock(seconds: float) -> void:
 	_sky.set_shader_parameter(&"moonward", moonward)
 	_sky.set_shader_parameter(&"moon_radius", moon_radius)
 	_sky.set_shader_parameter(&"moonlight", moonlight)
-	_horizon_material.set_shader_parameter(&"clear_distance", _view_distance)
-	_horizon_material.set_shader_parameter(&"moonward", moonward)
-	_horizon_material.set_shader_parameter(&"moonlight", moonlight)
-	_horizon_material.set_shader_parameter(&"storm", storm_strength)
-	_horizon.visible = storm_strength < 0.99
-	var lamp := lerpf(1.0, 0.68, moonlight)
+	_sky.set_shader_parameter(&"darkness", darkness)
+	var lamp := lerpf(1.0, MOONLIT_LAMP_GAIN, moonlight)
+	var shaft_scattering := 0.051 * lamp * lerpf(1.0, 0.72, storm_strength)
+	var shaft_view := lerpf(minf(145.0, _view_distance), minf(34.0, _storm_view_distance()), storm_strength)
 	for light in _fixtures:
 		light.visible = true
 		light.light_energy = lamp * float(light.get_meta(&"night_energy"))
 		if light.has_meta(&"night_glass"):
 			var glass := light.get_meta(&"night_glass") as StandardMaterial3D
-			glass.emission_energy_multiplier = lamp * 2.3
+			glass.emission_energy_multiplier = lamp * float(light.get_meta(&"night_glass_strength", 2.3))
+		if _draw_dust_shafts and light.has_meta(&"red_canyon_shaft"):
+			var shaft := light.get_meta(&"red_canyon_shaft") as MeshInstance3D
+			var scattering := shaft.material_override as ShaderMaterial
+			scattering.set_shader_parameter(&"scattering", shaft_scattering)
+			scattering.set_shader_parameter(&"draw_distance", shaft_view)

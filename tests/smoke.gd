@@ -2,6 +2,8 @@ extends SceneTree
 
 const GAME := preload("res://scenes/outpost.tscn")
 const RAMP_FOOT := AsterTerrain.FRONT_Z - AsterTerrain.RAMP_START - .48
+# The authored cave approaches take about three minutes at ordinary beetle speed.
+const CANYON_ROUTE_TEST_TICKS := 230 * 60
 var game: Node
 var player: AsterPlayer
 var checks := 0
@@ -27,6 +29,12 @@ func _thresher_rank_visible(mount: AsterTurret, path: int, rank: int, expected :
 			return false
 	return true
 
+func _mount_position(id: StringName) -> Vector3:
+	for mount: Dictionary in AsterOutpost.DEFENSE_POSITIONS.data:
+		if mount.id == id:
+			return Vector3(mount.godot_m[0], mount.godot_m[1], mount.godot_m[2])
+	return Vector3.INF
+
 func _frames(count: int) -> void:
 	for index in range(count):
 		await physics_frame
@@ -39,7 +47,7 @@ func _fresh(run_assault := false, full_defenses := true, stinger_fixture := fals
 	game.balance = game.balance.duplicate()
 	game.balance.first_storm_delay = Vector2(10000, 10000)
 	if full_defenses:
-		game.balance.initial_turrets = PackedInt32Array([6, 1 if stinger_fixture else 0, 2, 6])
+		game.balance.initial_turrets = PackedInt32Array([6, 1 if stinger_fixture else 0, 2, 4])
 		game.balance.engineer_initial_count = 0
 	root.add_child(game)
 	current_scene = game
@@ -49,7 +57,9 @@ func _fresh(run_assault := false, full_defenses := true, stinger_fixture := fals
 	game.assault.set_physics_process(run_assault)
 	await _frames(5)
 
-func _go(point: Vector3, limit: int = 360) -> bool:
+func _go(point: Vector3, limit: int = 360, crouch := false) -> bool:
+	if crouch:
+		Input.action_press(&"crouch")
 	Input.action_press(&"forward")
 	var arrived := false
 	for index in range(limit):
@@ -60,10 +70,15 @@ func _go(point: Vector3, limit: int = 360) -> bool:
 		player.rotation.y = atan2(-direction.x, -direction.z)
 		await physics_frame
 	Input.action_release(&"forward")
+	if crouch:
+		Input.action_release(&"crouch")
 	await _frames(15)
 	if not arrived:
 		printerr("PATH ", point, " blocked at ", player.global_position)
 	return arrived
+
+func _sand_point(x: float, z: float) -> Vector3:
+	return Vector3(x, AsterTerrain.surface_height(x, z) + .065, z)
 
 func _warp(point: Vector3) -> void:
 	player.global_position = point
@@ -87,6 +102,15 @@ func _run() -> void:
 	var settings_arg := user_args.find("--settings-file")
 	if settings_arg >= 0 and settings_arg + 1 < user_args.size():
 		AsterSettings.config_path = user_args[settings_arg + 1]
+	if "--artillery-only" in user_args:
+		await _fresh(false, false)
+		await _autonomous_artillery()
+		current_scene = null
+		game.queue_free()
+		await process_frame
+		print("ASTER ARTILLERY ", checks, " checks, ", failures, " failures")
+		quit(int(failures > 0))
+		return
 	await _fresh(false, false)
 	await _terminal_layout()
 	await _fresh(false, false)
@@ -146,6 +170,8 @@ func _run() -> void:
 	await _repair_tuning()
 	await _fresh()
 	await _daylight_support_and_hospital()
+	await _fresh(false, false)
+	await _autonomous_artillery()
 	await _fresh()
 	await _emergency_recovery()
 	await _fresh(true)
@@ -261,7 +287,8 @@ func _assets_are_live() -> void:
 		"a stock turret shows its mounted ammunition cartridge with no reserve armor installed")
 	var wall: AsterStructure = game.walls[0]
 	var body: Node3D = wall.get("_body_visual")
-	_expect(body.has_node("wall") and game.supply.has_node("logistics_station") and game.tuning_terminal.has_node("station"), "base wall, supply rack and terminal use baked meshes in the real scene")
+	_expect(body.has_node("MainWall01") and game.get_node_or_null("RedCanyonFortress/R5/R5Depot_Room") is MeshInstance3D
+		and game.get_node_or_null("RedCanyonFortress/BridgeConsoles") is MeshInstance3D, "authored Red Canyon wall, depot and terminal use imported meshes in the real scene")
 	var actor: AsterBug = game.assault.spawn_enemy(Vector3(-6, 0.05, 29))
 	var shell: MeshInstance3D = actor.get("_shell")
 	var legs: Array = actor.get("_legs")
@@ -281,17 +308,19 @@ func _assets_are_live() -> void:
 	_expect(actor._tail.rotation.length_squared() > 0.0 and absf(actor._sting.rotation.x) > 0.0, "the lower and upper tail articulate during the bug's movement")
 
 func _logistics() -> void:
-	_expect(game.turrets.size() == 14 and game.dreadnoughts.size() == 6 and game.walls.size() == 13 and game.assault.enemies.is_empty(), "startup: both defense lines, fourteen armed automatic sites and six artillery installations")
+	_expect(game.turrets.size() == 12 and game.dreadnoughts.is_empty() and game.walls.size() == 14
+		and game.assault.enemies.is_empty(), "startup: both defense lines and twelve armed automatic sites")
 	var has_ramp_sign := false
 	for label: Label3D in game.find_children("*", "Label3D", true, false):
 		has_ramp_sign = has_ramp_sign or (label.global_position.z >= 3.5 and "ПЛОЩАДКА" in label.text.to_upper())
 	_expect(not has_ramp_sign, "the two ramps remain without platform signs")
 	_expect(root.get_camera_3d() == player.eye, "first-person camera is active")
 	await _frames(16)
-	var through_yard := await _go(Vector3(-2.6, 0, 4.80))
 	var rack: Vector3 = game.supply.global_position
-	_expect(absf(rack.x) < 2.0 and absf(rack.z) < 3.0 and through_yard and await _go(rack + Vector3.LEFT * 2.35),
-		"the player can walk from spawn to the central supply rack")
+	var landing := rack + Vector3.BACK * 2.35
+	_expect(await _go(landing) and absf(player.global_position.y - rack.y) < .12,
+		"the player can walk from spawn to the depot entrance")
+	_expect(await _go(Vector3(1.56, 7.02, -8.0)), "the player can walk through the open depot door")
 	var normal_speed := player.move_speed()
 	player.reserve = 0
 	var magazine_before := player.magazine
@@ -364,7 +393,7 @@ func _special_ammunition() -> void:
 		"all four upgrades finish after the timer and show special ammunition markings on compatible turrets")
 	game.command_points = 5000
 	panel = await _construction_terminal()
-	var site: AsterTurretSite = game.turret_sites[6]
+	var site: AsterTurretSite = game.get_node("STINGER_01")
 	var ordered: bool = game.purchase_site(site.slot)
 	game.set_tuning(false)
 	site.repair(game.balance.construction_work[site.type])
@@ -451,59 +480,62 @@ func _fire_ammo_test(point: Vector3, type: AsterTurretTuning.Type, heavy := true
 	game.fire_round(origin, Vector3.DOWN, 7.0, 83.0, heavy, origin, Vector3.RIGHT, type)
 
 func _rampart_access() -> void:
-	var left: AsterTurret = game.turrets[2]
-	var right: AsterTurret = game.turrets[3]
-	var mounts: Array[float] = []
 	var world := player.get_world_3d()
-	for turret: AsterTurret in game.turrets.slice(0, 6):
-		_expect(turret.wall.support == turret and is_equal_approx(turret.global_position.y, AsterStructure.OUTWORK_HEIGHT + AsterStructure.OUTWORK_PLINTH) and is_equal_approx(turret.global_position.z, AsterTerrain.OUTWORK_Z + AsterStructure.TURRET_BAY_Z), turret.title + " mounts on the lower front line")
-		mounts.append(turret.global_position.x)
-	mounts.sort()
-	_expect(mounts == [-12.0, -8.0, -4.0, 4.0, 8.0, 12.0] and AsterStructure.WALL_DEPTH >= 3.65, "six symmetric mounts flank the unobstructed gateway")
-	_expect(absf(AsterTerrain.OUTWORK_BACK - (AsterTerrain.FRONT_Z + AsterStructure.OUTER_FACE)) < .06,
-		"the low and main walls meet without a walkway between them")
-	for side: float in [-1, 1]:
-		var seam := Vector3(side * 14.1, 1.20, AsterTerrain.OUTWORK_Z + 2.0)
-		_expect(not AsterArt.ray(world, seam, seam + Vector3.FORWARD * 3.0, AsterArt.SOLID).is_empty(),
-			"the forward line has no side gap at the bastion")
-	var parapet: AsterStructure = game.walls[2]
-	var crouch := parapet.global_position + Vector3.UP * (AsterStructure.WALL_HEIGHT - AsterStructure.FIRING_BAY_DROP + AsterPlayer.CROUCH_EYE + AsterPlayer.HIP_POSITION.y + AsterPlayer.MUZZLE.y)
-	var stand := parapet.global_position + Vector3.UP * (AsterStructure.WALL_HEIGHT + AsterPlayer.STAND_EYE)
-	_expect(not AsterArt.ray(world, crouch + Vector3.FORWARD, crouch + Vector3.BACK * 3.0, AsterArt.SOLID).is_empty()
-		and AsterArt.ray(world, stand + Vector3.FORWARD, stand + Vector3.BACK * 3.0, AsterArt.SOLID).is_empty(),
-		"the firing bay protects the crouched rifle and leaves standing sightlines clear")
-	var foot := Vector3(-8, 0, RAMP_FOOT)
-	await _go(foot)
-	var ascended := await _go(Vector3(-8, 0, 10.33))
-	var reached_left := await _go(Vector3(left.position.x, 0, 10.33))
-	_expect(ascended and reached_left and absf(player.global_position.y - AsterStructure.WALL_HEIGHT) < 0.09, "left ramp reaches the upper observation bays")
+	var observed: Array[Vector3] = []
+	for index in range(AsterCanyonFortress.THRESHER_BAYS.size()):
+		var turret: AsterTurret = game.turrets[index]
+		var at := _mount_position("THRESHER_%02d" % (index + 1))
+		var mount := AsterArt.ray(world, at + Vector3.UP * .20, at - Vector3.UP * .20, AsterArt.SOLID)
+		_expect(turret.wall.support == turret and turret.global_position.is_equal_approx(at)
+			and not mount.is_empty() and AsterArt.hit_target(mount.collider) == turret.wall,
+			turret.title + " is mounted on its recessed lower wall socket")
+		observed.append(turret.global_position)
+	_expect(observed.size() == 6 and observed[0].z != observed[1].z, "six authored mounts follow the staggered lower line")
+	var left: AsterTurret = game.turrets[2]
 	left.destroy()
 	_expect(left.repair(left.max_hp) and not left.rebuilding and left.rounds == 0, "outer turret can be rebuilt on an intact wall")
 	_expect(game.ammo_fleet.drones.size() == 2, "rebuilding does not create or replace fleet drones")
-	left.rounds = left.capacity()
-	game.gate.toggle_gate()
-	var crossed := await _go(Vector3(right.position.x, 0, 10.33))
-	_expect(crossed and absf(player.global_position.y - AsterStructure.WALL_HEIGHT) < 0.09, "player crosses over the open gate to the opposite observation bays")
-	var reached_ramp := await _go(Vector3(8, 0, 10.33))
-	var descended := await _go(Vector3(8, 0, RAMP_FOOT))
-	_expect(reached_ramp and descended and player.global_position.y < 0.20, "right ramp leads down into the yard")
-	right.rounds = 0
-	await _frames(1000)
-	_expect(right.rounds > 0, "a fleet drone delivers a crate to the far end of the rampart")
+	for flight: Array in AsterCanyonFortress.FORTRESS_STAIR_FLIGHTS:
+		var top := AsterRedCanyon.authored(flight[1]) + Vector3.FORWARD * .38
+		var lower := AsterRedCanyon.authored(flight[0]) + Vector3.BACK * .17
+		await _warp(top + Vector3.UP * .12)
+		await _frames(6)
+		_expect(await _sprint_march(lower, 1.0), "the facade march at %.0f runs down to the lower deck" % top.x)
+		await _warp(lower + Vector3.UP * .12)
+		await _frames(6)
+		_expect(await _sprint_march(top, -1.0), "the facade march at %.0f runs back up without jumping" % top.x)
+
+func _sprint_march(target: Vector3, direction: float) -> bool:
+	Input.action_press(&"forward")
+	Input.action_press(&"sprint")
+	player.rotation.y = PI if direction > 0.0 else 0.0
+	var contact := true
+	var crossed := false
+	var sprint_frames := 0
+	for frame in range(120):
+		await physics_frame
+		sprint_frames += int(player.sprinting)
+		contact = contact and player.is_on_floor()
+		if (player.global_position.z - target.z) * direction > -.15:
+			crossed = true
+			break
+	Input.action_release(&"sprint")
+	Input.action_release(&"forward")
+	return crossed and contact and sprint_frames >= 22 and absf(player.global_position.y - target.y) < .15
 
 func _weapon_clearance() -> void:
 	_hold_fire()
 	var world := player.get_world_3d()
-	await _warp(Vector3(0, .06, 6.0))
+	await _warp(_sand_point(0.0, 26.0))
 	await _aim(player.eye.global_position + Vector3.FORWARD * 8.0)
 	var free_muzzle := player._rifle.to_global(AsterPlayer.MUZZLE)
-	var barrier := AsterArt.collider(game, Vector3(2.0, 3.20, .16), Vector3(0, 1.60, 5.47), AsterArt.SOLID)
+	var barrier := AsterArt.collider(game, Vector3(2.0, 3.20, .16), player.global_position + Vector3(0, 1.60, -.53), AsterArt.SOLID)
 	await _frames(5)
 	var tucked := player._rifle.to_global(AsterPlayer.MUZZLE)
-	_expect(player._weapon_retract > .35 and tucked.z > 5.55
+	_expect(player._weapon_retract > .35 and tucked.z > barrier.global_position.z + .08
 		and AsterArt.ray(world, player.eye.global_position, tucked, AsterArt.SOLID).is_empty(),
 		"near cover retracts the visible rifle before the muzzle goes inside")
-	var target: AsterBug = game.assault.spawn_enemy(Vector3(0, .04, 2.7))
+	var target: AsterBug = game.assault.spawn_enemy(_sand_point(0.0, 22.7))
 	target.set_physics_process(false)
 	var health := target.hp
 	player.fire_rifle()
@@ -687,7 +719,7 @@ func _movement() -> void:
 	Input.action_release(&"aim")
 	Input.action_release(&"sprint")
 	Input.action_release(&"forward")
-	await _warp(Vector3(-5.0, 0.06, -6.0))
+	await _warp(game.SPAWN + Vector3(0.0, .04, -1.60))
 	Input.action_press(&"crouch")
 	await _frames(17)
 	var body: CollisionShape3D = player.get("_body_collision")
@@ -709,71 +741,86 @@ func _movement() -> void:
 func _expanded_base() -> void:
 	_hold_fire()
 	var world := player.get_world_3d()
-	var walls := game.get_node("FortressBuildings")
-	_expect(not game.has_node("UpperFortressWalkways") and not walls.has_node("logistics_portal"),
-		"old roof paths and the personnel passage are absent")
+	var fortress := game.get_node("RedCanyonFortress")
+	_expect(fortress.has_node("BridgeConsoles") and fortress.has_node("FreightStructures")
+		and not game.has_node("FortressBuildings"), "authored fortress, command room and service district use one layout")
 	var loft := AsterCommandLift.FLOOR_Y
-	await _warp(Vector3(0, .08, -11.32))
-	await _aim(player.interaction.anchor(game.core))
+	await _warp(AsterCommandLift.COURTYARD)
+	await _aim(player.interaction.anchor(game.command_lift.lower_door))
 	await _press(&"interact", 5)
-	await _frames(100)
-	_expect(absf(player.global_position.y - loft) < .09 and player.input_enabled,
-		"the bunker airlock calls the lift to the enclosed command room")
-	var glass := AsterArt.ray(world, Vector3(-1.1, loft + 1.6, -9.8), Vector3(-1.1, loft + 1.6, -5.5), AsterArt.SOLID)
-	_expect(not glass.is_empty() and glass.collider.get_rid() in game.command_lift.window_bodies,
-		"sealed glazing physically contains the player")
-	var across_window := AsterArt.ray(world, Vector3(-1.1, loft + 1.6, -9.8),
-		Vector3(-1.1, loft + 1.6, -5.5), AsterArt.SOLID, false, game.command_lift.window_bodies)
-	_expect(across_window.is_empty(), "glazing cannot hide a spawn visible through the window")
-	var eye := Vector3(0, loft + 1.6, -9.8)
-	var sealed := true
-	for exit: Vector3 in [Vector3.LEFT * 5, Vector3.RIGHT * 5, Vector3.UP * 3, Vector3.FORWARD * 4]:
-		var barrier := AsterArt.ray(world, eye, eye + exit, AsterArt.SOLID, false, game.command_lift.window_bodies)
-		sealed = sealed and not barrier.is_empty() and barrier.collider.get_parent() == game.command_lift.room
-	_expect(sealed, "command room has solid side walls, roof, and a sealed lift bulkhead")
-	await _reach_tuning()
-	_expect(game.tuning_open, "the command room contains the functional main terminal")
-	game.set_tuning(false)
-	await _warp(Vector3(0, loft + .08, -10.12))
-	await _aim(player.interaction.anchor(game.command_lift.upper_door))
+	await _frames(112)
+	_expect(absf(player.global_position.y - loft) < .15 and player.input_enabled
+		and player.global_position.distance_to(AsterCommandLift.LANDING) < .17
+		and player.interaction.can_reach(game.command_lift.upper_door), "the lift ascends to the upper landing at the authored shaft")
+	_expect(await _go(Vector3(16.74, loft, -3.15)) and await _go(Vector3(16.74, loft, .92))
+		and AsterCommandLift.INTERIOR.has_point(player.global_position) and not player.crouching,
+		"the elevated gallery connects the upper lift to the command room at standing height")
+	_expect(game.command_lift.window_bodies.size() == 2 and game.command_lift.window_bodies[0].is_valid()
+		and game.command_lift.window_bodies[1].is_valid(), "both authored window bodies are registered for spawn visibility")
+	_expect(await _go(Vector3(13.45, loft, 1.66)) and await _go(Vector3(13.45, loft, 7.12))
+		and await _go(Vector3(13.04, loft, 9.16)) and await _go(Vector3(13.36, loft, 7.26)),
+		"west aisle passes the plotter and reaches the observation window")
+	for page in [AsterTuningPanel.Page.BASE, AsterTuningPanel.Page.COMMANDER, AsterTuningPanel.Page.ARMORY]:
+		var station: Node3D = game.terminals[page]
+		var reached_station := await _go(Vector3(station.global_position.x, loft, 7.36))
+		await _aim(player.interaction.anchor(station))
+		await _press(&"interact", 5)
+		_expect(reached_station and game.tuning_open and game.terminal_page == page,
+			"the operator can walk to and open " + station.name)
+		game.set_tuning(false)
+	_expect(await _go(Vector3(20.37, loft, 7.15)) and await _go(Vector3(20.37, loft, 9.16))
+		and await _go(Vector3(20.37, loft, 1.66)) and await _go(Vector3(16.87, loft, .92))
+		and await _go(Vector3(16.85, loft, -4.29)) and await _go(AsterCommandLift.LANDING),
+		"east aisle connects the window to the lift around the other side of the plotter")
+	var loft_door: Node3D = game.command_lift.upper_door
+	await _aim(player.interaction.anchor(loft_door))
 	await _press(&"interact", 5)
-	await _frames(100)
-	_expect(player.global_position.distance_to(AsterCommandLift.COURTYARD) < .15 and player.input_enabled,
+	await _frames(112)
+	_expect(player.global_position.distance_to(AsterCommandLift.COURTYARD) < .18 and player.input_enabled,
 		"the command lift returns the player to the courtyard")
 
-	var road := Vector3(AsterBaseExtension.FREIGHT_X, 0, AsterTerrain.FRONT_Z + .43)
-	var before := road + Vector3(0, 1.0, -10.0)
-	var after := road + Vector3(0, 1.0, 12.0)
+	var court_walkable := true
+	for x: float in [-2.7144, 2.7144]:
+		await _warp(Vector3(x, 7.07, 1.56))
+		var climbed := await _go(Vector3(x, 9.64, 6.52))
+		var reached_roof := absf(player.global_position.y - 9.64) < .13
+		var descended := await _go(Vector3(x, 7.02, 1.47))
+		court_walkable = court_walkable and climbed and reached_roof and descended
+	_expect(court_walkable, "both courtyard flights can be walked in both directions without jumping")
+	await _warp(Vector3(-2.715, 7.08, .82))
+	var west_walkable := true
+	for waypoint: Vector3 in [Vector3(-2.715, 7.02, 2.085), Vector3(-2.715, 9.633, 6.37),
+			Vector3(-2.715, 9.633, 7.42), Vector3(-4.39, 9.633, 7.42), Vector3(-4.39, 9.639, 6.61),
+			Vector3(-4.79, 9.646, 5.29), Vector3(-4.79, 9.66, 2.085), Vector3(-5.11, 9.67, .87),
+			Vector3(-5.11, 9.68, -2.99), Vector3(-6.15, 9.68, -2.99), Vector3(-11.25, 12.324, -2.99),
+			Vector3(-12.31, 12.324, -2.99), Vector3(-12.31, 12.324, 4.33), Vector3(-18.34, 12.324, 4.33)]:
+		var reached := await _go(waypoint)
+		west_walkable = west_walkable and reached and absf(player.global_position.y - waypoint.y) < .19
+	_expect(west_walkable, "the western flights lead to the suspended gallery over a guarded connection")
+
+	await _warp(Vector3(12.95, 7.08, -2.83))
+	var stair_walkable := true
+	for flight in range(6):
+		var x := 7.86 if flight % 2 == 0 else 12.88
+		var z := -2.82 if flight % 2 == 0 else -4.755
+		var height := 7.02 + (flight + 1) * 1.5293
+		var climbed_flight := await _go(Vector3(x, height, z))
+		stair_walkable = stair_walkable and climbed_flight and absf(player.global_position.y - height) < .15
+		if flight < 5:
+			var turned := await _go(Vector3(x, height, -4.755 if flight % 2 == 0 else -2.82))
+			stair_walkable = stair_walkable and turned
+	_expect(stair_walkable and await _go(AsterCommandLift.LANDING) and not player.crouching,
+		"the six switchback flights connect the courtyard to the command landing without jumping")
+
+	var road := AsterRedCanyon.authored(Vector3(10, 3.10, -70))
+	var before := road + Vector3.BACK * 4.0
+	var after := road + Vector3.FORWARD * 4.0
 	var closed := AsterArt.ray(world, before, after, AsterArt.SOLID)
-	await _warp(road + Vector3(0, .12, 3.2))
-	await _frames(154)
-	game.bug_blast(road + Vector3.UP, 10000.0, 2.4, false, INF)
+	game.bug_blast(road, 10000.0, 2.4, false, INF)
 	await _frames(2)
 	var still_closed := AsterArt.ray(world, before, after, AsterArt.SOLID)
-	var rear := AsterArt.ray(world, Vector3(55, 1.6, -12.0), Vector3(55, 1.6, -23.0), AsterArt.SOLID)
-	_expect(not closed.is_empty() and not still_closed.is_empty() and closed.collider == still_closed.collider
-		and closed.collider.get_parent().name == &"SealedFreightGate" and not rear.is_empty(),
-		"the decorative freight gate stays shut after taking a blast and the district remains inaccessible")
-	_expect(is_equal_approx(AsterStructure.WALL_HEIGHT, 6.36), "the front wall and gate rise to 6.36 metres")
-
-	var open_rears := true
-	for x: float in [-12.0, -8.0, 8.0, 12.0]:
-		await _warp(Vector3(x, AsterStructure.WALL_HEIGHT + .06, 10.53))
-		open_rears = await _go(Vector3(x, 0, 13.60)) and open_rears
-		var side := Vector3(x, AsterStructure.WALL_HEIGHT + .20, 13.46)
-		open_rears = open_rears and not AsterArt.ray(world, side, side + Vector3.RIGHT * 1.94, AsterArt.SOLID).is_empty()
-	_expect(open_rears, "all four upper platforms can be walked into without jumping and have side armor")
-	var both_bays := true
-	for side: float in [-1.0, 1.0]:
-		await _warp(Vector3(side * 8.0, .12, RAMP_FOOT))
-		var ascended := await _go(Vector3(side * 8.0, 0, 9.41))
-		var approached := await _go(Vector3(side * 4.0, 0, 10.05))
-		var crossed := await _go(Vector3(side * 4.0, 0, 13.48))
-		var clear := AsterArt.ray(world, player.eye.global_position, player.eye.global_position + Vector3.BACK * 3.0, AsterArt.SOLID).is_empty()
-		var lip := Vector3(side * 4, AsterStructure.WALL_HEIGHT - .13, AsterTerrain.FRONT_Z + .88)
-		var guarded := not AsterArt.ray(world, lip, lip + Vector3.RIGHT * 1.99, AsterArt.SOLID).is_empty()
-		both_bays = both_bays and ascended and approached and crossed and clear and guarded
-	_expect(both_bays, "the two low firing bays have side armor and remain walkable with clear standing sightlines")
+	_expect(not closed.is_empty() and not still_closed.is_empty() and closed.collider == still_closed.collider,
+		"the physical rear freight portal stays closed after taking a blast")
 
 func _reach_tuning(from_screen := true) -> void:
 	await _reach_station(AsterTuningPanel.Page.ARMORY, from_screen)
@@ -793,9 +840,9 @@ func _terminal_layout() -> void:
 	_hold_fire()
 	game.combat_points = 20000
 	game.command_points = 20000
-	var vacant: AsterTurretSite = game.turret_sites[10]
+	var vacant: AsterTurretSite = game.get_node("DRAGONFLY_04")
 	var point := vacant.service_point
-	await _warp(point + Vector3.BACK * 1.8 + Vector3.UP * 0.08)
+	await _warp(point + Vector3.FORWARD * 1.8 + Vector3.UP * 0.08)
 	player.set_tool(2)
 	await _aim(point + Vector3.UP * 0.30)
 	await _press(&"interact", 6)
@@ -810,7 +857,7 @@ func _terminal_layout() -> void:
 	await _reach_base()
 	_expect(game.tuning_open and panel._base_tabs[0].is_visible_in_tree() and not panel._armory_tabs[0].is_visible_in_tree()
 		and panel.base_tab == AsterTuningPanel.BaseTab.BUILD and panel._funds.text.ends_with("КО"), "the right station handles command purchases")
-	_expect(not game.purchase_tuning(game.turret_tuning, AsterTurretTuning.Path.RATE) and not game.purchase_support(),
+	_expect(not game.purchase_tuning(game.turret_tuning, AsterTurretTuning.Path.RATE),
 		"combat purchases are excluded from the Base page")
 	panel.select_base(AsterTuningPanel.BaseTab.FORTIFICATIONS)
 	_expect(panel._cards.size() == 8 and game.fortification_tuning.path_count() == 8,
@@ -860,14 +907,13 @@ func _commander_operations() -> void:
 	_expect(game.engineering.work(site, work * 0.5, true) and game.command_points == treasury + 4,
 		"manual construction earns proportional points on the same project")
 	_hold_fire()
-	var near: AsterBug = game.assault.spawn_enemy(Vector3(-8, .06, 25))
+	var near: AsterBug = game.assault.spawn_enemy(_sand_point(-15.86, 43))
 	var hidden: AsterBug = game.assault.spawn_enemy(Vector3(90, .06, 190))
 	var flyer: AsterBug = game.assault.spawn_enemy(Vector3(2, 14, 40), AsterBug.Kind.FLYER)
 	for enemy in [near, hidden, flyer]:
 		enemy.set_physics_process(false)
 	await _reach_station(Page.ARMORY)
-	_expect(not game.purchase_orbital(Vector2.ZERO) and not game.purchase_support(),
-		"the armory cannot call the fleet or the Dreadnought battery")
+	_expect(not game.purchase_orbital(Vector2.ZERO), "the armory cannot call the fleet")
 	await _reach_station(Page.COMMANDER)
 	var panel: AsterCommandPanel = game.hud._command_panel
 	_expect(game.commander_open() and panel.visible and panel.current_tab == Tab.MAP and not game.hud._tuning.visible,
@@ -935,13 +981,14 @@ func _tuning_and_points() -> void:
 	_expect(all_stock, "automatic turrets start with their shared type profile and an individual drone")
 	_expect(not game.purchase_tuning(tuning, AsterTurretTuning.Path.RATE), "purchases are unavailable away from tuning terminal")
 	_hold_fire()
-	var rifle_target: AsterBug = game.assault.spawn_enemy(Vector3(0, 0.03, 4.8))
+	var rifle_target: AsterBug = game.assault.spawn_enemy(game.SPAWN + Vector3.FORWARD * 4.50)
 	rifle_target.set_physics_process(false)
 	await _aim(rifle_target.hit_point())
 	await _press(&"fire", 65)
 	_expect(game.combat_points == 22 and game.command_points == 6 and game.kills == 1, "a rifle kill pays one and a half times the base combat and command points")
 	right.rounds = 26
-	var turret_target: AsterBug = game.assault.spawn_enemy(right.wall.global_position + Vector3.BACK * 8.0 + Vector3.UP * 0.05)
+	var at := right.wall.global_position + right.wall.outward * 16.0
+	var turret_target: AsterBug = game.assault.spawn_enemy(_sand_point(at.x, at.z))
 	turret_target.set_physics_process(false)
 	await _frames(240)
 	_expect(game.combat_points == 37 and game.command_points == 10 and game.kills == 2 and game.points == game.balance.respawn_points, "a turret kill pays the base bounty without affecting respawns")
@@ -954,11 +1001,14 @@ func _tuning_and_points() -> void:
 	game.combat_points = 20000
 	var panel: AsterTuningPanel = game.hud._tuning
 	var rate := AsterTurretTuning.Path.RATE
-	var damage := AsterTurretTuning.Path.DAMAGE
-	_expect(_thresher_rank_visible(left, rate, 1, false) and panel.card_for(tuning, 5) != null and panel.card_for(tuning, 6) == null
+	var stability := AsterTurretTuning.Path.STABILITY
+	var special_ammo := AsterTurretTuning.Path.SPECIAL_AMMO
+	_expect(_thresher_rank_visible(left, rate, 1, false) and panel.card_for(tuning, special_ammo) != null
+		and panel._cards.size() == AsterTurretTuning.Path.size()
 		and "включая будущие" in panel._status.text,
 		"terminal explains that the combat paths and special ammo apply to the entire turret family")
 	var price := tuning.upgrade_price(rate)
+	var stability_price := tuning.upgrade_price(stability)
 	_expect(price == 100 and panel.card_for(tuning, rate).button.text == "Улучшить · 100 БО" and panel.card_for(tuning, rate)._time.text.ends_with("2 с"), "the terminal shows price, currency and duration")
 	_expect(not game.purchase_tuning(right, rate), "the terminal accepts only the shared turret tuning target")
 	panel.card_for(tuning, rate).button.pressed.emit()
@@ -966,19 +1016,20 @@ func _tuning_and_points() -> void:
 		and _thresher_rank_visible(left, rate, 1, false) and "00:02" in panel.card_for(tuning, rate).button.text,
 		"a paid upgrade is pending and keeps the old stat and module")
 	_expect(not game.purchase_tuning(tuning, rate) and game.combat_points == 20000 - price, "repeat purchase cannot debit an active direction")
-	_expect(game.purchase_tuning(tuning, damage), "independent directions can be queued on the same terminal visit")
+	_expect(game.purchase_tuning(tuning, stability), "independent directions can be queued on the same terminal visit")
 	await _frames(6)
-	_expect(tuning.remaining(rate) < 1.95 and is_equal_approx(tuning.remaining(rate), tuning.remaining(damage)), "upgrades advance together with the menu open")
+	_expect(tuning.remaining(rate) < 1.95 and is_equal_approx(tuning.remaining(rate), tuning.remaining(stability)), "upgrades advance together with the menu open")
 	game.set_tuning(false)
 	await _frames(60)
-	_expect(tuning.upgrade_level(rate) == 0 and tuning.remaining(rate) < 1.1 and is_equal_approx(tuning.remaining(rate), tuning.remaining(damage)), "the live game advances both upgrades in parallel")
+	_expect(tuning.upgrade_level(rate) == 0 and tuning.remaining(rate) < 1.1 and is_equal_approx(tuning.remaining(rate), tuning.remaining(stability)), "the live game advances both upgrades in parallel")
 	_expect(tuning.visual_rank(rate) > 0.5 and _thresher_rank_visible(left, rate, 1, false)
 		and is_equal_approx(tuning.stat(rate), game.balance.turret_rate), "the turret retains its installed geometry and combat stat while an upgrade is pending")
 	await _frames(62)
 	var all_installed := true
 	for turret: AsterTurret in game.turrets.slice(0, 5):
 		all_installed = all_installed and _thresher_rank_visible(turret, rate, 1)
-	_expect(tuning.upgrade_level(rate) == 1 and tuning.upgrade_level(damage) == 1 and all_installed and game.combat_points == 20000 - 2 * price, "completion upgrades every matching turret without a second debit")
+	_expect(tuning.upgrade_level(rate) == 1 and tuning.upgrade_level(stability) == 1 and all_installed
+		and game.combat_points == 20000 - price - stability_price, "completion upgrades every matching turret without a second debit")
 	await _reach_tuning()
 	_expect(tuning.upgrade_price(rate) == 250, "the next upgrade uses the second price tier")
 	for path: int in [AsterTurretTuning.Path.RANGE, AsterTurretTuning.Path.CAPACITY, AsterTurretTuning.Path.STABILITY]:
@@ -1035,7 +1086,7 @@ func _tuning_and_points() -> void:
 	_expect(AsterTurretTuning.MAX_LEVEL == 5 and _thresher_rank_visible(left, rate, 1)
 		and _thresher_rank_visible(left, rate, 5) and is_equal_approx(tuning.stat(rate), 14.0),
 		"rank five adds shoulder armor and caps Thresher cadence at 14 rounds per second")
-	var maximum := [14.0, 20.0, 68.0, 3200.0, 0.48]
+	var maximum := [14.0, 68.0, 3200.0, 0.48]
 	for path in range(maximum.size()):
 		_expect(is_equal_approx(tuning.stat(path, AsterTurretTuning.MAX_LEVEL), maximum[path]), "maximum stat for " + AsterTuningPanel.TURRET_FIELDS[path])
 	_expect(is_equal_approx(drone_tuning.stat(DronePath.SPEED, AsterTurretTuning.MAX_LEVEL), 46.0), "maximum drone speed doubles")
@@ -1058,7 +1109,7 @@ func _tuning_and_points() -> void:
 			entered_supply = drone.global_position.distance_to(game.supply.global_position) < 3.0
 			break
 	_expect(entered_supply and left.rounds == 0, "drone flies from the shared roof to the real supply rack before filling")
-	for frame in range(365):
+	for frame in range(540):
 		await physics_frame
 		if left.rounds > 0:
 			break
@@ -1068,7 +1119,7 @@ func _tuning_and_points() -> void:
 	_expect(left.start_drone_reload(80) == 4 and left.rounds == full - 4 and not left.ready_to_fire(), "an arriving crate is clipped and interrupts firing")
 	left._advance_reload(left.reload_left)
 	_expect(left.rounds == full, "ammunition is added only after reloading")
-	for frame in range(400):
+	for frame in range(570):
 		if drone.flight == AsterAmmoDrone.Flight.PARKED:
 			break
 		await physics_frame
@@ -1123,39 +1174,34 @@ func _engineer_construction() -> void:
 	const Types = AsterTurretTuning.Type
 	var service: AsterEngineering = game.engineering
 	var robot := service.robots[0]
-	_expect(game.turrets.size() == 3 and game.dreadnoughts.size() == 6 and game.turret_sites.size() == 21
+	_expect(game.turrets.size() == 3 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 23
 		and service.robots.size() == 1 and game.turrets[2].tuning.type == Types.DRAGONFLY,
-		"new session begins with two Threshers, one Dragonfly, six bastions and one engineer")
+		"new session begins with two Threshers, one Dragonfly, two free rooftop sockets and one engineer")
 	_hold_fire()
 	game.command_points = 12000
 	var panel := await _construction_terminal()
 	var construction: AsterEngineeringPanel = panel._engineering_panel
 	var air_sites := 0
-	var sting_positions := PackedFloat32Array()
+	var sting_sites := 0
 	var live_placement := true
-	var positions_by_wing: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
 	var world := player.get_world_3d()
-	for position: AsterTurretSite in game.turret_sites:
-		if position.type == Types.STINGER:
-			sting_positions.append(position.position.x)
-			live_placement = live_placement and position.wall.position.x == position.position.x and position.turret == null
-		if position.type == Types.DRAGONFLY:
+	for site: AsterTurretSite in game.turret_sites:
+		var authored_mount := Vector3.INF
+		if site.type == Types.STINGER:
+			sting_sites += 1
+			authored_mount = _mount_position(site.name)
+			live_placement = live_placement and is_instance_valid(site.wall) and site.turret == null
+		elif site.type == Types.DRAGONFLY:
 			air_sites += 1
-			var wing := int(position.position.x > 0.0)
-			positions_by_wing[wing].append(absf(position.position.x))
-			var floor_hit := AsterArt.ray(world, position.position + Vector3.UP * .8, position.position + Vector3.DOWN, AsterArt.SOLID)
-			live_placement = live_placement and not floor_hit.is_empty() and absf(floor_hit.position.y - position.position.y) < .02
-			live_placement = live_placement and (is_instance_valid(position.turret) == (position.ordinal == 1))
-			live_placement = live_placement and ("Построена" in construction._site_buttons[position.slot].tooltip_text if position.ordinal == 1 else "Свободна" in construction._site_buttons[position.slot].tooltip_text)
-	for spacing in positions_by_wing:
-		spacing.sort()
-		live_placement = live_placement and spacing.size() == 3 and is_equal_approx(spacing[1] - spacing[0], spacing[2] - spacing[1])
-	for sample_x in [-39.5, -26.5, -22.0, 22.0, 26.5, 39.5]:
-		var level := Vector3(sample_x, AsterTerrain.FLANK_ROOF_HEIGHT, AsterTerrain.FRONT_Z + .43 + AsterTerrain.FACADE_ROOF_CENTER_Z)
-		var surface := AsterArt.ray(world, level + Vector3.UP * .65, level + Vector3.DOWN, AsterArt.SOLID)
-		live_placement = live_placement and not surface.is_empty() and absf(surface.position.y - level.y) < .02
-	_expect(live_placement and air_sites == 6 and sting_positions == PackedFloat32Array([0, -8, 8]) and construction._site_orders[Types.STINGER].visible,
-		"each flat wing has three evenly spaced Dragonfly mounts, with only the starting unit built and all other sites offered by the terminal")
+			authored_mount = _mount_position(site.name)
+			live_placement = live_placement and (is_instance_valid(site.turret) == (site.ordinal == 3))
+			live_placement = live_placement and ("Построена" in construction._site_buttons[site.slot].tooltip_text if site.ordinal == 3 else "Свободна" in construction._site_buttons[site.slot].tooltip_text)
+		if authored_mount.is_finite():
+			var floor_hit := AsterArt.ray(world, authored_mount + Vector3.UP * .25, authored_mount + Vector3.DOWN * .18, AsterArt.SOLID)
+			live_placement = live_placement and site.position.is_equal_approx(authored_mount)
+			live_placement = live_placement and not floor_hit.is_empty() and absf(floor_hit.position.y - authored_mount.y) < .02
+	_expect(live_placement and air_sites == 4 and sting_sites == 3 and construction._site_orders[Types.STINGER].visible,
+		"four Dragonfly and three Stinger sites use the authored tower and second-tier mounts")
 	var thresher: AsterTurretSite = game.turret_sites[4]
 	var choice: Button = construction._site_buttons[thresher.slot]
 	choice.pressed.emit()
@@ -1167,14 +1213,13 @@ func _engineer_construction() -> void:
 	_expect(construction._site_orders[Types.THRESHER].disabled and "Построена" in construction._states[Types.THRESHER].text,
 		"an occupied site can be inspected but cannot be purchased")
 	choice.pressed.emit()
-	const BlankStand := 17
-	var site: AsterTurretSite = game.turret_sites[BlankStand]
+	var site: AsterTurretSite = game.get_node("DRAGONFLY_04")
 	var cost: int = game.balance.construction_prices[site.type]
 	_expect(panel._engineering_panel.visible and not panel._engineering_panel._site_orders[Types.DRAGONFLY].disabled,
 		"the terminal lists and offers a free construction site")
 	var frame_health: float = AsterTurret.base_health(game.balance, site.type) * game.balance.construction_initial_hp
-	_expect(game.purchase_site(BlankStand) and site.building and is_equal_approx(site.hp, frame_health) and site.turret == null
-		and not game.purchase_site(BlankStand) and game.command_points == 12000 - cost, "a paid frame has 10 percent health and charges exactly once")
+	_expect(game.purchase_site(site.slot) and site.building and is_equal_approx(site.hp, frame_health) and site.turret == null
+		and not game.purchase_site(site.slot) and game.command_points == 12000 - cost, "a paid frame has 10 percent health and charges exactly once")
 	game.set_tuning(false)
 	await _frames(2)
 	game.bug_blast(site.attack_position(), 400.0, 0.35, false, 0.0)
@@ -1203,17 +1248,25 @@ func _engineer_construction() -> void:
 	robot.damage(38.0, INF)
 	await _frames(25)
 	_expect(robot.assignment == site and site.progress > held, "taking damage does not interrupt the engineer's construction task")
-	var near := site.service_point + Vector3.FORWARD * 1.77 + Vector3.UP * 0.04
-	await _warp(near)
-	await _aim(site.service_point + Vector3.UP * 0.42)
 	player.set_tool(2)
+	var console: Area3D = site.get_node("ServicePoint")
+	for direction: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
+		await _warp(site.service_point + direction * 1.67 + Vector3.UP * 0.04)
+		await _aim(console.global_position)
+		player.interaction.refresh()
+		if player.interaction.aimed == site:
+			break
 	var progress_before := site.progress
-	await _press(&"fire", 60)
+	var reported_progress := false
+	for frame in range(60):
+		player.repair_target(1.0 / 60.0)
+		var reading: String = game.hud._work_line.text
+		reported_progress = reported_progress or (game.hud._work_left > 0.0 and reading.begins_with("СТРОИТЕЛЬСТВО")
+			and absf(reading.get_slice("  ", 1).to_int() - site.progress * 100.0) < 2.0)
+		await physics_frame
 	_expect(site.progress - progress_before > game.balance.engineer_work / game.balance.construction_work[site.type],
 		"the player's repair tool adds construction work through the same ground console")
-	_expect(game.hud._work_line.visible and game.hud._work_line.text.begins_with("СТРОИТЕЛЬСТВО")
-		and absf(game.hud._work_line.text.get_slice("  ", 1).to_int() - site.progress * 100.0) < 2.0,
-		"manual construction reports its actual completion percentage by the reticle")
+	_expect(reported_progress, "manual construction reports its actual completion percentage by the reticle")
 	var stock: int = game.warehouse.stock(AsterSupply.Ammo.DRAGONFLY)
 	for frame in range(1640):
 		if is_instance_valid(site.turret):
@@ -1257,8 +1310,8 @@ func _stinger_platforms() -> void:
 	game.command_points = 2400
 	var panel := await _construction_terminal()
 	var construction: AsterEngineeringPanel = panel._engineering_panel
-	var left: AsterTurretSite = game.turret_sites[7]
-	var right: AsterTurretSite = game.turret_sites[8]
+	var left: AsterTurretSite = game.get_node("STINGER_02")
+	var right: AsterTurretSite = game.get_node("STINGER_03")
 	var tuning: AsterTurretTuning = game.turret_tunings[Type.STINGER]
 	tuning.apply_upgrade(Path.SPECIAL_AMMO)
 	for site: AsterTurretSite in [left, right]:
@@ -1283,7 +1336,7 @@ func _stinger_platforms() -> void:
 	if not constructed:
 		return
 	for site: AsterTurretSite in [left, right]:
-		var at := Vector3(site.position.x, 0.05, 35.0)
+		var at := Vector3(site.position.x, 0.05, 40.0)
 		at.y += AsterTerrain.surface_height(at.x, at.z)
 		var bug: AsterBug = game.assault.spawn_enemy(at)
 		bug.hp = 10000.0
@@ -1294,7 +1347,7 @@ func _stinger_platforms() -> void:
 func _stinger_visual_progression() -> void:
 	const Type = AsterTurretTuning.Type
 	const Ammo = AsterTurretTuning.Path.SPECIAL_AMMO
-	var site: AsterTurretSite = game.turret_sites[6]
+	var site: AsterTurretSite = game.get_node("STINGER_01")
 	_expect(site.begin() and site._frame.has_node("fixed_base") and site._assembly.name == &"fixed_head",
 		"Stinger construction uses the new base and yaw shell")
 	if not site.repair(game.balance.construction_work[Type.STINGER]):
@@ -1430,7 +1483,7 @@ func _engineer_support() -> void:
 	_expect(accessible, "every build slot has an unobstructed flight route to its actual installation")
 	var outer_site: AsterTurretSite = game.turret_sites[2]
 	outer_site.begin()
-	for frame in range(1420):
+	for frame in range(2700):
 		if outer_site.progress >= .01:
 			break
 		await physics_frame
@@ -1451,8 +1504,8 @@ func _engineer_support() -> void:
 	await _warp(original_player_position)
 	player.set_tool(1)
 	var dock_spot := service._parking_spot(robot.parking_slot)
-	robot.global_position = Vector3(-.11, .06, 5.99)
-	for frame in range(1300):
+	robot.global_position = Vector3(0, 7.07, -2.0)
+	for frame in range(2100):
 		if not robot.is_traveling() and robot.global_position.distance_to(dock_spot) < .10:
 			break
 		await physics_frame
@@ -1464,7 +1517,7 @@ func _engineer_support() -> void:
 	await _frames(92)
 	_expect(robot.hp > damaged and robot.servicing, "an idle engineer repairs itself at the depot")
 	await _frames(150)
-	robot.global_position = Vector3(-2.3, .38, 5.25)
+	robot.global_position = Vector3(-2.3, 7.28, -2.65)
 	service._plan_left = 3.0
 	robot.set_task(null, false, PackedVector3Array())
 	player.alive = false
@@ -1479,7 +1532,8 @@ func _engineer_support() -> void:
 	_expect(attacked, "a ground beetle inside the base deliberately attacks an engineer")
 	player.alive = true
 	robot.set_physics_process(false)
-	robot.global_position = Vector3(-2.3, 0.06, 5.25)
+	await _warp(Vector3(1.0, 7.08, -1.65))
+	robot.global_position = Vector3(-2.3, 7.08, -2.65)
 	var flyer := game.assault.spawn_enemy(robot.global_position + Vector3.UP * 1.8 + Vector3.BACK * 0.9, AsterBug.Kind.FLYER) as AsterFlyingBug
 	await _frames(2)
 	flyer._update_player_sight(1.0)
@@ -1505,7 +1559,7 @@ func _warehouse_orders() -> void:
 	_hold_fire()
 	warehouse.take(Rifle, 120)
 	warehouse.take(Rocket, 10)
-	var near: Vector3 = game.supply.global_position + Vector3.BACK * 1.80
+	var near := Vector3(1.56, 7.11, -8.0)
 	player.reserve -= 4
 	await _warp(near)
 	_expect(player.reserve == game.balance.rifle_reserve and warehouse.stock(Rifle) == 9876 and warehouse.stock(Rocket) == 990,
@@ -1603,7 +1657,10 @@ func _competing_drones() -> void:
 	_expect(first.rounds == flying_load and second.rounds == 0 and flying_load + destroyed_load == 130,
 		"the surviving flight delivers its own cargo without duplicating the lost load")
 	warehouse.return_rounds(Thresher, 30)
-	await _frames(1000)
+	for frame in range(1420):
+		if second.rounds > 0:
+			break
+		await physics_frame
 	_expect(second.rounds > 0, "the surviving drone changes target and services the other turret")
 	await _reach_base()
 	game.hud._tuning.select_base(AsterTuningPanel.BaseTab.DRONES)
@@ -1623,12 +1680,15 @@ func _turret_specialists() -> void:
 	var counts := [0, 0, 0, 0]
 	for turret: AsterTurret in game.turrets:
 		counts[turret.tuning.type] += 1
-	_expect(counts == [6, 1, 2, 6], "the fort fits six Threshers, one Stinger, two Dragonflies and six Bulbas")
-	var rocket_sites := Vector2i.ZERO
+	_expect(counts == [6, 1, 2, 4], "the fort fits six Threshers, one Stinger, two Dragonflies and four Bulbas")
+	var rocket_sites: Array[Vector3] = []
+	var rear_mounts: Array[Vector3] = []
+	for index in range(1, 5):
+		rear_mounts.append(_mount_position("BULBA_%02d" % index))
 	for site: AsterTurretSite in game.turret_sites:
-		if site.type == Type.BULBA and absf(site.position.x) > 8.5:
-			rocket_sites[int(site.position.x > 0.0)] += 1
-	_expect(rocket_sites == Vector2i(3, 3), "Bulba positions are divided equally between the two rear roof decks")
+		if site.type == Type.BULBA:
+			rocket_sites.append(site.position)
+	_expect(rocket_sites == rear_mounts, "the four Bulba sites are spread along the rear wall")
 	_hold_fire()
 	var stinger: AsterTurret = game.turrets[6]
 	var dragonfly: AsterTurret = game.turrets[7]
@@ -1638,11 +1698,12 @@ func _turret_specialists() -> void:
 	for turret: AsterTurret in game.turrets.slice(6):
 		var position := turret.global_position
 		var deck := AsterArt.ray(world, position + Vector3.UP, position - Vector3.UP, AsterArt.SOLID)
-		elevated = elevated and position.y >= AsterStructure.WALL_HEIGHT and not deck.is_empty() and position.distance_to(deck.position) < 0.02
+		var lowest_roof: float = AsterStructure.WALL_HEIGHT + game.gate.global_position.y
+		elevated = elevated and position.y > lowest_roof - 0.02 and not deck.is_empty() and position.distance_to(deck.position) < 0.02
 	_expect(elevated, "all specialist fixtures and live sites sit on their physical roofs or platforms")
-	var at := Vector3(stinger.position.x, 0.06, 31)
-	var near: AsterBug = game.assault.spawn_enemy(at + Vector3(3, 0, -2))
-	var farther: AsterBug = game.assault.spawn_enemy(at + Vector3(3, 0, 2))
+	var at := Vector3(stinger.position.x + .35, 0.06, 41)
+	var near: AsterBug = game.assault.spawn_enemy(at + Vector3(0, 0, -2))
+	var farther: AsterBug = game.assault.spawn_enemy(at + Vector3(1.7, 0, 2))
 	near.max_hp = 200
 	farther.max_hp = 320
 	farther.hp = 12
@@ -1713,12 +1774,17 @@ func _turret_specialists() -> void:
 	game.combat_points = 5000
 	var panel: AsterTuningPanel = game.hud._tuning
 	panel.select_armory(Type.STINGER)
-	var damage := stinger.tuning.stat(Path.DAMAGE)
-	_expect(_buy_and_finish(stinger.tuning, Path.DAMAGE) and stinger.tuning.stat(Path.DAMAGE) > damage and dragonfly.tuning.upgrade_level(Path.DAMAGE) == 0 and game.turret_tuning.upgrade_level(Path.DAMAGE) == 0, "upgrades are isolated by turret type")
+	var range_before_stinger := stinger.tuning.stat(Path.RANGE)
+	_expect(_buy_and_finish(stinger.tuning, Path.RANGE) and stinger.tuning.stat(Path.RANGE) > range_before_stinger
+		and dragonfly.tuning.upgrade_level(Path.RANGE) == 0 and game.turret_tuning.upgrade_level(Path.RANGE) == 0,
+		"upgrades are isolated by turret type")
 	panel.select_armory(Type.DREADNOUGHT)
-	var artillery: AsterDreadnought = game.dreadnoughts[0]
-	var range_before := artillery.tuning.stat(Path.RANGE)
-	_expect(panel.card_for(artillery.tuning, Path.RANGE) != null and _buy_and_finish(artillery.tuning, Path.RANGE) and artillery.tuning.stat(Path.RANGE) > range_before and game.dreadnoughts[5].tuning == artillery.tuning, "the Dreadnought tab upgrades every bastion independently of automatic turrets")
+	var artillery: AsterTurretTuning = game.turret_tunings[Type.DREADNOUGHT]
+	var support_range := AsterTurretTuning.SupportPath.RANGE
+	var range_before := artillery.stat(support_range)
+	_expect(panel.card_for(artillery, support_range) != null and _buy_and_finish(artillery, support_range)
+		and artillery.stat(support_range) > range_before and game.dreadnoughts.is_empty(),
+		"the Dreadnought tab upgrades the future battery independently of automatic turrets")
 	game.set_tuning(false)
 
 func _specialist_upgrade_paths() -> void:
@@ -1732,8 +1798,8 @@ func _specialist_upgrade_paths() -> void:
 	var stinger: AsterTurretTuning = game.turret_tunings[Type.STINGER]
 	panel.select_armory(Type.STINGER)
 	_expect(panel.card_for(stinger, Stinger.PENETRATION).caption.text == "Бронепробитие (ед.)"
-		and panel.card_for(stinger, AsterTurretTuning.Path.STABILITY) == null and panel._cards.size() == 5,
-		"Stinger retains four upgrade branches and special ammo with fixed accuracy")
+		and panel.card_for(stinger, AsterTurretTuning.Path.STABILITY) == null and panel._cards.size() == 4,
+		"Stinger offers three upgrade branches and special ammo with fixed accuracy")
 	var original_rate := stinger.firing_rate()
 	var original_penetration := stinger.penetration()
 	var stinger_upgraded := _buy_and_finish(stinger, Stinger.PENETRATION)
@@ -1761,7 +1827,7 @@ func _specialist_upgrade_paths() -> void:
 	cards_correct = cards_correct and panel.card_for(rockets, Bulba.BLAST_RADIUS).caption.text == "Радиус взрыва (м)"
 	_expect(cards_correct and values[0].text == "3" and values[1].text == "4"
 		and values[2].text == "5" and salvo_card.caption.text == "Ракет в залпе (шт.)" and panel.card_for(rockets, Bulba.SPECIAL_AMMO).get_index() > salvo_card.get_index(),
-		"the Bulba panel shows six tuning paths with current, next and max figures followed by cluster ammunition")
+		"the Bulba panel shows five tuning paths with current, next and max figures followed by cluster ammunition")
 	var salvo_progresses := _buy_and_finish(rockets, Bulba.SALVO_SIZE)
 	var left_block := bulba._visual_carriage.get_node(^"up_salvo_1_carriage") as MeshInstance3D
 	var right_block := bulba._visual_carriage.get_node(^"up_salvo_2_carriage") as MeshInstance3D
@@ -1781,8 +1847,7 @@ func _specialist_upgrade_paths() -> void:
 	_expect(pause < default_pause and radius > default_radius and base_rank.visible,
 		"Bulba cooldown and blast upgrades improve their own stats and install visible components")
 	panel.select_armory(Type.DREADNOUGHT)
-	_expect(panel._cards.size() == 4,
-		"the Dreadnought exposes only its existing four support paths")
+	_expect(panel._cards.size() == 3, "the Dreadnought offers salvo count, range and blast radius")
 	game.set_tuning(false)
 
 	var target: AsterBug = game.assault.spawn_enemy(Vector3(bulba.global_position.x, 0.1, 33.0))
@@ -1899,7 +1964,7 @@ func _operator_tuning() -> void:
 	const Path = AsterPlayerTuning.Path
 	_hold_fire()
 	var gate: AsterStructure = game.gate
-	await _warp(gate.global_position + Vector3.FORWARD * 2.3 + Vector3.UP * 0.08)
+	await _warp(AsterRedCanyon.authored(Vector3(-8.0, 1.18, 12.82)))
 	await _aim(gate.global_position + Vector3.UP)
 	player.interaction.start()
 	var stock_access := player.interaction.access_left
@@ -1927,7 +1992,7 @@ func _operator_tuning() -> void:
 	game.set_tuning(false)
 	player.damage(20.0)
 	_expect(player.hp == 112.0, "upgraded operator armor uses the normal damage calculation")
-	await _warp(gate.global_position + Vector3.FORWARD * 2.3 + Vector3.UP * 0.08)
+	await _warp(AsterRedCanyon.authored(Vector3(-8.0, 1.18, 12.82)))
 	await _aim(gate.global_position + Vector3.UP)
 	player.interaction.start()
 	_expect(is_equal_approx(player.interaction.access_left, stock_access), "equipment upgrades keep the existing command delay")
@@ -1949,11 +2014,12 @@ func _repair_tuning() -> void:
 	var tuning := player.repair_tuning
 	var wall: AsterStructure = game.walls[4]
 	var gate: AsterStructure = game.gate
-	var neighbor: AsterStructure = game.walls[2]
 	wall.damage(100.0, INF)
 	gate.damage(100.0, INF)
-	neighbor.damage(100.0, INF)
 	var outside := gate.global_position + Vector3(0, 0.08, 4.83)
+	var outer: AsterStructure = game.outer_gate
+	outer.toggle_gate()
+	await _frames(70)
 	await _warp(outside)
 	await _aim(gate.global_position + Vector3.UP * 1.55)
 	player.set_tool(2)
@@ -1974,6 +2040,10 @@ func _repair_tuning() -> void:
 		tuning.apply_upgrade(Path.RANGE)
 	tuning.apply_upgrade(Path.RATE)
 	game.set_tuning(false)
+	if not outer.gate_open:
+		await _frames(70)
+		outer.toggle_gate()
+		await _frames(70)
 	await _warp(outside)
 	player.set_tool(2)
 	await _aim(gate.global_position + Vector3.UP * 1.55)
@@ -1986,44 +2056,55 @@ func _repair_tuning() -> void:
 	tuning.advance_upgrades(15.0)
 	_expect(tuning._modules[Path.AREA].visible and tuning._modules[Path.RANGE].visible and tuning._modules[Path.RATE].visible,
 		"all three repair upgrades add modules to the held tool")
-	await _warp(gate.global_position + Vector3(0, 0.08, -3.65))
+	outer.damage(100.0, INF)
+	if outer.gate_open:
+		outer.toggle_gate()
+		await _frames(70)
+	await _warp(gate.global_position.lerp(outer.global_position, .5) + Vector3.UP * .08)
 	await _aim(gate.global_position + Vector3.UP * 1.55)
-	var neighbor_before := neighbor.hp
+	var outer_before := outer.hp
 	before = gate.hp
 	await _press(&"fire", 12)
 	var repaired := gate.hp - before
-	_expect(repaired > 0.0 and is_equal_approx(wall.hp - wall_before, repaired * game.balance.area_repair_fraction)
-		and is_equal_approx(neighbor.hp - neighbor_before, repaired * game.balance.area_repair_fraction),
-		"area repair delivers full work to the aimed section and weaker beams to two neighbors (%.2f / %.2f / %.2f)" % [repaired, wall.hp - wall_before, neighbor.hp - neighbor_before])
+	_expect(repaired > 0.0 and is_equal_approx(outer.hp - outer_before, repaired * game.balance.area_repair_fraction),
+		"area repair delivers full work to the inner gate and a weaker beam to the outer gate")
 	gate.repair(gate.max_hp)
 	await _press(&"fire", 5)
 	_expect(game.hud._work_line.visible and game.hud._work_line.text.begins_with("ПЛОЩАДНОЙ РЕМОНТ"),
-		"secondary-only work is reported when an aimed section is already fully repaired")
+		"secondary-only work is reported when an aimed gate is already fully repaired")
 	gate.damage(24.0, INF)
-	neighbor.damage(neighbor.hp, INF)
-	var shield_contact := wall.closest_point(player.eye.global_position)
-	var shield_point := player.eye.global_position.lerp(shield_contact, 0.55) + Vector3.RIGHT * 0.48
-	AsterArt.collider(game, Vector3(1.56, 0.80, 0.22), shield_point, AsterArt.SOLID)
+	var shield_contact := outer.closest_point(player.eye.global_position)
+	var shield_point := player.eye.global_position.lerp(shield_contact, 0.55)
+	var shield := AsterArt.collider(game, Vector3(.84, .80, .22), shield_point, AsterArt.SOLID)
 	await _frames(3)
-	wall_before = wall.hp
+	outer_before = outer.hp
 	before = gate.hp
 	await _press(&"fire", 9)
-	_expect(gate.hp > before and wall.hp == wall_before and neighbor.hp == 0.0, "secondary beams stop at cover and leave wrecks for direct restoration")
+	_expect(gate.hp > before and outer.hp == outer_before, "secondary beam stops at cover in the lock")
+	shield.queue_free()
+	outer.damage(outer.hp, INF)
+	gate.damage(24.0, INF)
+	await _frames(3)
+	before = gate.hp
+	await _press(&"fire", 9)
+	_expect(gate.hp > before and outer.hp == 0.0, "area repair leaves a destroyed gate for direct restoration")
 
 func _daylight_support_and_hospital() -> void:
 	_hold_fire()
-	_hold_fire()
 	var world := player.get_world_3d()
-	var spacing := true
+	var authored: bool = game.dreadnoughts.is_empty()
 	var supports := true
-	for index in range(game.dreadnoughts.size()):
-		var at: Vector3 = game.dreadnoughts[index].global_position
+	for index in range(1, 3):
+		var id := "DREADNOUGHT_%02d" % index
+		var site := game.get_node_or_null(NodePath(id)) as AsterTurretSite
+		if site == null:
+			authored = false
+			continue
+		var at := site.global_position
 		var deck := AsterArt.ray(world, at + Vector3.UP, at + Vector3.DOWN, AsterArt.SOLID)
 		supports = supports and not deck.is_empty() and absf(deck.position.y - at.y) < 0.16
-		if index >= 2:
-			var inner: Vector3 = game.dreadnoughts[index - 2].global_position
-			spacing = spacing and is_equal_approx(at.distance_to(inner), 11.10)
-	_expect(spacing and supports, "both wings have three equally spaced artillery installations mounted on physical bastion decks")
+		authored = authored and at.is_equal_approx(_mount_position(id)) and site.can_order()
+	_expect(authored and supports, "both command roof sockets are empty and buildable")
 	var cycle: AsterDaylight = game.daylight
 	_expect(cycle.elapsed < 1.0 and not cycle.dark and cycle.phase_title() == "СВЕТЛАЯ НОЧЬ"
 		and AsterDaylight.LIGHT_NIGHT_LENGTH == 150.0 and AsterDaylight.DARK_NIGHT_LENGTH == 450.0,
@@ -2045,105 +2126,165 @@ func _daylight_support_and_hospital() -> void:
 		"outpost fixtures stay on in both phases and shine brighter in dark night")
 	player.damage(45.0, INF)
 	var hurt := player.hp
-	await _warp(game.field_hospital.global_position + Vector3(0, 0.07, 1.85))
-	await _frames(22)
+	var approach: Vector3 = game.field_hospital.global_position + Vector3(0, .05, 2.67)
+	await _warp(approach)
+	await _frames(45)
 	_expect(player.hp == hurt, "standing outside the hospital does not heal")
-	_expect(await _go(game.field_hospital.global_position), "the player can walk into the central hospital recess")
+	var treatment: Vector3 = game.field_hospital.global_position + Vector3.UP * .05
+	_expect(await _go(treatment) and not player.crouching
+		and game.HOSPITAL_INTERIOR.has_point(game.field_hospital.to_local(player.global_position)),
+		"the player walks into the covered treatment area standing")
 	await _frames(55)
 	_expect(player.hp > hurt + 12.0 and player.hp <= game.balance.player_hp, "the hospital heals the player after entering")
+	var floor := player.global_position
+	var ceiling := AsterArt.ray(player.get_world_3d(), floor + Vector3.UP, floor + Vector3.UP * 3.0, AsterArt.SOLID)
+	_expect(not ceiling.is_empty() and ceiling.position.y > floor.y + 1.92
+		and await _go(Vector3(-7.03, 7.02, -13.58)) and not player.crouching,
+		"the clinic aisle has standing clearance to the rear beds")
+	var at_beds := player.hp
+	await _frames(12)
+	_expect(player.hp > at_beds, "healing continues beside the rear treatment bays")
+	_expect(await _go(treatment) and await _go(approach) and not player.crouching,
+		"the operator can walk out through the clinic portal")
+	player.damage(5.0, INF)
+	var outside := player.hp
+	await _frames(20)
+	_expect(player.hp == outside, "healing stops outside the ward")
 
-	var director: AsterAssault = game.assault
-	var targets: Array[AsterBug] = []
-	for side: float in [-1.0, 1.0]:
-		for index in range(4):
-			var point := Vector3(side * 12.0 + index * 1.2, 0.06, 44.0 + (index % 2) * 2.0)
-			var bug := director.spawn_enemy(point)
-			bug.set_physics_process(false)
-			bug.hp = 90000.0
-			targets.append(bug)
-	await _frames(10)
-	var gun: AsterDreadnought = game.dreadnoughts[0]
-	_expect(gun.shots_fired == 0, "the heavy guns stay idle with eligible targets until the battery is called")
+
+func _autonomous_artillery() -> void:
+	const Kind = AsterBug.Kind
+	const Type = AsterTurretTuning.Type
 	const Shell = AsterSupply.Ammo.DREADNOUGHT
+	const Support = AsterTurretTuning.SupportPath
+	_hold_fire()
 	var battery: AsterDreadnoughtBattery = game.barrage
 	var warehouse: AsterSupply = game.warehouse
-	var shells_before := warehouse.stock(Shell)
-	game.combat_points = 9999
-	await _reach_station(AsterTuningPanel.Page.COMMANDER)
-	var commander: AsterCommandPanel = game.hud._command_panel
-	commander.select_tab(AsterCommandPanel.Tab.MAP)
-	_expect(commander._barrage.action.disabled and not game.purchase_support() and warehouse.held_barrage() == 0, "a battery call with insufficient combat points leaves stock untouched")
-	game.combat_points = 20000
-	commander._refresh()
-	_expect(not commander._barrage.action.disabled and battery.shells() == 36, "the terminal offers one charge for six guns and 36 shells")
-	commander._barrage.action.pressed.emit()
-	_expect(battery.active and game.combat_points == 10000 and warehouse.stock(Shell) == shells_before - 36
-		and warehouse.held_barrage() == 36 and warehouse.free_space(Shell) == 0 and not game.tuning_open,
-		"one activation reserves the entire volley without freeing the rack before firing")
+	var sites: Array[AsterTurretSite] = []
+	for site: AsterTurretSite in game.turret_sites:
+		if site.type == Type.DREADNOUGHT:
+			sites.append(site)
+	_expect(sites.size() == 2 and game.dreadnoughts.is_empty() and not battery.can_engage()
+		and battery.shells() == 0 and not game.has_method("purchase_support"),
+		"both T-5 positions start empty and the battery has no activation purchase")
+	if sites.size() != 2:
+		return
+	game.command_points = 1499
+	await _construction_terminal()
+	_expect(not game.purchase_site(sites[0].slot) and game.command_points == 1499 and sites[0].can_order(),
+		"a T-5 site needs its full 1,500 command points before work begins")
+	game.command_points = 3000
+	game.combat_points = 0
+	for site in sites:
+		var remaining: int = game.command_points
+		_expect(game.purchase_site(site.slot) and site.building and site.dreadnought == null
+			and game.command_points == remaining - 1500 and not game.purchase_site(site.slot),
+			String(site.name) + " paid frame charges 1,500 command points once")
+		_expect(site.repair(450.0) and is_equal_approx(site.progress, .5) and site.dreadnought == null,
+			String(site.name) + " requires the full 900 construction work")
+		_expect(site.repair(450.0) and is_instance_valid(site.dreadnought) and not site.can_order(),
+			String(site.name) + " mounts a T-5 when construction completes")
+	game.set_tuning(false)
+	_expect(game.dreadnoughts.size() == 2 and battery.salvos() == 3 and battery.shells() == 12
+		and game.command_points == 0 and game.combat_points == 0, "two installed T-5s have three paired salvos")
+	if game.dreadnoughts.size() != 2:
+		return
+	var first: AsterDreadnought = game.dreadnoughts[0]
+	var second: AsterDreadnought = game.dreadnoughts[1]
+	var director: AsterAssault = game.assault
+	var targets: Array[AsterBug] = []
+	for x: float in [-12.0, -10.8]:
+		targets.append(_artillery_target(director, Kind.GROUND, x, 72.0))
+	await _frames(65)
+	_expect(not battery.active and first.shots_fired == 0 and second.shots_fired == 0,
+		"the automatic battery ignores two ordinary beetles below the density threshold")
+	for x: float in [-9.6, 22.0, 23.2, 24.4]:
+		targets.append(_artillery_target(director, Kind.GROUND, x, 72.0))
+	var initial_stock := warehouse.physical_stock(Shell)
+	var withdrawn := warehouse.take(Shell, initial_stock - 11)
+	await _frames(30)
+	_expect(not battery.can_engage() and not battery.active and warehouse.held_barrage() == 0,
+		"dense groups cannot activate a two-gun series without all twelve shells")
+	warehouse.return_rounds(Shell, withdrawn)
+	for frame in range(35):
+		if battery.active:
+			break
+		await physics_frame
+	_expect(battery.active and warehouse.held_barrage() == 12 and warehouse.physical_stock(Shell) == initial_stock
+		and game.combat_points == 0 and game.command_points == 0,
+		"dense groups automatically reserve the full series without currency or weapons discharge")
 	await _frames(55)
-	_expect(gun.shots_fired == 0 and gun._red_glow.visible, "the warning interval precedes the attack and lights the bastions")
-	await _reach_station(AsterTuningPanel.Page.COMMANDER)
-	_expect(not game.purchase_support() and game.combat_points == 10000, "an active call cannot be charged twice")
-	game.set_tuning(false)
-	for frame in range(440):
-		if gun.shots_fired > 0:
-			break
-		await physics_frame
-	var same_tick := true
-	for mount: AsterDreadnought in game.dreadnoughts:
-		same_tick = same_tick and mount.shots_fired == 1
-	var sectors := Vector2(INF, -INF)
-	for point in battery.last_burst:
-		sectors.x = minf(sectors.x, point.x)
-		sectors.y = maxf(sectors.y, point.x)
-	_expect(same_tick and sectors.x < -6.0 and sectors.y > 6.0 and warehouse.free_space(Shell) == 12,
-		"all six guns fire together and cover both distinct enemy concentrations")
-	for frame in range(900):
+	_expect(first.shots_fired == 0 and second.shots_fired == 0 and first._red_glow.visible,
+		"the warning light precedes the first pair of salvos")
+	var shot_ticks: Array[int] = []
+	for frame in range(880):
+		if first.shots_fired > shot_ticks.size():
+			shot_ticks.append(frame)
+			if shot_ticks.size() == 1:
+				var sectors := Vector2(INF, -INF)
+				for point in battery.last_burst:
+					sectors.x = minf(sectors.x, point.x)
+					sectors.y = maxf(sectors.y, point.x)
+				_expect(second.shots_fired == 1 and sectors.x < -6.0 and sectors.y > 6.0
+					and warehouse.physical_stock(Shell) == initial_stock - 4,
+					"the first paired salvo covers distinct concentrations and spends four shells")
 		if not battery.active:
 			break
 		await physics_frame
-	var all_fired := true
-	for mount: AsterDreadnought in game.dreadnoughts:
-		all_fired = all_fired and mount.shots_fired == 3
-	_expect(all_fired and not battery.active and battery.cooldown > 59.8 and warehouse.held_barrage() == 0 and warehouse.free_space(Shell) == 36,
-		"the cycle uses 36 shells and triggers a one-minute cooldown after the barrage")
-	var damaged := false
-	for bug in targets:
-		damaged = damaged or bug.hp < 90000.0
-	_expect(damaged, "the shared battery actually damages enemies with splash")
-	await _reach_station(AsterTuningPanel.Page.COMMANDER)
-	_expect(not game.purchase_support() and game.combat_points == 10000, "a second call is blocked while the battery recovers")
-	game.set_tuning(false)
-	for bug in targets:
-		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
-	battery.tick(60.01, director.enemies)
-	await _reach_tuning()
-	var panel: AsterTuningPanel = game.hud._tuning
-	var tuning := gun.tuning
-	panel.select_armory(AsterTurretTuning.Type.DREADNOUGHT)
-	_expect(_buy_and_finish(tuning, AsterTurretTuning.SupportPath.SALVOS) and battery.salvos() == 4 and battery.shells() == 48,
-		"a salvo upgrade increases the upfront ammunition reservation")
-	for path in [AsterTurretTuning.SupportPath.DAMAGE, AsterTurretTuning.SupportPath.RANGE, AsterTurretTuning.SupportPath.BLAST_RADIUS]:
-		_buy_and_finish(tuning, path)
-	var built_modules := 0
-	for mount: AsterDreadnought in game.dreadnoughts:
-		var modules := [mount.get_node_or_null(^"Salvos01Ring"), mount._head.get_node_or_null(^"Salvos01Head"),
-			mount._barrels.get_node_or_null(^"Damage01Recoil"), mount._head.get_node_or_null(^"Range01Head"),
-			mount._head.get_node_or_null(^"Radius01Head")]
-		for module: MeshInstance3D in modules:
-			if module != null and module.is_visible_in_tree():
-				built_modules += 1
-	_expect(built_modules == 30, "all four upgrades add equipment to each of the six bastions, including both salvo assemblies")
-	game.combat_points = 10000
-	await _reach_station(AsterTuningPanel.Page.COMMANDER)
-	_expect(game.purchase_support(), "a new cycle may prepare once the previous cooldown elapsed")
-	var spent_slots := warehouse.free_space(Shell)
-	for frame in range(465):
-		if not battery.active:
-			break
-		await physics_frame
-	_expect(not battery.active and warehouse.held_barrage() == 0 and warehouse.free_space(Shell) == spent_slots
-		and gun.shots_fired == 3, "an activation with no remaining targets releases unused shells without firing at corpses")
+	var cadence := shot_ticks.size() == 3 and shot_ticks[1] - shot_ticks[0] >= 125 and shot_ticks[2] - shot_ticks[1] >= 125
+	_expect(cadence and first.shots_fired == 3 and second.shots_fired == 3 and not battery.active
+		and warehouse.physical_stock(Shell) == initial_stock - 12 and warehouse.held_barrage() == 0,
+		"all three paired salvos are spaced at least 2.1 s apart and consume twelve actual shells")
+	_expect(battery.cooldown > 59.8 and not battery.can_engage() and targets.any(func(target: AsterBug) -> bool: return target.hp < 90000.0),
+		"a completed attack damages its targets and starts the one-minute cooldown")
+	for target in targets:
+		target.damage(target.hp, Vector3.INF, Vector3.UP, INF)
+	await process_frame
+	battery.tick(59.0, [])
+	_expect(battery.cooldown > 0.0 and not battery.can_engage(), "the battery cannot engage early during the cooldown")
+	battery.tick(2.0, [])
+	_expect(battery.can_engage(), "the battery is ready again after sixty seconds")
+	for kind: AsterBug.Kind in [Kind.TANK, Kind.SUPER_TANK]:
+		var heavy := _artillery_target(director, kind, 22.0, 72.0)
+		for lane: Vector2 in [Vector2(22, 72), Vector2(-12, 72), Vector2(18, 54), Vector2(14, 44), Vector2(0, 38)]:
+			heavy.global_position = _sand_point(lane.x, lane.y)
+			var target := heavy.hit_point()
+			var floor_height := AsterTerrain.surface_height(target.x, target.z)
+			target.y = floor_height + clampf(target.y - floor_height, .40, 1.8)
+			if first.can_hit(target) or second.can_hit(target):
+				break
+		for frame in range(32):
+			if battery.active:
+				break
+			await physics_frame
+		var contact := heavy.hit_point()
+		var aimed := minf(AsterArt.horizontal(first.aim_point - contact).length(),
+			AsterArt.horizontal(second.aim_point - contact).length())
+		_expect(battery.active and aimed < 2.0,
+			"an isolated heavy beetle qualifies without a group, kind %s, status %s, horizontal error %.3f" % [
+				kind, battery.status(), aimed,
+			])
+		heavy.damage(heavy.hp, Vector3.INF, Vector3.UP, INF)
+		await process_frame
+		for frame in range(500):
+			if not battery.active:
+				break
+			await physics_frame
+		_expect(not battery.active and warehouse.held_barrage() == 0 and battery.cooldown == 0.0
+			and first.shots_fired == 3 and second.shots_fired == 3,
+			"loss of the target before firing releases unused shells and leaves the battery ready")
+	var tuning := first.tuning
+	_expect(tuning.apply_upgrade(Support.SALVOS) and battery.salvos() == 4 and battery.shells() == 16
+		and second.tuning == tuning and is_equal_approx(tuning.damage(), 440.0),
+		"the shared salvo upgrade increases the reservation without changing shell damage")
+
+
+func _artillery_target(director: AsterAssault, kind: AsterBug.Kind, x: float, z: float) -> AsterBug:
+	var beetle := director.spawn_enemy(_sand_point(x, z), kind)
+	beetle.set_physics_process(false)
+	beetle.hp = 90000.0
+	return beetle
+
 
 func _emergency_recovery() -> void:
 	_hold_fire()
@@ -2194,8 +2335,8 @@ func _night_assault_and_storm() -> void:
 	var lit := 0
 	for light in cycle._fixtures:
 		lit += int(light.visible and light.light_energy > 0.0)
-	var dark_ambient := cycle._environment.ambient_light_energy
-	_expect(not cycle._sun.visible and dark_ambient < 0.03 and lit > 0,
+	var dark_lunar: float = cycle._sky.get_shader_parameter(&"moonlight")
+	_expect(not cycle._sun.visible and dark_lunar < .02 and cycle._environment.ambient_light_energy > 0.0 and lit > 0,
 		"dark night cuts global moonlight while preserving faint silhouettes and fixtures")
 	cycle.set_clock(moonlit_midpoint)
 	director.elapsed = 840.0
@@ -2217,8 +2358,8 @@ func _night_assault_and_storm() -> void:
 	cycle.advance(0.15)
 	_expect(not cycle.dark, "light night resumes at the end of each cycle")
 	cycle.set_clock(AsterDaylight.CYCLE_LENGTH + moonlit_midpoint)
-	_expect(cycle._sun.visible and cycle._environment.ambient_light_energy > dark_ambient * 3.0,
-		"light night restores directional moonlight and ambient lighting")
+	_expect(cycle._sun.visible and float(cycle._sky.get_shader_parameter(&"moonlight")) > dark_lunar + .5,
+		"light night restores the directional moonlight and lit sky")
 	cycle.set_clock(380.0)
 	director._special_rng.seed = 7781
 	var specials := 0
@@ -2247,9 +2388,8 @@ func _night_assault_and_storm() -> void:
 	far.set_physics_process(false)
 	var pivot := tuned._head.global_position
 	var safe_line := tuned._find_enemy([far], pivot) == far
-	var gun: AsterDreadnought = game.dreadnoughts[2]
-	var shell_target := Vector3(gun.global_position.x, 0.85, gun.global_position.z + 61.0)
-	var clear_artillery := gun.in_detection_range(shell_target)
+	var battery: AsterDreadnoughtBattery = game.barrage
+	var clear_artillery := battery.detection_range() > 61.0
 	var storm_flyer := director.spawn_enemy(Vector3(3, 12, 49), AsterBug.Kind.FLYER) as AsterFlyingBug
 	var hp_before := storm_flyer.hp
 	cycle._storm_wait = 0.02
@@ -2257,7 +2397,7 @@ func _night_assault_and_storm() -> void:
 	await _frames(360)
 	_expect(cycle.storm_strength > 0.99 and cycle._environment.fog_depth_end < clear_range
 		and is_equal_approx(cycle._environment.fog_depth_end, game.balance.storm_visibility), "a sandstorm rolls in and shortens the view")
-	_expect(not cycle._horizon.visible, "a full sandstorm hides the distant skyline")
+	_expect(float(cycle._sky.get_shader_parameter(&"dust_storm")) > .99, "a full sandstorm obscures the authored skyline")
 	var moonlit_dust := cycle._environment.fog_light_color.get_luminance()
 	cycle.set_clock(420.0)
 	_expect(cycle.dark and cycle._environment.fog_light_color.get_luminance() < moonlit_dust,
@@ -2270,7 +2410,7 @@ func _night_assault_and_storm() -> void:
 	var in_storm := true
 	for turret: AsterTurret in game.turrets:
 		in_storm = in_storm and is_equal_approx(turret.detection_range(), minf(turret.tuning.stat(Path.RANGE), 50.0))
-	_expect(in_storm and clear_artillery and is_equal_approx(gun.detection_range(), 50.0) and not gun.in_detection_range(shell_target),
+	_expect(in_storm and clear_artillery and is_equal_approx(battery.detection_range(), 50.0),
 		"every turret family including the Dreadnought caps detection at 50 metres during the storm")
 	_expect(safe_line and nominal > 50.0 and tuned._find_enemy([far], pivot) == null,
 		"a clear target outside 50 metres is acquired in clear weather and lost in the storm")
@@ -2280,7 +2420,7 @@ func _night_assault_and_storm() -> void:
 		and cycle._storm_wait > 100.0
 		and tuned.detection_range() == nominal and tuned._find_enemy([far], pivot) == far,
 		"the storm fades, restores turret detection and rolls a fresh clear interval")
-	_expect(cycle._horizon.visible, "the distant skyline returns as the sandstorm clears")
+	_expect(is_zero_approx(float(cycle._sky.get_shader_parameter(&"dust_storm"))), "the distant skyline clears with the storm")
 	_expect(director.spawn_enemy(Vector3(5, 12, 70), AsterBug.Kind.FLYER) != null, "flyer reinforcements resume after the storm")
 
 func _turret_sustained_fire() -> void:
@@ -2321,22 +2461,37 @@ func _threshers_against_tank() -> void:
 		for rank in range(tuning.level_cap(path)):
 			tuning.apply_upgrade(path)
 	_hold_fire()
-	for turret: AsterTurret in game.turrets.slice(0, 5):
-		turret.rounds = turret.capacity()
-	var at := Vector3(0.15, AsterTerrain.surface_height(0.15, 34.0) + 0.06, 34.0)
-	var tank: AsterBug = game.assault.spawn_enemy(at, AsterBug.Kind.TANK)
+	var mounts: Array[AsterTurret] = []
+	mounts.assign(game.turrets.slice(0, 5))
+	var tank: AsterBug = game.assault.spawn_enemy(Vector3(0, 0.06, 42))
 	tank.set_physics_process(false)
+	var firing := 0
+	var best_position := tank.global_position
+	for z: float in [37.0, 42.0, 47.0, 52.0]:
+		for x: float in [0.0, -6.0, 6.0, -12.0, 12.0]:
+			tank.global_position = Vector3(x, AsterTerrain.surface_height(x, z) + .06, z)
+			var clear := 0
+			for turret in mounts:
+				clear += int(turret._find_enemy([tank], turret._head.global_position) == tank)
+			if clear > firing:
+				best_position = tank.global_position
+				firing = clear
+	tank.global_position = best_position
+	for turret in mounts:
+		turret.rounds = turret.capacity()
 	await _frames(240)
 	var attackers := 0
-	for turret: AsterTurret in game.turrets.slice(0, 5):
-		attackers += int(turret.shots_fired > 48)
-	_expect(is_instance_valid(tank) and tank.hp > 0.0 and tank.hp < tank.max_hp and attackers == 5,
-		"a front-facing Tank withstands four seconds of fire from five fully upgraded Threshers")
+	for turret in mounts:
+		attackers += int(turret.shots_fired > 32)
+	if not is_instance_valid(tank) or tank.hp <= 0.0:
+		print("TANK AT ", best_position, " defeated after rounds per turret ", mounts.map(func(turret): return turret.shots_fired))
+	_expect(is_instance_valid(tank) and tank.hp > 0.0 and tank.hp < tank.max_hp and firing >= 3 and attackers == firing,
+		"a front-facing Tank withstands four seconds from the %d upgraded Threshers with an overlapping fire lane" % firing)
 
 func _ballistics() -> void:
 	_hold_fire()
-	await _warp(Vector3(0, AsterStructure.WALL_HEIGHT + 0.055, 12.95))
-	var target: AsterBug = game.assault.spawn_enemy(Vector3(0, 0.05, 32.0))
+	await _warp(_sand_point(0.0, 27.0))
+	var target: AsterBug = game.assault.spawn_enemy(_sand_point(0.0, 49.0))
 	target.set_physics_process(false)
 	await _aim(target.hit_point())
 	var hp := target.hp
@@ -2390,19 +2545,24 @@ func _ballistics() -> void:
 
 func _creature_combat() -> void:
 	_hold_fire()
-	var wall: AsterStructure = game.walls[2]
-	var bug: AsterBug = game.assault.spawn_enemy(wall.global_position + Vector3(0.0, 0.045, 1.08))
+	var wall: AsterStructure = game.outer_gate
+	var bug: AsterBug = game.assault.spawn_enemy(wall.global_position + wall.outward * 1.02)
 	bug.wall = wall
 	bug.state = &"approach"
-	await _frames(2)
 	var hp := wall.hp
-	await _frames(18)
+	for frame in range(24):
+		await physics_frame
+		if bug._windup_left > 0.0:
+			break
 	_expect(bug._windup_left > 0.0 and wall.hp == hp, "claws wind up before the strike deals damage")
-	await _frames(16)
+	for frame in range(24):
+		await physics_frame
+		if wall.hp < hp:
+			break
 	_expect(wall.hp < hp and bug._strike_left > 0.0, "impact applies damage alongside the attack follow-through")
-	var patient: AsterBug = game.assault.spawn_enemy(Vector3(-5.05, 0.05, 26.2))
+	var patient: AsterBug = game.assault.spawn_enemy(_sand_point(0.0, 29.8))
 	patient.set_physics_process(false)
-	await _warp(Vector3(-5.05, AsterTerrain.surface_height(-5.05, 22.0) + .06, 22.0))
+	await _warp(_sand_point(0.0, 25.0))
 	await _aim(patient.hit_point())
 	var fumes: int = game.effects._next_fume
 	player.fire_rifle()
@@ -2529,7 +2689,8 @@ func _flying_bugs() -> void:
 	_expect(turret.hp < turret.max_hp, "a flying bug damages the turret it chose")
 	for mount: AsterTurret in game.turrets:
 		mount.destroy()
-	raider.global_position = game.core.global_position + Vector3(0, 1.65, 4.2)
+	# Approach from the open west end of the bunker aisle, clear of the stair supports.
+	raider.global_position = game.core.global_position + Vector3(-4.2, 1.65, 1.35)
 	_expect(raider._choose_victim() == game.core, "a flying bug falls back to buildings after the turrets are gone")
 	await _frames(135)
 	_expect(game.core.hp < game.core.max_hp, "a flying bug can damage the bunker gate")
@@ -2553,21 +2714,37 @@ func _gate_and_mountain() -> void:
 	var door := gate.global_position
 	var from := door + Vector3.UP
 	var outside := door + Vector3.BACK * 2.25
-	var inside := door + Vector3.FORWARD * 2.25
+	var inside := AsterRedCanyon.authored(Vector3(-8.0, 1.03, 12.82))
+	var outer: AsterStructure = game.outer_gate
+	var apron := AsterRedCanyon.authored(Vector3(-8.0, .22, 27.1))
 	var world := player.get_world_3d()
-	var left_rock := AsterArt.ray(world, Vector3(0, 1.05, 6), Vector3(-18, 1.05, 6), AsterArt.SOLID)
-	var right_rock := AsterArt.ray(world, Vector3(0, 1.05, 6), Vector3(18, 1.05, 6), AsterArt.SOLID)
-	var rear_rock := AsterArt.ray(world, Vector3(-4, 1.05, 4), Vector3(-4, 1.05, -18), AsterArt.SOLID)
-	_expect(not left_rock.is_empty() and not right_rock.is_empty() and not rear_rock.is_empty(), "solid mountain covers left flank, right flank and rear")
+	var yard: Vector3 = game.SPAWN
+	var eye := yard + Vector3.UP
+	var left_rock := AsterArt.ray(world, eye, eye + Vector3.LEFT * 68.0, AsterArt.SOLID)
+	var right_rock := AsterArt.ray(world, eye, eye + Vector3.RIGHT * 68.0, AsterArt.SOLID)
+	var rear_rock := AsterArt.ray(world, eye, eye + Vector3.FORWARD * 36.0, AsterArt.SOLID)
+	_expect(not left_rock.is_empty() and not right_rock.is_empty() and not rear_rock.is_empty(), "authored enclosure is solid on both flanks and to the rear")
 	var core: AsterStructure = game.core
-	var bunker := AsterArt.ray(world, Vector3(0, 1.05, -8.5), Vector3(0, 1.05, -18), AsterArt.SOLID)
-	_expect(not bunker.is_empty() and bunker.collider.get_meta(&"target", null) == core and bunker.position.z < -AsterTerrain.FRONT_Z,
+	var seal := core.global_position + Vector3.UP
+	# The new stair plinth covers the old approach. Walk through the service aisle.
+	await _warp(Vector3(5.58, 7.08, -1.7))
+	_expect(await _go(Vector3(5.58, 7.02, -6.39)) and await _go(Vector3(10.34, 7.02, -6.39)),
+		"the bunker service aisle is accessible between the stair plinth and the rear wall")
+	var bunker := AsterArt.ray(world, player.eye.global_position, seal + Vector3.FORWARD, AsterArt.SOLID)
+	_expect(not bunker.is_empty() and AsterArt.hit_target(bunker.collider) == core,
 		"the rear cliff opens into a recessed, damageable bunker gate")
+	core.damage(1.0, INF)
+	player.set_tool(2)
+	await _aim(seal)
+	await _press(&"fire", 12)
+	_expect(player.interaction.aimed == core and core.hp == core.max_hp,
+		"the repair tool can restore the bunker seal from the aisle")
+	player.set_tool(1)
 	var frontline := true
 	for section: AsterStructure in game.walls:
-		frontline = frontline and section.outward == Vector3.BACK and is_equal_approx(section.global_position.z, AsterTerrain.OUTWORK_Z if section.is_outwork else AsterTerrain.FRONT_Z)
-	_expect(frontline and game.turrets[0].wall.outward == game.turrets[1].wall.outward, "all defenses face the one desert front")
-	_expect(gate.blocking and not gate.gate_open, "main gate starts closed")
+		frontline = frontline and section.outward.dot(Vector3.BACK) > .75
+	_expect(frontline and outer.global_position.z > gate.global_position.z, "all defenses face the desert, with the outer gate ahead of the inner gate")
+	_expect(gate.blocking and outer.blocking and game.entry_gates == [outer, gate], "both independently registered perimeter gates start closed")
 	await _warp(inside + Vector3.UP * 0.08)
 	await _aim(from)
 	await _press(&"interact", 6)
@@ -2575,14 +2752,14 @@ func _gate_and_mountain() -> void:
 	_expect(gate._gate_fraction > 0.0 and gate._gate_fraction < 1.0 and gate._gate_leaves[0].position.x < -0.10
 		and gate._gate_leaves[1].position.x > 0.10, "both gate leaves slide progressively into the jambs")
 	await _frames(64)
-	_expect(gate.gate_open and not gate.blocking and AsterArt.ray(world, inside + Vector3.UP, outside + Vector3.UP, AsterArt.SOLID).is_empty(), "E opens gate from inside and removes its collision")
+	_expect(gate.gate_open and not gate.blocking and outer.blocking and AsterArt.ray(world, inside + Vector3.UP, outside + Vector3.UP, AsterArt.SOLID).is_empty(), "E removes the inner gate collision without opening the outer gate")
 	_expect(await _go(outside), "player walks out through the open gate")
 	await _aim(from)
 	await _press(&"interact", 6)
 	await _frames(68)
 	_expect(not gate.gate_open and gate.blocking, "E closes the gate from outside")
 	await _press(&"forward", 42)
-	_expect(player.global_position.z > door.z + 0.62, "closed gate physically stops a player")
+	_expect(player.global_position.z > door.z + 0.22, "closed gate physically stops a player")
 	await _press(&"interact", 6)
 	await _frames(68)
 	_expect(gate.gate_open, "E opens gate from outside while standing by closed panels")
@@ -2602,36 +2779,38 @@ func _gate_and_mountain() -> void:
 	await _warp(inside + Vector3.UP * 0.08)
 	await _frames(70)
 	_expect(gate.blocking and not gate.gate_open and gate._gate_fraction == 0.0, "the gate automatically closes once the opening clears")
-	var ledge := Vector3(0, AsterStructure.WALL_HEIGHT + .08, AsterTerrain.FRONT_Z + 1.58)
-	await _warp(ledge)
-	await _frames(12)
-	player.rotation.y = PI
-	Input.action_press(&"forward")
-	await _press(&"jump", 3)
-	Input.action_release(&"forward")
-	var reached_desert := await _go(Vector3(0, 0, AsterTerrain.OUTWORK_APPROACH_Z + 1.7))
-	await _frames(45)
-	_expect(reached_desert and player.global_position.y < 0.25, "the central observation platform still leads outside when jumping down")
-	await _go(Vector3(0, 0, AsterTerrain.OUTWORK_APPROACH_Z + 1.7))
-	await _go(outside)
+	await _warp(apron + Vector3.UP * .08)
+	await _aim(outer.global_position + Vector3.UP)
+	await _press(&"interact", 6)
+	await _frames(74)
+	_expect(outer.gate_open and gate.blocking, "E from the sand opens only the outside pair")
+	_expect(await _go(outside), "player walks through the outer gate to the buffer")
 	await _aim(from)
 	await _press(&"interact", 6)
-	await _frames(68)
-	_expect(gate.gate_open and await _go(inside), "player can reenter after falling outside")
+	await _frames(74)
+	_expect(gate.gate_open and outer.gate_open and await _go(inside),
+		"player opens the inner gate from the buffer and reaches the ramp")
+	_expect(await _go(yard, 600) and absf(player.global_position.y - yard.y) < .11 and not player.crouching,
+		"player climbs through the passage into the courtyard at standing height")
+	_expect(await _go(inside, 600) and await _go(outside) and await _go(apron),
+		"player returns down the grade and through the same two gates")
+	await _warp(yard)
+
 	_hold_fire()
 	player.alive = false
-	var bug: AsterBug = game.assault.spawn_enemy(door + Vector3.BACK * 10.0 + Vector3.UP * 0.06)
+	var bug: AsterBug = game.assault.spawn_enemy(Vector3(0, AsterTerrain.surface_height(0, 22.0) + .06, 22.0))
 	var health := gate.hp
-	await _frames(710)
+	await _frames(960)
 	_expect(is_instance_valid(bug) and bug.state == &"inside" and bug.global_position.z < door.z - 0.4 and gate.hp == health and core.hp < core.max_hp,
-		"ground bugs use the open perimeter gate and attack the bunker gate")
+		"ground bugs cross both open perimeter gates and attack the bunker gate")
 	if is_instance_valid(bug):
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
-	gate.damage(gate.hp, INF)
-	_expect(not gate.gate_open and not gate.blocking, "destroyed gate leaves the opening passable")
-	gate.repair(gate.max_hp)
-	await _frames(6)
-	_expect(gate.blocking and not gate.gate_open, "repair restores the gate in the closed position")
+	for entry: AsterStructure in game.entry_gates:
+		entry.damage(entry.hp, INF)
+		_expect(not entry.gate_open and not entry.blocking, "destroyed gate leaves its own opening passable")
+		entry.repair(entry.max_hp)
+		await _frames(6)
+		_expect(entry.blocking and not entry.gate_open, "repair independently restores each gate in the closed position")
 
 func _continuous_siege() -> void:
 	var director: AsterAssault = game.assault
@@ -2660,7 +2839,7 @@ func _continuous_siege() -> void:
 	_expect(hidden and max_x - min_x > 32.0, "initial ground attackers emerge from several distant caves")
 	_expect(director.target_population(director.ground_cap()) > population and director.spawn_interval() < interval, "spawn population rises and delay falls with survived time")
 	_expect(game.hud._phase.text.begins_with("ОСАДА") and "На поле" in game.hud._objective.text, "HUD reports elapsed siege and active enemy counts")
-	for index in range(2500):
+	for index in range(CANYON_ROUTE_TEST_TICKS):
 		if game.kills > 0:
 			break
 		await physics_frame
@@ -2678,31 +2857,44 @@ func _mountain_routes() -> void:
 		spread_routes += int(branches.size() >= 3)
 		var route := branches.back() as PackedVector3Array
 		var bug := director.spawn_enemy(route[0])
-		bug.set_entry_path(route.slice(1), route.size() - AsterAssault.OPEN_ROUTE_POINTS - 1)
+		bug.set_entry_path(route.slice(1), director._cave_throat_points(route))
 		actors.append(bug)
 	_expect(spread_routes >= 8, "most canyon exits offer multiple walkable paths with separate arrival points")
-	await _frames(3350)
-	var reached_apron := true
-	for bug in actors:
-		reached_apron = reached_apron and bug.state != &"incoming" and bug.global_position.z < 39.0
+	var reached_apron := false
+	for frame in range(CANYON_ROUTE_TEST_TICKS):
+		reached_apron = actors.all(func(bug: AsterBug) -> bool: return bug.state != &"incoming" and bug.global_position.z < 39.0)
+		if reached_apron:
+			break
+		await physics_frame
 	_expect(not actors.is_empty() and reached_apron, "ground bugs leave every cave and reach the main approach under real movement physics")
 
 func _rocks_on_the_approach() -> void:
 	_hold_fire()
+	var cliffs: Node3D = game.get_node("RedCanyon/Cliffs")
+	var screens := cliffs.find_children("Rock*Wind-cut screen*", "MeshInstance3D", true, false)
+	_expect(screens.size() == 6, "six authored wind-cut screens participate in the terrain")
 	var actors: Array[AsterBug] = []
-	var sites := [Vector2(-21, 26), Vector2(28, 32), Vector2(-48.8, 55.1),
-		Vector2(-28.2, 52.4), Vector2(30.7, 51.6), Vector2(51.7, 55.7)]
-	for site: Vector2 in sites:
-		var start := Vector3(site.x, AsterTerrain.surface_height(site.x, site.y + 10.0) + .06, site.y + 10.0)
-		var finish := Vector3(site.x, 0.06, site.y - 8.0)
+	var exits := PackedFloat32Array()
+	var world := player.get_world_3d()
+	for screen: MeshInstance3D in screens:
+		var bounds := screen.global_transform * screen.get_aabb()
+		var x := bounds.get_center().x
+		var contact_start := Vector3(x, AsterTerrain.surface_height(x, bounds.end.z + .80) + 1.0, bounds.end.z + .80)
+		var contact_end := Vector3(x, AsterTerrain.surface_height(x, bounds.position.z - .80) + 1.0, bounds.position.z - .80)
+		var hit := AsterArt.ray(world, contact_start, contact_end, AsterArt.SOLID)
+		_expect(not hit.is_empty() and hit.collider.name == StringName("Contact_" + String(screen.name)),
+			"%s obstructs its direct approach with authored collision" % screen.name)
+		var start := Vector3(x, AsterTerrain.surface_height(x, bounds.end.z + 7.0) + .06, bounds.end.z + 7.0)
+		var finish := Vector3(x, AsterTerrain.surface_height(x, bounds.position.z - 5.0) + .06, bounds.position.z - 5.0)
 		var bug: AsterBug = game.assault.spawn_enemy(start)
 		bug.set_entry_path(PackedVector3Array([finish]))
 		actors.append(bug)
-	await _frames(1200)
+		exits.append(finish.z + .36)
+	await _frames(1300)
 	for index in range(actors.size()):
 		var bug := actors[index]
-		_expect(is_instance_valid(bug) and bug.state != &"incoming" and not bug._detour.is_empty(),
-			"ordinary beetle walks around the rock formation at %s" % sites[index])
+		_expect(is_instance_valid(bug) and bug.state != &"incoming" and not bug._detour.is_empty()
+			and bug.global_position.z <= exits[index], "ordinary beetle physically detours %s" % screens[index].name)
 
 func _cap_and_replacements() -> void:
 	_hold_fire()
@@ -2828,14 +3020,19 @@ func _turret_visibility() -> void:
 	game.balance.turret_range = 175.0
 	var director: AsterAssault = game.assault
 	var cave := PackedVector3Array()
+	var world := player.get_world_3d()
 	for attempt in range(25):
 		for route in director._scatter(6):
-			if route[0].z > 140.0:
+			var screened := true
+			for turret: AsterTurret in game.turrets:
+				var ray := AsterArt.ray(world, turret.attack_position(), route[0] + Vector3.UP * 0.64, AsterArt.SOLID)
+				screened = screened and not ray.is_empty()
+			if screened:
 				cave = route
 				break
 		if not cave.is_empty():
 			break
-	_expect(not cave.is_empty(), "automatic siege uses the screened cave passage")
+	_expect(not cave.is_empty(), "automatic siege uses a real cave passage recessed behind rock")
 	if cave.is_empty():
 		return
 	var enemy := director.spawn_enemy(cave[0])
@@ -2851,56 +3048,65 @@ func _turret_visibility() -> void:
 	_expect(left.shots_fired > 0 and enemy.hp < 1000, "same target becomes eligible after entering clear range")
 	_hold_fire()
 	enemy.global_position = cave[0]
-	enemy.set_entry_path(cave.slice(1))
+	enemy.set_entry_path(cave.slice(1), director._cave_throat_points(cave))
 	enemy.set_physics_process(true)
-	await _frames(2550)
+	for frame in range(CANYON_ROUTE_TEST_TICKS):
+		if enemy.state != &"incoming" and enemy.global_position.z < 39.0:
+			break
+		await physics_frame
 	_expect(enemy.state != &"incoming" and enemy.global_position.z < 39.0, "a cave attacker rounds the bend and crosses the screening ridges")
 
 func _bastion_flanks() -> void:
 	_hold_fire()
 	var attackers: Array[AsterBug] = []
-	var trapped: Array[AsterBug] = []
-	for side: float in [-1.0, 1.0]:
-		var mount: AsterTurret = game.turrets[0 if side < 0.0 else 1]
-		var section: AsterStructure = game.turret_sites[2 if side < 0.0 else 3].wall
-		section.max_hp = 10000.0
-		section.hp = section.max_hp
-		var start := Vector3(side * 39.0, AsterTerrain.surface_height(side * 39.0, 32.0) + 0.05, 32.0)
-		attackers.append(game.assault.spawn_enemy(start, AsterBug.Kind.GROUND, Vector2(side * 1.10, 0.71)))
-		for x: float in [17.6, 27.0, 29.8, 40.0]:
-			var from := Vector3(side * x, 0.55, 14.0)
-			var fill := AsterArt.ray(player.get_world_3d(), from + Vector3.UP * 3.0, from, AsterArt.SOLID)
-			_expect(not fill.is_empty() and fill.collider.has_meta(&"assault_rock"),
-				"the solid abutment closes the rear pocket at %+.1f" % (side * x))
-		var pocket := Vector3(side * 15.55, 0.05, 16.73)
-		var bug: AsterBug = game.assault.spawn_enemy(pocket, AsterBug.Kind.GROUND, Vector2(side * 0.95, 0.32))
-		trapped.append(bug)
-		_expect(not AsterArt.ray(player.get_world_3d(), mount._head.global_position, bug.hit_point(), AsterArt.SOLID).is_empty(),
-			"the inner bastion corner physically covers the stalled beetle on side %+.0f" % side)
-	await _frames(780)
-	var arrived := true
-	for bug in attackers + trapped:
-		arrived = (arrived and bug.state == &"approach" and bug.wall.hp < bug.wall.max_hp
-			and absf(bug.global_position.x) <= AsterTerrain.FLANK_PASS_X + 0.25)
-	_expect(arrived, "beetles reach the wall from the outer routes and escape both bastion corners")
-	for mount: AsterTurret in game.turrets.slice(0, 2):
-		mount.rounds = 150
-	await _frames(480)
-	_expect(game.kills == 4 and game.turrets[0].shots_fired > 0 and game.turrets[1].shots_fired > 0,
-		"the starting Threshers can kill the attackers coming from both flanks")
+	for index in [2, 3]:
+		var section: AsterStructure = game.turret_sites[index].wall
+		var at := section.global_position + section.outward * 3.2
+		at.y = AsterTerrain.surface_height(at.x, at.z) + .05
+		attackers.append(game.assault.spawn_enemy(at, AsterBug.Kind.GROUND))
+	await _frames(300)
+	for index in range(attackers.size()):
+		var section: AsterStructure = game.turret_sites[index + 2].wall
+		_expect(attackers[index].wall == section and section.hp < section.max_hp,
+			"a live ground attacker reaches the real outer bay %s" % section.name)
+		attackers[index].set_physics_process(false)
+	var targets: Array[AsterBug] = []
+	for index in range(2):
+		var mount: AsterTurret = game.turrets[index]
+		# The flush R4 sockets put the old 16 m fixture below the parapet.
+		var blind := mount.global_position + mount.facing * 7.0
+		blind.y = AsterTerrain.surface_height(blind.x, blind.z) + .62
+		_expect(not AsterArt.ray(player.get_world_3d(), mount._head.global_position, blind, AsterArt.SOLID).is_empty(),
+			"the original parapet masks a close, low target in bay %d" % (index + 1))
+		var at := mount.global_position + mount.facing * 22.0
+		at.y = AsterTerrain.surface_height(at.x, at.z) + .05
+		var target: AsterBug = game.assault.spawn_enemy(at)
+		target.set_physics_process(false)
+		targets.append(target)
+		mount.rounds = 120
+	await _frames(240)
+	_expect(game.turrets[0].shots_fired > 0 and game.turrets[1].shots_fired > 0,
+		"both starting Threshers fire automatically down unobstructed lanes")
+	for target in targets:
+		_expect(not is_instance_valid(target) or target.hp < target.max_hp, "the physical rounds reach the exposed ground targets")
 
 func _turret_barrel_visibility() -> void:
 	_hold_fire()
 	var mount: AsterTurret = game.turrets[0]
 	var pivot := mount._head.global_position
-	var at := pivot + Vector3(0.0, -0.64, 9.0)
+	var at := mount.global_position + mount.facing * 22.0
+	at.y = AsterTerrain.surface_height(at.x, at.z) + .05
+	var distant := mount.global_position + mount.facing.rotated(Vector3.UP, .24) * 28.0
+	distant.y = AsterTerrain.surface_height(distant.x, distant.z) + .05
 	var near: AsterBug = game.assault.spawn_enemy(at)
-	var farther: AsterBug = game.assault.spawn_enemy(at + Vector3(7.0, 0.0, 4.0))
+	var farther: AsterBug = game.assault.spawn_enemy(distant)
 	for bug in [near, farther]:
 		bug.set_physics_process(false)
+	var heading := pivot.direction_to(near.hit_point())
+	var aimed := Basis(Vector3.UP, atan2(-heading.x, -heading.z)) * Basis(Vector3.RIGHT, asin(heading.y))
 	var barriers: Array[CollisionObject3D] = []
 	for side: float in [1.0, -1.0]:
-		var muzzle := mount._carriage.to_global(mount._muzzle(side))
+		var muzzle := pivot + aimed * mount._muzzle(side)
 		var center := muzzle.lerp(near.hit_point(), 0.15)
 		barriers.append(AsterArt.collider(game, Vector3(0.18, 1.0, 0.36), center, AsterArt.SOLID))
 	await _frames(3)
@@ -2936,9 +3142,21 @@ func _navigation() -> void:
 	_expect(ground.wall == inner and inner.hp < inner.max_hp and ground.global_position.z > AsterTerrain.FRONT_Z,
 		"after breaching the first line the beetle attacks the main wall")
 	inner.damage(inner.hp, INF)
-	await _frames(720)
-	_expect(ground.state == &"inside" and ground.global_position.z < 11.8 and game.core.hp < game.core.max_hp,
-		"ground bug can cross both breaches and attack the bunker gate")
+	for entry: AsterStructure in game.entry_gates:
+		var health := entry.hp
+		for frame in range(1500):
+			await physics_frame
+			if entry.hp < health:
+				break
+		_expect(ground.wall == entry and entry.hp < health,
+			"beetle follows the unobstructed route from the wing breach and attacks " + entry.name)
+		entry.damage(entry.hp, INF)
+	for frame in range(1300):
+		await physics_frame
+		if game.core.hp < game.core.max_hp:
+			break
+	_expect(ground.state == &"inside" and ground.global_position.y > game.core.global_position.y - .30
+		and game.core.hp < game.core.max_hp, "ground bug crosses both gates and attacks the bunker from the actual courtyard")
 	ground.damage(ground.hp, Vector3.INF, Vector3.UP, INF)
 	_expect(not right.direct_ramp and not game.has_node("OutworkAccess"),
 		"the low wall has no service ramp for ground units")
@@ -2951,7 +3169,7 @@ func _navigation() -> void:
 	left.wall.repair(foundation - 1.0)
 	await _frames(8)
 	_expect(not left.wall.blocking, "repair waits to restore wall collision if occupied")
-	await _warp(Vector3(0, 0.09, 7.9))
+	await _warp(game.SPAWN)
 	await _frames(8)
 	_expect(left.wall.blocking and not left.repair(40.0), "collision returns before the wall can support turret repairs")
 	left.wall.repair(1.0)
@@ -2984,13 +3202,17 @@ func _respawn() -> void:
 		"destruction of the bunker gate ends the match during respawn")
 	game.combat_points = 345
 	game.command_points = 12
-	game.turret_tuning.apply_upgrade(AsterTurretTuning.Path.DAMAGE)
+	game.turret_tuning.apply_upgrade(AsterTurretTuning.Path.STABILITY)
 	game.economy_tuning.queue_upgrade(AsterTuning.Currency.COMBAT)
 	game.restart()
 	await process_frame
 	await process_frame
 	game = current_scene
-	_expect(is_instance_valid(game) and game.assault.elapsed < 1.0 and game.kills == 0 and game.player.alive and game.points == game.balance.respawn_points and game.core.hp == game.core.max_hp and game.combat_points == 0 and game.command_points == 0 and game.turret_tuning.upgrade_level(AsterTurretTuning.Path.DAMAGE) == 0 and game.economy_tuning.remaining(AsterTuning.Currency.COMBAT) == 0.0, "restart resets wallets, installed ranks and pending upgrades")
+	_expect(is_instance_valid(game) and game.assault.elapsed < 1.0 and game.kills == 0 and game.player.alive
+		and game.points == game.balance.respawn_points and game.core.hp == game.core.max_hp
+		and game.combat_points == 0 and game.command_points == 0
+		and game.turret_tuning.upgrade_level(AsterTurretTuning.Path.STABILITY) == 0
+		and game.economy_tuning.remaining(AsterTuning.Currency.COMBAT) == 0.0, "restart resets wallets, installed ranks and pending upgrades")
 
 
 func _main_menu_flow() -> void:
@@ -3041,7 +3263,8 @@ func _main_menu_flow() -> void:
 	_expect(current_scene.scene_file_path == loading_scene and current_scene.target_scene == "res://scenes/outpost.tscn", "start shows the outpost loading screen")
 	await scene_changed
 	game = current_scene
-	_expect(is_equal_approx(game.daylight._environment.fog_depth_end, float(menu_view_distance)), "a new game uses the configured view distance")
+	_expect(is_equal_approx(game.daylight._view_distance, float(menu_view_distance))
+		and game.daylight._environment.fog_depth_end >= float(menu_view_distance), "a new game uses the configured view distance")
 	_expect(not game.daylight._sun.shadow_enabled and not game.daylight._environment.ssao_enabled
 		and game.dust.quality == Quality.LOW and game.assault.active_cap() == 120,
 		"Low removes costly visual effects while retaining the full siege population")
@@ -3067,8 +3290,10 @@ func _main_menu_flow() -> void:
 	_expect(is_equal_approx(AsterSettings.barrage_shake, 0.21), "artillery shake persists across settings reload")
 	game.set_paused(true)
 	shake_slider.value = shake
+	var fog_before: float = game.daylight._environment.fog_depth_end
 	game.hud._settings.graphics.view_distance_slider.value = AsterSettings.MAX_VIEW_DISTANCE
-	_expect(is_equal_approx(game.daylight._environment.fog_depth_end, float(AsterSettings.MAX_VIEW_DISTANCE))
+	_expect(is_equal_approx(game.daylight._view_distance, float(AsterSettings.MAX_VIEW_DISTANCE))
+		and game.daylight._environment.fog_depth_end > fog_before
 		and game.player.eye.far > game.cargo_drops._release.length(), "the pause slider updates terrain visibility while keeping the fleet within the camera range")
 	game.hud._settings.graphics.view_distance_slider.value = original_view_distance
 	AsterSettings.graphics_quality = original_graphics

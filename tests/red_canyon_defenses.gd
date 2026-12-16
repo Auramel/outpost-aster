@@ -1,0 +1,173 @@
+extends SceneTree
+
+const GAME := preload("res://scenes/outpost.tscn")
+const START := ["THRESHER_01", "THRESHER_02", "DRAGONFLY_03"]
+const SECOND_TIER := ["THRESHER_09", "STINGER_02", "THRESHER_07", "STINGER_01",
+	"THRESHER_08", "STINGER_03", "THRESHER_10"]
+
+var game: Node
+var failures := 0
+var checks := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(passed: bool, label: String) -> void:
+	checks += 1
+	if not passed:
+		printerr("FAIL ", label)
+		failures += 1
+
+func _run() -> void:
+	await _start()
+	await _build_all()
+	if game.turrets.size() == 21:
+		await _resupply()
+		await _operator_repairs()
+		await _breach()
+	await _start()
+	current_scene = null
+	game.free()
+	print("R4 defenses checks=", checks, " failures=", failures)
+	quit(int(failures != 0))
+
+func _start() -> void:
+	if is_instance_valid(game):
+		current_scene = null
+		game.free()
+	game = GAME.instantiate()
+	game.balance = game.balance.duplicate()
+	game.balance.first_storm_delay = Vector2(10000, 10000)
+	root.add_child(game)
+	current_scene = game
+	game.assault.set_physics_process(false)
+	await physics_frame
+	await physics_frame
+	_check(game.turrets.size() == 3 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 23, "starting roster")
+	_check(game.engineering.population() == 1 and game.ammo_fleet.population() == 2, "initial fleets")
+	_check(game.find_child("FullOccupancy_Preview", true, false) == null, "preview excluded")
+	var counts := [0, 0, 0, 0, 0]
+	var seen := {}
+	for record: Dictionary in AsterOutpost.DEFENSE_POSITIONS.data:
+		var id: String = record.id
+		var point: Array = record.godot_m
+		var at := Vector3(point[0], point[1], point[2])
+		var node := game.get_node_or_null(NodePath(id)) as AsterTurretSite
+		_check(node != null and not seen.has(id), id + " unique")
+		if node == null:
+			continue
+		seen[id] = true
+		var artillery := node.type == AsterTurretTuning.Type.DREADNOUGHT
+		var live := is_instance_valid(node.dreadnought) if artillery else is_instance_valid(node.turret)
+		var tier: int = node.type + 1
+		counts[tier - 1] += 1
+		_check(tier == record.tier and node.global_position.distance_to(at) < .001, id + " placement")
+		_check(live == (id in START) and (artillery or live == record.installed), id + " initial state")
+		var deck := AsterArt.ray(node.get_world_3d(), at + Vector3.UP * .1, at + Vector3.DOWN * .1, AsterArt.SOLID)
+		_check(not deck.is_empty() and absf(deck.position.y - at.y) < .002, id + " socket level")
+	_check(counts == [10, 3, 4, 4, 2], "site totals")
+	var left := -INF
+	for index in SECOND_TIER.size():
+		var site := game.get_node(SECOND_TIER[index]) as AsterTurretSite
+		_check(site.wall == game.walls[index] and site.position.x > left, "second tier " + site.name)
+		left = site.position.x
+	print("R4 start ", counts, " installed ", game.turrets.size() + game.dreadnoughts.size())
+
+func _build_all() -> void:
+	game.set_test_funds()
+	var station: Node3D = game.terminals[AsterTuningPanel.Page.BASE]
+	game.player.global_position = station.global_position + station.global_basis.z * 1.85
+	game.player.position.y = AsterCommandLift.FLOOR_Y + .06
+	game.set_tuning(true, AsterTuningPanel.Page.BASE)
+	_check(game.tuning_open, "base terminal opens")
+	for site: AsterTurretSite in game.turret_sites:
+		if site.can_order():
+			var points: int = game.command_points
+			_check(game.purchase_site(site.slot) and not game.purchase_site(site.slot)
+				and points - game.command_points == game.balance.construction_prices[site.type], site.name + " paid once")
+	game.set_tuning(false)
+	_check(game.active_sites.size() == 20, "20 simultaneous orders including the two T-5 positions")
+	for index in range(4):
+		_check(game.engineering.enqueue(game.command_points), "engineer order")
+	for index in range(6):
+		_check(game.ammo_fleet.enqueue(game.command_points), "loader order")
+	_check(not game.engineering.enqueue(game.command_points) and not game.ammo_fleet.enqueue(game.command_points), "fleet limits")
+	for frame in range(360 * 60):
+		if game.active_sites.is_empty():
+			break
+		await physics_frame
+	_check(game.engineering.robots.size() == 5 and game.ammo_fleet.drones.size() == 8, "fleet capacity")
+	for site: AsterTurretSite in game.turret_sites:
+		var mount: Node3D = site.dreadnought if site.type == AsterTurretTuning.Type.DREADNOUGHT else site.turret
+		_check(is_instance_valid(mount) and mount.tuning.type == site.type
+			and mount.global_position.distance_to(site.global_position) < .001
+			and game.get_node_or_null(String(site.name) + "_Installed") == mount
+			and not site.can_order(), site.name + " fully constructed")
+	if not game.active_sites.is_empty():
+		for robot: AsterEngineer in game.engineering.robots:
+			printerr(robot.name, " ", robot.position, " target ", robot.assignment, " ", robot._route)
+	_check(game.turrets.size() == 21 and game.dreadnoughts.size() == 2, "full roster")
+	print("R4 built ", game.turrets.size() + game.dreadnoughts.size(), " pending ", game.active_sites.size())
+
+func _resupply() -> void:
+	for turret: AsterTurret in game.turrets:
+		turret.rounds = 0
+	for frame in range(180 * 60):
+		if game.turrets.all(func(turret: AsterTurret) -> bool: return turret.rounds > 0):
+			break
+		await physics_frame
+	for turret: AsterTurret in game.turrets:
+		_check(turret.rounds > 0, turret.name + " resupplied")
+	print("R4 resupplied ", game.turrets.filter(func(turret: AsterTurret) -> bool: return turret.rounds > 0).size())
+
+func _operator_repairs() -> void:
+	var player: AsterPlayer = game.player
+	player.set_tool(2)
+	for site: AsterTurretSite in game.turret_sites:
+		if site.type == AsterTurretTuning.Type.DREADNOUGHT:
+			continue
+		var remote := site.service_point.is_finite()
+		var base := site.service_point if remote else site.position
+		var point := base + Vector3.UP * .26 if remote else site.turret.attack_position()
+		var repaired := false
+		for side: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.RIGHT, Vector3.LEFT]:
+			var approach := base + side * 1.65 + Vector3.UP * .08
+			player.position = approach
+			player.velocity = Vector3.ZERO
+			for tick in range(10):
+				await physics_frame
+			if not player.is_on_floor() or player.position.distance_to(approach) > .3:
+				continue
+			var direction := player.eye.global_position.direction_to(point)
+			player.rotation.y = atan2(-direction.x, -direction.z)
+			player.eye.rotation.x = asin(direction.y)
+			player.interaction.refresh()
+			if player.interaction.aimed not in [site, site.turret]:
+				continue
+			site.turret.damage(8.0, INF)
+			var before := site.turret.hp
+			player.repair_target(1.0 / 60.0)
+			repaired = site.turret.hp > before
+			site.turret.repair(site.turret.max_hp)
+			break
+		_check(repaired, site.name + " accessible from a standing repair position")
+	player.position = game.SPAWN
+	player.velocity = Vector3.ZERO
+	player.set_tool(1)
+
+func _breach() -> void:
+	for site: AsterTurretSite in game.turret_sites:
+		if not is_instance_valid(site.wall) or site.wall.is_gate:
+			continue
+		var mount := site.turret
+		site.wall.damage(site.wall.max_hp, INF)
+		await physics_frame
+		await physics_frame
+		_check(mount.rebuilding and not mount.visible and mount._target_box.collision_layer == 0
+			and not site.can_build() and site.wall._solid.collision_layer == 0, site.name + " support lost")
+		site.wall.repair(site.wall.max_hp)
+		await physics_frame
+		await physics_frame
+		_check(site.wall.blocking and mount.visible and mount._target_box.collision_layer == AsterArt.TARGET
+			and mount.repair(mount.max_hp) and not mount.rebuilding, site.name + " restored")
+	print("R4 restored both wall tiers")

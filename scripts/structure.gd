@@ -13,7 +13,7 @@ const WALL_DEPTH := 3.70
 const OUTER_FACE := 0.39
 const WALL_CENTER := OUTER_FACE - WALL_DEPTH * 0.5
 const INSIDE_CLEARANCE := WALL_DEPTH - OUTER_FACE + 0.74
-const GATE_PANEL_DEPTH := 0.78
+const GATE_PANEL_DEPTH := 0.182
 const GATE_TRAVEL_TIME := 1.10
 const TURRET_BAY_Z := -.70
 const OUTWORK_PLINTH := .31
@@ -36,6 +36,8 @@ var ceiling := WALL_HEIGHT
 var is_outwork := false
 var support
 var turret_bay_cover: StaticBody3D
+var authored_section := ""
+var authored_bounds := AABB()
 var _balance: AsterBalance
 var _solid: CollisionObject3D
 var _body_visual := Node3D.new()
@@ -46,10 +48,11 @@ var _rubble := Node3D.new()
 var _cover_bodies: Array[CollisionObject3D] = []
 var _cover := Node3D.new()
 var _gate_leaves: Array[AnimatableBody3D] = []
+var _gate_leaf_width := 0.0
+var _gate_leaf_depth := 0.0
 var _gate_fraction := 0.0
 var _gate_motion := 0.0
 var _cladding: Array[MeshInstance3D] = []
-var _gate_lights: Array[MeshInstance3D] = []
 var _fortification: AsterFortificationTuning
 var _fortification_kind: AsterFortificationTuning.Kind
 
@@ -61,7 +64,7 @@ func setup(settings: AsterBalance, label: String, direction: Vector3 = Vector3.Z
 	is_core = direction == Vector3.ZERO
 	is_gate = gate
 	is_outwork = outwork
-	if is_outwork:
+	if is_outwork and authored_section.is_empty():
 		ceiling = OUTWORK_HEIGHT
 	max_hp = settings.core_hp if is_core else settings.wall_hp
 	hp = max_hp
@@ -78,7 +81,7 @@ func setup(settings: AsterBalance, label: String, direction: Vector3 = Vector3.Z
 	_damage_stages = AsterWallDamage.build(_damage_visual, is_gate or is_core)
 	if not is_core:
 		_damage_visual.scale.y = ceiling / OUTWORK_HEIGHT
-	if not is_core:
+	if authored_section.is_empty() and not is_core and not is_gate:
 		_build_parapet(turret_bay, firing_bay)
 		if is_outwork:
 			AsterModels.refinish_perimeter(_cladding.front())
@@ -113,7 +116,7 @@ func _show_fortification(path: int, _rank: float) -> void:
 	for mesh in _cladding:
 		for surface in range(mesh.mesh.get_surface_count()):
 			var base := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
-			if base == null or base.resource_name not in ["BunkerArmor", "BunkerRim"]:
+			if base == null or base.resource_name not in ["BunkerArmor", "BunkerRim", "armor", "rim", "Oxide | armor", "Oxide | rim"]:
 				continue
 			var finish := mesh.get_surface_override_material(surface) as StandardMaterial3D
 			if finish == null:
@@ -130,6 +133,9 @@ func _build_lanterns() -> void:
 		AsterTerrain.floodlight(_body_visual if not is_gate else self, at, Vector3.BACK * side, at + Vector3(0, -2.4, side * 3.9), 2.65, 13.0, 50.0, 0.51)
 
 func _build_wall() -> void:
+	if not authored_section.is_empty():
+		_build_authored_section()
+		return
 	var size := Vector3(WALL_LENGTH + 0.025, ceiling, WALL_DEPTH)
 	_solid = AsterArt.collider(self, size, Vector3(0, ceiling * 0.5, WALL_CENTER), AsterArt.SOLID, self)
 	AsterArt.collider(self, Vector3(3.91, 0.40, WALL_DEPTH + 0.24), Vector3(0, 0.27, WALL_CENTER), AsterArt.TARGET, self, true)
@@ -137,15 +143,19 @@ func _build_wall() -> void:
 	AsterModels.attach(_rubble, &"breach", Vector3(0, 0, WALL_CENTER), Vector3(1.0, 1.0, 3.6))
 	AsterArt.box(self, Vector3(3.96, 0.095, WALL_DEPTH + 0.15), Vector3(0, 0.044, WALL_CENTER), AsterArt.DARK)
 
+func _build_authored_section() -> void:
+	var shell := AsterCanyonFortress.add_section(_body_visual, authored_section)
+	_cladding.append(shell)
+	var bounds := shell.global_transform * shell.get_aabb()
+	authored_bounds = AABB(to_local(bounds.position), bounds.size)
+	_solid = AsterCanyonFortress.add_collision(self, authored_section, &"concrete", self)
+	var contact_size := Vector3(authored_bounds.size.x, .46, .52)
+	AsterArt.collider(self, contact_size, Vector3(authored_bounds.get_center().x, .34, -.22), AsterArt.TARGET, self, true)
+	if not is_core:
+		AsterModels.attach(_rubble, &"breach", Vector3.ZERO,
+			Vector3(minf(authored_bounds.size.x / WALL_LENGTH, 2.3), .8, 1.6))
+
 func _build_gate() -> void:
-	var half_width := WALL_LENGTH * 0.5
-	var lintel_size := Vector3(WALL_LENGTH - 0.018, 0.29 * WALL_SCALE, WALL_DEPTH)
-	var lintel_center := Vector3(0, WALL_HEIGHT - lintel_size.y * 0.5, WALL_CENTER)
-	# Keep the visual lintel below the turret platform where the decks overlap.
-	var deck_recess := Vector3.UP * 0.02
-	var lintel := AsterArt.box(self, lintel_size - deck_recess, lintel_center - deck_recess * 0.5, AsterArt.METAL)
-	lintel.material_override = AsterModels.perimeter_deck()
-	AsterArt.collider(self, lintel_size, lintel_center, AsterArt.SOLID, self).set_meta(AsterArt.FOOTSTEP_SURFACE, &"metal")
 	for side: float in [-1, 1]:
 		var leaf := AnimatableBody3D.new()
 		leaf.sync_to_physics = false
@@ -153,24 +163,26 @@ func _build_gate() -> void:
 		leaf.collision_mask = 0
 		leaf.set_meta(&"target", self)
 		_body_visual.add_child(leaf)
-		var panel := AsterModels.attach(leaf, &"gate_leaf", Vector3.ZERO, Vector3(side, 0.92 * WALL_SCALE, 1))
+		var panel := AsterCanyonEntry.panel(leaf, side, is_outwork)
 		_cladding.append(panel)
+		# The source stores each leaf in its pocket. Shift it by one width
+		# to close the aperture, then use that same distance for animation.
+		var bounds := panel.transform * panel.get_aabb()
+		panel.position.x -= side * bounds.size.x
+		bounds.position.x -= side * bounds.size.x
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(1.98, 2.96 * WALL_SCALE, GATE_PANEL_DEPTH)
+		shape.size = bounds.size
 		var collision := CollisionShape3D.new()
 		collision.shape = shape
-		collision.position = Vector3(side * 0.99, 1.48 * WALL_SCALE, 0)
+		collision.position = bounds.get_center()
 		leaf.add_child(collision)
 		_gate_leaves.append(leaf)
-	AsterArt.collider(self, Vector3(3.91, 0.40, 0.92), Vector3(0, 0.21, 0), AsterArt.TARGET, self, true)
-	var frame := AsterModels.attach(self, &"gate_frame", Vector3.ZERO, Vector3(1, 0.82 * WALL_SCALE, 1))
-	AsterModels.refinish_perimeter(frame)
-	AsterModels.attach(_rubble, &"breach")
-	for side: float in [-1.0, 1.0]:
-		var pillar_x := side * (half_width - 0.13)
-		var post := Vector3(pillar_x, 1.70 * WALL_SCALE, 0)
-		AsterArt.collider(self, Vector3(0.26, WALL_HEIGHT, 1.06), post - Vector3.UP * 0.11 * WALL_SCALE, AsterArt.SOLID, self)
-		_gate_lights.append(AsterArt.box(self, Vector3(0.092, 0.28, 1.126), Vector3(pillar_x, 1.77, 0), AsterArt.AMBER, true))
+		_gate_leaf_width = bounds.size.x
+		_gate_leaf_depth = bounds.size.z
+		ceiling = bounds.end.y
+	AsterArt.collider(self, Vector3(_gate_leaf_width * 2.0, 0.40, 0.92), Vector3(0, 0.21, 0), AsterArt.TARGET, self, true)
+	AsterModels.attach(_rubble, &"breach", Vector3.ZERO, Vector3(_gate_leaf_width * 2.0 / WALL_LENGTH, 1, 1))
+
 
 func _build_parapet(turret_bay: bool, firing_bay: bool) -> void:
 	if firing_bay:
@@ -212,22 +224,20 @@ func _build_outwork_bay() -> void:
 		Vector3(.86, OUTWORK_PLINTH / .64, .86))
 	_cladding.append(plinth)
 	_register_cover(plinth, &"metal")
-	for side: float in [-1.0, 1.0]:
-		var guard := AsterModels.attach(_cover, &"parapet_wall", Vector3(side * 1.86, ceiling, -1.31),
-			Vector3(.66, .27, .72))
-		guard.rotation.y = side * PI * .5
-		_cladding.append(guard)
-		_register_cover(guard)
 
 
 func _register_cover(mesh: MeshInstance3D, surface := &"concrete") -> StaticBody3D:
 	var solid := AsterTerrain._rock_collision(mesh, AsterArt.SOLID, surface)
 	solid.set_meta(&"target", self)
+	solid.set_meta(&"wall_cover", mesh)
 	_cover_bodies.append(solid)
 	return solid
 
 func _build_core() -> void:
 	ceiling = CORE_HEIGHT
+	if not authored_section.is_empty():
+		_build_authored_section()
+		return
 	var size := Vector3(CORE_HALF.x * 2.0, ceiling, CORE_HALF.z * 2.0)
 	_solid = AsterArt.collider(self, size, Vector3.UP * ceiling * 0.5, AsterArt.SOLID, self)
 	AsterModels.attach(self, &"gate_frame", Vector3.ZERO, Vector3(1.40, 1.31, 1.0))
@@ -239,8 +249,10 @@ func _build_core() -> void:
 
 func closest_point(point: Vector3) -> Vector3:
 	var local := to_local(point)
-	var half_width := CORE_HALF.x if is_core else WALL_LENGTH * 0.5
-	var half_depth := CORE_HALF.z if is_core else (GATE_PANEL_DEPTH if is_gate else WALL_DEPTH) * 0.5
+	if not authored_section.is_empty():
+		return to_global(local.clamp(authored_bounds.position, authored_bounds.end))
+	var half_width := CORE_HALF.x if is_core else (_gate_leaf_width if is_gate else WALL_LENGTH * 0.5)
+	var half_depth := CORE_HALF.z if is_core else (_gate_leaf_depth if is_gate else WALL_DEPTH) * 0.5
 	var center := 0.0 if is_gate or is_core else WALL_CENTER
 	return to_global(Vector3(clampf(local.x, -half_width, half_width), clampf(local.y, 0.0, ceiling),
 		clampf(local.z, center - half_depth, center + half_depth)))
@@ -303,14 +315,15 @@ func _place_gate_leaves() -> void:
 	var slide := smoothstep(0.0, 1.0, _gate_fraction)
 	for index in range(_gate_leaves.size()):
 		var side := -1.0 if index == 0 else 1.0
-		_gate_leaves[index].position = Vector3(side * slide * 1.91, 0, -0.20 * smoothstep(0.0, 0.20, _gate_fraction))
+		_gate_leaves[index].position = Vector3.RIGHT * side * slide * _gate_leaf_width
 
 func _volume_clear() -> bool:
 	for actor: Node3D in get_tree().get_nodes_in_group(&"wall_occupants"):
 		var point := to_local(actor.global_position)
 		var center := 0.0 if is_gate else WALL_CENTER
-		var depth := GATE_PANEL_DEPTH if is_gate else WALL_DEPTH
-		if absf(point.x) < 2.53 and absf(point.z - center) < depth * 0.5 + 0.58 and point.y < ceiling + 0.04 and point.y > -1.2:
+		var depth := _gate_leaf_depth if is_gate else WALL_DEPTH
+		var width := _gate_leaf_width + 0.55 if is_gate else 2.53
+		if absf(point.x) < width and absf(point.z - center) < depth * 0.5 + 0.58 and point.y < ceiling + 0.04 and point.y > -1.2:
 			return false
 	return true
 
@@ -328,6 +341,8 @@ func _set_blocking(value: bool) -> void:
 func _refresh() -> void:
 	_body_visual.visible = blocking or (is_gate and (gate_open or _gate_motion != 0.0))
 	_cover.visible = _body_visual.visible
+	if is_instance_valid(support):
+		support.set_foundation_visible(_body_visual.visible)
 	_rubble.visible = not _body_visual.visible
 	var fraction := hp / max_hp
 	damage_stage = 4 if hp <= 0.0 else 0
@@ -341,10 +356,6 @@ func _refresh() -> void:
 	_damage_visual.visible = blocking and damage_stage > 0 and _gate_motion == 0.0
 	for index in range(_damage_stages.size()):
 		_damage_stages[index].visible = index < damage_stage
-	if is_gate:
-		var color := AsterArt.PALE if _gate_motion != 0.0 else (AsterArt.CYAN if gate_open else (AsterArt.AMBER if blocking else AsterArt.RED))
-		for lamp in _gate_lights:
-			lamp.material_override = AsterArt.material(color, true)
 
 func toggle_gate() -> bool:
 	if not is_gate or _gate_motion != 0.0 or (not gate_open and not blocking):

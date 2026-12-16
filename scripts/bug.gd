@@ -76,6 +76,10 @@ var _attack := 0.25
 var _updated := 0.0
 var _ramp_turret: AsterTurret
 var _past_outwork := false
+var _breached_outwork: AsterStructure
+var _cross_blocked := 0.0
+var _transit_return := PackedVector3Array()
+var _transit_index := 0
 var _landing_stun := 0.0
 var _airborne_corpse := false
 var _sight_left := 0.0
@@ -455,6 +459,8 @@ func _move(delta: float) -> void:
 				_approach_wall(delta)
 			&"cross":
 				_cross_wall(delta)
+			&"return_to_transit":
+				_return_to_transit(delta)
 			&"ledge":
 				_ledge(delta)
 			&"drop":
@@ -479,7 +485,8 @@ func _land_from_transport(delta: float) -> void:
 	_resume_ground_assault()
 
 func _resume_ground_assault() -> void:
-	state = &"front" if global_position.z >= AsterTerrain.FRONT_Z else &"inside"
+	state = &"front" if global_position.z >= AsterTerrain.FRONT_Z or global_position.y < _game.core.global_position.y - 0.5 else &"inside"
+	_past_outwork = state == &"inside" or global_position.z < AsterCanyonFortress.perimeter_depth(global_position.x) - 0.6
 	if global_position.y > AsterTerrain.surface_height(global_position.x, global_position.z) + 0.6:
 		var floor_hit := AsterArt.ray(get_world_3d(), global_position + Vector3.UP * 0.25, global_position + Vector3.DOWN * 0.28, AsterArt.SOLID)
 		if not floor_hit.is_empty():
@@ -490,7 +497,8 @@ func _resume_ground_assault() -> void:
 
 func _follow_entry(delta: float) -> void:
 	var goal := _entry[_entry_index]
-	if AsterArt.horizontal(global_position - goal).length_squared() < 0.13:
+	var arrival_squared := 0.13 if _entry_index < _confined_entry_points else 0.25
+	if AsterArt.horizontal(global_position - goal).length_squared() < arrival_squared:
 		_entry_index += 1
 		if _entry_index >= _entry.size():
 			state = &"front"
@@ -498,18 +506,15 @@ func _follow_entry(delta: float) -> void:
 	_walk(goal, delta)
 
 func _choose_wall(inner_only := false) -> AsterStructure:
-	if global_position.z <= AsterTerrain.OUTWORK_BREACH_Z:
-		_past_outwork = true
-	elif global_position.z >= AsterTerrain.OUTWORK_APPROACH_Z + .5:
-		_past_outwork = false
 	var best := INF
 	var chosen: AsterStructure
 	var outside_outworks := not inner_only and not _past_outwork
 	for section: AsterStructure in _game.walls:
-		if section.is_outwork != outside_outworks and not (outside_outworks and section.is_gate):
+		if section.is_outwork != outside_outworks:
 			continue
 		var cost := absf(section.global_position.x - global_position.x)
-		if kind == Kind.SUPER_TANK and section.is_gate and section.gate_open and section.hp > 0.0:
+		if is_tank() and section.is_gate and not section.blocking:
+			# The heavy shell cannot fit underneath the last beam of the freight ramp.
 			cost += 70.0
 		if section.blocking:
 			cost += 7.0 + 3.5 * section.hp / section.max_hp
@@ -523,29 +528,31 @@ func _seek_front(delta: float) -> void:
 	if not is_instance_valid(wall) or _updated <= 0.0:
 		_updated = 0.44
 		wall = _choose_wall()
+	if not is_instance_valid(wall):
+		_stop(delta)
+		return
 	var point := AsterArt.horizontal(global_position)
 	var depth := maxf(AsterTerrain.FRONT_APPROACH_Z - AsterTerrain.FRONT_Z, _wall_standoff())
 	var ready_line := _wall_point(depth + _formation_offset.y)
-	if point.distance_to(ready_line) < 0.38:
+	if point.distance_to(AsterArt.horizontal(ready_line)) < 0.38:
 		state = &"approach"
 		return
 	_walk(_wall_waypoint(ready_line), delta)
 
 func _wall_waypoint(goal: Vector3) -> Vector3:
 	var at := global_position
-	var forward_line := AsterTerrain.OUTWORK_APPROACH_Z + _formation_offset.y
-	if wall.is_gate and at.z >= AsterTerrain.OUTWORK_BACK and absf(at.x) > 1.14:
-		if at.z < forward_line - .24 and at.z >= AsterTerrain.OUTWORK_Z - .2:
-			return Vector3(at.x, at.y, forward_line)
+	if wall.is_gate and at.z >= wall.global_position.z - .20 and absf(at.x) > 1.14:
+		var outer_edge := maxf(wall.global_position.z + 1.30, _game.outer_gate.global_position.z + 1.55)
+		if at.z < outer_edge - .24:
+			return Vector3(at.x, at.y, outer_edge)
 		return Vector3(clampf(goal.x, -.85, .85), at.y, at.z)
-	if wall.is_outwork:
-		return AsterTerrain.front_waypoint(at, goal, _formation_offset.y, maxf(AsterTerrain.FLANK_PASS_Z, AsterTerrain.OUTWORK_APPROACH_Z))
-	return AsterTerrain.front_waypoint(at, goal, _formation_offset.y)
+	return goal
 
 func _wall_point(depth: float) -> Vector3:
-	var point := wall.global_position + wall.outward * depth + Vector3.RIGHT * _formation_offset.x
-	var edge := 1.13 if wall.is_gate else AsterTerrain.FLANK_PASS_X
-	point.x = clampf(point.x, -edge, edge)
+	var tangent := Vector3(wall.outward.z, 0, -wall.outward.x)
+	var point := wall.global_position + wall.outward * depth + tangent * _formation_offset.x
+	if wall.is_gate:
+		point.x = clampf(point.x, -1.13, 1.13)
 	return point
 
 func _approach_wall(delta: float) -> void:
@@ -554,7 +561,7 @@ func _approach_wall(delta: float) -> void:
 		if _updated <= 0.0:
 			_updated = 0.44
 			var entry := _choose_wall()
-			if not entry.blocking:
+			if is_instance_valid(entry) and not entry.blocking:
 				wall = entry
 				state = &"front"
 				return
@@ -566,6 +573,7 @@ func _approach_wall(delta: float) -> void:
 	if not wall.blocking:
 		if wall.hp > 0.0 and not wall.gate_open:
 			_hit(wall)
+		_cross_blocked = 0.0
 		state = &"cross"
 	else:
 		_turn(-wall.outward, delta)
@@ -573,9 +581,8 @@ func _approach_wall(delta: float) -> void:
 		_hit(wall)
 
 func _cross_wall(delta: float) -> void:
-	var inside := _wall_point(-AsterStructure.INSIDE_CLEARANCE)
-	if wall.is_outwork:
-		inside.z = AsterTerrain.MAIN_WALL_APPROACH
+	var breach_depth := 2.4 if wall.is_gate else AsterStructure.INSIDE_CLEARANCE
+	var inside := _wall_point(-breach_depth)
 	if wall.blocking and (global_position - wall.global_position).dot(wall.outward) > -0.45:
 		state = &"approach"
 		return
@@ -583,12 +590,57 @@ func _cross_wall(delta: float) -> void:
 		_past_outwork = true
 		state = &"approach" if wall.is_outwork else &"inside"
 		if wall.is_outwork:
-			wall = _choose_wall(true)
+			_breached_outwork = wall
+			wall = _game.gate if wall.is_gate and not is_tank() else _choose_wall(true)
+		elif not wall.is_gate and global_position.y < _game.core.global_position.y - .85:
+			_recover_from_terrace()
 		_updated = 0.0
 		return
 	if wall.hp > 0.0 and not wall.gate_open and not wall.blocking and global_position.distance_to(wall.global_position) < 1.2:
 		_hit(wall)
+	var remaining := AsterArt.horizontal(global_position - inside).length()
 	_walk(inside, delta)
+	if wall.is_gate:
+		return
+	if remaining - AsterArt.horizontal(global_position - inside).length() > .015:
+		_cross_blocked = 0.0
+	else:
+		_cross_blocked += delta
+		if _cross_blocked > .65:
+			_recover_from_terrace()
+
+func _recover_from_terrace() -> void:
+	if is_tank():
+		# Above the wing breach is an intact high retaining shelf. A tank
+		# cannot advance up it or through the low ceiling in the transit.
+		_past_outwork = false
+		_breached_outwork = null
+		state = &"front"
+		_updated = 0.0
+		return
+	var exit_point := global_position
+	if is_instance_valid(_breached_outwork) and not _breached_outwork.blocking:
+		exit_point = _breached_outwork.global_position + _breached_outwork.outward * 2.45
+	else:
+		exit_point.z = maxf(exit_point.z, AsterCanyonFortress.perimeter_depth(exit_point.x) + 2.5)
+	var approach := maxf(28.0, exit_point.z + 1.65)
+	_transit_return = PackedVector3Array([exit_point, Vector3(exit_point.x, 0, approach),
+		Vector3(0, 0, approach), _game.outer_gate.global_position + Vector3.BACK * 2.15])
+	_transit_index = 0
+	state = &"return_to_transit"
+
+func _return_to_transit(delta: float) -> void:
+	var point := _transit_return[_transit_index]
+	if AsterArt.horizontal(global_position - point).length_squared() > .13:
+		_walk(point, delta)
+		return
+	_transit_index += 1
+	if _transit_index < _transit_return.size():
+		return
+	_past_outwork = false
+	wall = _game.outer_gate
+	state = &"approach"
+	_updated = .44
 
 func _ledge(delta: float) -> void:
 	var turret: AsterTurret = wall.support
@@ -596,16 +648,20 @@ func _ledge(delta: float) -> void:
 		_turn(-wall.outward, delta)
 		_hit(turret)
 		return
-	var inside := _wall_point(-AsterStructure.INSIDE_CLEARANCE) + Vector3.UP * global_position.y
-	if wall.is_outwork:
-		inside.z = AsterTerrain.MAIN_WALL_APPROACH
+	var inside := wall.global_position - wall.outward * AsterStructure.INSIDE_CLEARANCE
+	inside.y = global_position.y
 	global_position = global_position.move_toward(inside, _speed * _leg_speed_factor() * delta)
 	if global_position.distance_to(inside) < 0.10:
 		state = &"drop"
 
 func _drop(delta: float) -> void:
-	global_position.y = move_toward(global_position.y, 0.035, delta * 6.2)
-	if global_position.y <= 0.04:
+	var floor_y := AsterTerrain.surface_height(global_position.x, global_position.z)
+	var ground := AsterArt.ray(get_world_3d(), global_position + Vector3.UP * .12,
+		global_position + Vector3.DOWN * 8.0, AsterArt.SOLID)
+	if not ground.is_empty() and AsterArt.hit_target(ground.collider) != wall:
+		floor_y = (ground.position as Vector3).y
+	global_position.y = move_toward(global_position.y, floor_y + .035, delta * 6.2)
+	if global_position.y <= floor_y + .04:
 		if (global_position - wall.global_position).dot(wall.outward) < 0.0:
 			state = &"front" if wall.is_outwork else &"inside"
 			_updated = 0.0
@@ -613,10 +669,16 @@ func _drop(delta: float) -> void:
 			state = &"approach"
 
 func _attack_core(delta: float) -> void:
+	if wall == _game.gate and global_position.y < _game.core.global_position.y - .30:
+		var ramp_top := AsterRedCanyon.authored(Vector3(-8.0, 13.50, -7.80))
+		ramp_top.x = clampf(global_position.x, -.50, .50)
+		_walk(ramp_top, delta)
+		return
 	if _find_nearby_platform():
 		return
 	var core: AsterStructure = _game.core
-	var face := core.global_position + Vector3(clampf(global_position.x - core.global_position.x, -1.8, 1.8), 0, AsterStructure.CORE_HALF.z)
+	var face := core.closest_point(global_position + Vector3.UP * .70)
+	face.y = core.global_position.y
 	var direction := AsterArt.horizontal(face - global_position)
 	if direction.length() <= _melee_reach():
 		_turn(direction, delta)
@@ -729,7 +791,9 @@ func _hit(target_node: Node) -> void:
 		target_node.damage(power, _balance.melee_penetration)
 		var contact := hit_point() - global_basis.z * 0.67
 		var section := target_node as AsterStructure
-		if section != null and not section.is_core:
+		if section != null and not section.authored_section.is_empty():
+			contact = section.closest_point(contact)
+		elif section != null and not section.is_core:
 			var local_contact := section.to_local(contact)
 			var outside := section.to_local(global_position).z >= AsterStructure.WALL_CENTER
 			local_contact.x = clampf(local_contact.x, -AsterStructure.WALL_LENGTH * 0.5, AsterStructure.WALL_LENGTH * 0.5)
@@ -793,7 +857,7 @@ func _replan_around_rock(goal: Vector3, direction: Vector3) -> void:
 			continue
 		var normal := contact.get_normal()
 		var is_rock := (body.collision_layer & AsterArt.SPAWN_SCREEN) != 0 or body.has_meta(&"assault_rock")
-		var steep_slope := body.name == &"CanyonWalkableSurface" and normal.y < 0.71
+		var steep_slope: bool = body.get_meta(AsterArt.FOOTSTEP_SURFACE, &"") == &"sand" and normal.y < 0.71
 		if not is_rock and not steep_slope:
 			continue
 		normal = AsterArt.horizontal(normal).normalized()

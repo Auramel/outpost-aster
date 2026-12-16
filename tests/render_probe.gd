@@ -44,8 +44,13 @@ func _measure() -> void:
 		game.balance.active_limit = clampi(requested, 1, AsterAssault.GROUND_CAP)
 	var max_all := "--all-turret-upgrades" in arguments
 	if max_all or "--max-turrets" in arguments:
-		game.balance.initial_turrets = PackedInt32Array([6, 3, 6, 6])
+		game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
 	root.add_child(game)
+	if "--barrage" in arguments:
+		for site: AsterTurretSite in game.turret_sites:
+			if site.type == AsterTurretTuning.Type.DREADNOUGHT:
+				site.begin()
+				site.repair(game.balance.construction_work[site.type])
 	if max_all or "--max-turrets" in arguments:
 		var families: Array = game.turret_tunings if max_all else [game.turret_tuning]
 		for tuning: AsterTurretTuning in families:
@@ -98,7 +103,7 @@ func _measure() -> void:
 	player.rotation.y = PI + 0.25
 	player.eye.rotation.x = -0.19
 	if "--command-room" in arguments:
-		player.global_position = Vector3(0, AsterCommandLift.FLOOR_Y + .06, -11.38)
+		player.global_position = AsterCommandLift.CENTER + Vector3(0, .06, 2.9)
 		player.rotation.y = PI
 		player.eye.rotation.x = -.028
 	var count_by_kind := PackedInt32Array()
@@ -146,11 +151,6 @@ func _measure() -> void:
 	if "--no-capture" not in arguments:
 		await _capture("aster-combat")
 	await create_timer(1.0).timeout
-	if "--barrage" in arguments:
-		if not game.barrage.start(game.balance.barrage_price):
-			printerr("ASTER RENDER artillery activation failed")
-			quit(1)
-			return
 	if "--storm" in arguments:
 		game.daylight._storm_wait = 0.0
 		await create_timer(5.6).timeout
@@ -214,8 +214,9 @@ func _print_metrics(counts: Vector3, times: PackedFloat64Array, total: float) ->
 	var slow_time := 0.0
 	for index in range(times.size() - slow_count, times.size()):
 		slow_time += times[index]
-	print("ASTER METRICS avg_ms=%.3f | low_1pct_fps=%.2f | draw_calls=%.1f | primitives=%.0f | objects=%.1f" % [
-		total * 1000.0 / times.size(), 1000.0 * slow_count / slow_time, counts.x, counts.y, counts.z])
+	var median := (times[floori((times.size() - 1) * .5)] + times[floori(times.size() * .5)]) * .5
+	print("ASTER METRICS avg_ms=%.3f | median_ms=%.3f | low_1pct_fps=%.2f | draw_calls=%.1f | primitives=%.0f | objects=%.1f" % [
+		total * 1000.0 / times.size(), median, 1000.0 * slow_count / slow_time, counts.x, counts.y, counts.z])
 	print("ASTER MEMORY static_mib=%.1f | renderer_mib=%.1f | texture_mib=%.1f | buffer_mib=%.1f" % [
 		Performance.get_monitor(Performance.MEMORY_STATIC) / MIB,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / MIB,

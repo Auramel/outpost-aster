@@ -3,7 +3,7 @@ extends GridContainer
 
 signal order_placed
 
-const TYPE_COUNT := AsterTurretTuning.Type.DREADNOUGHT
+const TYPE_COUNT := AsterTurretTuning.Type.DREADNOUGHT + 1
 
 var _game: Node
 var _sites_by_family: Array[Array] = []
@@ -76,6 +76,8 @@ func _next_open_site(kind: int, after: AsterTurretSite) -> AsterTurretSite:
 	return null
 
 static func site_status(site: AsterTurretSite) -> String:
+	if is_instance_valid(site.dreadnought):
+		return "Построена"
 	if is_instance_valid(site.turret):
 		if site.turret.rebuilding:
 			return "Восстанавливается" if site.turret.hp > 0.0 else "Разрушена"

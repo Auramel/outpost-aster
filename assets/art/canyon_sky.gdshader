@@ -7,6 +7,7 @@ uniform sampler2D moon_albedo : source_color, filter_linear_mipmap, repeat_enabl
 uniform vec3 moonward = vec3(0.0, 0.4, 0.9165);
 uniform float moonlight = 0.0;
 uniform float dust_storm = 0.0;
+uniform float darkness = 0.0;
 
 uniform float moon_radius = 0.054;
 
@@ -22,11 +23,15 @@ void sky() {
 	float altitude = max(EYEDIR.y, 0.0);
 	float horizon = exp(-9.0 * altitude);
 	float moon_angle = max(dot(EYEDIR, moonward), 0.0);
-	vec3 sky_color = sample_color * mix(vec3(0.003, 0.005, 0.009), vec3(0.023, 0.037, 0.071), moonlight);
-	sky_color += mix(vec3(0.001, 0.002, 0.005), vec3(0.004, 0.008, 0.018), moonlight);
-	sky_color += vec3(0.003, 0.006, 0.014) * horizon * (0.25 + 0.75 * moonlight);
-	if (!AT_CUBEMAP_PASS) {
-		float star_visibility = smoothstep(0.05, 0.35, altitude) * mix(1.0, 0.47, moonlight);
+	vec3 sky_color = sample_color * mix(vec3(0.001, 0.002, 0.005), vec3(0.023, 0.037, 0.071), moonlight);
+	sky_color += mix(vec3(0.00035, 0.0007, 0.002), vec3(0.004, 0.008, 0.018), moonlight);
+	sky_color += vec3(0.003, 0.006, 0.014) * horizon * mix(0.65, 1.0, moonlight);
+	float sky_fill = mix(1.0, 0.15, darkness);
+	sky_color *= sky_fill;
+	if (AT_CUBEMAP_PASS) {
+		sky_color += vec3(0.004, 0.008, 0.016) * altitude * (1.0 - moonlight) * sky_fill;
+	} else {
+		float star_visibility = smoothstep(0.05, 0.35, altitude) * mix(1.0, 0.47, moonlight) * mix(1.0, 0.45, darkness);
 		sky_color += vec3(0.65, 0.76, 1.0) * stars(EYEDIR) * star_visibility;
 	}
 	sky_color += vec3(0.35, 0.52, 0.85) * moonlight * (pow(moon_angle, 56.0) * 0.025 + pow(moon_angle, 320.0) * 0.13);
@@ -45,7 +50,7 @@ void sky() {
 	}
 	// Scattering is denser across the canyon floor and thins toward the zenith.
 	float low_dust = 1.0 - smoothstep(0.06, 0.45, altitude);
-	vec3 dust = canyon_dust(altitude, moonlight);
+	vec3 dust = canyon_dust(altitude, moonlight) * mix(1.0, 0.34, darkness);
 	float dusty_air = (0.88 + 0.12 * low_dust) * dust_storm;
 	COLOR = mix(sky_color, dust, dusty_air);
 }

@@ -49,7 +49,7 @@ func _fresh() -> void:
 		game.free()
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
-	game.balance.initial_turrets = PackedInt32Array([6, 1, 2, 6])
+	game.balance.initial_turrets = PackedInt32Array([6, 1, 2, 4])
 	game.balance.engineer_initial_count = 0
 	root.add_child(game)
 	game.assault.set_physics_process(false)
@@ -260,12 +260,15 @@ func _tank_caves() -> void:
 	var tanks: Array[AsterSpecialBug] = []
 	for route in assault._cave_routes:
 		var tank := _spawn(Kinds.TANK, route[0]) as AsterSpecialBug
-		tank.set_entry_path(route.slice(1))
+		tank.set_entry_path(route.slice(1), route.size() - AsterAssault.OPEN_ROUTE_POINTS - 1)
 		tanks.append(tank)
-	await _frames(3600)
+	await _frames(1350)
 	var exited := 0
 	for tank in tanks:
-		if is_instance_valid(tank) and tank.global_position.z < 84.0 and not tank._tank_in_cave:
+		var capsule := tank._tank_body.shape as CapsuleShape3D
+		if tank.global_position.z < tank._tank_cave_exit_z and not tank._tank_in_cave \
+				and is_equal_approx(capsule.radius, AsterSpecialBug.TANK_RADIUS) \
+				and is_equal_approx(capsule.height, AsterSpecialBug.TANK_LENGTH):
 			exited += 1
 	_expect(exited == 12, "Tanks use all twelve cave exits and recover their full hitboxes outside")
 
@@ -354,24 +357,28 @@ func _transporter() -> void:
 		if passenger.state == &"transport_fall":
 			break
 		await physics_frame
-	_expect(passenger.state == &"transport_fall" and passenger.global_position.z < AsterTerrain.FRONT_Z - 4.0,
+	var court_floor := AsterRedCanyon.authored(Vector3(0.0, 13.5, 0.0)).y
+	var dropped_at := passenger.global_position
+	var landing := AsterArt.ray(passenger.get_world_3d(), dropped_at, dropped_at + Vector3.DOWN * 8.0, AsterArt.SOLID)
+	_expect(passenger.state == &"transport_fall" and passenger.transport == null
+		and dropped_at.z < 0.0 and not landing.is_empty() and absf(landing.position.y - court_floor) < .16,
 		"a successful delivery releases the same passenger over the courtyard")
 
 func _ram() -> void:
 	game.player.alive = false
-	var door: AsterStructure = game.gate
+	var door: AsterStructure = game.outer_gate
 	door.toggle_gate()
 	await _frames(72)
 	door.hp = 70.0
-	var next: AsterStructure = game.turrets[5].wall
+	var next: AsterStructure = game.gate
 	var before := next.hp
-	var warrior := _spawn(Kinds.RAM, Vector3(0.85, 0.045, 16.5))
+	var warrior := _spawn(Kinds.RAM, Vector3(0.85, AsterTerrain.surface_height(0.85, 18.2) + .05, 18.2))
 	for frame in range(720):
 		if door.hp <= 0.0 and next.hp < before:
 			break
 		await physics_frame
 	_expect(door.hp == 0.0, "the Ram charges and destroys an open gate")
-	_expect(next.hp < before and warrior.hp > 0.0, "the Ram changes to the next nearest intact building")
+	_expect(next.hp < before and warrior.hp > 0.0, "the Ram retargets the closed inner pair after breaking the outer pair")
 
 func _shooter() -> void:
 	game.player.global_position = Vector3(0, 0.08, 29)
@@ -392,17 +399,18 @@ func _shooter() -> void:
 	_expect(game.player.hp < before, "the Shooter still attacks at close range using the normal ground beetle behavior")
 
 func _catapult() -> void:
+	var target: AsterStructure = game.outer_gate
 	for section: AsterStructure in game.walls:
-		if section.is_outwork:
+		if section != target:
 			section.damage(section.hp, INF)
-	game.gate.support.destroy()
+	for turret: AsterTurret in game.turrets:
+		turret.destroy()
 	await _frames(3)
-	var catapult := _spawn(Kinds.CATAPULT, Vector3(0.2, 0.05, 34))
-	var target: AsterStructure = game.gate
+	var catapult := _spawn(Kinds.CATAPULT, target.global_position + Vector3(0.2, 0.05, 18.0))
 	var starting := target.hp
-	var wound := _spawn(Kinds.GROUND, Vector3(0.6, 0.05, 14.25))
+	var wound := _spawn(Kinds.GROUND, target.global_position + Vector3(0.65, 0.02, 1.20))
 	wound.set_physics_process(false)
-	game.player.global_position = Vector3(-0.72, 0.08, 14.40)
+	game.player.global_position = target.global_position + Vector3(-.72, .03, 1.15)
 	for frame in range(930):
 		if target.hp < starting and wound.hp < wound.max_hp:
 			break

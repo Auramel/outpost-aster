@@ -115,9 +115,13 @@ func _draw() -> void:
 	for outline in _static_outlines:
 		_draw_bounds(outline, plot, FOOTPRINT, AsterUI.MUTED)
 	for wall: AsterStructure in game.walls:
-		var depth := AsterStructure.WALL_DEPTH if not wall.is_gate else AsterStructure.GATE_PANEL_DEPTH
-		var point := _horizontal(wall.global_position) + Vector2(0, 0 if wall.is_gate else AsterStructure.WALL_CENTER)
-		var bounds := Rect2(point - Vector2(AsterStructure.WALL_LENGTH, depth) * 0.5, Vector2(AsterStructure.WALL_LENGTH, depth))
+		var bounds: Rect2
+		if wall.is_gate:
+			var size_m := Vector2(wall._gate_leaf_width * 2.0, wall._gate_leaf_depth)
+			bounds = Rect2(_horizontal(wall.global_position) - size_m * .5, size_m)
+		else:
+			var footprint := wall.global_transform * wall.authored_bounds
+			bounds = Rect2(_horizontal(footprint.position), _horizontal(footprint.size))
 		_draw_bounds(bounds, plot, FOOTPRINT, BASE if wall.blocking else CONTACT)
 	var scale := pixels_per_metre()
 	var bar := plot.position.max(Vector2(0, 0)) + Vector2(16, 29)
@@ -141,15 +145,13 @@ func _draw_bounds(bounds: Rect2, plot: Rect2, fill: Color, edge: Color) -> void:
 	draw_rect(rectangle, edge, false, 1.0)
 
 func _build_outlines() -> void:
-	for path in ["FortressBuildings", "FieldHospital", "Supply"]:
-		var part: Node3D = game.get_node_or_null(path)
-		if part == null:
-			continue
-		for child in part.get_children():
-			if child is MeshInstance3D:
-				var outline: AABB = child.global_transform * child.get_aabb()
-				if outline.size.x > 0.45 and outline.size.z > 0.45:
-					_static_outlines.append(Rect2(_horizontal(outline.position), _horizontal(outline.size)))
+	var fortress := game.get_node_or_null("RedCanyonFortress")
+	if fortress != null:
+		for part_name in ["R5/R5Depot_Room", "Clinic • Ward lining", "CargoPad", "FlightDeck", "Spire_West", "Spire_Rear"]:
+			var part := fortress.get_node_or_null(NodePath(part_name)) as MeshInstance3D
+			if part != null:
+				var outline := part.global_transform * part.get_aabb()
+				_static_outlines.append(Rect2(_horizontal(outline.position), _horizontal(outline.size)))
 	var room := AsterCommandLift.INTERIOR
 	_static_outlines.append(Rect2(_horizontal(room.position), _horizontal(room.size)))
 	var at := _horizontal(game.core.global_position)
@@ -159,6 +161,8 @@ func _build_outlines() -> void:
 func _draw_units(plot: Rect2) -> void:
 	for mount: AsterTurret in game.turrets:
 		_draw_turret(mount.global_position, mount.tuning.type + 1, CONTACT if mount.rebuilding else BASE, plot)
+	for site: AsterTurretSite in game.active_sites:
+		_draw_turret(site.global_position, site.type + 1, DESIGNATION, plot)
 	for gun: AsterDreadnought in game.dreadnoughts:
 		_draw_turret(gun.global_position, 5, BASE, plot)
 	for bug in contacts:

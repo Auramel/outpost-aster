@@ -5,6 +5,11 @@ const TRAIL_LIMIT := 32
 const COMBAT_LIMIT := 56
 const PUFF_LIMIT := 72
 const DUST_SIZE := 64
+const STORM_WIND := Vector3(12.5, 0.05, -2.2)
+const SKY_CLEARANCE := 48.0
+const SPREAD_START := 0.57
+const SPREAD_END := 2.19
+const STORM_HEIGHT := 1.55
 
 static var _texture: ImageTexture
 var quality := AsterGraphics.Quality.ULTRA
@@ -22,6 +27,20 @@ var _march_cursor := 0
 var _march_delay := 0.0
 var _rng := RandomNumberGenerator.new()
 var _wind := Vector3(0.50, 0.0, -0.29)
+var _daylight: AsterDaylight
+var _cover_box := BoxShape3D.new()
+var _cover_query := PhysicsShapeQueryParameters3D.new()
+
+func setup(daylight: AsterDaylight, ground: Node3D) -> void:
+	_daylight = daylight
+	_cover_query.shape = _cover_box
+	_cover_query.collision_mask = AsterArt.SOLID | AsterArt.ACCESS | AsterArt.TURRET_FIRE_COVER
+	# Wind can skim the sand. Keep all other solids, including glazing,
+	# overhangs, doors and the actual destructible wall sections.
+	var sand: Array[RID] = []
+	for body: StaticBody3D in ground.find_children("*", "StaticBody3D", true, false):
+		sand.append(body.get_rid())
+	_cover_query.exclude = sand
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -68,16 +87,51 @@ func march(delta: float, enemies: Array, eye: Vector3) -> void:
 				var drift := wake + Vector3(_rng.randf_range(-0.40, 0.40), 0.28, 0.0)
 				_emit(place + drift, _rng.randf_range(0.68, 1.05), 0.29, _rng.randf_range(0.89, 1.58))
 
-func storm(delta: float, eye: Vector3, strength: float) -> void:
-	if strength <= 0.01 or _sprites.is_empty():
+func _covered(bounds: AABB) -> bool:
+	_cover_box.size = bounds.size + Vector3.UP * SKY_CLEARANCE
+	_cover_query.transform = Transform3D(Basis.IDENTITY, bounds.position + _cover_box.size * .5)
+	return not get_world_3d().direct_space_state.intersect_shape(_cover_query, 1).is_empty()
+
+func _storm_path_clear(point: Vector3, radius: float, duration: float) -> bool:
+	# Bound the entire expanding billboard, even if the player turns or
+	# enters a shelter while this puff is alive. Include its vertical drift.
+	var extent := .5 * radius * Vector2(SPREAD_END, STORM_HEIGHT).length()
+	var path := AABB(point, Vector3.ZERO).expand(point + STORM_WIND * duration)
+	path.size.y += .30 * duration
+	return not _covered(path.grow(extent))
+
+func storm(delta: float, camera: Camera3D) -> void:
+	if _daylight.storm_strength <= 0.01:
+		_daylight.sheltered = false
+		_storm_delay = 0.0
 		return
 	_storm_delay -= delta
 	if _storm_delay > 0.0:
 		return
 	_storm_delay = .24 if quality == AsterGraphics.Quality.LOW else .15 if quality == AsterGraphics.Quality.MEDIUM else .10
-	var point := eye + Vector3(_rng.randf_range(-10.0, 1.0), _rng.randf_range(-4.0, 1.8), _rng.randf_range(-12.0, 12.0))
-	_place(_storm_cursor, point, _rng.randf_range(3.3, 7.7), strength * 0.16, _rng.randf_range(1.0, 1.45), Color("#d9a777"))
-	_storm_cursor = COMBAT_LIMIT + (_storm_cursor + 1 - COMBAT_LIMIT) % (PUFF_LIMIT - COMBAT_LIMIT)
+	var eye := camera.global_position
+	_daylight.sheltered = _covered(AABB(eye - Vector3(.38, 0, .38), Vector3(.76, .1, .76)))
+	if _sprites.is_empty():
+		return
+	var forward := AsterArt.horizontal(-camera.global_basis.z).normalized()
+	for attempt in range(5):
+		var radius := _rng.randf_range(3.3, 7.7)
+		var duration := _rng.randf_range(1.0, 1.45)
+		var point := eye + Vector3(_rng.randf_range(-10.0, 1.0), _rng.randf_range(-4.0, 1.8), _rng.randf_range(-12.0, 12.0))
+		if not _daylight.sheltered and attempt >= 2:
+			# Short gusts fit the gaps between buildings in an open courtyard.
+			radius = _rng.randf_range(.55, 1.1)
+			duration = _rng.randf_range(.23, .36)
+			point = eye - STORM_WIND * duration * .5 + forward * _rng.randf_range(.7, 2.5)
+			point += Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(.15, 1.35), _rng.randf_range(-3.0, 3.0))
+		elif _daylight.sheltered or attempt > 0:
+			# From a window or doorway the visible dust belongs beyond the opening.
+			point += forward * _rng.randf_range(13.0, 29.0)
+		if not _storm_path_clear(point, radius, duration):
+			continue
+		_place(_storm_cursor, point, radius, _daylight.storm_strength * .16, duration, Color("#d9a777"))
+		_storm_cursor = COMBAT_LIMIT + (_storm_cursor + 1 - COMBAT_LIMIT) % (PUFF_LIMIT - COMBAT_LIMIT)
+		break
 
 func impact(point: Vector3) -> void:
 	if _impact_delay == 0.0 and point.z > AsterTerrain.FRONT_Z - 0.5 and point.y < 2.15 and point.y > -0.24:
@@ -108,7 +162,9 @@ func _place(index: int, point: Vector3, size: float, opacity: float, duration: f
 	var puff := _sprites[index]
 	puff.global_position = point
 	puff.scale = Vector3.ONE * size
-	puff.modulate = Color(color, 0.0)
+	# Sprite3D is unshaded. Dust without moonlight must not glow in the dark.
+	var tint := Color("#50627c").lerp(Color.WHITE, _daylight.moonlight)
+	puff.modulate = Color(color * tint, 0.0)
 	_age[index] = 0.0
 	_duration[index] = duration
 	_radius[index] = size
@@ -125,10 +181,10 @@ func _process(delta: float) -> void:
 		if life >= 1.0:
 			puff.hide()
 			continue
-		var wind := Vector3(12.5, 0.05, -2.2) if index >= COMBAT_LIMIT else _wind
+		var wind := STORM_WIND if index >= COMBAT_LIMIT else _wind
 		puff.position += (wind + Vector3.UP * (0.44 - 0.22 * life)) * delta
-		var spread := 0.57 + 1.62 * life
-		var lift := 0.55 + life if index >= TRAIL_LIMIT else 0.58 + 0.48 * life
+		var spread := lerpf(SPREAD_START, SPREAD_END, life)
+		var lift := lerpf(.55, STORM_HEIGHT, life) if index >= TRAIL_LIMIT else 0.58 + 0.48 * life
 		puff.scale = Vector3(spread, lift * (0.30 if index >= COMBAT_LIMIT else 1.0), spread) * _radius[index]
 		puff.modulate.a = smoothstep(0.0, 0.14, life) * (1.0 - life) * _opacity[index]
 
