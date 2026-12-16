@@ -14,7 +14,10 @@ var args := OS.get_cmdline_user_args()
 var key := int(args[args.find("--seed")+1]) if "--seed" in args else 723
 var failed := false
 
+var focus_losses := 0
+
 func _initialize() -> void:
+	root.focus_exited.connect(func(): focus_losses += 1)
 	_run.call_deferred()
 
 func _run() -> void:
@@ -53,12 +56,16 @@ func _run() -> void:
 	game.player.rotation.y = PI+.028
 	game.player.eye.rotation.x = .015
 	paused = true
+	if not root.has_focus():
+		root.grab_focus()
 	for frame in 30:
 		await RenderingServer.frame_post_draw
 	var mounts := [0,0,0,0]
 	for turret: AsterTurret in game.turrets:
 		mounts[turret.tuning.type] += 1
-	print("SIEGE TIMING setup ",JSON.stringify({"size":root.get_texture().get_size(),"seed":key,"mounts":mounts,
+	print("SIEGE TIMING setup ",JSON.stringify({"size":root.get_texture().get_size(),
+		"buffers":game.daylight.render_sample.last,"screen":AsterDisplay.screen_pixels(AsterDisplay.screen_id(root)),
+		"mode":root.mode,"window":root.size,"arch":Engine.get_architecture_name(),"seed":key,"mounts":mounts,
 		"vsync":DisplayServer.window_get_vsync_mode(),"max_fps":Engine.max_fps,"scale":root.scaling_3d_scale}))
 	if mounts != [2,0,1,0] or assault.elapsed != 0. or not assault.enemies.is_empty() or Vector2i(root.get_texture().get_size()) != SIZE:
 		printerr("Expected the starting garrison, empty field and native viewport")
@@ -89,6 +96,10 @@ func _advance() -> void:
 	Engine.physics_ticks_per_second = HZ
 	Engine.max_physics_steps_per_frame = limit
 	RenderingServer.render_loop_enabled = true
+	# Restore the full-screen test window before the four discarded seconds.
+	# A subsequent focus loss still invalidates the entire measured window.
+	if not root.has_focus():
+		root.grab_focus()
 	var drift := (assault.elapsed-start)*HZ - (Engine.get_physics_frames()-tick)
 	print("SIEGE TIMING gap ",JSON.stringify({"start":start,"end":assault.elapsed,"tick_error":drift}))
 	if absf(drift) > .01 or game.lost:
@@ -98,6 +109,8 @@ func _advance() -> void:
 		await RenderingServer.frame_post_draw
 
 func _window(label: String, until: float) -> void:
+	focus_losses = 0
+	var focused := root.has_focus()
 	var start := assault.elapsed
 	var intervals := PackedFloat64Array()
 	var rows := []
@@ -163,6 +176,7 @@ func _window(label: String, until: float) -> void:
 	print("SIEGE TIMING ",label," ",JSON.stringify({"start":start,"end":assault.elapsed,"seconds":seconds,"frames":n,
 		"fps":n/seconds,"p95_ms":intervals[ceili(.95*n)-1],"p99_ms":intervals[ceili(.99*n)-1],
 		"max_ms":slowest,"max_at":slowest_at,"over_50":slow,"over_100":stalls,"max_ground":peak_ground,
-		"max_gain":burst,"gain_frame_max_ms":burst_ms,"max_band":peak_band,"max_group":peak_group,"failed":failed}))
+		"max_gain":burst,"gain_frame_max_ms":burst_ms,"max_band":peak_band,"max_group":peak_group,"failed":failed,
+		"focused":focused and root.has_focus() and focus_losses == 0,"buffers":game.daylight.render_sample.last}))
 	# clock ms, frame us, physics steps, ground, air, ground in band, raw 20 m group.
 	print("SIEGE FRAMES ",label," ",JSON.stringify(rows))

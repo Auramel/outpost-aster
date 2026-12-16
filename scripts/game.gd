@@ -58,6 +58,8 @@ func _ready() -> void:
 		if installed:
 			AsterTurretMeshes.request_service(kind)
 	_build_map()
+	# Overlap the two opening families with the remaining match setup.
+	var opening_surfaces := AsterBug.OpeningSurfaces.new()
 	_previous_occlusion = get_viewport().use_occlusion_culling
 	if DisplayServer.get_name() != "headless":
 		var occluder := OccluderInstance3D.new()
@@ -117,6 +119,7 @@ func _ready() -> void:
 	hud = AsterHUD.new()
 	hud.game = self
 	interface.add_child(hud)
+	opening_surfaces.finish()
 	if not automated and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_window().focus_exited.connect(_window_blurred)

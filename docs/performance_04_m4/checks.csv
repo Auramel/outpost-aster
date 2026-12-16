@@ -1,0 +1,13 @@
+build,test,mode_or_width,count,result
+A,siege_groups,headless,14,ASTER SIEGE GROUPS failures=0
+A,hit_contacts,1920,25,ASTER SPLASH T4 rounds=1 primary=57.252484447376 secondary=51.0022006231596 / ASTER SPLASH T5 rounds=2 primary=156.0 secondary=156.0 / ASTER CONTACTS shots=25 baseline=false differences={  } failures=0
+A,hit_contacts,3440,25,ASTER SPLASH T4 rounds=1 primary=57.252484447376 secondary=51.0022006231596 / ASTER SPLASH T5 rounds=2 primary=156.0 secondary=156.0 / ASTER CONTACTS shots=25 baseline=false differences={  } failures=0
+A,hit_silhouette,headless,155,155/155 identical A/B binaries
+B,siege_groups,headless,14,ASTER SIEGE GROUPS failures=0
+B,hit_contacts,1920,25,ASTER SPLASH T4 rounds=1 primary=57.252484447376 secondary=51.0022006231596 / ASTER SPLASH T5 rounds=2 primary=156.0 secondary=156.0 / ASTER CONTACTS shots=25 baseline=false differences={  } failures=0
+B,hit_contacts,3440,25,ASTER SPLASH T4 rounds=1 primary=57.252484447376 secondary=51.0022006231596 / ASTER SPLASH T5 rounds=2 primary=156.0 secondary=156.0 / ASTER CONTACTS shots=25 baseline=false differences={  } failures=0
+B,hit_silhouette,headless,155,155/155 identical A/B binaries
+B source,smoke,headless,613,ASTER CHECKS 613/613 / 6 dummy material errors / WARNING: 5 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+A,smoke,headless,613,ASTER CHECKS 613/613 / 6 dummy material errors / WARNING: 5 ObjectDB instances were leaked at exit (run with `--verbose` for details). / Resource still in use: res://assets/audio/audio-03/Environment/canyon_loop.wav (AudioStreamWAV)
+B,smoke,headless,613,ASTER CHECKS 613/613 / 6 dummy material errors / WARNING: 5 ObjectDB instances were leaked at exit (run with `--verbose` for details). / Resource still in use: res://assets/audio/audio-03/Environment/canyon_loop.wav (AudioStreamWAV)
+B macOS,interactive,native,,"main_menu / outpost / ground,flyer / HUD 10 of 120 at 18 s / exit 0 / 213 RefCounted at exit"

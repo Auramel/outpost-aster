@@ -35,6 +35,7 @@ def stats(path):
     scale = int(flags[flags.index("--render-scale")+1])
     mode = int(flags[flags.index("--upscale")+1]) if "--upscale" in flags else 0
     valid = (record["seed"]==723 and record["seconds"]>=seconds and record["display"]=="(3440, 1440)"
+        and record.get("focused", True)
         and buffers["viewport"]==record["display"] and not record["vsync"] and not record["max_fps"]
         and not record["lost"] and buffers["internal"]==str((3440*scale//100,1440*scale//100))
         and buffers["upscale"]==mode and buffers["aa"]==(7 if mode in [3,5] else 6))

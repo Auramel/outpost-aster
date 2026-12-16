@@ -1,0 +1,17 @@
+Opening trajectories [{"cave":5,"eta":151.622794437408,"tick":38,"x":5.66666698455811},{"cave":4,"eta":152.910911719004,"tick":45,"x":-12.0},{"cave":6,"eta":154.970674578349,"tick":52,"x":8.0},{"cave":5,"eta":153.872794437408,"tick":173,"x":5.66666698455811},{"cave":4,"eta":155.160911719004,"tick":180,"x":-12.0},{"cave":9,"eta":173.650333976746,"tick":1106,"x":42.0},{"cave":8,"eta":172.887056859334,"tick":1113,"x":22.3333339691162},{"cave":7,"eta":172.517692534129,"tick":1120,"x":19.6666660308838},{"cave":9,"eta":175.900333976746,"tick":1241,"x":42.0},{"cave":7,"eta":174.105236879985,"tick":1248,"x":21.75}]
+Opening ground=10 groups=2 fronts=[0, 1]
+PASS opening launches are screened at authored exits
+PASS multiple coherent opening groups approach different sectors
+PASS all twelve exits blocked during the dark night and storm
+PASS one open exit suffices for ground reinforcement during the storm
+PASS the light night resumes without releasing an entire air quota
+PASS late siege fills 80 ground and 40 air slots
+PASS both quotas recover after simultaneous mass losses
+PASS late launches use every authored cave
+PASS a full clear leaves a two-second pause before the first replacements
+PASS a transported passenger occupies exactly one ground slot
+PASS grounding drops the passenger and retains the air slot
+PASS a small limit enforces three ground slots and one downed flyer
+PASS vacant air slots remain empty throughout the storm
+PASS air replacements resume after the storm
+ASTER SIEGE GROUPS failures=0

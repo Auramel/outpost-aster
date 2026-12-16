@@ -136,8 +136,20 @@ def label_triangles(terms, actual_positions):
 def partition(source_path, source_folder, destination):
     source, source_data = read_glb(source_path)
     ownership = recover_source_triangles(source_folder)
+    def classify(name, material, positions):
+        terms = ownership.pop((name, material))
+        if {part for _, part in terms} == {0}:
+            return np.zeros(len(positions), np.int8)
+        return label_triangles(terms, positions)
+
+    repack(source, source_data, destination, PARTS, classify, 176488)
+    assert not ownership
+
+
+def repack(source, source_data, destination, parts, classify, expected):
+    """Regroup source triangles by visibility, keeping vertex attributes and images."""
     output = dict(source)
-    output["nodes"] = [{"name": "Aster_02", "children": [1, 2, 3]}]
+    output["nodes"] = [{"name": source["nodes"][0]["name"], "children": list(range(1, len(parts) + 1))}]
     output["meshes"] = []
     output["accessors"] = []
     output["bufferViews"] = []
@@ -191,21 +203,15 @@ def partition(source_path, source_folder, destination):
             original_attributes = {name: unpack_accessor(index) for name, index in primitive["attributes"].items()}
             assert tuple(original_attributes) == tuple(ATTRIBUTES)
             original_triangles = unpack_accessor(primitive["indices"]).reshape(-1, 3)
-            terms = ownership.pop((mesh["name"], material))
-            if {part for _, part in terms} == {0}:
-                labels = np.zeros(len(original_triangles), np.int8)
-            else:
-                labels = label_triangles(terms, original_attributes["POSITION"][original_triangles])
-                print(f"Verified {mesh['name']} material {material}: {len(original_triangles)} triangles")
+            labels = classify(mesh["name"], material, original_attributes["POSITION"][original_triangles])
             for selected_part in np.unique(labels):
                 indices = original_triangles[labels == selected_part]
                 used, remapped = np.unique(indices, return_inverse=True)
                 attributes = {name: values[used] for name, values in original_attributes.items()}
                 batches[selected_part, material].append((remapped.reshape(-1), attributes))
-    assert not ownership
 
     total = 0
-    for part, name in enumerate(PARTS):
+    for part, name in enumerate(parts):
         output["nodes"].append({"name": name, "mesh": part})
         mesh = {"name": name, "primitives": []}
         output["meshes"].append(mesh)
@@ -229,7 +235,7 @@ def partition(source_path, source_folder, destination):
                 "material": material,
             })
             total += count
-    assert total == 176488
+    assert total == expected
     output["buffers"] = [{"byteLength": len(data)}]
     write_glb(destination, output, data)
     print(f"{destination}: {total} source triangles; original attributes, UVs and PNGs retained")

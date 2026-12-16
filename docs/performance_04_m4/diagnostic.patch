@@ -1,0 +1,119 @@
+--- a/scripts/bug.gd
++++ b/scripts/bug.gd
+@@ -22,0 +23,13 @@
++static var diag := {}
++static var stats := [[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0]]
++static var category := 0
++
++static func log_time(key: String, start: int) -> void:
++	var us := Time.get_ticks_usec()-start
++	if not diag.has(key):
++		diag[key]=[0,0,0]
++	var row: Array = diag[key]
++	row[0]+=1
++	row[1]+=us
++	row[2]=maxi(row[2],us)
++
+@@ -113,0 +127 @@
++	var s_physics := Time.get_ticks_usec()
+@@ -114,0 +129 @@
++	AsterBug.log_time("physics", s_physics)
+@@ -116,0 +132 @@
++	var s_shell := Time.get_ticks_usec()
+@@ -117,0 +134,2 @@
++	AsterBug.log_time("shell", s_shell)
++	var s_target := Time.get_ticks_usec()
+@@ -118,0 +137 @@
++	AsterBug.log_time("target", s_target)
+@@ -168,0 +188 @@
++		var s_direct := Time.get_ticks_usec()
+@@ -169,0 +190 @@
++		AsterBug.log_time("direct", s_direct)
+@@ -230,0 +252 @@
++	var s_tree := Time.get_ticks_usec()
+@@ -231,0 +254 @@
++	AsterBug.log_time("tree", s_tree)
+@@ -271,0 +295,2 @@
++	var row: Array = stats[category]
++	row[4] += _parts.size()
+@@ -274,0 +300 @@
++		row[5] += 1
+@@ -280,0 +307 @@
++		row[6] += 1
+@@ -289,0 +317 @@
++		row[7] += 1
+--- a/scripts/assault.gd
++++ b/scripts/assault.gd
+@@ -110,0 +111 @@
++		var s_cave := Time.get_ticks_usec()
+@@ -111,0 +113 @@
++		AsterBug.log_time("cave", s_cave)
+@@ -169,0 +172 @@
++	var s_scatter := Time.get_ticks_usec()
+@@ -170,0 +174 @@
++	AsterBug.log_time("scatter", s_scatter)
+@@ -255,0 +260 @@
++	var s_add := Time.get_ticks_usec()
+@@ -256,0 +262 @@
++	AsterBug.log_time("add", s_add)
+@@ -258,0 +265 @@
++	var s_setup := Time.get_ticks_usec()
+@@ -259,0 +267 @@
++	AsterBug.log_time("setup", s_setup)
+--- a/scripts/fauna_models.gd
++++ b/scripts/fauna_models.gd
+@@ -40,0 +41 @@
++		var s_get := Time.get_ticks_usec()
+@@ -41,0 +43 @@
++		AsterBug.log_time("get", s_get)
+@@ -44,0 +47 @@
++	var s_instantiate := Time.get_ticks_usec()
+@@ -45,0 +49 @@
++	AsterBug.log_time("instantiate", s_instantiate)
+@@ -83,0 +88 @@
++		var s_load_parts := Time.get_ticks_usec()
+@@ -84,0 +90 @@
++		AsterBug.log_time("load_parts", s_load_parts)
+--- a/scripts/ballistics.gd
++++ b/scripts/ballistics.gd
+@@ -158 +158,12 @@
+-static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs := true) -> Dictionary:
++static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs := true, camera := false) -> Dictionary:
++	AsterBug.category = 2 if camera else (0 if organs else 1)
++	var row: Array = AsterBug.stats[AsterBug.category]
++	row[0] += 1
++	var t := Time.get_ticks_usec()
++	var result := _trace(world,from,to,mask,organs)
++	var us := Time.get_ticks_usec()-t
++	row[1] += us
++	row[8] = maxi(row[8],us)
++	return result
++
++static func _trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs := true) -> Dictionary:
+@@ -178,0 +190,3 @@
++		var row: Array = AsterBug.stats[AsterBug.category]
++		row[2] += 1
++		var t := Time.get_ticks_usec()
+@@ -179,0 +194 @@
++		row[3] += Time.get_ticks_usec()-t
+--- a/scripts/player.gd
++++ b/scripts/player.gd
+@@ -542 +542 @@
+-	var hit := AsterBallistics.trace(get_world_3d(), from, end, WEAPON_COVER | AsterArt.ENEMY)
++	var hit := AsterBallistics.trace(get_world_3d(), from, end, WEAPON_COVER | AsterArt.ENEMY, true, true)
+--- a/tests/m4_entry.gd
++++ b/tests/m4_entry.gd
+@@ -39,0 +40 @@
++		AsterBug.diag.clear()
+@@ -80,0 +82 @@
++					info.diag = AsterBug.diag.duplicate(true)
+--- a/tests/render_probe.gd
++++ b/tests/render_probe.gd
+@@ -330,0 +331,4 @@
++	if "--active" in args:
++		Input.action_press(&"fire")
++	for row: Array in AsterBug.stats:
++		row.fill(0)
+@@ -376,0 +381,2 @@
++	print("CONTACT ",JSON.stringify(AsterBug.stats))
++	Input.action_release(&"fire")

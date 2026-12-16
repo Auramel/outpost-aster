@@ -599,8 +599,36 @@ func _draw() -> void:
 			var length := 9.0 if direction.x != 0.0 else 7.0
 			draw_line(middle + direction * gap, middle + direction * (gap + length), Color(0.05, 0.09, 0.13, fade * 0.88), 3.9, true)
 			draw_line(middle + direction * gap, middle + direction * (gap + length), Color(tone, fade), 1.95, true)
-	if player.tool == 2 or player.aim_amount > 0.85:
+	if player.has_window():
+		var alpha := player.window_mark_alpha()
+		if alpha > 0.0:
+			var compact := player.rifle_tuning.upgrade_level(AsterRifleTuning.Path.ACCURACY) == AsterCarbineModel.WINDOW_RANK
+			_draw_window_mark(middle, alpha, compact, size.y * player.window_lower_edge())
+	elif player.tool == 2 or player.aim_amount > 0.85:
 		draw_circle(middle, 1.45, AMBER if player.aim_amount > 0.85 else tone)
+
+func _draw_window_mark(middle: Vector2, alpha: float, compact: bool, bottom: float) -> void:
+	# ADS-Mark.svg in logical canvas units, including its four 14/36 rad gaps.
+	var radius := (9.5 if compact else 14.0) * size.y / 1080.0
+	var unit := radius / 36.0
+	if bottom < 5.0 * unit:
+		return
+	var angle := asin(clampf((bottom - 2.15 * unit) / radius, 0.0, 1.0))
+	for i in 4:
+		var start := i * PI * .5 + 7.0 / 36.0
+		var end := (i + 1) * PI * .5 - 7.0 / 36.0
+		if i == 0:
+			end = minf(end, angle)
+		elif i == 1:
+			start = maxf(start, PI - angle)
+		if end <= start:
+			continue
+		draw_arc(middle, radius, start, end, 16, Color("#752524", .42 * alpha), 4.3 * unit, true)
+		draw_arc(middle, radius, start, end, 16, Color("#ff3d38", .92 * alpha), maxf(1., 2.55 * unit), true)
+	for step in range(13, 4, -2):
+		draw_circle(middle, minf(step * unit, bottom), Color("#ff2a23", .11 * alpha), true, -1.0, true)
+	draw_circle(middle, 4.9 * unit, Color("#961312", .7 * alpha), true, -1.0, true)
+	draw_circle(middle, 4.0 * unit, Color("#ff352b", alpha), true, -1.0, true)
 
 func _draw_binocular_reticle(middle: Vector2) -> void:
 	var ink := Color(ACTIVE, 0.73)

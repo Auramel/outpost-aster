@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Астер-02 · Элемент HUD для режима прицеливания</title>
+<desc>Точка в центре и четыре одинаковые дуги. Пустое поле оставлено прозрачным.</desc>
+<defs>
+  <radialGradient id="halo">
+    <stop stop-color="#ff352e" stop-opacity=".7"/>
+    <stop offset=".46" stop-color="#ff2a23" stop-opacity=".23"/>
+    <stop offset="1" stop-color="#f42a19" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<g fill="none" stroke-linecap="round" stroke-dasharray="42.54867 14" transform="rotate(11.14085 64 64)">
+  <circle cx="64" cy="64" r="36" stroke="#752524" opacity=".42" stroke-width="4.3"/>
+  <circle cx="64" cy="64" r="36" stroke="#ff3d38" opacity=".92" stroke-width="2.55"/>
+</g>
+<circle cx="64" cy="64" r="13" fill="url(#halo)"/>
+<circle cx="64" cy="64" r="4.9" fill="#961312" opacity=".7"/>
+<circle cx="64" cy="64" r="4" fill="#ff352b"/>
+</svg>

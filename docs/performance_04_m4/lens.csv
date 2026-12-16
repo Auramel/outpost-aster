@@ -1,0 +1,5 @@
+run,focused,second,scorches_start,scorches_end,worst_ms,avg_ms
+lens,True,0,0,9,41.73,19.01323
+lens,True,4,9,23,27.616,20.8337
+lens,True,8,23,25,26.813,18.73812
+lens,True,12,25,32,25.949,21.51575

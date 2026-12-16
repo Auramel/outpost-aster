@@ -1,5 +1,7 @@
 # Прямые попадания по девяти видам • 16 декабря 2026
 
+**Обновление 17 декабря 2026 года.** [В этапе 04](PERFORMANCE_OPTIMIZATION_04_M4.md) построение точных деревьев для двух стартовых видов перенесено в загрузку. Общий кэш заполняется после завершения рабочих задач. На 155 видах всех девяти семейств совпали даже исходные отклонения нормалей и глубины. [Повторная проверка](performance_04_m4/silhouette.csv). Обозначения A и B в исходном отчёте ниже относятся к этапу 01.
+
 [Лист сравнения](hitboxes_01/silhouette.png) · [Числа](hitboxes_01/silhouette.csv) · [Позы и ракурсы](hitboxes_01/views.csv) · [Видимые детали](hitboxes_01/parts.csv) · [Примеры лучей](hitboxes_01/rays.csv) · [Остаточные расхождения](hitboxes_01/residuals.csv) · [Стрельба в игре](hitboxes_01/contacts.md)
 
 Лист сравнения сохранён в `/Users/nikolayrovneyko/Projects/outpost-aster/docs/hitboxes_01/silhouette.png`.

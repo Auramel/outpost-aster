@@ -222,13 +222,15 @@ func _assets_are_live() -> void:
 	var carbine := player._rifle_visual.get_node("carbine") as MeshInstance3D
 	var magazine := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
 	var bolt := player._bolt.get_node("BoltMesh") as MeshInstance3D
+	var trim := player._rifle_visual.get_node("OpenTrim") as MeshInstance3D
 	var triangles := carbine.mesh.get_faces()
+	triangles.append_array(trim.mesh.get_faces())
 	var total_faces := triangles.size() + magazine.mesh.get_faces().size() + bolt.mesh.get_faces().size()
 	_expect(total_faces == 176488 * 3 and carbine.layers == AsterModels.VIEWMODEL_LAYER and not player._rifle.has_node("carbine"),
 		"first-person rig draws all approved Aster-02 geometry and uses only the new body")
 	var mapped := true
 	var indicator_surfaces := 0
-	for part: MeshInstance3D in [carbine, magazine, bolt]:
+	for part: MeshInstance3D in [carbine, trim, magazine, bolt]:
 		for index in range(part.mesh.get_surface_count()):
 			var finish := part.mesh.surface_get_material(index) as StandardMaterial3D
 			var tangent: PackedFloat32Array = part.mesh.surface_get_arrays(index)[Mesh.ARRAY_TANGENT]
@@ -1903,6 +1905,12 @@ func _oversized_drone_delivery() -> void:
 	await _frames(15)
 	_expect(drone.flight == AsterAmmoDrone.Flight.PARKED, "the drone parks once the ammunition crate is full")
 
+func _rank_visible(path: int, rank: int) -> bool:
+	for layer: AsterCarbineModel.Layer in player._carbine._branches[path]:
+		if layer.first == rank and layer.mesh.visible:
+			return true
+	return false
+
 func _rifle_tuning_tab() -> void:
 	const Path = AsterRifleTuning.Path
 	_hold_fire()
@@ -1926,17 +1934,17 @@ func _rifle_tuning_tab() -> void:
 		var price := tuning.upgrade_price(path)
 		panel.card_for(tuning, path).button.pressed.emit()
 		tuning.advance_upgrades(tuning.upgrade_time(path))
-		var model_installed: bool = path == Path.RESERVE or (tuning._modules[path].visible and tuning._rank_parts[path][0].visible and not tuning._rank_parts[path][1].visible)
+		var model_installed: bool = path == Path.RESERVE or (_rank_visible(path, 1) and not _rank_visible(path, 2))
 		_expect(tuning.upgrade_level(path) == 1 and tuning.stat(path) > base and game.combat_points == prior - price and model_installed,
 			"rifle buy applies rank one to path %d" % path)
 		for index in range(4):
 			_buy_and_finish(tuning, path)
-		_expect(tuning.upgrade_level(path) == 5 and (path == Path.RESERVE or tuning._rank_parts[path][4].visible)
+		_expect(tuning.upgrade_level(path) == 5 and (path == Path.RESERVE or _rank_visible(path, 5))
 			and not game.purchase_tuning(tuning, path), "rifle path %d reaches the fifth rank and caps spending" % path)
 	_expect(player.reserve == game.balance.rifle_reserve and player.reserve_capacity() == 1000, "a larger reserve does not hand out ammunition")
 	game.set_tuning(false)
 	_expect(player.magazine_capacity() == 200 and player.magazine == 99 and player.reload_left == starting_duration and tuning.magazine_draw_extension() > 0.0
-		and tuning._modules[Path.MAGAZINE].visible and player._rifle_magazine.scale == Vector3.ONE,
+		and _rank_visible(Path.MAGAZINE, 5) and player._rifle_magazine.scale == Vector3.ONE,
 		"an upgraded magazine can hold 200 without creating ammunition or changing an active reload")
 	player._advance_reload(starting_duration)
 	_expect(player.magazine == game.balance.rifle_magazine and player.reserve == game.balance.rifle_reserve - 1,

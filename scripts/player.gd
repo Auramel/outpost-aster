@@ -68,6 +68,7 @@ var _weapon_sweep := PhysicsShapeQueryParameters3D.new()
 var _weapon_retract := 0.0
 var _rifle := Node3D.new()
 var _rifle_visual := Node3D.new()
+var _carbine := AsterCarbineModel.new()
 var _repair_tool := Node3D.new()
 var _binoculars: Node3D
 var _bolt := Node3D.new()
@@ -153,11 +154,11 @@ func _build_tools() -> void:
 	_rifle_magazine.name = "carbine_magazine"
 	_rifle_magazine.position = MAGAZINE_SEAT
 	_rifle_visual.add_child(_rifle_magazine)
-	AsterCarbineModel.attach(_rifle_visual, _rifle_magazine, _bolt)
+	rifle_tuning.setup(_balance)
+	_carbine.attach(_rifle_visual, _rifle_magazine, _bolt, rifle_tuning)
 	_support_hand = AsterModels.attach(_rifle_visual, &"carbine_support", SUPPORT_GRIP, Vector3.ONE, false)
 	_support_hand.layers = AsterModels.VIEWMODEL_LAYER
 	AsterModels.attach(_rifle_visual, &"carbine_grip", FIRING_GRIP, Vector3.ONE, false).layers = AsterModels.VIEWMODEL_LAYER
-	rifle_tuning.setup(_balance, _rifle_visual, _rifle_magazine)
 	AsterModels.attach(_repair_tool, &"repair", Vector3.ZERO, Vector3.ONE, false).layers = AsterModels.VIEWMODEL_LAYER
 	operator_tuning.setup(_balance, _support_hand, _repair_tool)
 	operator_tuning.upgraded.connect(_operator_upgraded)
@@ -332,6 +333,20 @@ func _can_stand() -> bool:
 	query.collision_mask = collision_mask
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
+func has_window() -> bool:
+	return tool == 1 and rifle_tuning.upgrade_level(RiflePath.ACCURACY) >= AsterCarbineModel.WINDOW_RANK
+
+func window_mark_alpha() -> float:
+	if aim_amount <= .92 or not has_window() or reload_left > 0.0 or _weapon_retract > 0.0:
+		return 0.0
+	# Camera shake, recoil and sprint recovery can still move a rim over the centre.
+	if not _carbine.window_clear(eye, rifle_tuning.upgrade_level(RiflePath.ACCURACY)):
+		return 0.0
+	return smoothstep(.92, 1.0, aim_amount)
+
+func window_lower_edge() -> float:
+	return _carbine.lower_edge(eye, rifle_tuning.upgrade_level(RiflePath.RATE) >= 4)
+
 func _update_aim(delta: float, aiming: bool) -> void:
 	if tool == BINOCULAR_SLOT:
 		if _binocular_step == 0:
@@ -342,8 +357,6 @@ func _update_aim(delta: float, aiming: bool) -> void:
 		return
 	aim_amount = move_toward(aim_amount, 1.0 if aiming else 0.0, delta / AIM_TRANSITION)
 	var blend := smoothstep(0.0, 1.0, aim_amount)
-	# Align the lower sight without moving the ballistic origin or the camera.
-	_rifle_visual.position.y = CARBINE_SIGHT_LIFT * blend if tool == 1 else 0.0
 	var sway := lerpf(1.0, 0.07, blend)
 	var hip_position := HIP_POSITION if tool == 1 else REPAIR_POSITION
 	var pose := hip_position.lerp(AIM_POSITION, blend)
@@ -354,6 +367,16 @@ func _update_aim(delta: float, aiming: bool) -> void:
 	pose += inspection * Vector3(-0.032, 0.057, -0.19)
 	var rotation := inspection * Vector3(0.12, 0.36, 0.52) + Vector3(_recoil * 0.41, 0, _recoil * 0.12)
 	_place_tool(pose, rotation, delta)
+	# Offset only the presentation rig. The camera and gameplay coordinates stay put.
+	var lift := CARBINE_SIGHT_LIFT
+	var rank := rifle_tuning.upgrade_level(RiflePath.ACCURACY)
+	match rank:
+		2: lift = .036
+		3: lift = .050
+		4, 5: lift = .040
+	if rank >= AsterCarbineModel.WINDOW_RANK:
+		lift -= .12 * smoothstep(.08, .45, _weapon_retract)
+	_rifle_visual.position.y = lift * blend if tool == 1 else 0.0
 	var fov := lerpf(_balance.hip_fov + _sprint_blend * 5.0, _balance.aim_fov, blend)
 	if eye.fov != fov:
 		eye.fov = fov
@@ -611,6 +634,8 @@ func respawn(spawn: Vector3, initial := false) -> void:
 	damage_flash = 0.0
 	hit_flash = 0.0
 	_weapon_slot.show()
+	if not initial:
+		_carbine.sync(rifle_tuning)
 	set_tool(1)
 	set_deferred(&"collision_layer", AsterArt.PLAYER)
 	if not is_in_group(&"wall_occupants"):

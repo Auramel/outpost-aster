@@ -212,12 +212,43 @@ func _register_organ(zone: int, strength: float, visuals: Array[MeshInstance3D])
 			piece.organ = _organs.size()
 	_organs.append(organ)
 
+# Read meshes on the main thread. Each worker only sees its own detached
+# arrays and TriangleMesh. Publish the cache after all tasks have returned.
+class OpeningSurfaces:
+	var _tasks: Array[int] = []
+	var _ready: Dictionary[Mesh, TriangleMesh] = {}
+
+	func _init() -> void:
+		for family in [Kind.FLYER, Kind.GROUND]:
+			for mesh: Mesh in AsterFaunaModels.parts(family).values():
+				if AsterBug._surfaces.has(mesh) or _ready.has(mesh):
+					continue
+				var tree := TriangleMesh.new()
+				var build := AsterBug._build_surface.bind(tree, AsterBug._buffers(mesh))
+				_tasks.append(WorkerThreadPool.add_task(build))
+				_ready[mesh] = tree
+
+	func finish() -> void:
+		for task in _tasks:
+			WorkerThreadPool.wait_for_task_completion(task)
+		AsterBug._surfaces.merge(_ready)
+
+static func _buffers(mesh: Mesh) -> Array[Array]:
+	var buffers: Array[Array] = []
+	for i in mesh.get_surface_count():
+		buffers.append(mesh.surface_get_arrays(i))
+	return buffers
+
 static func _direct_surface(mesh: Mesh) -> TriangleMesh:
+	var surface := TriangleMesh.new()
+	_build_surface(surface, _buffers(mesh))
+	return surface
+
+static func _build_surface(surface: TriangleMesh, buffers: Array[Array]) -> void:
 	# TriangleMesh snaps input vertices to a fixed grid. Build from the raw
 	# indexed buffers in smaller units to preserve thin edges and normals.
 	var faces := PackedVector3Array()
-	for i in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(i)
+	for arrays in buffers:
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		if arrays[Mesh.ARRAY_INDEX] == null:
 			faces.append_array(vertices)
@@ -227,9 +258,7 @@ static func _direct_surface(mesh: Mesh) -> TriangleMesh:
 			faces.resize(offset + indices.size())
 			for index in indices.size():
 				faces[offset + index] = vertices[indices[index]]
-	var surface := TriangleMesh.new()
 	surface.create_from_faces(Transform3D.IDENTITY.scaled(Vector3.ONE * SURFACE_SCALE) * faces)
-	return surface
 
 func _build_target() -> void:
 	# Enclose the full sweep of each joint once, in rig space. Only this

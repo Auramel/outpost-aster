@@ -1,0 +1,29 @@
+ M art_source/README.md
+ M art_source/carbine/aster-02/Export/partition.py
+ M assets/art/models/aster-02/carbine.glb
+ M docs/CURRENT_STATE.md
+ M docs/GRAPHICS.md
+ M docs/PERFORMANCE.md
+ M docs/UI.md
+ M scripts/carbine_model.gd
+ M scripts/hud.gd
+ M scripts/player.gd
+ M scripts/rifle_tuning.gd
+ M tests/smoke.gd
+?? art_source/carbine/aster-02/tuning/Aster-02-Layers.glb
+?? art_source/carbine/aster-02/tuning/art/Aster-02-Ranks.blend
+?? art_source/carbine/aster-02/tuning/art/OFL.txt
+?? art_source/carbine/aster-02/tuning/export/collect.py
+?? art_source/carbine/aster-02/tuning/export/export.py
+?? art_source/carbine/aster-02/tuning/export/prepare.py
+?? art_source/carbine/aster-02/tuning/reference/ADS-Mark.svg
+?? art_source/carbine/aster-02/tuning/reference/Aster-02-Branches.png
+?? art_source/carbine/aster-02/tuning/reference/Aster-02-FP.png
+?? art_source/carbine/aster-02/tuning/reference/Aster-02-Max.png
+?? art_source/carbine/aster-02/tuning/reference/Aster-02-Stages.png
+?? assets/art/models/aster-02/tuning.glb
+?? assets/art/models/aster-02/tuning.glb.import
+?? assets/art/models/aster-02/window.gdshader
+?? assets/art/models/aster-02/window.gdshader.uid
+?? tests/aster02.gd
+?? tests/aster02.gd.uid

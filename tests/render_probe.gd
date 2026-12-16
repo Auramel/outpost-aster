@@ -21,7 +21,10 @@ func option(flag: String, fallback: String) -> String:
 	var index := args.find(flag)
 	return args[index+1] if index >= 0 and index+1 < args.size() else fallback
 
+var focus_losses := 0
+
 func _initialize() -> void:
+	root.focus_exited.connect(func(): focus_losses += 1)
 	call_deferred(&"_repeat")
 
 func _repeat() -> void:
@@ -128,6 +131,8 @@ func _measure() -> void:
 	assault.set_physics_process(false)
 	game.daylight.set_clock(clock)
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
+	if "--target-viewport" in args and not root.has_focus():
+		root.grab_focus()
 	await create_timer(0.8).timeout
 	if "--target-viewport" in arguments and "--hd" not in args:
 		var buffers: Dictionary = game.daylight.render_sample.last
@@ -299,6 +304,8 @@ func _measure() -> void:
 		return
 	if "--shelter" in args:
 		await _shelter()
+	focus_losses = 0
+	var focused := root.has_focus()
 	var installed := _mount_totals()
 	var before := _shots()
 	var samples := [_state()]
@@ -382,6 +389,9 @@ func _measure() -> void:
 	var frame_ms := times.duplicate()
 	times.sort()
 	var result := _summary(times, total, metrics/frame_count)
+	result["focused"] = focused and root.has_focus() and focus_losses == 0
+	result["window_mode"] = root.mode
+	result["screen"] = AsterDisplay.screen_pixels(AsterDisplay.screen_id(root))
 	result["frame_ms"] = frame_ms
 	result["tick_counts"] = tick_counts
 	if march:

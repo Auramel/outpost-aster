@@ -77,14 +77,17 @@ static func _load_parts(kind: int) -> Dictionary:
 static func inside_finish(kind: int) -> StandardMaterial3D:
 	return _inside[kind]
 
+static func parts(kind: int) -> Dictionary:
+	if not _cache.has(kind):
+		_cache[kind] = _load_parts(kind)
+	return _cache[kind]
+
 static func attach(kind: int, parent: Node3D, module: StringName, node_name: StringName,
 		position := Vector3.ZERO, size := Vector3.ONE, casts_shadow := true,
 		legacy := &"") -> MeshInstance3D:
-	if not _cache.has(kind):
-		_cache[kind] = _load_parts(kind)
 	var part := MeshInstance3D.new()
 	part.name = node_name
-	part.mesh = _cache[kind][module]
+	part.mesh = parts(kind)[module]
 	part.position = position
 	part.scale = size
 	if not casts_shadow:

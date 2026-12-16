@@ -5,6 +5,7 @@ Use the same probe for both packs. Extra options are diagnostic only.
 --volley-rest holds the formation still for eight draws before starting the timer.
 --volley-warm-quill prepares the first projectile mesh before the staging wait.
 --volley-preread requests the nine families before the staging wait.
+--with-exit records 70 additional draws on leaving the binoculars (outside FPS).
 """
 import sys
 from pathlib import Path
@@ -45,9 +46,16 @@ insert("\tvar since := Time.get_ticks_usec()\n\tvar previous := since\n\twhile p
 ''')
 insert("\ttimes.sort()\n\tvar result := _summary",'''	_volley["start_us"] = since - _origin_us
 	_volley["times_ms"] = Array(times)
-	_volley_end()
 ''')
-insert('\tprint("ASTER RESULT ",JSON.stringify(result))', '''	result["volley"] = _volley
+insert('\tprint("ASTER RESULT ",JSON.stringify(result))', '''	if "--with-exit" in args:
+		_volley["exit_at"] = _volley.rows.size()
+		player.set_tool(1)
+		for k in 70:
+			await RenderingServer.frame_post_draw
+		_volley["exit_fov"] = player.eye.fov
+		_volley["exit_buffers"] = game.daylight.render_sample.last
+	_volley_end()
+	result["volley"] = _volley
 ''')
 insert("\t\tif game != null and is_instance_valid(game):",'''		if RenderingServer.frame_post_draw.is_connected(_trace_draw):
 			_volley_end()

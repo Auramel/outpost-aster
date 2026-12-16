@@ -1,0 +1,71 @@
+diff --git a/scripts/bug.gd b/scripts/bug.gd
+index 062fd23..8782f96 100644
+--- a/scripts/bug.gd
++++ b/scripts/bug.gd
+@@ -214,0 +215,27 @@ func _register_organ(zone: int, strength: float, visuals: Array[MeshInstance3D])
++# Read meshes on the main thread. Each worker only sees its own detached
++# arrays and TriangleMesh. Publish the cache after all tasks have returned.
++class OpeningSurfaces:
++	var _tasks: Array[int] = []
++	var _ready: Dictionary[Mesh, TriangleMesh] = {}
++
++	func _init() -> void:
++		for family in [Kind.FLYER, Kind.GROUND]:
++			for mesh: Mesh in AsterFaunaModels.parts(family).values():
++				if AsterBug._surfaces.has(mesh) or _ready.has(mesh):
++					continue
++				var tree := TriangleMesh.new()
++				var build := AsterBug._build_surface.bind(tree, AsterBug._buffers(mesh))
++				_tasks.append(WorkerThreadPool.add_task(build))
++				_ready[mesh] = tree
++
++	func finish() -> void:
++		for task in _tasks:
++			WorkerThreadPool.wait_for_task_completion(task)
++		AsterBug._surfaces.merge(_ready)
++
++static func _buffers(mesh: Mesh) -> Array[Array]:
++	var buffers: Array[Array] = []
++	for i in mesh.get_surface_count():
++		buffers.append(mesh.surface_get_arrays(i))
++	return buffers
++
+@@ -215,0 +243,5 @@ static func _direct_surface(mesh: Mesh) -> TriangleMesh:
++	var surface := TriangleMesh.new()
++	_build_surface(surface, _buffers(mesh))
++	return surface
++
++static func _build_surface(surface: TriangleMesh, buffers: Array[Array]) -> void:
+@@ -219,2 +251 @@ static func _direct_surface(mesh: Mesh) -> TriangleMesh:
+-	for i in mesh.get_surface_count():
+-		var arrays := mesh.surface_get_arrays(i)
++	for arrays in buffers:
+@@ -230 +260,0 @@ static func _direct_surface(mesh: Mesh) -> TriangleMesh:
+-	var surface := TriangleMesh.new()
+@@ -232 +261,0 @@ static func _direct_surface(mesh: Mesh) -> TriangleMesh:
+-	return surface
+diff --git a/scripts/fauna_models.gd b/scripts/fauna_models.gd
+index fed4c69..46f9afd 100644
+--- a/scripts/fauna_models.gd
++++ b/scripts/fauna_models.gd
+@@ -79,0 +80,5 @@ static func inside_finish(kind: int) -> StandardMaterial3D:
++static func parts(kind: int) -> Dictionary:
++	if not _cache.has(kind):
++		_cache[kind] = _load_parts(kind)
++	return _cache[kind]
++
+@@ -83,2 +87,0 @@ static func attach(kind: int, parent: Node3D, module: StringName, node_name: Str
+-	if not _cache.has(kind):
+-		_cache[kind] = _load_parts(kind)
+@@ -87 +90 @@ static func attach(kind: int, parent: Node3D, module: StringName, node_name: Str
+-	part.mesh = _cache[kind][module]
++	part.mesh = parts(kind)[module]
+diff --git a/scripts/game.gd b/scripts/game.gd
+index d2d17f4..8f35148 100644
+--- a/scripts/game.gd
++++ b/scripts/game.gd
+@@ -60,0 +61,2 @@ func _ready() -> void:
++	# Overlap the two opening families with the remaining match setup.
++	var opening_surfaces := AsterBug.OpeningSurfaces.new()
+@@ -119,0 +122 @@ func _ready() -> void:
++	opening_surfaces.finish()
