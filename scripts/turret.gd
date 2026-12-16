@@ -32,6 +32,7 @@ class TargetScan:
 	var prepared := false
 	var points := PackedVector3Array()
 	var masks := PackedByteArray()
+	var by_distance: Array[Vector2] = []
 
 	func prepare(enemies: Array) -> void:
 		points.resize(enemies.size())
@@ -522,17 +523,14 @@ func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detect
 	var selected: AsterBug
 	var limit := detection * detection
 	var best_distance := limit
-	var best_hp := -INF
 	var best_group := -1
-	var world := get_world_3d()
-	var side := 1.0 if shots_fired % 2 == 0 else -1.0
-	var muzzle := _muzzle(side)
-	var alternate_muzzle := _muzzle(-side)
 	var clusters: Dictionary[AsterBug, int]
 	var indirect := tuning.type == Type.BULBA
 	var required := TargetScan.ROCKET if indirect else TargetScan.AIR if tuning.type == Type.DRAGONFLY else TargetScan.DIRECT
 	var points := scan.points
 	var masks := scan.masks
+	var candidates := scan.by_distance
+	candidates.clear()
 	for index in range(points.size()):
 		if (masks[index] & required) == 0:
 			continue
@@ -540,27 +538,43 @@ func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detect
 		var distance := pivot.distance_squared_to(point)
 		if distance >= limit:
 			continue
+		if not indirect:
+			# Equal distances keep the original roster order.
+			candidates.append(Vector2(distance, index))
+			continue
 		var enemy: AsterBug = enemies[index]
-		if indirect:
-			if best_group < 0:
-				# Count neighbours from the full roster, including those outside range.
-				clusters = _game.assault.ground_clusters(enemies, tuning.rocket_radius() ** 2)
-			var group := int(clusters.get(enemy, 1))
-			if group < best_group or (group == best_group and distance >= best_distance):
-				continue
-			best_group = group
-		else:
-			if tuning.type == Type.STINGER:
-				if enemy.max_hp < best_hp or (enemy.max_hp == best_hp and distance >= best_distance):
-					continue
-			elif distance >= best_distance:
-				continue
-			var direction := pivot.direction_to(point)
-			var aim := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
-			if not _clear_shot_path(world, pivot, pivot + aim * muzzle, point) and (tuning.type == Type.STINGER
-				or not _clear_shot_path(world, pivot, pivot + aim * alternate_muzzle, point)):
-				continue
+		if best_group < 0:
+			# Count neighbours from the full roster, including those outside range.
+			clusters = _game.assault.ground_clusters(enemies, tuning.rocket_radius() ** 2)
+		var group := int(clusters.get(enemy, 1))
+		if group < best_group or (group == best_group and distance >= best_distance):
+			continue
+		best_group = group
 		selected = enemy
 		best_distance = distance
-		best_hp = enemy.max_hp
+	if candidates.is_empty():
+		return selected
+
+	# Visibility queries do not advance the world. Check the nearest candidates
+	# first so a clear result also rules out all later ties at the same priority.
+	candidates.sort()
+	var world := get_world_3d()
+	var side := 1.0 if shots_fired % 2 == 0 else -1.0
+	var muzzle := _muzzle(side)
+	var alternate_muzzle := _muzzle(-side)
+	var strongest := tuning.type == Type.STINGER
+	for candidate in candidates:
+		var index := int(candidate.y)
+		var enemy: AsterBug = enemies[index]
+		if selected != null and enemy.max_hp <= selected.max_hp:
+			continue
+		var point := points[index]
+		var direction := pivot.direction_to(point)
+		var aim := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
+		if not _clear_shot_path(world, pivot, pivot + aim * muzzle, point) and (strongest
+			or not _clear_shot_path(world, pivot, pivot + aim * alternate_muzzle, point)):
+			continue
+		if not strongest:
+			return enemy
+		selected = enemy
 	return selected

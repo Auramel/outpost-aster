@@ -171,9 +171,8 @@ func _build_jaws() -> void:
 func _pose_jaws(openness: float, impact: float) -> void:
 	var pitch := .035 * sin(_phase * 1.23) + openness * .087
 	var yaw := -.10 - openness * .26 + impact * .20
-	for index in range(_jaws.size()):
-		var jaw := _jaws[index]
-		jaw.rotation = Vector3(pitch, -yaw if index == 0 else yaw, jaw.rotation.z)
+	_jaws[0].rotation = Vector3(pitch, -yaw, 0)
+	_jaws[1].rotation = Vector3(pitch, yaw, 0)
 
 func set_entry_path(points: PackedVector3Array, confined_points := 0) -> void:
 	if not points.is_empty():
@@ -517,12 +516,10 @@ func _resume_ground_assault() -> void:
 func _follow_entry(delta: float) -> void:
 	var goal := _entry[_entry_index]
 	var arrival_squared := 0.13 if _entry_index < _confined_entry_points else 0.25
-	if AsterArt.horizontal(global_position - goal).length_squared() < arrival_squared:
+	if _walk(goal, delta, arrival_squared):
 		_entry_index += 1
 		if _entry_index >= _entry.size():
 			state = &"front"
-		return
-	_walk(goal, delta)
 
 func _choose_wall(inner_only := false) -> AsterStructure:
 	var best := INF
@@ -836,11 +833,15 @@ func _hit(target_node: Node) -> void:
 func _stop(delta: float) -> void:
 	_walk(global_position, delta)
 
-func _walk(point: Vector3, delta: float) -> void:
+func _walk(point: Vector3, delta: float, arrival_squared := 0.0) -> bool:
 	var at := global_position
-	var offset := AsterArt.horizontal(point - at)
+	var offset := point - at
+	offset.y = 0.0
+	var distance_sq := offset.length_squared()
+	if distance_sq < arrival_squared:
+		return true
 	var confined := state == &"incoming" and _entry_index < _confined_entry_points
-	var can_detour := at.z > AsterTerrain.FRONT_APPROACH_Z and not confined and offset.length_squared() > 0.8
+	var can_detour := at.z > AsterTerrain.FRONT_APPROACH_Z and not confined and distance_sq > 0.8
 	if _detour_index < _detour.size() and (not can_detour or AsterArt.horizontal(point - _detour_goal).length_squared() > 16.0):
 		_detour_index = _detour.size()
 	if _detour_index < _detour.size():
@@ -853,8 +854,9 @@ func _walk(point: Vector3, delta: float) -> void:
 	var speed_now := minf(_speed * _leg_speed_factor(), distance / delta)
 	var stagger := smoothstep(0.48, 1.85, distance)
 	var gait := direction
-	if not confined and _detour_index >= _detour.size() and stagger > 0.0 and state in [&"incoming", &"front", &"approach", &"inside"]:
-		gait = direction.lerp(_game.assault.spacing_velocity(self, direction), stagger)
+	if not confined and _detour_index >= _detour.size() and stagger > 0.0 and (state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
+		var director: AsterAssault = _game.assault
+		gait = direction.lerp(director.spacing_velocity(self, direction), stagger)
 	var vertical := velocity.y
 	if not is_on_floor():
 		vertical -= 18.0 * delta
@@ -868,6 +870,7 @@ func _walk(point: Vector3, delta: float) -> void:
 			_replan_around_rock(point, direction)
 	else:
 		_rock_block_time = 0.0
+	return false
 
 func _replan_around_rock(goal: Vector3, direction: Vector3) -> void:
 	for index in range(get_slide_collision_count()):
@@ -950,22 +953,23 @@ func _update_pose(delta: float) -> void:
 	if kind == Kind.GROUND:
 		_pose_tripods(windup, strike)
 		return
-	for index in range(_legs.size()):
-		var side := -1.0 if index < 3 else 1.0
-		var leg := _legs[index]
-		var socket := index % 3
-		var phase := _phase + (0.0 if side < 0.0 else PI)
-		if socket == 0:
-			var stride := 0.13 if moving else 0.026
-			leg.rotation = Vector3(0.055 + windup * 0.58 - strike * 0.49 + sin(phase) * stride,
-				side * (0.045 + windup * 0.44 - strike * 0.30), side * (maxf(0.0, cos(phase)) * stride - windup * 0.18))
-		else:
-			phase += 2.66 if socket == 2 else 0.0
-			var stride := 0.35 if moving else 0.024
-			var sweep := side * (0.12 if socket == 1 else -0.44)
-			var motion := sin(phase)
-			leg.rotation = Vector3(stride * motion, sweep + side * motion * stride * 0.21,
-				side * maxf(0.0, cos(phase)) * stride * 0.57)
+	# On each side the front and middle legs move in phase.
+	var reach := .055 + windup * .58 - strike * .49
+	var spread := .045 + windup * .44 - strike * .30
+	var claw := .13 if moving else .026
+	var stride := .35 if moving else .024
+	for index in range(0, 6, 3):
+		var side := -1.0 if index == 0 else 1.0
+		var phase := _phase if index == 0 else _phase + PI
+		var motion := sin(phase)
+		var lift := maxf(0.0, cos(phase))
+		_legs[index].rotation = Vector3(reach + motion * claw, side * spread, side * (lift * claw - windup * .18))
+		_legs[index+1].rotation = Vector3(stride * motion, side * .12 + side * motion * stride * .21,
+			side * lift * stride * .57)
+		phase += 2.66
+		motion = sin(phase)
+		_legs[index+2].rotation = Vector3(stride * motion, side * -.44 + side * motion * stride * .21,
+			side * maxf(0.0, cos(phase)) * stride * .57)
 
 func _pose_tripods(windup: float, strike: float) -> void:
 	const STANCE := 0.61

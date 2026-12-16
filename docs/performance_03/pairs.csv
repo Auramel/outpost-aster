@@ -1,0 +1,28 @@
+scene,attempt,comparable,exclude,fps_a,fps_b
+control-fixed-16x,1,True,,14.778765,20.046756
+control-fixed-16x,2,True,,14.238393,16.219792
+control-fixed-16x,3,True,,10.579426,18.412884
+control-fixed,1,True,,18.312278,18.369281
+control-fixed,2,True,,18.443254,18.427054
+control-fixed,3,True,,18.616541,18.240338
+control-light,1,False,shots T1,18.831256,19.582347
+control-light,2,False,T3,19.742507,18.768512
+control-light,3,True,,19.841663,19.481614
+fixed-16x,1,True,,14.565412,20.443915
+fixed-16x,2,True,,18.137878,16.662184
+fixed-16x,3,True,,18.453427,17.230135
+fixed-4x,1,True,,15.696568,16.444771
+fixed-4x,2,True,,17.393574,17.807488
+fixed-4x,3,True,,15.784431,15.90239
+fixed,1,True,,18.054256,18.515366
+fixed,2,True,,18.415859,18.327128
+fixed,3,True,,18.529765,17.239662
+light,1,False,shots T1,18.979782,19.081769
+light,2,False,shots T1,19.489789,19.286004
+light,3,False,shots T1 T2 T3,19.793612,17.138905
+march,1,True,,27.498534,27.822029
+march,2,True,,27.993322,28.007955
+march,3,True,,27.975233,28.007965
+peak,1,True,,19.09753,19.531817
+peak,2,True,,19.622421,19.637477
+peak,3,True,,19.556822,19.552917

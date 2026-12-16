@@ -6,9 +6,15 @@ signal bug_defeated(position: Vector3, kind: AsterBug.Kind, source: Node3D)
 const GROUND_CAP := 80
 const MIN_SPAWN_DISTANCE := 13.0
 const SPACING := 1.68
+const TANK_SPACING := 3.0
 const AIR_SPACING := 2.6
 const PLAYER_DIVE_LIMIT := 3
 const CELL_SIZE := 2.0
+const NEIGHBORS: Array[Vector2i] = [
+	Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(-1, 1),
+	Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 1),
+	Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1),
+]
 const ENTRY_STEP := 1.0
 const ENTRY_FLOOR_NORMAL := 0.74
 # The first points guide bugs around the bends before the open desert.
@@ -40,6 +46,8 @@ var _warm_queue: Array = []
 var _cave_cursor := 0
 var _cave_routes: Array[PackedVector3Array] = []
 var _cave_branches: Dictionary[int, Array] = {}
+var _entry_box := BoxShape3D.new()
+var _entry_query := PhysicsShapeQueryParameters3D.new()
 var _super_tank_routes: Array[PackedVector3Array] = []
 var _next_super_tank := 0.0
 var _super_tank_routes_ready := false
@@ -47,6 +55,8 @@ var _super_tank_routes_ready := false
 func setup(game: Node) -> void:
 	_game = game
 	_balance = game.balance
+	_entry_query.shape = _entry_box
+	_entry_query.collision_mask = AsterArt.SPAWN_SCREEN
 	# Offset independent reads to avoid a single burst of texture uploads.
 	var opening := maxf(0.0, _balance.special_start - 10.0)
 	_warm_queue = [
@@ -314,10 +324,22 @@ func _entry_is_clear(world: World3D, route: PackedVector3Array, clearance := 0.5
 		var left := lift - width
 		var right := lift + width
 		var intervals := maxi(1, ceili(travel.length() / ENTRY_STEP))
+		# In the open valley one empty volume can certify all three lanes.
+		# Always test the floor, including the slope at each original sample.
+		var bounds := AABB()
+		var clear := false
+		if obstacle_mask == AsterArt.SPAWN_SCREEN and intervals >= 6:
+			bounds = AABB(previous, Vector3.ZERO).expand(goal).grow(2.0)
+			_entry_box.size = bounds.grow(clearance + ray_height + 0.1).size
+			_entry_query.transform = Transform3D(Basis.IDENTITY, bounds.get_center())
+			clear = world.direct_space_state.intersect_shape(_entry_query, 1).is_empty()
 		for sample in range(1, intervals + 1):
 			var next := _entry_floor(world, previous.lerp(goal, float(sample) / intervals), direction)
 			if next == Vector3.INF:
 				return false
+			if clear and bounds.has_point(step) and bounds.has_point(next):
+				step = next
+				continue
 			if not AsterArt.ray(world, step + left, next + left, obstacle_mask).is_empty() \
 					or not AsterArt.ray(world, step + lift, next + lift, obstacle_mask).is_empty() \
 					or not AsterArt.ray(world, step + right, next + right, obstacle_mask).is_empty():
@@ -415,11 +437,11 @@ func _rebuild_grid() -> void:
 		var first := _airborne[index]
 		var at := flight_positions[index]
 		for neighbor in range(index + 1, _airborne.size()):
-			var offset := flight_positions[neighbor] - at
-			var distance_sq := offset.length_squared()
+			var distance_sq := at.distance_squared_to(flight_positions[neighbor])
 			if distance_sq >= AIR_SPACING * AIR_SPACING:
 				continue
 			var distance := sqrt(distance_sq)
+			var offset := flight_positions[neighbor] - at
 			var away := -offset / distance if distance > 0.01 else Vector3.RIGHT
 			var separation := away * (2.7 * (1.0 - distance / AIR_SPACING))
 			first.air_drift += separation
@@ -438,26 +460,28 @@ func can_dive_at_player() -> bool:
 # Cache membership only, in the same x/z and spawn order used for steering.
 # Actors can move, die or cross cells between grid updates.
 func _nearby(cell: Vector2i) -> Array:
-	if _neighborhoods.has(cell):
-		return _neighborhoods[cell]
+	var cached: Variant = _neighborhoods.get(cell)
+	if cached != null:
+		return cached
 	var nearby := []
-	for x in range(-1, 2):
-		for z in range(-1, 2):
-			var neighbor := cell + Vector2i(x, z)
-			if _cells.has(neighbor):
-				nearby.append_array(_cells[neighbor])
+	for offset in NEIGHBORS:
+		var occupants: Variant = _cells.get(cell + offset)
+		if occupants != null:
+			nearby.append_array(occupants)
 	_neighborhoods[cell] = nearby
 	return nearby
 
 func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 	var at := bug.global_position
-	var cell := _cell(at)
+	var nearby := _nearby(_cell(at))
+	if nearby.is_empty() or (nearby.size() == 1 and nearby[0] == bug):
+		return direction
 	var lateral := Vector3(-direction.z, 0, direction.x)
 	var steer := 0.0
 	var brake := 0.0
 	var tank := bug.is_tank()
-	for entry in _nearby(cell):
-		if not is_instance_valid(entry) or entry == bug:
+	for entry in nearby:
+		if entry == bug or not is_instance_valid(entry):
 			continue
 		var other: AsterBug = entry
 		if other.hp <= 0.0:
@@ -466,8 +490,10 @@ func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 		if absf(offset.y) > 0.8:
 			continue
 		offset.y = 0.0
-		var clearance := 3.0 if tank or other.is_tank() else SPACING
 		var distance_sq := offset.length_squared()
+		if distance_sq >= TANK_SPACING * TANK_SPACING:
+			continue
+		var clearance := TANK_SPACING if tank or other.is_tank() else SPACING
 		if distance_sq >= clearance * clearance:
 			continue
 		var distance := sqrt(distance_sq)

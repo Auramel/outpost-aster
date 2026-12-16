@@ -1,0 +1,171 @@
+[selection.log]
+test_all_mounts (__main__.Selection) ... ok
+test_load (__main__.Selection) ... ok
+test_other_scenes (__main__.Selection) ... ok
+test_rematch_by_load (__main__.Selection) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.174s
+
+OK
+
+[suite.log]
+smoke 0 ASTER CHECKS 612/612 7 ERROR: Parameter "material" is null.
+special_beetles 0 ASTER SPECIAL BEETLES failures=0 0 
+fauna_art 0 FAUNA ART 157/157 checks [light-night] 0 
+turret_art 0 TURRET ART 430 checks, 0 failures 1 ERROR: 3 resources still in use at exit (run with --verbose for details).
+red_canyon_access 0 R4 GUARDS checks=63 failures=0 0 
+red_canyon_defenses 0 R4 start [10, 3, 4, 4, 2] installed 3 / R4 built 23 pending 0 / R4 resupplied 21 / R4 restored both wall tiers / R4 start [10, 3, 4, 4, 2] installed 3 / R4 defenses checks=330 failures=0 0 
+red_canyon_lights 0 ASTER RED CANYON LIGHTS 45/45 0 
+revision_01 0 ASTER REVISION checks=73 failures=0 1 ERROR: 5 resources still in use at exit (run with --verbose for details).
+tactical_contours 0 ASTER tactical contours match=true generation_us=103543 0 
+fortress_occlusion 0 ASTER OCCLUSION OK 0 
+stage2_fixtures 0 ASTER FIXTURES 253/253 partial=true initial=124 final=136 0 
+performance_contract 0 ASTER POSE CHECKS OK 0 
+stage2_cost 0 ASTER SHELLS 600 positions 0 
+notes-write 0  0 
+notes-read 0  0 
+revision_02-hd 0 ASTER REVISION 02 checks=90 failures=0 0 
+revision_02-uw 0 ASTER REVISION 02 checks=90 failures=0 0 
+profiles 0 ASTER GRAPHICS 34/34 0 
+frames 0 ASTER GRAPHICS 28/28 0 
+smoke-A 0 ASTER CHECKS 612/612 7 ERROR: Parameter "material" is null.
+turrets-A 0 TURRET ART 430 checks, 0 failures 1 ERROR: 3 resources still in use at exit.
+session-verbose-A 0 SESSION done seconds=5.020517 matches=2 peak_enemies=10 storms=0 far_z=669 master_db=-28.5657424926758 restart=true 0 
+smoke-B 0 ASTER CHECKS 612/612 7 ERROR: Parameter "material" is null.
+turrets-B 0 TURRET ART 430 checks, 0 failures 0 
+session-verbose-B 0 SESSION done seconds=5.03814 matches=2 peak_enemies=8 storms=0 far_z=658 master_db=-27.649471282959 restart=true 0 
+
+[checks/smoke.log]
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ASTER CHECKS 612/612
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+WARNING: 5 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+
+[checks/smoke-A.log]
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ASTER CHECKS 612/612
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+WARNING: 5 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+
+[checks/smoke-B.log]
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ASTER CHECKS 612/612
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+WARNING: 5 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+
+[checks/session-verbose-A.log]
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+SESSION done seconds=5.020517 matches=2 peak_enemies=10 storms=0 far_z=669 master_db=-28.5657424926758 restart=true
+WARNING: 29 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+
+[checks/session-verbose-B.log]
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+SESSION done seconds=5.03814 matches=2 peak_enemies=8 storms=0 far_z=658 master_db=-27.649471282959 restart=true
+WARNING: 29 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+
+[march-eq-A-final.log]
+ASTER MARCH RESULT 818d795b9d14bd59fc8ab75fbfa80573d1610f9fe674ddeb869365e8786355d5 scenarios=5 failures=0
+
+[march-eq-B-final.log]
+ASTER MARCH RESULT 818d795b9d14bd59fc8ab75fbfa80573d1610f9fe674ddeb869365e8786355d5 scenarios=5 failures=0
+WARNING: 18 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 7 resources still in use at exit (run with --verbose for details).
+
+[pose-A1.log]
+POSE [304607087, 3231532377, 790558256, 2584564558, 3682575984, 231194309, 2138402117, 3270430737, 2867979301] HASH 498821272
+ASTER SHELLS 600 positions
+
+[pose-B1.log]
+POSE [304607087, 3231532377, 790558256, 2584564558, 3682575984, 231194309, 2138402117, 3270430737, 2867979301] HASH 498821272
+ASTER SHELLS 600 positions
+
+[pose-A2.log]
+POSE [304607087, 3231532377, 790558256, 2584564558, 3682575984, 231194309, 2138402117, 3270430737, 2867979301] HASH 498821272
+ASTER SHELLS 600 positions
+
+[pose-B2.log]
+POSE [304607087, 3231532377, 790558256, 2584564558, 3682575984, 231194309, 2138402117, 3270430737, 2867979301] HASH 498821272
+ASTER SHELLS 600 positions
+
+[pose-A3.log]
+ERROR: Parameter "t" is null.
+POSE [304607087, 3231532377, 790558256, 2584564558, 3682575984, 231194309, 2138402117, 3270430737, 2867979301] HASH 498821272
+ASTER SHELLS 600 positions
+
+[pose-B3.log]
+POSE [304607087, 3231532377, 790558256, 2584564558, 3682575984, 231194309, 2138402117, 3270430737, 2867979301] HASH 498821272
+ASTER SHELLS 600 positions
+
+[battle-steps.log]
+A c7e56259187a57ac7d49d3cee8e4a38411f1f549d6befde808727285d76887b4 [1200, 120, 1358200597, 3769362313, 2242201377, 1509, 28, 473, 40, 8] [4800, 119, 989429176, 1805606655, 3063645837, 3971, 65, 599, 155, 9]
+B c7e56259187a57ac7d49d3cee8e4a38411f1f549d6befde808727285d76887b4 [1200, 120, 1358200597, 3769362313, 2242201377, 1509, 28, 473, 40, 8] [4800, 119, 989429176, 1805606655, 3063645837, 3971, 65, 599, 155, 9]
+B first unequal step {'step': None, 'actors': None, 'units': None, 'choices': None, 'mounts': None, 'T1': None, 'T2': None, 'T3': None, 'T4': None, 'T5': None}
+
+[release.log]
+macOS build: <project>/dist/Outpost Aster.app
+
+[standalone.log]
+WARNING: 212 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+Requested V-Sync mode: Enabled - FPS will likely be capped to the monitor refresh rate.
+
+[trace-A.log]
+Starting recording with the Metal System Trace template. Launching process: Godot. Time limit: 16.0 s
+
+[traceerr.log]
+Export failed: Document Missing Template Error
+
+[release]
+A 004986564081af9403aa517140785c3ed6cb576b0a310382442995e332a09b76
+B f1d704d8ee470ceb1323aaa97b626e5dc38b028a08bd8d941209a5b5c4d9d1c8
+cmp B.pck dist/Outpost Aster.app/Contents/Resources/Форпост Астер.pck = 0
+codesign --verify --deep --strict = 0
+arm64 x86_64 adhoc
+standalone exit 0

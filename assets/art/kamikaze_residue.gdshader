@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never, blend_mix;
 
+uniform bool eyepiece = false;
+
 instance uniform float fade : hint_range(0.0, 1.0) = 1.0;
 instance uniform bool scorched = false;
 instance uniform float heat : hint_range(0.0, 1.0) = 0.0;
@@ -19,6 +21,16 @@ float noise_at(vec2 p) {
 }
 
 void fragment() {
+	// binoculars.gdshader ends the rim at 0.395. Keep an additional border
+	// for glow and AA and preserve the whole mark when the overlay goes away.
+	if (eyepiece && scorched) {
+		vec2 lens = abs(SCREEN_UV - 0.5);
+		lens.x = lens.x * VIEWPORT_SIZE.x / VIEWPORT_SIZE.y - 0.17;
+		if (dot(lens, lens) > 0.46 * 0.46) {
+			discard;
+		}
+	}
+
 	vec2 p = UV * 2.0 - 1.0;
 	float broad = noise_at(UV * 9.0);
 	if (scorched) {

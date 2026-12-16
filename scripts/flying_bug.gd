@@ -323,10 +323,11 @@ func _update_pose(delta: float) -> void:
 	_look.rotation = tilt
 	_tail.rotation = tail
 	_pose_jaws(.10 + .14 * swing, strike)
-	for index in range(_flight_legs.size()):
-		var cycle := _phase + index * PI
-		_flight_legs[index].rotation.x = (sin(cycle * (2 if crawling else 1)) * .16 * stride) \
-			+ (.22 if crawling else .035 * swing)
+	if not _flight_legs.is_empty():
+		var frequency := 2 if crawling else 1
+		var rest := .22 if crawling else .035 * swing
+		_flight_legs[0].rotation = Vector3(sin(_phase * frequency) * .16 * stride + rest, 0, 0)
+		_flight_legs[1].rotation = Vector3(sin((_phase + PI) * frequency) * .16 * stride + rest, 0, 0)
 	for index in range(_wings.size()):
 		var side := -1.0 if index == 0 else 1.0
 		var pose := Vector3(0.055 * swing, side * 0.08 * swing, side * (0.20 + swing * 0.58))

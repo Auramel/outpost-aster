@@ -91,6 +91,7 @@ func _ready() -> void:
 	_binocular_mask.hide()
 	add_child(_binocular_mask)
 	_binocular_mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_binocular_mask.visibility_changed.connect(_sync_eyepiece)
 	_fps = _label(self, "", 17, ACTIVE)
 	_fps.position = Vector2(40, 210)
 	_fps.z_index = 1
@@ -495,8 +496,19 @@ func _process(delta: float) -> void:
 		_update()
 	var player: AsterPlayer = game.player
 	_binocular_mask.visible = player.alive and player.binoculars_raised() and not (game.paused or game.lost or game.tuning_open)
+	if _binocular_mask.visible:
+		_sync_eyepiece()
 	_reticle_gap = lerpf(_reticle_gap, player.reticle_gap(), 1.0 - exp(-22.0 * delta))
 	queue_redraw()
+
+func _sync_eyepiece() -> void:
+	if not is_inside_tree() or not is_instance_valid(game.effects):
+		return
+	var view := get_viewport()
+	# Leave full history for temporal reconstruction, even behind the mask.
+	game.effects.set_eyepiece(_binocular_mask.is_visible_in_tree() and view.get_camera_3d() == game.player.eye
+		and not view.use_taa and view.scaling_3d_mode != Viewport.SCALING_3D_MODE_FSR2
+		and view.scaling_3d_mode != Viewport.SCALING_3D_MODE_METALFX_TEMPORAL)
 
 func _update_render_stats() -> void:
 	var window := get_window()

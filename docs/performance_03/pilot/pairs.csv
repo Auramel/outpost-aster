@@ -1,0 +1,5 @@
+scene,attempt,comparable,exclude,fps_a,fps_b
+approach,1,True,,26.901854,26.597336
+fixed-16x,1,False,camera,17.929506,16.056209
+fixed-4x,1,False,camera,17.656163,15.300476
+fixed,1,False,camera,18.149464,18.017791

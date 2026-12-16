@@ -44,6 +44,7 @@ var _next_blast := 0
 var _fumes: Array[Fume] = []
 var _next_fume := 0
 var _residue := ShaderMaterial.new()
+var _behind_eyepiece := false
 static var _flash_texture: ImageTexture
 static var _jet_texture: ImageTexture
 static var _rifle_flash_mesh: ArrayMesh
@@ -504,6 +505,12 @@ func kamikaze_impact(point: Vector3, radius: float) -> void:
 		var direction := Vector3(cos(angle), 0.24, sin(angle))
 		_fume(point + direction * 0.3, direction * 4.6, 1.42 + index * 0.083, 0.55 + index * 0.074, Color("#ae702c"))
 	_ground_residue(point, radius)
+
+func set_eyepiece(visible_mask: bool) -> void:
+	if visible_mask == _behind_eyepiece:
+		return
+	_behind_eyepiece = visible_mask
+	_residue.set_shader_parameter(&"eyepiece", visible_mask)
 
 func _ground_residue(point: Vector3, radius: float, scorch := false) -> void:
 	var above := point + Vector3.UP * 0.15 if scorch else point

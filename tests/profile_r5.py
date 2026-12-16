@@ -14,6 +14,8 @@ common = cases["light"]
 extra = "--graphics 2 --target-viewport --render-scale 100 --metrics --no-capture --warmup 20 --seconds 60".split()
 cases.update({
     "empty":extra+["--empty"],
+    "march":extra[:extra.index("--warmup")]+["--warmup","0","--seconds","210","--natural","--clock","0","--march"],
+    "approach":extra[:extra.index("--warmup")]+["--warmup","0","--seconds","25","--natural","--clock","0","--march"],
     "start":extra+["--natural","--start-view"],
     "base":common[:common.index("--engage-logistics")]+extra[extra.index("--no-capture"):]+["--all-turret-upgrades","--empty","--equipment"],
     "bridge":common+["--command-room"],

@@ -25,6 +25,7 @@ func _initialize() -> void:
 	call_deferred(&"_repeat")
 
 func _repeat() -> void:
+	AsterSettings.config_path = OS.get_temp_dir().path_join("aster-probe-%d.cfg" % OS.get_process_id())
 	Engine.max_fps = 0
 	for index in maxi(1, int(option("--repeat", "1"))):
 		run_index = index
@@ -39,6 +40,7 @@ func _measure() -> void:
 	spawn_ms = []
 	var arguments := args
 	var natural := "--natural" in args
+	var march := "--march" in args and natural
 	var empty := "--empty" in args
 	var key := int(option("--seed","723"))
 	var warmup := maxf(0, float(option("--warmup","2.7")))
@@ -149,6 +151,18 @@ func _measure() -> void:
 		player.global_position = turret.global_position - turret.facing * 1.60 + Vector3(1.05, 0.05, 0)
 	player.rotation.y = PI + 0.25
 	player.eye.rotation.x = -0.19
+	if march:
+		# Stand on the front platform. No extra mounts, invulnerability or clock ramp.
+		player.global_position = Vector3(-14.59697,2.4,17.30684)
+		player.rotation.y = PI + .028
+		player.eye.rotation.x = .015
+		# setup_weather draws once before the harness installs its seed.
+		var delay: Vector2 = game.balance.first_storm_delay
+		game.daylight._storm_wait = game.daylight._weather_rng.randf_range(delay.x,delay.y)
+		game.daylight._clear_duration = game.daylight._storm_wait
+		_march_units.clear()
+		_march_events.clear()
+		_march_shots = 0
 	if "--start-view" in args:
 		player.global_position = game.SPAWN
 		player.rotation.y = 0.0
@@ -233,6 +247,31 @@ func _measure() -> void:
 	if "--storm" in args:
 		game.daylight._storm_wait = 0.0
 		game.balance.storm_duration = Vector2(50,50)
+	if "--front-matrix" in args:
+		# Stop immediately before the same next physics step for all lenses.
+		var stop := Engine.get_physics_frames()+int(option("--stop-tick","95"))
+		while Engine.get_physics_frames() < stop:
+			await physics_frame
+		game.process_mode = Node.PROCESS_MODE_DISABLED
+		for emitter in game.find_children("*","GPUParticles3D",true,false):
+			emitter.speed_scale = 0.0
+		var hud_mode: int = game.hud.process_mode
+		for power in option("--front-zooms","1,4,16").split(","):
+			var zoom := int(power)
+			game.hud.process_mode = hud_mode
+			if zoom > 1:
+				_set_binoculars(player,zoom)
+			for draw in 10:
+				await RenderingServer.frame_post_draw
+			game.hud.process_mode = Node.PROCESS_MODE_DISABLED
+			var state := _state()
+			print("ASTER FRONT ",JSON.stringify({"zoom":zoom,"fov":player.eye.fov,"eye":state.eye,
+				"look":str(-player.eye.global_basis.z),"units":state.units,"near":state.near,
+				"shots":_shots(),"clock":state.clock,"mask":game.hud._binocular_mask.visible,
+				"buffers":game.daylight.render_sample.last,"center":state.center}))
+			var factors := option("--isolate","base,mask,base")
+			await _isolate(factors,float(option("--slice","1.65")),zoom)
+		return
 	if "--still" in args:
 		# Timed rendering-only comparison from the same unadvanced formation.
 		game.process_mode = Node.PROCESS_MODE_DISABLED
@@ -240,7 +279,10 @@ func _measure() -> void:
 		await _scale_gallery()
 		return
 	if "--capture-set" not in args:
-		await create_timer(warmup).timeout
+		if march:
+			physics_frame.connect(_march_tick)
+		else:
+			await create_timer(warmup).timeout
 	if "--no-capture" not in args:
 		await _capture("aster-sandstorm" if "--storm" in args else "aster-combat")
 
@@ -262,6 +304,8 @@ func _measure() -> void:
 	var samples := [_state()]
 	var next_sample := 1.0
 	var ticks := Engine.get_physics_frames()
+	var tick_counts := PackedInt32Array()
+	var last_tick := ticks
 	var times := PackedFloat64Array()
 	var metrics := Vector3.ZERO
 	var work := "--works" in args
@@ -285,6 +329,9 @@ func _measure() -> void:
 		times.append((current - previous) / 1000.0)
 		previous = current
 		metrics += _render_counts()
+		var tick := Engine.get_physics_frames()
+		tick_counts.append(tick-last_tick)
+		last_tick = tick
 		if work and events.size() < 5 and current - since >= (2 + 10 * events.size()) * 1000000:
 			var start := Time.get_ticks_usec()
 			var ok := true
@@ -330,8 +377,15 @@ func _measure() -> void:
 	for event in events:
 		var frame: int = event[1]
 		event.append(times[frame])
+	if march:
+		physics_frame.disconnect(_march_tick)
+	var frame_ms := times.duplicate()
 	times.sort()
 	var result := _summary(times, total, metrics/frame_count)
+	result["frame_ms"] = frame_ms
+	result["tick_counts"] = tick_counts
+	if march:
+		result["march"] = _march_events
 	if work:
 		result["events"] = events
 	result.merge({"shots":shots, "per_mount":per_mount, "seed":key, "run":run_index, "samples":samples,
@@ -548,10 +602,15 @@ func _state() -> Dictionary:
 	var drones := 0
 	var workers := 0
 	var units := [0,0,0,0,0,0,0,0,0]
+	var states := {}
+	var ranges := [0,0,0,0]
 	var near := 0
 	var center := Vector3.ZERO
 	for bug: AsterBug in game.assault.enemies:
 		units[bug.kind] += 1
+		states[bug.state] = states.get(bug.state,0)+1
+		var distance := bug.global_position.distance_squared_to(game.player.global_position)
+		ranges[0 if distance < 3600 else 1 if distance < 22500 else 2 if distance < 90000 else 3] += 1
 		center += bug.global_position
 		if bug.global_position.distance_squared_to(game.player.global_position) < 60*60:
 			near += 1
@@ -561,6 +620,7 @@ func _state() -> Dictionary:
 		workers += int(robot.assignment != null)
 	var view := root.get_viewport_rid()
 	return {"at":Time.get_ticks_msec(), "active":game.assault.enemies.size(),"near":near, "units":units,
+		"states":states,"ranges":ranges,"look":str(-game.player.eye.global_basis.z),"fov":game.player.eye.fov,
 		"center":str(center/maxi(1,game.assault.enemies.size())), "eye":str(game.player.eye.global_position),
 		"turrets":game.turrets.size(), "battery":game.dreadnoughts.size(),
 		"drones":drones,"engineers":workers,"fill":game.warehouse.fill_fraction(),"stock":Array(game.warehouse._stock),
@@ -629,7 +689,7 @@ func _capture(label: String) -> void:
 	print("ASTER CAPTURE ", path, " ", graphic.get_size(), " ", status)
 
 # The paused comparison never contributes frames to the live benchmark.
-func _isolate(names: String, seconds: float) -> void:
+func _isolate(names: String, seconds: float, zoom := 0) -> void:
 	game.process_mode = Node.PROCESS_MODE_DISABLED
 	var sky: AsterDaylight = game.daylight
 	var env := sky._environment
@@ -642,6 +702,16 @@ func _isolate(names: String, seconds: float) -> void:
 	groups.mounts = game.turrets + game.dreadnoughts
 	groups.effects = [game.dust, game.bug_fx, game.effects, game.ballistics]
 	groups.hud = [game.hud]
+	groups.mask = [game.hud._binocular_mask]
+	groups.dynamic = []
+	groups.fixtures = sky._fixtures
+	for lamp in game.find_children("*","Light3D",true,false):
+		if lamp not in sky._fixtures and not lamp is DirectionalLight3D and lamp.is_visible_in_tree():
+			groups.dynamic.append(lamp)
+	groups.residue = []
+	for child in game.effects.get_children():
+		if child is MeshInstance3D and child.material_override == game.effects._residue:
+			groups.residue.append(child)
 	groups.dust = [game.dust]
 	groups.particles = [game.bug_fx]
 	groups.tracers = [game.ballistics]
@@ -695,9 +765,15 @@ func _isolate(names: String, seconds: float) -> void:
 		"lod":[root,"debug_draw",Viewport.DEBUG_DRAW_DISABLE_LOD],
 	}
 	var records := []
+	var trial = null
+	if "--material-test" in args:
+		trial = load(option("--material-test","")).new()
+		trial.prepare(game.effects._residue)
 	for label in names.split(",",false):
 		var restore := []
-		if switches.has(label):
+		if label.begins_with("mark_") and trial != null:
+			trial.apply(label)
+		elif switches.has(label):
 			var op: Array = switches[label]
 			restore.append([op[0],op[1],op[0].get(op[1])])
 			op[0].set(op[1],op[2])
@@ -721,7 +797,9 @@ func _isolate(names: String, seconds: float) -> void:
 			push_error("Unknown isolation: " + label)
 			quit(2)
 			return
-		for i in 20:
+		if label == "mask" and game.hud._binocular_mask.visible:
+			push_error("Mask still active")
+		for i in (10 if zoom else 20):
 			await RenderingServer.frame_post_draw
 		var since := Time.get_ticks_usec()
 		var count := 0
@@ -732,9 +810,16 @@ func _isolate(names: String, seconds: float) -> void:
 			counts += _render_counts()
 		var ms := (Time.get_ticks_usec()-since) / (1000.0*count)
 		records.append([label, restore.size(), ms, counts.x/count, counts.y/count, counts.z/count])
+		if trial != null:
+			print("ASTER MATERIAL ",JSON.stringify(records.back()))
+			await _capture("%02d-%s" % [records.size(),label])
+			trial.restore()
 		for change in restore:
 			change[0].set(change[1],change[2])
 	print("ASTER ISOLATE ",JSON.stringify(records))
+	if zoom and "--coverage-script" in args:
+		var coverage = load(option("--coverage-script","")).new()
+		await coverage.capture(game,groups,directory,zoom)
 
 func _gallery() -> void:
 	# Poses, time and camera are fixed for comparisons, including close views.
@@ -837,3 +922,34 @@ func _gallery() -> void:
 			if index % 4 == 0:
 				await _capture("turn-%02d" % index)
 	view.queue_free()
+
+
+# Record exact director steps at state boundaries. No game decisions use this table.
+var _march_units := {}
+var _march_events := []
+var _march_shots := 0
+
+func _march_tick() -> void:
+	var elapsed: float = game.assault.elapsed
+	for bug: AsterBug in game.assault.enemies:
+		var id := bug.get_instance_id()
+		var entry: Array = _march_units.get(id,[])
+		if entry.is_empty():
+			entry = [_march_units.size(),&"",elapsed,false,bug.hp]
+			_march_units[id] = entry
+		var z := bug.global_position.z
+		if entry[1] != bug.state:
+			entry[1] = bug.state
+			_march_events.append([elapsed,entry[0],bug.kind,bug.state,z,elapsed-entry[2]])
+		if not entry[3] and z <= 39.0:
+			entry[3] = true
+			_march_events.append([elapsed,entry[0],bug.kind,"z39",z,elapsed-entry[2]])
+		if entry[4] > 0.0 and bug.hp < entry[4]:
+			entry[4] = -1.0
+			_march_events.append([elapsed,entry[0],bug.kind,"damage",z,elapsed-entry[2]])
+	if not _march_shots:
+		for mount: AsterTurret in game.turrets:
+			if mount.shots_fired:
+				_march_shots = 1
+				_march_events.append([elapsed,-1,-1,"first_shot",0,elapsed])
+				break

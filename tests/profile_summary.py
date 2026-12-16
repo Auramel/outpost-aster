@@ -34,7 +34,7 @@ def stats(path):
     buffers = record["gpu_buffers"]
     scale = int(flags[flags.index("--render-scale")+1])
     mode = int(flags[flags.index("--upscale")+1]) if "--upscale" in flags else 0
-    valid = (record["seconds"]>=seconds and record["display"]=="(3440, 1440)"
+    valid = (record["seed"]==723 and record["seconds"]>=seconds and record["display"]=="(3440, 1440)"
         and buffers["viewport"]==record["display"] and not record["vsync"] and not record["max_fps"]
         and not record["lost"] and buffers["internal"]==str((3440*scale//100,1440*scale//100))
         and buffers["upscale"]==mode and buffers["aa"]==(7 if mode in [3,5] else 6))
@@ -52,7 +52,32 @@ def stats(path):
         row[k+"_max"] = max(s[k] for s in samples)
     row["rss_peak_mib"] = max((x[1] for x in payload["rss_mib"]),default=None)
     row["mounts_firing"] = sum(n>0 for n in record["per_mount"].values())
+    if full_battery(scene):
+        row["valid"] = row["valid"] and row["mounts_firing"]==23
     row["shots"] = sum(record["shots"])
+    row["ticks_per_frame"] = record["ticks"]/record["frames"]
+    counts=record.get("tick_counts",[])
+    if counts:
+        if sum(counts)!=record["ticks"] or len(counts)!=record["frames"]:
+            raise ValueError(f"{name}: tick totals")
+        row["ticks_max"]=max(counts)
+        row["ticks_capped"]=counts.count(8)
+        row["worst_ticks"]=counts[record["frame_ms"].index(max(record["frame_ms"]))]
+    if "look" in samples[0]:
+        row["look"]=samples[0]["look"]
+        row["fov"]=samples[0]["fov"]
+    for i in range(len(samples[0]["units"])):
+        row[f"kind{i}"]=statistics.mean(s["units"][i] for s in samples)
+    if "frame_ms" in record and not record.get("march"):
+        for i,ms in enumerate(record["frame_ms"]):
+            add("frames",dict(case=name,frame=i,ms=ms,ticks=counts[i]))
+    for event in record.get("march",[]):
+        add("transitions",dict(case=name,**dict(zip(["clock","unit","kind","event","z","travel"],event))))
+    if record.get("march"):
+        at=0.
+        for i,ms in enumerate(record["frame_ms"]):
+            at+=ms
+            add("march_frames",dict(case=name,frame=i,at=at,ms=ms,ticks=counts[i]))
     for k in ["eye","units","center","stock","kills"]:
         row[k+"_start"],row[k+"_end"]=samples[0][k],samples[-1][k]
     for i,n in enumerate(record["shots"]):
@@ -67,15 +92,25 @@ def stats(path):
             frame=frame,call_ms=ms,next_ms=next_ms,ok=ok))
     runs.setdefault(scene,{})[label]=row
 
-def load_check(a,b):
+def full_battery(scene):
+    return re.fullmatch(r"(?:control-)?fixed(?:-\d+x)?",scene) is not None
+
+def load_check(a,b,scene=""):
     reasons = []
     if not a["valid"] or not b["valid"] or a["source"]!=b["source"] or a["args"]!=b["args"] or a["seed"]!=b["seed"]:
         reasons.append("setup")
-    if a["eye_start"]!=b["eye_start"]:
+    if full_battery(scene) and (a["mounts_firing"]!=23 or b["mounts_firing"]!=23):
+        reasons.append("not_all_firing")
+    if a["eye_start"]!=b["eye_start"] or any(a.get(k)!=b.get(k) for k in ["look","fov"]):
         reasons.append("camera")
+    if any(a[k]!=b[k] for k in ["turrets","battery"]):
+        reasons.append("fleet")
     for k,absolute,fraction in [("active",1,.02),("near",2,.04),("shots",3,.10),("drones",.5,.1),
             ("engineers",.5,.15),("storm",.05,0),("mounts_firing",1,0)]:
         if abs(a[k]-b[k])>max(absolute,max(a[k],b[k])*fraction):
+            reasons.append(k)
+    for k in [f"kind{i}" for i in range(9)]:
+        if abs(a[k]-b[k])>max(1,max(a[k],b[k])*.1):
             reasons.append(k)
     for k in ["T1","T2","T3","T4","T5"]:
         if abs(a[k]-b[k])>max(3,max(a[k],b[k])*.2):
@@ -92,9 +127,7 @@ for scene,rows in runs.items():
         if not label.startswith("A") or other not in rows:
             continue
         b = rows[other]
-        reasons=load_check(a,b)
-        if scene in ["fixed","control-fixed"] and min(a["mounts_firing"],b["mounts_firing"])!=23:
-            reasons.append("not_all_firing")
+        reasons=load_check(a,b,scene)
         add("pairs",dict(scene=scene,attempt=label[1:],comparable=not reasons,exclude=" ".join(reasons),fps_a=a["fps"],fps_b=b["fps"]))
         if not reasons:
             pairs.append((a,b))
@@ -104,7 +137,7 @@ for scene,rows in runs.items():
     b_list = sorted(label for label in rows if label.startswith("B"))
     def distance(left,right):
         a,b = rows[left],rows[right]
-        if load_check(a,b) or (scene.endswith("fixed") and min(a["mounts_firing"],b["mounts_firing"])!=23):
+        if load_check(a,b,scene):
             return None
         return sum(abs(a[k]-b[k])/max(1,a[k],b[k]) for k in
             ["active","near","shots","T1","T2","T3","T4","T5","mounts_firing","engineers","drones","storm"])
@@ -130,7 +163,7 @@ for scene,rows in runs.items():
             continue
         result=dict(scene=scene,pairs=len(subset))
         for k in ["fps","low","ms","median","p95","p99","max","over_16.67","over_33.33","over_50.0",
-                "physics_ms","process_ms","setup_ms","view_cpu","view_gpu","draws","primitives","rendered",
+                "ticks_per_frame","physics_ms","process_ms","setup_ms","view_cpu","view_gpu","draws","primitives","rendered",
                 "static_mib","rss_peak_mib","renderer_mib","texture_mib","buffer_mib","active","near","drones","engineers","shots"]:
             a,b=[median(p[i][k] for p in subset) for i in [0,1]]
             result[k+"_a"],result[k+"_b"],result[k+"_delta"]=a,b,b-a

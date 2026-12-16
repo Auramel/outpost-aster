@@ -39,6 +39,7 @@ GODOT="$GODOT" bash scripts/export_macos.sh
 - [Производительность](docs/PERFORMANCE.md) — настройки, оптимизации, условия и результаты замеров.
 - [Оптимизация R5 на Apple M4](docs/PERFORMANCE_OPTIMIZATION_01.md) — сравнение с `7f9dd888`, методика и ограничения.
 - [Второй этап R5 на Apple M1](docs/PERFORMANCE_OPTIMIZATION_02.md) — контроль от `b8877860` на 16 декабря 2026 года, таблицы и протокол для M4.
+- [Массовая осада и бинокль ×16](docs/PERFORMANCE_OPTIMIZATION_03.md) — третий этап R5 от `7998f60`, 16 декабря 2026 года. Проверка на M1, исходные данные и команды повтора на M4.
 - [Дорожная карта](docs/ROADMAP.md) — статусы этапов и открытые решения.
 - [Отчёт пакета правок №1](docs/REVISION_01.md) и [отчёт Environment Revision 01](docs/ENVIRONMENT_REVISION_01_REPORT.md) — исторические приёмки конкретных срезов.
 - [Редактируемые источники моделей](art_source/README.md) и [правила ведения проекта](AGENTS.md).
