@@ -1,0 +1,8 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER MARCH SERIES {"events":{"apron":{"0":7197,"1":7164,"2":7353,"3":7385,"4":7208,"5":7341,"6":7229,"7":7406,"8":7315,"9":7324,"10":7363,"11":7658},"branches":3237468138,"exits":{"0":434,"1":435,"2":435,"3":453,"4":437,"5":471,"6":454,"7":453,"8":454,"9":477,"10":454,"11":470}},"scenario":"caves","state_sha256":"6eff18812a82c6e1111f42188a33c251c3fd8856a3ea91e2fd97ce26b71ba5fa","steps":7658}
+ASTER MARCH SERIES {"events":{"passed":{"0":440,"1":624,"2":1149,"3":784,"4":760,"5":553},"turns":{"0":154,"1":166,"2":169,"3":145,"4":151,"5":157}},"scenario":"rocks","state_sha256":"709cdc2ad7bc34cdba82e9b6eb7d0d3a97686e9b686463caae359048b19c22eb","steps":1300}
+ASTER MARCH SERIES {"events":{"damage":44,"resumed":144,"seen":7},"scenario":"player","state_sha256":"b23cace2e4cba693c3e8c46c4e5a572ab17ecae3dffd1ba074a0f92622e7f3de","steps":170}
+ASTER MARCH SERIES {"events":{"landing":78,"remote":175},"scenario":"damage","state_sha256":"caa7a4fce3d213ba72714bf43591297338956cc60b87d7f0f7d552503cb099b7","steps":190}
+ASTER MARCH SERIES {"events":{"carried":52,"incoming":1,"inside":595,"transport_fall":547,"transport_stun":588},"scenario":"transport","state_sha256":"4a15ac260964af3526ad6b1948bd5c14f2cfafbfedce50b0e3f62c1fb663bd8e","steps":780}
+ASTER MARCH RESULT 0f191e7587343856b03420ae4b9b9b8e58e0698131fb6eecbb2cfef6a032bd8b scenarios=5 failures=0

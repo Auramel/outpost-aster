@@ -1,0 +1,22 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+PASS airborne group snapshot
+T-3 axis Y=21.6699981689453 maximum cruise error=0.02147483825684
+PASS all three airborne species cruise level with the installed T-3
+PASS storm grounds species 1 with normal damage
+PASS storm grounds species 4 with normal damage
+PASS storm grounds species 5 with normal damage
+PASS species 1 lands alive after a fall from the higher approach
+PASS species 4 lands alive after a fall from the higher approach
+PASS species 5 lands alive after a fall from the higher approach
+PASS T-3 acquires airborne species 1
+PASS species 1 descends into a player attack
+PASS ordinary flyer pulls up after a strike
+PASS T-3 acquires airborne species 4
+PASS species 4 descends into a player attack
+PASS contact detonation grants no kill
+Loaded peak Y=21.6699714660645 drop site=(-2.184, 7.02, -1.104)
+PASS loaded transporter regains cruise altitude
+PASS carrier descends through the safe passage and lands its passenger in the courtyard
+ASTER FLYER ALTITUDE failures=0

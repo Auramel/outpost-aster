@@ -1,6 +1,9 @@
 class_name AsterEffects
 extends Node3D
 
+const Burst = preload("res://assets/fx01/kit/burst.gd")
+const Gas = preload("res://assets/fx01/kit/gas.gd")
+const Heat = preload("res://assets/fx01/kit/heat.gd")
 const COUNT := 32
 const FLASH_SIZE := 64
 const GUN_LIGHT_COUNT := 4
@@ -12,6 +15,8 @@ const BARRAGE_WAVE := preload("res://assets/art/barrage_wave.gdshader")
 const KAMIKAZE_RESIDUE := preload("res://assets/art/kamikaze_residue.gdshader")
 
 class Fume:
+	var peak := .62
+	var operator_gas := false
 	var sprite: Sprite3D
 	var velocity := Vector3.ZERO
 	var age := 0.0
@@ -43,6 +48,7 @@ var _pending_scorches: Array[Vector4] = []
 var _next_blast := 0
 var _fumes: Array[Fume] = []
 var _next_fume := 0
+var _gas_budget := Burst.GasBudget.new()
 var _residue := ShaderMaterial.new()
 var _behind_eyepiece := false
 static var _flash_texture: ImageTexture
@@ -58,7 +64,15 @@ var _next_gun_light := 0
 var _time: Array[float] = []
 var _next := 0
 
+static func prepare_fire() -> void:
+	Burst.prepare()
+	Heat.prepare()
+
+func _physics_process(delta: float) -> void:
+	_gas_budget.tick(delta)
+
 func _ready() -> void:
+	prepare_fire()
 	for slot in range(COUNT):
 		_beams.append(AsterArt.box(self, Vector3.ONE, Vector3.ZERO, AsterArt.CYAN, true))
 		_sparks.append(AsterArt.primitive(self, "orb", Vector3.ONE, Vector3.ZERO, AsterArt.AMBER, true))
@@ -189,19 +203,26 @@ func flash(origin: Vector3, direction: Vector3, size := 1.0, tint := Color.WHITE
 	muzzle.show()
 	muzzle_gas(origin, direction, true)
 
-func thresher_flash(origin: Vector3, direction: Vector3, light_surfaces: bool) -> void:
-	var slot := _claim(.050)
+func thresher_flash(origin: Vector3, direction: Vector3, light_surfaces: bool,
+		barrel: Burst.Barrel = null, incendiary := false) -> void:
+	# Keep the old standard (angle, size) and incendiary (size only) RNG sequences.
+	var roll := 0.0 if incendiary else randf_range(-PI, PI)
+	var size := randf_range(.79, 1.14) if incendiary else randf_range(.86, 1.13)
+	var camera := get_viewport().get_camera_3d()
+	var distance_sq := camera.global_position.distance_squared_to(origin) if camera != null else INF
+	var slot := _claim(.043 if incendiary else .050)
 	var jet := _gun_jets[slot]
+	jet.mesh = Burst.select(barrel.variant if barrel != null else 0, true, false, distance_sq > 24.0 ** 2, incendiary)
 	jet.global_position = origin
 	jet.look_at(origin + direction, _up_for(direction))
-	jet.rotate_object_local(Vector3.FORWARD, randf_range(-PI, PI))
-	jet.scale = Vector3(1.7, 1.7, 2.08) * randf_range(.86, 1.13)
+	jet.rotate_object_local(Vector3.FORWARD, roll)
+	jet.scale = Vector3(1.26, 1.26, 1.10) * size
 	jet.show()
-	muzzle_gas(origin, direction, true)
-	if not light_surfaces:
-		return
-	var camera := get_viewport().get_camera_3d()
-	if camera == null or camera.global_position.distance_squared_to(origin) > 34.0 ** 2:
+	if barrel != null and distance_sq <= 19.0 ** 2 and camera.is_position_in_frustum(origin):
+		var clear := AsterArt.ray(get_world_3d(), camera.global_position, origin, AsterArt.SOLID | AsterArt.ACCESS).is_empty()
+		if _gas_budget.offer(barrel, distance_sq, clear):
+			Gas.write(_claim_fume(false), Gas.Kind.TURRET, origin, direction, barrel.variant, false, _gas_wind())
+	if not light_surfaces or distance_sq > 34.0 ** 2:
 		return
 	var index := _next_gun_light
 	_next_gun_light = (index + 1) % GUN_LIGHT_COUNT
@@ -258,9 +279,33 @@ func muzzle_gas(origin: Vector3, direction: Vector3, heavy: bool) -> void:
 	if not heavy:
 		_fume(front + direction * 0.14 + Vector3.UP * 0.065, plume * 0.76, size * 0.83, 0.53, Color("#a49c91"))
 
+func _gas_wind() -> Vector3:
+	var wind := Vector3(.50, 0, -.29)
+	return wind.lerp(AsterBattleDust.STORM_WIND, daylight.storm_strength) if daylight != null else wind
+
+func rifle_gas(barrel: Burst.Barrel, origin: Vector3, direction: Vector3, aimed: bool, tail := false) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var seen := camera != null and camera.is_position_in_frustum(origin)
+	var allowed := _gas_budget.request(false, 0.0, seen) if tail else _gas_budget.offer(barrel, 0.0, seen, aimed)
+	if allowed:
+		Gas.write(_claim_fume(true), Gas.Kind.TAIL if tail else Gas.Kind.RIFLE, origin, direction,
+			barrel.variant, aimed, _gas_wind())
+
+func _claim_fume(operator_gas: bool) -> Fume:
+	# Reserve a live rifle wisp through a wrap of the shared dust/impact ring.
+	var fume: Fume
+	for index in FUME_COUNT:
+		fume = _fumes[_next_fume]
+		_next_fume = (_next_fume + 1) % FUME_COUNT
+		if not fume.operator_gas or not fume.sprite.visible:
+			break
+	fume.operator_gas = operator_gas
+	return fume
+
 func _fume(at: Vector3, velocity: Vector3, size: float, duration: float, color: Color) -> void:
-	var fume := _fumes[_next_fume]
-	_next_fume = (_next_fume + 1) % FUME_COUNT
+	var fume := _claim_fume(false)
+	Burst.restore_card(fume.sprite, AsterBattleDust.puff_texture())
+	fume.peak = .62
 	fume.sprite.global_position = at
 	fume.sprite.modulate = Color(color, 0.0)
 	fume.sprite.scale = Vector3.ONE * size * 0.48
@@ -607,7 +652,13 @@ func _hide(slot: int) -> void:
 	_beams[slot].hide()
 	_sparks[slot].hide()
 	_muzzles[slot].hide()
-	_gun_jets[slot].hide()
+	var jet := _gun_jets[slot]
+	jet.hide()
+	if jet.mesh != _rifle_flash_mesh:
+		jet.mesh = _rifle_flash_mesh
+	jet.scale = Vector3.ONE
+	jet.material_override = null
+	_muzzles[slot].modulate = Color.WHITE
 
 func _process(delta: float) -> void:
 	if not _pending_scorches.is_empty():
@@ -650,4 +701,4 @@ func _process(delta: float) -> void:
 		var progress := fume.age / fume.duration
 		fume.sprite.position += fume.velocity * (1.0 - progress * 0.76) * delta
 		fume.sprite.scale = Vector3.ONE * fume.size * (0.48 + progress * 1.58)
-		fume.sprite.modulate.a = smoothstep(0.0, 0.09, progress) * (1.0 - progress) * 0.62
+		fume.sprite.modulate.a = Gas.opacity(progress, fume.peak)

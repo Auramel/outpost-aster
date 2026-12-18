@@ -13,7 +13,8 @@ const AIM_POSITION := Vector3(0, -SIGHT_HEIGHT, -0.61)
 const MUZZLE := Vector3(0, 0.027, -0.998)
 const BOLT_SEAT := Vector3(0.0447, 0.0253, -0.0122)
 const BOLT_CYCLE := 0.092
-const MUZZLE_FLASH_SIZE := Vector3(1.42, 1.46, 1.32)
+const HIP_FLASH_SIZE := Vector3(1.42, 1.46, 1.32)
+const Burst = preload("res://assets/fx01/kit/burst.gd")
 const EJECTION_PORT := Vector3(0.049, 0.029, -0.013)
 const REPAIR_TIP := Vector3(0, 0.028, -0.53)
 const WEAPON_CLEARANCE := .13
@@ -73,7 +74,11 @@ var _repair_tool := Node3D.new()
 var _binoculars: Node3D
 var _bolt := Node3D.new()
 var _bolt_left := 0.0
-var _flash_size := 1.0
+var _flash_size := Vector3.ONE
+var _flash_duration := .052
+var _flash_energy := 3.6
+var _barrel := Burst.Barrel.new()
+var _fire_fx_visible := true
 var _rifle_magazine := Node3D.new()
 var _support_hand: MeshInstance3D
 var _gun_flash: MeshInstance3D
@@ -171,7 +176,9 @@ func _build_tools() -> void:
 	fill.omni_range = 2.4
 	fill.light_cull_mask = AsterModels.VIEWMODEL_LAYER
 	eye.add_child(fill)
-	_gun_flash = AsterEffects.rifle_flash(_rifle_visual, MUZZLE)
+	Burst.prepare()
+	_gun_flash = AsterEffects.rifle_flash(_carbine.muzzle_offset, MUZZLE)
+	_gun_flash.mesh = Burst.select(0)
 	_gun_flash.layers = AsterModels.VIEWMODEL_LAYER
 	_gun_flash.hide()
 	_flash_light = OmniLight3D.new()
@@ -180,7 +187,7 @@ func _build_tools() -> void:
 	_flash_light.light_energy = 1.8
 	_flash_light.omni_range = 1.65
 	_flash_light.light_cull_mask = AsterModels.VIEWMODEL_LAYER
-	_rifle_visual.add_child(_flash_light)
+	_carbine.muzzle_offset.add_child(_flash_light)
 	_flash_light.hide()
 	_repair_tool.hide()
 
@@ -207,7 +214,25 @@ func _operator_upgraded(path: int, _level: int) -> void:
 		hp = clampf(hp + max_hp - previous, 0.0, max_hp)
 
 
+func _visual_heat() -> float:
+	return _barrel.heat * lerpf(.94, 1.0, _game.daylight.moonlight)
+
+func set_fire_fx_visible(active: bool) -> void:
+	_fire_fx_visible = active
+	_carbine.update_heat(_visual_heat(), active and tool == 1 and alive)
+	_gun_flash.visible = active and _firing_visual > 0.0
+	_flash_light.visible = _gun_flash.visible
+
+func _muzzle_visible() -> bool:
+	return AsterArt.ray(get_world_3d(), eye.global_position, _gun_flash.global_position, WEAPON_COVER).is_empty()
+
 func _physics_process(delta: float) -> void:
+	if _barrel.heat > 0.0:
+		var tail := _barrel.tick(delta)
+		var allowed: bool = alive and input_enabled and not _game.lost and tool == 1 and _fire_fx_visible
+		_carbine.update_heat(_visual_heat(), allowed)
+		if tail and allowed and reload_left <= 0.0 and _muzzle_visible():
+			_game.effects.rifle_gas(_barrel, _gun_flash.global_position, -_rifle_visual.global_basis.z, aim_amount > .5, true)
 	if not alive or not input_enabled or _game.lost:
 		movement_audio.reset()
 		return
@@ -248,12 +273,12 @@ func _physics_process(delta: float) -> void:
 	_shot_timer = maxf(-delta, _shot_timer - delta)
 	_repair_effect_left = maxf(0.0, _repair_effect_left - delta)
 	_firing_visual = maxf(0.0, _firing_visual - delta)
-	_gun_flash.visible = _firing_visual > 0.0
+	_gun_flash.visible = _fire_fx_visible and _firing_visual > 0.0
 	_flash_light.visible = _gun_flash.visible
 	if _gun_flash.visible:
-		var flash_strength := _firing_visual / 0.058
-		_gun_flash.scale = MUZZLE_FLASH_SIZE * _flash_size * lerpf(0.62, 1.0, flash_strength)
-		_flash_light.light_energy = 3.6 * flash_strength * flash_strength
+		var flash_strength := _firing_visual / _flash_duration
+		_gun_flash.scale = _flash_size * lerpf(0.62, 1.0, flash_strength)
+		_flash_light.light_energy = _flash_energy * flash_strength * flash_strength
 	_bolt_left = maxf(0.0, _bolt_left - delta)
 	_recoil = move_toward(_recoil, 0.0, delta * 0.64)
 	_set_view_kick(move_toward(_view_kick, 0.0, delta * 0.24))
@@ -487,6 +512,8 @@ func set_tool(slot: int) -> void:
 		elif _binoculars != null:
 			_binoculars.hide()
 		tool = slot
+		_firing_visual = 0.0
+		set_fire_fx_visible(_fire_fx_visible)
 		clear_aim()
 	_rifle.visible = slot == 1
 	_repair_tool.visible = slot == 2
@@ -521,20 +548,32 @@ func fire_rifle() -> void:
 			weapon_audio.empty()
 		return
 	magazine -= 1
+	_barrel.fired()
+	_carbine.update_heat(_visual_heat(), _fire_fx_visible)
 	weapon_audio.shot()
 	_bolt_left = BOLT_CYCLE
 	_shot_timer += 1.0 / rifle_tuning.stat(AsterRifleTuning.Path.RATE)
 	var from := eye.global_position
 	var origin := _rifle.to_global(MUZZLE)
 	var muzzle_clear := AsterArt.ray(get_world_3d(), from, origin, WEAPON_COVER).is_empty()
+	# Preserve the legacy random draw before spread even when the visible lip is blocked.
 	if muzzle_clear:
-		_firing_visual = 0.058
-		_flash_size = randf_range(0.86, 1.14)
-		_gun_flash.scale = MUZZLE_FLASH_SIZE * _flash_size
-		_flash_light.light_energy = 3.6
+		_flash_size = (Vector3.ONE if aim_amount > .5 else HIP_FLASH_SIZE) * randf_range(.86, 1.14)
+	if muzzle_clear and _fire_fx_visible and _muzzle_visible():
+		var aimed := aim_amount > .5
+		_flash_duration = .032 if aimed else .052
+		_flash_energy = 1.8 if aimed else 3.6
+		_firing_visual = _flash_duration
+		_gun_flash.mesh = Burst.select(_barrel.variant, false, aimed)
+		_gun_flash.scale = _flash_size
+		_flash_light.light_energy = _flash_energy
 		_gun_flash.show()
 		_flash_light.show()
-		_game.effects.muzzle_gas(_rifle_visual.to_global(MUZZLE), -_rifle_visual.global_basis.z, false)
+		_game.effects.rifle_gas(_barrel, _gun_flash.global_position, -_rifle_visual.global_basis.z, aimed)
+	else:
+		_firing_visual = 0.0
+		_gun_flash.hide()
+		_flash_light.hide()
 	var spread := lerpf(0.0085, 0.0031, aim_amount) * (1.0 - rifle_tuning.stat(AsterRifleTuning.Path.ACCURACY))
 	var disk := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * spread
 	var view_direction := (-eye.global_basis.z + eye.global_basis.x * disk.x + eye.global_basis.y * disk.y).normalized()
@@ -628,6 +667,8 @@ func respawn(spawn: Vector3, initial := false) -> void:
 	_shot_timer = 0.0
 	_recoil = 0.0
 	_firing_visual = 0.0
+	_barrel.reset()
+	set_fire_fx_visible(_fire_fx_visible)
 	_bolt_left = 0.0
 	_update_bolt()
 	clear_aim()

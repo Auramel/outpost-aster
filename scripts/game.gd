@@ -440,7 +440,8 @@ func repair_beams(from: Vector3, hits: PackedVector3Array) -> void:
 	for index in range(hits.size()):
 		effects.repair_beam(from, hits[index], index > 0)
 
-func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3, ejection: Vector3, type := AsterTurretTuning.Type.THRESHER, source: Node3D = null, flash_origin := Vector3.INF) -> void:
+func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3, ejection: Vector3, type := AsterTurretTuning.Type.THRESHER, source: Node3D = null, flash_origin := Vector3.INF,
+		barrel: AsterEffects.Burst.Barrel = null) -> void:
 	var gauss := type == AsterTurretTuning.Type.STINGER
 	const Payload = AsterTurretTuning.Payload
 	var payload := turret_tunings[type].payload() if heavy else Payload.STANDARD
@@ -456,8 +457,9 @@ func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: fl
 	var dragonfly := type == AsterTurretTuning.Type.DRAGONFLY
 	if heavy:
 		var tint: Color = AsterTurretTuning.PAYLOAD_COLORS[payload]
-		if type == AsterTurretTuning.Type.THRESHER and payload == Payload.STANDARD:
-			effects.thresher_flash(visual, direction, daylight.dark or daylight.storm_strength > .35)
+		if type == AsterTurretTuning.Type.THRESHER and (barrel != null or payload == Payload.STANDARD):
+			effects.thresher_flash(visual, direction, daylight.dark or daylight.storm_strength > .35,
+				barrel, payload != Payload.STANDARD)
 		else:
 			effects.flash(visual, direction, 0.70 if dragonfly else 1.0, tint)
 

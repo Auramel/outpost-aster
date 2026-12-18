@@ -11,6 +11,7 @@ const WALL_HEIGHT := OUTWORK_HEIGHT * WALL_SCALE
 const WALL_LENGTH := 4.0
 const WALL_DEPTH := 3.70
 const OUTER_FACE := 0.39
+const CONTACT_MARGIN := 0.58
 const WALL_CENTER := OUTER_FACE - WALL_DEPTH * 0.5
 const INSIDE_CLEARANCE := WALL_DEPTH - OUTER_FACE + 0.74
 const GATE_PANEL_DEPTH := 0.182
@@ -40,6 +41,7 @@ var authored_section := ""
 var authored_bounds := AABB()
 var _balance: AsterBalance
 var _solid: CollisionObject3D
+var _repair_volumes: Array[PhysicsShapeQueryParameters3D] = []
 var _body_visual := Node3D.new()
 var _damage_visual := Node3D.new()
 var _damage_stages: Array[Node3D] = []
@@ -317,13 +319,68 @@ func _place_gate_leaves() -> void:
 		var side := -1.0 if index == 0 else 1.0
 		_gate_leaves[index].position = Vector3.RIGHT * side * slide * _gate_leaf_width
 
+# The collision mesh is a shell. An actor can fit entirely inside a fallen
+# outwork without touching any triangle. Fill the connected foundation pieces
+# separately so the raked wall leaves room for the repair robot underneath.
+func _prepare_repair_volumes() -> void:
+	var collider := _solid.get_child(0) as CollisionShape3D
+	var faces := (collider.shape as ConcavePolygonShape3D).get_faces()
+	var neighbors := {}
+	for i in range(0, faces.size(), 3):
+		neighbors.get_or_add(faces[i], []).append(faces[i + 1])
+		neighbors.get_or_add(faces[i + 1], []).append(faces[i + 2])
+		neighbors.get_or_add(faces[i + 2], []).append(faces[i])
+	var upper := PackedVector3Array()
+	for start: Vector3 in neighbors.keys():
+		if not neighbors.has(start):
+			continue
+		var piece := PackedVector3Array()
+		var frontier: Array[Vector3] = [start]
+		var bottom := start.y
+		while not frontier.is_empty():
+			var point: Vector3 = frontier.pop_back()
+			if not neighbors.has(point):
+				continue
+			frontier.append_array(neighbors[point])
+			neighbors.erase(point)
+			piece.append(point)
+			bottom = minf(bottom, point.y)
+		# Group raised trim and parapets above head height into a single query.
+		if bottom >= 2.0:
+			upper.append_array(piece)
+		else:
+			_add_repair_volume(piece, collider.global_transform)
+	if not upper.is_empty():
+		_add_repair_volume(upper, collider.global_transform)
+
+func _add_repair_volume(points: PackedVector3Array, pose: Transform3D) -> void:
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = points
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = hull
+	query.transform = pose
+	query.collision_mask = AsterArt.PLAYER | AsterArt.ENEMY | AsterArt.ENGINEER
+	_repair_volumes.append(query)
+
 func _volume_clear() -> bool:
+	if not authored_section.is_empty():
+		if _repair_volumes.is_empty():
+			_prepare_repair_volumes()
+		var space := get_world_3d().direct_space_state
+		for query in _repair_volumes:
+			if not space.intersect_shape(query, 1).is_empty():
+				return false
+	# Preserve the existing safety clearance at the combat contact and gates.
 	for actor: Node3D in get_tree().get_nodes_in_group(&"wall_occupants"):
 		var point := to_local(actor.global_position)
 		var center := 0.0 if is_gate else WALL_CENTER
 		var depth := _gate_leaf_depth if is_gate else WALL_DEPTH
 		var width := _gate_leaf_width + 0.55 if is_gate else 2.53
-		if absf(point.x) < width and absf(point.z - center) < depth * 0.5 + 0.58 and point.y < ceiling + 0.04 and point.y > -1.2:
+		if absf(point.x) < width and absf(point.z - center) < depth * 0.5 + CONTACT_MARGIN and point.y < ceiling + 0.04 and point.y > -1.2:
+			# Canyon meshes are baked in world axes. Clip only the extra margin
+			# at the actual front plane so flank attackers can stand outside it.
+			if not authored_section.is_empty() and outward.dot(actor.global_position - global_position) >= OUTER_FACE + CONTACT_MARGIN:
+				continue
 			return false
 	return true
 
@@ -333,6 +390,10 @@ func _set_blocking(value: bool) -> void:
 	if is_gate:
 		for leaf in _gate_leaves:
 			leaf.set_deferred(&"collision_layer", layer)
+	elif not authored_section.is_empty() and not is_core:
+		# Publish the wall in the same physics tick as the occupancy check,
+		# before later actors can step back into the opening.
+		_solid.collision_layer = layer
 	else:
 		_solid.set_deferred(&"collision_layer", layer)
 	for cover in _cover_bodies:

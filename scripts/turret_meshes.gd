@@ -38,8 +38,55 @@ static var _fortress_finishes: Dictionary[StandardMaterial3D, StandardMaterial3D
 # Read the frame assets as the terrain builds. Only completed mounts need
 # wreck and service parts, so other kits wait until the first order.
 static var _pending_meshes: Dictionary[String, bool] = {}
+static var _ports: Array[ArrayMesh] = [null, null]
 
 const FRAME_PATHS := [THRESHER_V2, STINGER_ZHALO, DRAGONFLY_STREKOZA, BULBA_T4]
+
+# Cheek planes sampled on thresher_v2 turret_head and up_rate_3_head.
+# The port is on the yaw assembly, clear of the elevating cradle.
+static func thresher_cheek(reinforced: bool) -> Vector3:
+	return Vector3(.782 if reinforced else .715, -.019, .055)
+
+static func thresher_ports(reinforced: bool) -> ArrayMesh:
+	var slot := int(reinforced)
+	if _ports[slot] != null:
+		return _ports[slot]
+	const RIM := [
+		Vector2(-.041, -.076), Vector2(-.041, .076), Vector2(-.023, .094), Vector2(.023, .094),
+		Vector2(.041, .076), Vector2(.041, -.076), Vector2(.023, -.094), Vector2(-.023, -.094),
+	]
+	# Scale in the cheek plane and relief in metres. The outer flange
+	# meets the paint, the worn lip slopes back down to a dark throat.
+	const PROFILE := [
+		Vector2(1.23, -.002), Vector2(1.13, .009), Vector2(1.0, .009),
+		Vector2(.89, .002), Vector2(0, .002),
+	]
+	var finish := [SOCKET_IRON.albedo, STEEL.albedo, Color(.023, .018, .014), Color(.004, .003, .003)]
+	var center := thresher_cheek(reinforced)
+	var slope := Vector2(0, -.011) if reinforced else Vector2(-.29, 0)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_smooth_group(-1)
+	for side: float in [-1.0, 1.0]:
+		for band in finish.size():
+			surface.set_color(finish[band])
+			for edge in RIM.size():
+				var last := band == finish.size() - 1
+				for corner: int in ([0, 1, 2] if last else [0, 1, 2, 2, 1, 3]):
+					var profile: Vector2 = PROFILE[band + (corner >> 1)]
+					var point: Vector2 = RIM[(edge + (corner & 1)) % RIM.size()] * profile.x
+					point.y *= side
+					var offset := profile.y + point.dot(slope)
+					surface.add_vertex(Vector3(side * (center.x + offset), center.y + point.x, center.z + point.y))
+	surface.generate_normals()
+	surface.index()
+	var metal := StandardMaterial3D.new()
+	metal.vertex_color_use_as_albedo = true
+	metal.metallic = SOCKET_IRON.metallic
+	metal.roughness = SOCKET_IRON.roughness
+	surface.set_material(metal)
+	_ports[slot] = surface.commit()
+	return _ports[slot]
 
 static func request_frames() -> void:
 	for kind in FRAME_PATHS.size():

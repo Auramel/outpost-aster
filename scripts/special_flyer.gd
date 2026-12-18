@@ -181,12 +181,12 @@ func _pick_up(delta: float) -> void:
 			return
 		_passenger.begin_carry()
 		var passage := AsterRedCanyon.authored(DELIVERY_PASSAGE)
-		var approach := Vector3(passage.x, passage.y, maxf(global_position.z, 20.6))
+		var approach := Vector3(passage.x, maxf(_cruise_y(), passage.y), maxf(global_position.z, 20.6))
 		_delivery_route = PackedVector3Array([approach, passage, _drop_site + Vector3.UP * DELIVERY_CLEAR_HEIGHT])
 		_delivery_step = 0
 		return
 	if AsterArt.horizontal(offset).length_squared() > 13.0 or not clear:
-		_cruise(passenger_point + Vector3.UP * 2.2, delta)
+		_approach(passenger_point + Vector3.UP * 2.2, delta)
 	else:
 		_fly_toward(passenger_point + _passenger.velocity * 0.15, _speed * 0.88, delta)
 
@@ -211,7 +211,11 @@ func _choose_drop_site() -> Vector3:
 func _deliver(delta: float) -> void:
 	state = &"transport_delivery"
 	var goal := _delivery_route[_delivery_step]
-	_cruise(goal, delta)
+	# Descend to the authored passage before the final leg into the courtyard.
+	if _delivery_step == 1:
+		_approach(goal, delta)
+	else:
+		_cruise(goal, delta)
 	_hold_passenger()
 	if AsterArt.horizontal(goal - global_position).length_squared() < 0.44 and absf(goal.y - global_position.y) < 0.72:
 		_delivery_step += 1

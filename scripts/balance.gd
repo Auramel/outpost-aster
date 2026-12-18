@@ -108,6 +108,8 @@ const MARCH_FAST := 2.06
 @export var ground_damage: float = 14.0
 @export var flyer_hp: float = 94.0
 @export var flyer_speed: float = 7.6
+## World Y at the centre of a cruising flyer, level with DRAGONFLY_03.
+@export var flyer_cruise_height := 21.67
 @export var downed_flyer_speed := 1.10
 @export var flyer_damage: float = 18.0
 @export var bug_attack_period: float = 0.88

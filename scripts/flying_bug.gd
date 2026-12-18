@@ -2,6 +2,7 @@ class_name AsterFlyingBug
 extends AsterBug
 
 const FLIGHT_HEIGHT := 4.8
+const DESCENT_SPEED := 6.4
 const DIVE_RANGE := 6.0
 const DIVE_REACH := 1.42
 const DIVE_TIME := 2.2
@@ -144,7 +145,7 @@ func _move(delta: float) -> void:
 	if not _player_visible and _player_search_left > 0.0:
 		_victim = null
 		state = &"cruise"
-		_cruise(_last_seen_player + Vector3.UP * FLIGHT_HEIGHT, delta)
+		_approach(_last_seen_player + Vector3.UP * FLIGHT_HEIGHT, delta)
 		return
 	_base_scan_left -= delta
 	var victim: Node3D
@@ -181,7 +182,7 @@ func _move(delta: float) -> void:
 				_flight_left = DIVE_TIME
 				_dive(victim, point, delta)
 			else:
-				_cruise(point + Vector3.UP * FLIGHT_HEIGHT, delta)
+				_approach(point + Vector3.UP * FLIGHT_HEIGHT, delta)
 
 func _launch(delta: float) -> void:
 	_launch_wait -= delta
@@ -260,6 +261,19 @@ func _recover(point: Vector3) -> void:
 	_flight_left = RECOVERY_TIME
 	state = &"recover"
 
+func _cruise_y() -> float:
+	return _balance.flyer_cruise_height - _body_hitbox.position.y
+
+func _approach(point: Vector3, delta: float) -> void:
+	# Return to the original attack or pickup height by the dive radius.
+	# smoothstep's steepest slope is 1.5. Faster flyers need a longer descent.
+	var level := _cruise_y()
+	var lead := 1.5 * absf(level - point.y) * _speed / DESCENT_SPEED
+	if lead > 0.001:
+		var distance := AsterArt.horizontal(point - global_position).length()
+		point.y = lerpf(point.y, level, smoothstep(DIVE_RANGE, DIVE_RANGE + lead, distance))
+	_cruise(point, delta)
+
 func _cruise(point: Vector3, delta: float) -> void:
 	var forward := AsterArt.horizontal(point - global_position).limit_length(5.0)
 	if not forward.is_zero_approx():
@@ -279,7 +293,7 @@ func _clear_to(point: Vector3, victim: Node3D = null) -> bool:
 func _fly_toward(point: Vector3, speed: float, delta: float) -> void:
 	var offset := point - global_position
 	var desired := (AsterArt.horizontal(offset) * 3.2).limit_length(speed * _wing_speed_factor)
-	desired.y = clampf(offset.y * 3.6, -6.4, 7.0) * _wing_speed_factor
+	desired.y = clampf(offset.y * 3.6, -DESCENT_SPEED, 7.0) * _wing_speed_factor
 	if state != &"launch":
 		desired += air_drift.limit_length(3.4) * (0.45 if state == &"dive" else 1.0)
 	velocity = velocity.move_toward(desired, delta * 33.0)

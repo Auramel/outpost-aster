@@ -1,6 +1,8 @@
 class_name AsterCarbineModel
 extends RefCounted
 
+const Heat = preload("res://assets/fx01/kit/heat.gd")
+const MASKS := "res://assets/fx01/masks/"
 const SCENE := preload("res://assets/art/models/aster-02/carbine.glb")
 const LAYERS := preload("res://assets/art/models/aster-02/tuning.glb")
 const GLASS := preload("res://assets/art/models/aster-02/window.gdshader")
@@ -16,12 +18,26 @@ class Layer:
 	var last: int
 
 var _branches: Array[Array] = []
+var _skins: Array[Heat] = []
+var muzzle_offset := Node3D.new()
 var _open_trim: MeshInstance3D
 var _glass: MeshInstance3D
 
+func _mount_heat(parent: MeshInstance3D, label: String) -> void:
+	var skin := Heat.new()
+	skin.mount(parent, load(MASKS + label + ".res"))
+	_skins.append(skin)
+
+func update_heat(temperature: float, permitted: bool) -> void:
+	for skin in _skins:
+		skin.update(temperature, permitted and skin.piece.get_parent_node_3d().visible)
+
 func attach(rifle: Node3D, magazine: Node3D, bolt: Node3D, tuning: AsterRifleTuning) -> void:
+	Heat.prepare()
+	rifle.add_child(muzzle_offset)
 	var source := SCENE.instantiate()
 	var body := _mount(source.find_child("Body", true, false), rifle, &"carbine")
+	_mount_heat(body, "Body")
 	_open_trim = _mount(source.find_child("OpenTrim", true, false), rifle, &"OpenTrim")
 	_mount(source.find_child("Magazine", true, false), magazine, &"MagazineMesh", magazine.position)
 	_mount(source.find_child("Bolt", true, false), bolt, &"BoltMesh", bolt.position)
@@ -46,6 +62,8 @@ func attach(rifle: Node3D, magazine: Node3D, bolt: Node3D, tuning: AsterRifleTun
 		var moving := path == Path.MAGAZINE
 		layer.mesh = _mount(mesh, magazine if moving else rifle, mesh.name, magazine.position if moving else Vector3.ZERO)
 		_branches[path].append(layer)
+		if path == Path.DAMAGE:
+			_mount_heat(layer.mesh, layer.mesh.name)
 	art.free()
 
 	var pane := QuadMesh.new()
@@ -70,6 +88,13 @@ func _show_rank(path: int, installed: int) -> void:
 		return
 	for layer: Layer in _branches[path]:
 		layer.mesh.visible = layer.first <= installed and installed <= layer.last
+	if path == Path.DAMAGE:
+		# The baked skin's minimum local X is the exposed lip along weapon -Z.
+		var lip := AsterPlayer.MUZZLE.z
+		for skin in _skins:
+			if skin.piece.get_parent_node_3d().visible:
+				lip = minf(lip, ORIGIN.z + SCALE * skin.piece.get_aabb().position.x)
+		muzzle_offset.position.z = lip - AsterPlayer.MUZZLE.z
 	if path == Path.ACCURACY:
 		_open_trim.visible = installed < WINDOW_RANK
 		_glass.visible = installed >= WINDOW_RANK

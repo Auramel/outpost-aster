@@ -1,0 +1,15 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+FX platform (-15.86, 2.456, 18.8926) facing (-0.133143, 0.0, 0.991097)
+PASS single
+PASS long burst
+PASS release and reload
+PASS covered muzzle
+PASS rifle impact
+PASS live thresher
+PASS incendiary
+PASS rotating shot
+PASS in storm
+PASS drone reload
+PASS damage and impact
+FX COMBAT [50,193,3176,956,10,11992.0,0]

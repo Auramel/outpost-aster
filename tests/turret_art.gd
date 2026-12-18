@@ -50,6 +50,11 @@ func _run() -> void:
 	for index in range(AsterTurretMeshes.FILES.size()):
 		if kind < 0 or index == kind:
 			await _exercise(index)
+	_game.free()
+	# As in smoke.gd, allow the audio thread to release the last voices.
+	for frame in 6:
+		await process_frame
+		OS.delay_msec(20)
 	print("TURRET ART %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures else 0)
 

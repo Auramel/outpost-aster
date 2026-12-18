@@ -10,6 +10,10 @@ const GAUSS_TRACER_LENGTH := 2.8
 const ROCKET_GRAVITY := 42.0
 const MAX_CASES := 96
 const CASE_LIFE := 2.9
+const CASE_MASK := AsterArt.SOLID | AsterArt.ACCESS
+const Brass = preload("res://assets/fx01/kit/brass.gd")
+const Tracer = preload("res://assets/fx01/kit/tracer.gd")
+enum CaseKind { LEGACY, OPERATOR, THRESHER }
 const Payload = AsterTurretTuning.Payload
 const TRACER_COLORS := [Color("#ffe49b"), Color("#ff9250"), Color("#f8edbc"), Color("#fff3db"), Color("#ffbb77")]
 
@@ -25,6 +29,7 @@ class Round:
 	var trail_left := 0.0
 	var traveled := 0.0
 	var gauss := false
+	var tapered := false
 	var payload := Payload.STANDARD
 	var source: Node3D
 
@@ -37,12 +42,18 @@ class Casing:
 	var size: float
 	var life := CASE_LIFE
 	var audio_pending := false
+	var kind := CaseKind.LEGACY
+	var orientation := Basis.IDENTITY
+	var spin_axis := Vector3.RIGHT
 
 var _rounds: Array[Round] = []
 var _cases: Array[Casing] = []
 var _free_rounds: Array[Round] = []
 var _free_cases: Array[Casing] = []
 var _round_mesh: MultiMesh
+var _tapered_mesh: MultiMesh
+var _brass := Brass.new()
+var _case_time := 0.0
 var _case_mesh: MultiMesh
 var _gauss_mesh: MultiMesh
 var _game: Node
@@ -53,6 +64,7 @@ func setup(game: Node) -> void:
 	streak.size = Vector3(0.022, 0.022, TRACER_LENGTH)
 	streak.material = _tracer_material()
 	_round_mesh = _batch(streak, MAX_ROUNDS, true)
+	_tapered_mesh = _batch(Tracer.build(TRACER_LENGTH, 0.022), MAX_ROUNDS, true)
 	var needle := BoxMesh.new()
 	needle.size = Vector3(0.030, 0.030, GAUSS_TRACER_LENGTH)
 	needle.material = _tracer_material()
@@ -69,6 +81,10 @@ func setup(game: Node) -> void:
 	alloy.roughness = 0.43
 	brass.material = alloy
 	_case_mesh = _batch(brass, MAX_CASES)
+	_brass.setup(self, MAX_CASES)
+
+func _exit_tree() -> void:
+	_brass.clear_rest()
 
 func _tracer_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -96,7 +112,13 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 	bullet.payload = payload
 	bullet.source = source
 	if blast_radius <= 0.0 and not gauss:
-		_eject(port, ejection, heavy, source is AsterPlayer)
+		var kind := CaseKind.LEGACY
+		if not heavy and source is AsterPlayer:
+			kind = CaseKind.OPERATOR
+		elif heavy and source is AsterTurret and source.tuning.type == AsterTurretTuning.Type.THRESHER:
+			kind = CaseKind.THRESHER
+		bullet.tapered = kind != CaseKind.LEGACY
+		_eject(port, ejection, heavy, kind)
 
 static func rocket_duration(origin: Vector3, target: Vector3) -> float:
 	var distance := AsterArt.horizontal(target - origin).length()
@@ -126,6 +148,7 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 		bullet = _free_rounds.pop_back()
 	bullet.position = origin
 	bullet.traveled = 0.0
+	bullet.tapered = false
 	bullet.direction = direction.normalized()
 	bullet.remaining = remaining
 	bullet.damage = damage
@@ -135,24 +158,61 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 	_rounds.append(bullet)
 	return bullet
 
-func _eject(port: Vector3, ejection: Vector3, heavy: bool, operator_case: bool) -> void:
+func _recycle_case() -> Casing:
+	# Preserve flying operator brass when a wall volley fills the shared pool.
+	var eye: Vector3 = _game.player.eye.global_position
+	var recycle := 0
+	var farthest := -1.0
+	for index in _cases.size():
+		var candidate := _cases[index]
+		if candidate.spin <= 0.0:
+			recycle = index
+			break
+		if candidate.kind == CaseKind.OPERATOR:
+			continue
+		var distance := candidate.position.distance_squared_to(eye)
+		if distance > farthest:
+			recycle = index
+			farthest = distance
+	var casing := _cases[recycle]
+	_cases.remove_at(recycle)
+	return casing
+
+func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind) -> void:
 	var casing: Casing
 	if _cases.size() == MAX_CASES:
-		casing = _cases.pop_front()
+		casing = _recycle_case()
 	elif _free_cases.is_empty():
 		casing = Casing.new()
 	else:
 		casing = _free_cases.pop_back()
 	casing.position = port
 	casing.velocity = ejection.normalized() * randf_range(1.55, 2.6) + Vector3.UP * randf_range(1.25, 2.35)
-	var settle_point := port + ejection.normalized() * 0.73
-	var floor_hit := AsterArt.ray(get_world_3d(), settle_point, settle_point - Vector3.UP * 12.0, AsterArt.SOLID | AsterArt.ACCESS)
-	casing.floor_height = float(floor_hit.position.y) + 0.045 if not floor_hit.is_empty() else -3.0
 	casing.angle = randf_range(-PI, PI)
 	casing.spin = randf_range(11.0, 23.0)
 	casing.size = 1.0 if heavy else 0.68
 	casing.life = CASE_LIFE
-	casing.audio_pending = operator_case
+	casing.kind = kind
+	casing.audio_pending = kind == CaseKind.OPERATOR
+	if kind == CaseKind.LEGACY:
+		var settle_point := port + ejection.normalized() * 0.73
+		var floor_hit := AsterArt.ray(get_world_3d(), settle_point, settle_point - Vector3.UP * 12.0, CASE_MASK)
+		casing.floor_height = float(floor_hit.position.y) + 0.045 if not floor_hit.is_empty() else -3.0
+	else:
+		# The GLB's +Y mouth starts lengthwise in the slot on either cheek.
+		var side := AsterArt.horizontal(ejection).normalized()
+		if side.is_zero_approx():
+			side = Vector3.RIGHT
+		casing.orientation = Basis(side, side.cross(Vector3.UP), Vector3.DOWN)
+		casing.spin_axis = (side * cos(casing.angle) + Vector3.UP * sin(casing.angle)).normalized()
+		casing.floor_height = port.y
+		# Shorten lateral travel at adjacent armour while retaining the upward kick.
+		var reach := AsterArt.horizontal(casing.velocity).length() * 0.90
+		if reach > 0.001:
+			var barrier := AsterArt.ray(get_world_3d(), port, port + side * reach, CASE_MASK)
+			if not barrier.is_empty():
+				var clearance := maxf(0.0, port.distance_to(barrier.position) - 0.055 * casing.size)
+				casing.velocity = side * (clearance / 0.90) + Vector3.UP * casing.velocity.y
 	_cases.append(casing)
 
 static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs := true) -> Dictionary:
@@ -230,6 +290,7 @@ func tick(delta: float) -> void:
 				_free_rounds.append(bullet)
 				_rounds.remove_at(index)
 
+	_case_time += delta
 	for index in range(_cases.size() - 1, -1, -1):
 		var casing := _cases[index]
 		casing.life -= delta
@@ -238,25 +299,65 @@ func tick(delta: float) -> void:
 			_cases.remove_at(index)
 			continue
 		if casing.spin > 0.0:
+			var previous_y := casing.position.y
 			casing.velocity.y -= 13.0 * delta
 			casing.position += casing.velocity * delta
+			if casing.kind != CaseKind.LEGACY:
+				if _advance_brass(casing, previous_y, delta):
+					_free_cases.append(casing)
+					_cases.remove_at(index)
+				continue
 			casing.angle += casing.spin * delta
 			if casing.position.y < casing.floor_height and casing.velocity.y < 0.0:
 				casing.position.y = casing.floor_height
-				if casing.audio_pending:
-					_casing_contact(casing)
 				casing.velocity *= Vector3(0.64, -0.24, 0.64)
 				casing.spin *= 0.42
 				if casing.velocity.y < 0.41:
 					casing.angle = PI * 0.5
 					casing.spin = 0.0
 
-func _casing_contact(casing: Casing) -> void:
+func _advance_brass(casing: Casing, previous_y: float, delta: float) -> bool:
+	# Let the full length leave the cheek before it starts tumbling.
+	if casing.life < CASE_LIFE - .03:
+		var turn := casing.spin * delta
+		casing.orientation = casing.orientation.rotated(casing.spin_axis, turn) * Basis(Vector3.UP, turn * .67)
+	if casing.velocity.y >= 0.0 or casing.position.y > casing.floor_height:
+		return false
+	# A predicted height schedules a probe only. Recheck under the moving
+	# centre at each impact, including bounces that carry it off the deck.
 	var at := casing.position
-	var hit := AsterArt.ray(get_world_3d(), at + Vector3.UP * 0.18,
-		at - Vector3.UP * 0.22, AsterArt.SOLID | AsterArt.ACCESS)
-	if hit.is_empty() or hit.normal.y < 0.64:
-		return
+	var heavy := casing.kind == CaseKind.THRESHER
+	var radius := Brass.rest_height(heavy)
+	var from := Vector3(at.x, previous_y + radius + .08, at.z)
+	var hit := AsterArt.ray(get_world_3d(), from, at - Vector3.UP * 12.0, CASE_MASK)
+	if hit.is_empty() or hit.normal.y < .64:
+		casing.floor_height = at.y - 2.0
+		return false
+	casing.floor_height = hit.position.y + radius
+	if at.y > casing.floor_height:
+		return false
+	casing.position.y = casing.floor_height
+	if casing.audio_pending:
+		_casing_contact(casing, hit)
+	casing.velocity *= Vector3(.64, -.24, .64)
+	casing.spin *= .42
+	if casing.velocity.y >= .41:
+		return false
+	var support := hit.collider as StaticBody3D
+	var normal: Vector3 = hit.normal
+	if support != null and not support is AnimatableBody3D and normal.y >= .98 \
+			and AsterPlayerMovementAudio._surface_at(support, hit.position) != &"sand":
+		var axis := casing.orientation.y.slide(normal).normalized()
+		if axis.is_zero_approx():
+			axis = Vector3.FORWARD.slide(normal).normalized()
+		casing.orientation = Basis(axis.cross(normal), axis, normal)
+		casing.position = hit.position + normal * radius
+		var pose := Transform3D(casing.orientation.scaled(Vector3.ONE * casing.size), casing.position)
+		if pose.origin.distance_squared_to(_game.player.eye.global_position) < Brass.REST_SQ and casing.life >= .36:
+			_brass.remember(pose, heavy, _case_time, support)
+	return true
+
+func _casing_contact(casing: Casing, hit: Dictionary) -> void:
 	casing.audio_pending = false
 	if _game.player.alive and not _game.lost:
 		var hard := AsterPlayerMovementAudio._surface_at(hit.collider, hit.position) != &"sand"
@@ -264,6 +365,7 @@ func _casing_contact(casing: Casing) -> void:
 
 func _process(_delta: float) -> void:
 	var regular := 0
+	var tapered := 0
 	var gauss := 0
 	for bullet in _rounds:
 		var up := Vector3.UP if absf(bullet.direction.y) < 0.98 else Vector3.RIGHT
@@ -281,16 +383,39 @@ func _process(_delta: float) -> void:
 			size = Vector3(2.9, 2.9, 1.6)
 		if bullet.payload != Payload.STANDARD:
 			size *= Vector3(1.66, 1.66, 1.36)
-		_round_mesh.set_instance_transform(regular, _tracer_pose(bullet, basis, size, TRACER_LENGTH))
-		_round_mesh.set_instance_color(regular, TRACER_COLORS[bullet.payload])
-		regular += 1
+		var batch := _tapered_mesh if bullet.tapered else _round_mesh
+		var slot := tapered if bullet.tapered else regular
+		batch.set_instance_transform(slot, _tracer_pose(bullet, basis, size, TRACER_LENGTH))
+		batch.set_instance_color(slot, TRACER_COLORS[bullet.payload])
+		if bullet.tapered:
+			tapered += 1
+		else:
+			regular += 1
 	_round_mesh.visible_instance_count = regular
+	_tapered_mesh.visible_instance_count = tapered
 	_gauss_mesh.visible_instance_count = gauss
-	for index in range(_cases.size()):
-		var casing := _cases[index]
+	var legacy := 0
+	for casing in _cases:
+		if casing.kind != CaseKind.LEGACY:
+			continue
 		var size := casing.size * minf(1.0, casing.life / 0.36)
-		_case_mesh.set_instance_transform(index, Transform3D(Basis(Vector3.FORWARD, casing.angle).scaled(Vector3.ONE * size), casing.position))
-	_case_mesh.visible_instance_count = _cases.size()
+		_case_mesh.set_instance_transform(legacy, Transform3D(Basis(Vector3.FORWARD, casing.angle).scaled(Vector3.ONE * size), casing.position))
+		legacy += 1
+	_case_mesh.visible_instance_count = legacy
+	var eye: Vector3 = _game.player.eye.global_position
+	_brass.begin(legacy)
+	for kind in [CaseKind.OPERATOR, CaseKind.THRESHER]:
+		for casing in _cases:
+			if casing.kind != kind:
+				continue
+			var distance := casing.position.distance_squared_to(eye)
+			if distance > Brass.LIMIT_SQ:
+				continue
+			var size := casing.size * minf(1.0, casing.life / .36)
+			var pose := Transform3D(casing.orientation.scaled(Vector3.ONE * size), casing.position)
+			_brass.push(pose, kind == CaseKind.THRESHER, distance)
+	_brass.submit_rest(eye, _case_time)
+	_brass.finish()
 
 static func _tracer_pose(bullet: Round, basis: Basis, size: Vector3, mesh_length: float) -> Transform3D:
 	var length := minf(bullet.traveled, mesh_length * size.z)

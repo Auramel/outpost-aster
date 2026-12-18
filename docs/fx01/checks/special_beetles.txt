@@ -1,0 +1,54 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS specials become more frequent and the Tank starts appearing near minute five
+PASS needle shooters are about 40% of common dark-night ground reinforcements
+PASS kamikazes form a visible minority of dark-night air reinforcements
+PASS normal and special units use the same air and ground caps
+PASS flat armor subtracts penetration with a five percent damage floor
+PASS player, wall and turret use the common damage calculation
+PASS real body rays resolve back, belly and head separately
+PASS a glancing shell hit sparks without bleeding
+PASS the same projectile penetrates the softer belly
+PASS high penetration defeats armor without degrading its value
+PASS the moving wing mesh has a separate projectile hitbox
+PASS a projectile damages the wing and body once, slowing flight
+PASS a destroyed wing disappears and forces a living beetle to fall
+PASS the disabled flyer lands alive without sinking into the sand
+PASS a wingless flyer crawls slowly toward the base after landing
+PASS gunfire still hits the crawling flyer's body above ground
+PASS wingless flyers land above the canyon slopes where they previously sank
+PASS wingless flyers keep crawling after landing on the canyon slopes
+PASS one destroyed leg slows ground movement
+PASS ground beetle loses its tail strike
+PASS Catapult loses its ranged attack when the tail is destroyed
+PASS Shooter loses its ranged attack without a duplicate damage event
+PASS destroying a Transporter grip drops its passenger
+PASS destroying the sac detonates a Kamikaze once and awards the kill
+PASS the physical Tank hitbox intercepts fire aimed at a smaller beetle
+PASS ground beetles cannot walk under the Tank
+PASS Tank armor reduces incoming damage
+PASS a dead Tank clears the line of fire
+PASS Tanks use all twelve cave exits and recover their full hitboxes outside
+PASS the giant is absent at the start of an ordinary siege
+PASS the giant waits for dark night like other special beetles
+PASS the giant emerges from a screened route during dark night
+PASS the giant uses a double-sized tank model with heavy armor and a long spawn interval
+PASS the giant walks out of its full-width route without getting stuck
+PASS the giant survives 20 seconds under fully upgraded automatic defenses
+PASS shooting down a Kamikaze immediately damages only the player and buildings
+PASS the visible Kamikaze residue has no damage ticks
+PASS contact also detonates without awarding the player a kill
+PASS a Transporter picks up an existing beetle
+PASS the carried beetle remains a valid bullet target
+PASS a downed Transporter drops its living passenger
+PASS a crash landing stuns the passenger for one to two seconds
+PASS the passenger resumes the assault after the stun
+PASS a successful delivery releases the same passenger over the courtyard
+PASS the Ram charges and destroys an open gate
+PASS the Ram retargets the closed inner pair after breaking the outer pair
+PASS the Shooter launches several physical quills in a ranged burst
+PASS the Shooter still attacks at close range using the normal ground beetle behavior
+PASS a Catapult rock targets the base and damages the structure, player and allied beetles
+PASS the Catapult leaves available cover to fire and returns to it afterward
+PASS the Catapult switches to the player once the defenses are destroyed
+ASTER SPECIAL BEETLES failures=0

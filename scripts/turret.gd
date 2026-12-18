@@ -11,6 +11,12 @@ const DRAGONFLY_VISUAL_PIVOT := Vector3(0, -0.16484, 0.06996)
 const DRAGONFLY_VISUAL_SLIDE := 0.34
 const BULBA_MUZZLE := Vector3(0.61, 0.37, -0.79)
 const BULBA_VISUAL_RECOIL := 0.076
+const Burst = preload("res://assets/fx01/kit/burst.gd")
+const Heat = preload("res://assets/fx01/kit/heat.gd")
+const BARREL_SKINS := [
+	preload("res://assets/fx01/masks/thresher_left.res"),
+	preload("res://assets/fx01/masks/thresher_right.res"),
+]
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
 const Bulba = AsterTurretTuning.BulbaPath
@@ -84,6 +90,9 @@ var _stinger_muzzle: Node3D
 var _base_model: MeshInstance3D
 var _kick := 0.0
 var _barrels: Array[MeshInstance3D] = []
+var _barrel_states: Array[Burst.Barrel] = []
+var _barrel_heat: Array[Heat] = []
+var _fire_fx_visible := true
 var _complete := Node3D.new()
 var _wreck := Node3D.new()
 var _damage_light: MeshInstance3D
@@ -142,6 +151,13 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 			muzzle_exclusions.append(_fire_cover.get_rid())
 		_kit = AsterTurretKit.new()
 		_kit.setup(_head, _complete, _base_model, _visual_elevation, _barrels)
+		Heat.prepare()
+		for index in _barrels.size():
+			_barrel_states.append(Burst.Barrel.new(true, site.ordinal * 4 + index * 2 + 1))
+			var tint := Heat.new()
+			tint.mount(_barrels[index], BARREL_SKINS[index])
+			tint.piece.visibility_range_end = 24.0
+			_barrel_heat.append(tint)
 		_damage_light = AsterTurretMeshes.attach(_head, Type.THRESHER, &"turret_damage_light")
 		_damage_heavy = AsterTurretMeshes.attach(_head, Type.THRESHER, &"turret_damage_heavy")
 		AsterTerrain.headlight(_elevation, Vector3(0, 0.065, -0.46), Vector3(0, 0.0, -8), 2.15, 10.5, 23.0, 0.17)
@@ -294,6 +310,12 @@ func destroy() -> void:
 	_salvo_left = 0
 	_salvo_started = false
 	_complete.hide()
+	if _kit != null:
+		_kit.set_loaded(false, 0.0)
+		for index in _barrels.size():
+			_barrel_states[index].reset()
+			_barrel_heat[index].update(0.0)
+			_set_barrel_travel(index, 0.0)
 	if tuning.type != Type.THRESHER:
 		_base_model.hide()
 	_wreck.show()
@@ -319,6 +341,17 @@ func _refresh_visual() -> void:
 	elif _stinger_magazine != null:
 		_stinger_magazine.visible = has_box
 
+func set_fire_fx_visible(active: bool) -> void:
+	_fire_fx_visible = active
+	if _kit != null:
+		_kit.set_fire_fx_visible(active)
+		for index in _barrels.size():
+			_update_barrel_heat(index)
+
+func _update_barrel_heat(index: int) -> void:
+	var gain := lerpf(.90, 1.0, _game.daylight.moonlight)
+	_barrel_heat[index].update(_barrel_states[index].heat * gain, _fire_fx_visible)
+
 func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 	_shot_timer = maxf(-delta, _shot_timer - delta)
 	if _kick > 0.0:
@@ -326,7 +359,14 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 		_pose_recoil(_carriage, _kick)
 		if _visual_carriage != null:
 			_pose_recoil(_visual_carriage, _kick)
+	if _kit != null:
+		_kit.tick_feed(delta)
 	for index in range(_barrels.size()):
+		# Cooling continues without targets, ammunition and during reload.
+		var state := _barrel_states[index]
+		if state.heat > 0.0:
+			state.tick(delta)
+			_update_barrel_heat(index)
 		var travel := _barrels[index].position.z
 		if travel > 0.0:
 			_set_barrel_travel(index, move_toward(travel, 0.0, delta * 1.12))
@@ -394,11 +434,24 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 		port = Vector3(side * 0.98, 0.22, -0.03)
 	_shot_timer += 1.0 / tuning.firing_rate()
 	var recoil := 0.058 if stinger else 0.13
+	var barrel: Burst.Barrel
+	var exit_point := _carriage.to_global(port)
 	if tuning.type == Type.THRESHER:
+		# Clearance may have forced the other bore. Use that same tube for
+		# heat, recoil, flash and the corresponding port on the fixed cheek.
+		var index := 0 if side < 0.0 else 1
+		barrel = _barrel_states[index]
+		barrel.fired()
+		_update_barrel_heat(index)
 		_pose_recoil(_visual_carriage, minf(_kick + recoil * steadiness, 0.21))
-		_set_barrel_travel(0 if side < 0.0 else 1, lerpf(.052, .095, steadiness))
-	_game.fire_round(tip, aim, detection + 3.0, tuning.damage(), true, _carriage.to_global(port), _carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)))
+		_set_barrel_travel(index, lerpf(.052, .095, steadiness))
+		exit_point = _head.to_global(_kit.case_port(side))
+	_game.fire_round(tip, aim, detection + 3.0, tuning.damage(), true, exit_point,
+		_carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)), barrel)
 	_record_shot(steadiness, recoil)
+	if _kit != null:
+		_kit.set_loaded(has_box, float(rounds) / capacity())
+		_kit.feed(side)
 
 func _set_elevation(pitch: float) -> void:
 	_elevation.rotation.x = pitch

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Форпост Астер · FX‑01</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111419;color:#f5eede;font:16px/1.5 system-ui,sans-serif}
+main{width:min(97vw,1830px);margin:2vh auto}
+h1{font-size:clamp(20px,3vw,34px);font-weight:550;margin:0}
+header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}
+header b,footer a{color:#eeaf6a}
+nav{margin:18px 0}
+button,select{font:inherit;background:#232933;color:inherit;padding:.45em .9em;border-radius:4px;border:1px solid #49515d}
+button{cursor:pointer}
+button:hover,select:hover{border-color:#eeaf6a}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:13px}
+figure{margin:0}
+figcaption{color:#c9cfd9;margin-bottom:8px}
+img{display:block;width:100%;height:auto;background:black}
+footer{margin-top:16px;color:#aab1bb;font-size:14px}
+a{color:inherit}
+</style>
+<main>
+<header><h1>Форпост Астер · <b>FX‑01</b></h1><span>Красный каньон &nbsp; / &nbsp; 18 декабря 2026</span></header>
+<nav>
+<button id="prev" aria-label="Предыдущий кадр">←</button>
+<select id="scene" aria-label="Сцена"></select>
+<button id="next" aria-label="Следующий кадр">→</button>
+<select id="size" aria-label="Разрешение"><option value="wide">3440 × 1440</option><option value="hd">1920 × 1080</option></select>
+<select id="mode" aria-label="Версия"><option value="AB">Рядом</option><option value="A">До</option><option value="B">После</option></select>
+</nav>
+<section></section>
+<footer>Клик по снимку открывает оригинал. Стрелки переключают сцены. <a href="stats/runs.csv">Замеры M4</a> <a href="stats/layers.csv">Слои эффектов</a> <a href="13-feed-moving.jpg">Подача патронов</a> <a href="cruise.jpg">Полёт жуков</a> <a href="../FX_01.md">Отчёт</a></footer>
+</main>
+<script>
+const shots=[
+["01-hip","Астер‑02 · Выстрел от бедра"],
+["02-eject","Астер‑02 · Следующий кадр"],
+["03-release","Астер‑02 · Одиночный выстрел окончен"],
+["04-ads0","Прицел · Базовый"],
+["04-ads3","Прицел · Ранг 3"],
+["04-ads5","Прицел · Ранг 5"],
+["05-burst","Тёмная ночь · Очередь"],
+["06-burst","Тёмная ночь · Нагретый ствол"],
+["07-tail","Астер‑02 · После очереди"],
+["08-reload","Астер‑02 · Перезарядка"],
+["09-tool","Оператор · Смена инструмента"],
+["10-cold","Астер‑02 · После охлаждения"],
+["11-cover","Астер‑02 · Преграда в упор"],
+["12-right","Т‑1 · Правый борт"],
+["13-cycle","Т‑1 · Цикл выстрела"],
+["14-left","Т‑1 · Левый борт"],
+["15-incendiary","Т‑1 · Поворот и зажигательный выстрел"],
+["16-front","Т‑1 · Вид спереди"],
+["17-hot","Т‑1 · Оба ствола"],
+["18-storm","Т‑1 · Стрельба в бурю"],
+["19-empty","Т‑1 · Пустой ящик"],
+["20-refill","Т‑1 · После перезарядки"],
+["21-destroy","Т‑1 · Разрушение"]]
+const element=id=>document.getElementById(id)
+const scene=element('scene'), mode=element('mode'), size=element('size')
+shots.forEach(([file,label],i)=>scene.add(new Option(String(i+1).padStart(2,'0')+' · '+label,file)))
+function render(){
+ const row=document.querySelector('section')
+ row.replaceChildren()
+ for(const series of mode.value){
+  const figure=document.createElement('figure'),caption=document.createElement('figcaption')
+  const link=document.createElement('a'),img=new Image()
+  caption.textContent=series==='A'?'До · ba846be':'После · FX‑01'
+  img.alt=caption.textContent+' · '+shots[scene.selectedIndex][1]
+  img.src=link.href='frames/'+series+'-'+size.value+'/'+scene.value+'.jpg'
+  link.target='_blank'
+  link.append(img)
+  figure.append(caption,link)
+  row.append(figure)
+ }
+}
+function step(n){scene.selectedIndex=(scene.selectedIndex+shots.length+n)%shots.length;render()}
+element('prev').onclick=()=>step(-1)
+element('next').onclick=()=>step(1)
+document.querySelector('nav').onchange=render
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT')return
+ if(e.key==='ArrowRight')step(1)
+ if(e.key==='ArrowLeft')step(-1)
+}
+scene.value='15-incendiary'
+render()
+</script>
+</html>

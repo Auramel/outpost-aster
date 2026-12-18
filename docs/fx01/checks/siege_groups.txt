@@ -1,0 +1,34 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS all route checks finish before tick 39
+PASS march starts outside and advances leg phase by physical stride
+Opening trajectories [{"cave":6,"eta":104.015866403259,"tick":38,"x":2.46600008010864},{"cave":5,"eta":103.816862658889,"tick":45,"x":9.32413101196289},{"cave":4,"eta":104.03381138318,"tick":52,"x":-8.3425350189209},{"cave":5,"eta":104.165750427861,"tick":90,"x":0.583410739898682},{"cave":6,"eta":104.910839093206,"tick":97,"x":9.65799999237061},{"cave":4,"eta":104.648421042479,"tick":104,"x":-12.0},{"cave":5,"eta":105.379534014322,"tick":145,"x":5.66666698455811},{"cave":7,"eta":105.270023791637,"tick":152,"x":17.558666229248},{"cave":6,"eta":105.559238560723,"tick":159,"x":6.0},{"cave":10,"eta":123.592449350421,"tick":1085,"x":61.6666679382324},{"cave":11,"eta":123.588334460358,"tick":1092,"x":65.5586624145508},{"cave":9,"eta":124.224609399747,"tick":1099,"x":42.0},{"cave":10,"eta":124.639461585274,"tick":1143,"x":58.1326675415039},{"cave":11,"eta":124.421529888,"tick":1150,"x":69.6666641235352},{"cave":9,"eta":125.372120830882,"tick":1157,"x":39.8919982910156},{"cave":11,"eta":124.886380337798,"tick":1198,"x":72.998664855957},{"cave":1,"eta":141.637782781896,"tick":2096,"x":-48.0}]
+Opening ground=17 groups=4 fronts=[0, 2]
+PASS opening launches are screened at authored exits
+PASS multiple coherent opening groups approach different sectors
+PASS all twelve exits blocked during the dark night and storm
+PASS one open exit suffices for ground reinforcement during the storm
+PASS the light night resumes without releasing an entire air quota
+PASS late siege fills 80 ground and 40 air slots
+PASS both quotas recover after simultaneous mass losses
+PASS late launches use every authored cave
+PASS a full clear leaves a two-second pause before the first replacements
+PASS a transported passenger occupies exactly one ground slot
+PASS grounding drops the passenger and retains the air slot
+PASS a small limit enforces three ground slots and one downed flyer
+PASS vacant air slots remain empty throughout the storm
+PASS air replacements resume after the storm
+PASS five independent quotas share the opening and only grow late
+PASS absolute ceiling is 140 + 40
+PASS small independent air quota 1
+PASS small independent air quota 2
+PASS small independent air quota 9
+PASS small independent air quota 41
+PASS small independent air quota 79
+PASS throat and combat speeds, smooth transitions and open-valley boost
+PASS advanced player at 65 m
+PASS advanced player at 80 m
+PASS advanced player at 95 m
+PASS damage ends boost before combat
+PASS passenger loses march order
+ASTER SIEGE GROUPS failures=0

@@ -1,0 +1,105 @@
+"""Paired FX-01 runs. One foreground macOS Release at a time."""
+import argparse
+import csv
+import gzip
+import json
+import math
+import statistics
+from pathlib import Path
+from swarm_perf import release_run, expected_units, require, NATIVE, SIZE
+from profile_r5 import cases
+
+
+def run(folder, variant, case):
+    mode = "effects" if case == "effects" else "fixed"
+    args = ["--automated", *cases[mode], "--placement", "--stress-count", "125", "--swarm", "--seed", "723"]
+    if case == "operator":
+        args += ["--fx-fire"]
+    for attempt in range(1, 4):
+        out = folder / f"{variant}-{case}-{attempt}"
+        require(not out.with_suffix(".json").exists(), "use unique labels")
+        release_run(folder.parent / (variant[0]+".pck"), out, "render_probe.gd", args)
+        data = json.loads(out.with_suffix(".json").read_text())
+        require(not data["errors"] and data["status"] == 0, str(data["errors"][:3]))
+        if case == "effects":
+            lines = out.with_suffix(".log").read_text().splitlines()
+            if "ASTER FOCUS true" not in lines:
+                print(out.name, "excluded (focus)", flush=True)
+                continue
+            rows = [json.loads(s.removeprefix("ASTER ISOLATE ")) for s in lines if s.startswith("ASTER ISOLATE ")]
+            require(len(rows) == 1, "missing isolation")
+            out.with_suffix(".layers").write_text(json.dumps(rows[0]))
+            print(out.name, "layers", len(rows[0]), flush=True)
+            return
+        r, = data["runs"]
+        if not r["focused"]:
+            print(out.name, "excluded (focus)", flush=True)
+            continue
+        f = r["fixture"]
+        require(r["screen"] == r["display"] == SIZE and r["gpu_buffers"] == NATIVE and
+                r["window_mode"] in (3, 4) and r["max_fps"] == r["vsync"] == 0 and not r["lost"]
+                and f["driver"] == "metal" and "M4" in f["gpu"] and f["quality"] == 2 and
+                f["audio"].lower() in ("coreaudio","core audio") and f["hz"] == 60 and
+                f["time_scale"] == 1 and r["seconds"] >= 16 and r["seed"] == 723, "conditions")
+        require(f["ground"] == 125 and f["air"] == 40 and f["units"] == expected_units(125) and
+                len(r["per_mount"]) == 23 and min(r["per_mount"].values()) > 0 and
+                f["drones"] == 8 and f["engineers"] == 5, "unexpected fixture or missing gun")
+        if case == "operator":
+            require(r["operator_rounds"] > 70 and min(s["fov"] for s in r["samples"]) < 79, "no ADS or burst")
+        else:
+            require(all(s["kick"] == 0 and s["fov"] == 79 for s in r["samples"]), "unexpected input")
+        out.with_suffix(".ok").touch()
+        print(out.name, round(r["fps"],2), round(r["ms"],3), "ms",r.get("operator_rounds",0),flush=True)
+        return
+    raise ValueError("no focused window")
+
+
+def report(folder, dest):
+    dest.mkdir(parents=True, exist_ok=True)
+    records, guns, layers, samples = [], [], [], []
+    with gzip.open(dest / "frames.csv.gz", "wt") as stream:
+        stream.write("id,frame,ms,physics_ticks\n")
+        for path in sorted(folder.glob("*.ok")):
+            data = json.loads(path.with_suffix(".json").read_text())
+            r, = data["runs"]
+            dt = r["frame_ms"]
+            for i,(ms,ticks) in enumerate(zip(dt,r["tick_counts"])):
+                stream.write(f"{path.stem},{i},{ms},{ticks}\n")
+            ranked = sorted(dt)
+            low = 1000/statistics.mean(ranked[-math.ceil(len(dt)/100):])
+            guns.append(dict(id=path.stem, **r["per_mount"]))
+            samples.extend(dict(id=path.stem, **s) for s in r["samples"])
+            rec = dict(id=path.stem,probe=data["probe_sha256"],operator=r.get("operator_rounds",0),
+                       shots=sum(r["per_mount"].values()), fps=r["fps"],ms=statistics.mean(dt),low=low,
+                       p95=ranked[math.ceil(.95*len(dt))-1],p99=ranked[math.ceil(.99*len(dt))-1],
+                       over50=sum(m>50 for m in dt),over100=sum(m>100 for m in dt),
+                       rss=max(v for _,v in data["rss_mib"]),draws=r["draws"],geometry=r["primitives"])
+            for key in ["view_cpu","view_gpu","physics_ms","renderer_mib","near","active"]:
+                rec[key]=statistics.mean(s[key] for s in r["samples"])
+            records.append(rec)
+    for path in sorted(folder.glob("*.layers")):
+        for name,count,ms,draws,primitives,objects in json.loads(path.read_text()):
+            layers.append(dict(id=path.stem,disabled=name,ms=ms,draws=draws,primitives=primitives,objects=objects))
+    for label,rows in [("runs",records),("mounts",guns),("layers",layers),("samples",samples)]:
+        if not rows:
+            continue
+        with (dest/(label+".csv")).open("w") as stream:
+            writer=csv.DictWriter(stream,fieldnames=rows[0].keys(),lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+    for r in records:
+        print(r["id"],*[round(r[k],3) for k in ("ms","fps","p95","p99","low","rss","view_cpu","view_gpu","draws","operator","shots")])
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("folder", type=Path)
+    cli.add_argument("sequence", nargs="*", help="A1-fixed B1-operator B1-effects ...")
+    cli.add_argument("--out",type=Path)
+    opts=cli.parse_args()
+    folder=opts.folder.resolve()
+    folder.mkdir(parents=True,exist_ok=True)
+    for item in opts.sequence:
+        run(folder,*item.split("-"))
+    if opts.out:
+        report(folder,opts.out)

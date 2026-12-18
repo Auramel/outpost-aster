@@ -350,6 +350,10 @@ func _measure() -> void:
 		return
 	if "--shelter" in args:
 		await _shelter()
+	var firing_test := "--fx-fire" in args
+	if firing_test:
+		Input.action_press("fire")
+	var starting_ammo: int = player.magazine + player.reserve
 	focus_losses = 0
 	var focused := root.has_focus()
 	var installed := _mount_totals()
@@ -383,6 +387,8 @@ func _measure() -> void:
 		previous = current
 		metrics += _render_counts()
 		var tick := Engine.get_physics_frames()
+		if firing_test and current - since >= 4000000 and not Input.is_action_pressed("aim"):
+			Input.action_press("aim")
 		tick_counts.append(tick-last_tick)
 		last_tick = tick
 		if work and events.size() < 5 and current - since >= (2 + 10 * events.size()) * 1000000:
@@ -437,6 +443,10 @@ func _measure() -> void:
 	var result := _summary(times, total, metrics/frame_count)
 	if not fixture.is_empty():
 		result["fixture"] = fixture
+	if firing_test:
+		result["operator_rounds"] = starting_ammo - player.magazine - player.reserve
+		Input.action_release("fire")
+		Input.action_release("aim")
 	result["focused"] = focused and root.has_focus() and focus_losses == 0
 	result["window_mode"] = root.mode
 	result["screen"] = AsterDisplay.screen_pixels(AsterDisplay.screen_id(root))
@@ -829,6 +839,27 @@ func _isolate(names: String, seconds: float, zoom := 0) -> void:
 	if "--material-test" in args:
 		trial = load(option("--material-test","")).new()
 		trial.prepare(game.effects._residue)
+	# Live sources can re-show a pooled sprite every tick. Silence their
+	# rendering at frame_pre_draw, after all updates, and preserve simulation.
+	var saved := {}
+	var active_layer := [""]
+	var suppress := func() -> void:
+		var layer: String = active_layer[0]
+		if layer.is_empty():
+			return
+		for item in groups.get(layer, []):
+			if is_instance_valid(item) and item.visible:
+				saved[item] = true
+				item.visible = false
+	var restore_live := func() -> void:
+		for item in saved:
+			if is_instance_valid(item):
+				item.visible = true
+		saved.clear()
+	RenderingServer.frame_pre_draw.connect(suppress)
+	RenderingServer.frame_post_draw.connect(restore_live)
+	focus_losses = 0
+	var isolate_focus := root.has_focus()
 	for label in names.split(",",false):
 		var restore := []
 		if label.begins_with("mark_") and trial != null:
@@ -846,6 +877,12 @@ func _isolate(names: String, seconds: float, zoom := 0) -> void:
 				if light.shadow_enabled:
 					restore.append([light, "shadow_enabled", true])
 					light.shadow_enabled = false
+		elif label in ["effects", "flashes", "fumes", "tracers", "blasts", "particles", "dust"]:
+			active_layer[0] = label
+			if label == "effects":
+				for actor in game.turrets + [game.player]:
+					if actor.has_method("set_fire_fx_visible"):
+						actor.set_fire_fx_visible(false)
 		elif groups.has(label):
 			for item in groups[label]:
 				if item == null:
@@ -874,8 +911,16 @@ func _isolate(names: String, seconds: float, zoom := 0) -> void:
 			print("ASTER MATERIAL ",JSON.stringify(records.back()))
 			await _capture("%02d-%s" % [records.size(),label])
 			trial.restore()
+		active_layer[0] = ""
+		if label == "effects":
+			for actor in game.turrets + [game.player]:
+				if actor.has_method("set_fire_fx_visible"):
+					actor.set_fire_fx_visible(true)
 		for change in restore:
 			change[0].set(change[1],change[2])
+	RenderingServer.frame_pre_draw.disconnect(suppress)
+	RenderingServer.frame_post_draw.disconnect(restore_live)
+	print("ASTER FOCUS ",isolate_focus and root.has_focus() and focus_losses == 0)
 	print("ASTER ISOLATE ",JSON.stringify(records))
 	if zoom and "--coverage-script" in args:
 		var coverage = load(option("--coverage-script","")).new()

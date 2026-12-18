@@ -1,0 +1,26 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS linear COLOR_0 patina on rifle_Aster_rifle
+PASS linear COLOR_0 patina on heavy_Aster_heavy
+PASS linear COLOR_0 patina on rifle_far_Aster_rifle_far
+PASS linear COLOR_0 patina on heavy_far_Aster_heavy_far
+PASS linear COLOR_0 patina on heavy_round_Aster_heavy_round
+PASS four original RNG draws per ejection
+PASS no trails before the rounds leave their physical muzzles
+PASS both +Y mouths initially follow the port slots
+PASS T-3 keeps its own case
+PASS only the operator and T-1 use the tapered mesh, including incendiary ammunition
+PASS the widened tracer spans only the distance already travelled
+PASS one audio event despite the bounce
+PASS settling releases both simulation slots without doubling the visuals
+PASS resting on the side at the correct radius and scale
+PASS resting on the side at the correct radius and scale
+PASS overhanging brass falls through to the lower deck before playing a contact
+PASS recycled rocket and Gauss rounds retain their original meshes and eject no brass
+PASS operator retains priority over a full wall volley within the detailed budget
+PASS all visible brass shares one cap, active cases displace deposits
+PASS deposits survive pool reuse without simulation
+PASS destroyed decks leave no suspended cases
+PASS rebuilding the deck never restores old deposits
+PASS sand never keeps a static deck deposit
+FX BALLISTICS failures=0

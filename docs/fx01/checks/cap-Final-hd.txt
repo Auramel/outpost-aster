@@ -1,0 +1,41 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+FX framebuffer (1920.0, 1080.0) window (3440, 1378)
+FX platform (-15.86, 2.456, 18.8926) facing (-0.133143, 0.0, 0.991097)
+FX CAPTURE 01-hip (1920, 1080) rounds=99 T1=0 flash=true
+FX CAPTURE 02-eject (1920, 1080) rounds=99 T1=0 flash=true
+FX CAPTURE 03-release (1920, 1080) rounds=99 T1=0 flash=false
+PASS single
+FX CAPTURE 04-ads0 (1920, 1080) rounds=98 T1=0 flash=true
+FX CAPTURE 04-ads3 (1920, 1080) rounds=97 T1=0 flash=true
+FX CAPTURE 04-ads5 (1920, 1080) rounds=96 T1=0 flash=true
+FX CAPTURE 05-burst (1920, 1080) rounds=64 T1=0 flash=false
+FX CAPTURE 06-burst (1920, 1080) rounds=61 T1=0 flash=false
+FX CAPTURE 07-tail (1920, 1080) rounds=61 T1=0 flash=false
+PASS long burst
+FX CAPTURE 08-reload (1920, 1080) rounds=61 T1=0 flash=false
+FX CAPTURE 09-tool (1920, 1080) rounds=100 T1=0 flash=false
+FX CAPTURE 10-cold (1920, 1080) rounds=100 T1=0 flash=false
+PASS release and reload
+PASS covered muzzle
+FX CAPTURE 11-cover (1920, 1080) rounds=99 T1=0 flash=false
+PASS live thresher
+FX CAPTURE 12-right (1920, 1080) rounds=99 T1=1 flash=false
+FX CAPTURE 13-cycle (1920, 1080) rounds=99 T1=1 flash=false
+FX CAPTURE 13-feed (1920, 1080) rounds=99 T1=1 flash=false
+FX CAPTURE 13-feed-moving (1920, 1080) rounds=99 T1=2 flash=false
+FX CAPTURE 14-left (1920, 1080) rounds=99 T1=2 flash=false
+PASS incendiary
+PASS rotating shot
+FX CAPTURE 15-incendiary (1920, 1080) rounds=99 T1=36 flash=false
+FX CAPTURE 16-front (1920, 1080) rounds=99 T1=36 flash=false
+FX CAPTURE 17-hot (1920, 1080) rounds=99 T1=37 flash=false
+PASS in storm
+FX CAPTURE 18-storm (1920, 1080) rounds=99 T1=114 flash=false
+FX CAPTURE 19-empty (1920, 1080) rounds=99 T1=114 flash=false
+PASS drone reload
+FX CAPTURE 20-refill (1920, 1080) rounds=99 T1=194 flash=false
+FX CAPTURE 21-destroy (1920, 1080) rounds=99 T1=194 flash=false
+PASS damage and impact
+FX COMBAT [40,194,3120,920,0,11316.0,0]

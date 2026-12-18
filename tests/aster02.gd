@@ -58,7 +58,10 @@ func _run() -> void:
 	await _play()
 	current_scene = null
 	game.free()
-	await process_frame
+	# As in smoke.gd, allow the audio thread to release the last voices.
+	for frame in 6:
+		await process_frame
+		OS.delay_msec(20)
 	print("ASTER RANKS ", checks, " checks ", failures, " failures")
 	quit(int(failures > 0))
 

@@ -13,6 +13,7 @@ const MINIMUM_TIME := 0.45
 var _elapsed := 0.0
 
 func _ready() -> void:
+	AsterEffects.prepare_fire()
 	set_process(false)
 	if target_scene == MAIN_MENU:
 		AsterSettings.load_from_disk()
