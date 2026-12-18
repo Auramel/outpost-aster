@@ -188,7 +188,7 @@ func _damage() -> void:
 		if tick == 8:
 			walker.damage(leg.max_hp,Vector3.INF,Vector3.UP,INF,1)
 			flyer.damage(wing.max_hp,Vector3.INF,Vector3.UP,INF,0)
-			_check(flyer.state == &"falling" and walker._leg_damage > 0.0, "organ functionality")
+			_check(flyer.hp == 0.0 and flyer not in assault.enemies and walker._leg_damage > 0.0, "organ functionality")
 		if tick == 10:
 			for organ in [leg,wing]:
 				_check(organ.hp == 0.0 and not organ.visuals[0].visible and not organ.visuals.any(func(piece): return piece.is_visible_in_tree()),
@@ -198,11 +198,11 @@ func _damage() -> void:
 		game.orbital.tick(1.0/60)
 		await physics_frame
 		_record(tick)
-		if not flyer.is_airborne() and not events.has("landing"):
-			events.landing = tick
+		if not is_instance_valid(flyer) and not events.has("cleanup"):
+			events.cleanup = tick
 		if walker not in assault.enemies and not events.has("remote"):
 			events.remote = tick
-	_check(events.size() == 2 and flyer.hp > 0 and game.kills == 1, "distant loss and surviving crawler")
+	_check(events.size() == 2 and game.kills == 2, "distant loss and lethal wing hit")
 	_report("damage",190,events)
 
 func _transport() -> void:

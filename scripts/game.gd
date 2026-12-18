@@ -478,7 +478,7 @@ func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: fl
 
 func fire_artillery(origin: Vector3, direction: Vector3, damage: float, radius: float, distance: float,
 		source: AsterDreadnought, flash_origin: Vector3) -> void:
-	ballistics.fire(origin, direction, distance, damage, true, Vector3.ZERO, Vector3.ZERO, radius, false, balance.turret_penetration[AsterTurretTuning.Type.DREADNOUGHT], AsterTurretTuning.Payload.STANDARD, source)
+	ballistics.fire(origin, direction, distance, damage, true, Vector3.ZERO, Vector3.ZERO, radius, false, source.tuning.penetration(), source.tuning.payload(), source)
 	effects.artillery_flash(flash_origin, direction)
 
 func fire_rocket(origin: Vector3, target: Vector3, damage: float, source: AsterTurret = null, flash_origin := Vector3.INF) -> bool:
@@ -503,6 +503,8 @@ func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: fl
 			effects.cluster_impact(point, normal, radius)
 	else:
 		effects.barrage_impact(point, normal, radius)
+		if payload == AsterTurretTuning.Payload.HIGH_EXPLOSIVE:
+			effects.fragmentation_impact(point, normal)
 	dust.artillery(point)
 	for bug: AsterBug in assault.enemies.duplicate():
 		var contact := bug.hit_point()

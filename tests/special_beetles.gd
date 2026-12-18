@@ -164,46 +164,45 @@ func _armor_and_wings() -> void:
 	ballistics.fire(point + Vector3.UP * 3.0, Vector3.DOWN, 5.0, 12.0, true, Vector3.ZERO, Vector3.ZERO, 0.0, true, 5.0)
 	await _frames(3)
 	_expect(flyer.hp == flyer.max_hp - 12.0 and wing.hp == wing.max_hp - 12.0 and flyer._wing_speed_factor < 1.0
-		and not flyer._flight_disabled, "a projectile damages the wing and body once, slowing flight")
+		and flyer.is_airborne(), "a projectile damages the wing and body once, slowing flight")
 	ballistics.fire(point + Vector3.UP * 3.0, Vector3.DOWN, 5.0, 22.0, true, Vector3.ZERO, Vector3.ZERO, 0.0, true, 5.0)
 	await _frames(3)
-	_expect(flyer.hp == flyer.max_hp - 34.0 and not wing.visuals[0].visible and flyer._flight_disabled and flyer.state == &"falling",
-		"a destroyed wing disappears and forces a living beetle to fall")
+	_expect(flyer.hp == 0.0 and not wing.visuals[0].visible and flyer not in game.assault.enemies
+		and game.assault.flyer_count == 0 and game.kills == 1, "a severed wing kills and frees the air slot immediately")
 	var height := flyer.global_position.y
-	flyer.set_physics_process(true)
-	await _frames(100)
-	var landed := flyer.global_position
-	var floor_height := AsterTerrain.surface_height(landed.x, landed.z)
-	_expect(flyer.hp > 0.0 and landed.y < height - 4.0 and landed.y >= floor_height - 0.03 and not flyer.is_airborne(),
-		"the disabled flyer lands alive without sinking into the sand")
-	await _frames(120)
-	var displacement := AsterArt.horizontal(flyer.global_position - landed).length()
-	_expect(displacement > 1.5 and displacement < 2.4 and flyer.global_position.z < landed.z,
-		"a wingless flyer crawls slowly toward the base after landing")
+	await _frames(40)
+	_expect(flyer.global_position.y < height - 4.0 and flyer._look.rotation.z < -1.0, "the corpse drops and rolls")
 	var body := AsterBallistics.trace(flyer.get_world_3d(), flyer.hit_point() + Vector3.UP, flyer.hit_point(), AsterArt.ENEMY)
-	_expect(not body.is_empty() and body.collider == flyer, "gunfire still hits the crawling flyer's body above ground")
+	_expect(body.is_empty() and not flyer.is_ground_target(), "the falling body cannot be shot or selected")
+	await _frames(65)
+	_expect(not is_instance_valid(flyer), "the body disappears after the death animation")
 
 func _wingless_on_slopes() -> void:
 	game.player.alive = false
 	var locations := [Vector2(-59.23, 111.41), Vector2(31.78, 117.27), Vector2(47.65, 117.33)]
-	var crawlers: Array[AsterFlyingBug] = []
+	var bodies: Array[AsterFlyingBug] = []
 	for site: Vector2 in locations:
 		var floor := AsterTerrain.surface_height(site.x, site.y)
 		var flyer := _spawn(Kinds.FLYER, Vector3(site.x, floor + 4.0, site.y)) as AsterFlyingBug
-		flyer._damage_organ(flyer._organs[0], flyer._organs[0].max_hp)
-		crawlers.append(flyer)
-	await _frames(85)
+		flyer.damage(flyer.hp, Vector3.INF, Vector3.UP, INF, 0)
+		flyer.damage(flyer.max_hp)
+		flyer.ground_in_storm()
+		_expect(flyer.hp == 0.0 and flyer._organs[0].hp == 0.0 and not flyer._organs[0].visuals[0].visible,
+			"one lethal shot also detaches the struck wing")
+		bodies.append(flyer)
+	var paid := Vector2i(game.combat_points, game.command_points)
+	_expect(game.kills == bodies.size() and paid == game.balance.flyer_reward * bodies.size()
+		and game.assault.flyer_count == 0, "simultaneous wing and body loss pays only once")
+	await _frames(60)
 	var landed: Array[Vector3] = []
-	var above_ground := true
-	for flyer in crawlers:
-		landed.append(flyer.global_position)
-		above_ground = above_ground and not flyer.is_airborne() and flyer.global_position.y >= AsterTerrain.surface_height(flyer.global_position.x, flyer.global_position.z) - 0.03
-	_expect(above_ground, "wingless flyers land above the canyon slopes where they previously sank")
-	await _frames(180)
-	var all_move := true
-	for index in range(crawlers.size()):
-		all_move = all_move and crawlers[index].global_position.distance_to(landed[index]) > 2.5
-	_expect(all_move, "wingless flyers keep crawling after landing on the canyon slopes")
+	for flyer in bodies:
+		var at := flyer.global_position
+		landed.append(at)
+		_expect(flyer.is_on_floor() and absf(at.y - AsterTerrain.surface_height(at.x, at.z)) < 0.2,
+			"body rests on the canyon slope")
+	await _frames(25)
+	for index in bodies.size():
+		_expect(bodies[index].global_position.is_equal_approx(landed[index]), "no ground movement after impact")
 
 func _strike_organ(bug: AsterBug, zone: int) -> bool:
 	for index in range(bug._organs.size()):
@@ -232,7 +231,8 @@ func _check_organs() -> void:
 	carrier._passenger = ground
 	ground.transport = carrier
 	ground.begin_carry()
-	_expect(_strike_organ(carrier, Zones.GRIP) and carrier._grips_disabled and carrier._passenger == null and ground.state == &"transport_fall",
+	_expect(_strike_organ(carrier, Zones.GRIP) and carrier._grips_disabled and carrier._passenger == null
+		and carrier.is_airborne() and ground.state == &"transport_fall" and ground._landing_stun == 1.2,
 		"destroying a Transporter grip drops its passenger")
 	var kamikaze := _spawn(Kinds.KAMIKAZE, Vector3(12, 7, 46))
 	var kills: int = game.kills
@@ -314,6 +314,8 @@ func _kamikaze() -> void:
 	var attacker := _spawn(Kinds.KAMIKAZE, Vector3(0, 1.65, 14.25))
 	var starting_wall := section.hp
 	var starting_player: float = game.player.hp
+	_expect(_strike_organ(attacker, Zones.WING) and attacker.hp == 0.0 and not attacker._look.visible
+		and game.kills == 1, "a wing hit detonates a Kamikaze immediately")
 	attacker.damage(1000.0)
 	_expect(game.player.hp < starting_player and section.hp < starting_wall and neighbor.hp == neighbor.max_hp,
 		"shooting down a Kamikaze immediately damages only the player and buildings")
@@ -342,7 +344,8 @@ func _transporter() -> void:
 	await _frames(18)
 	var hit := AsterArt.ray(carrier.get_world_3d(), passenger.hit_point() + Vector3.RIGHT * 4.0, passenger.hit_point(), AsterArt.ENEMY)
 	_expect(not hit.is_empty() and hit.collider == passenger, "the carried beetle remains a valid bullet target")
-	carrier.damage(10000.0)
+	_expect(_strike_organ(carrier, Zones.WING) and carrier.hp == 0.0 and carrier not in game.assault.enemies
+		and passenger.transport == null and game.kills == 1, "one wing hit kills only the carrier")
 	_expect(passenger.state == &"transport_fall" and passenger.hp == passenger.max_hp, "a downed Transporter drops its living passenger")
 	for frame in range(180):
 		if passenger.state == &"transport_stun":

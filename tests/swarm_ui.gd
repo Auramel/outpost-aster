@@ -43,14 +43,17 @@ func _run() -> void:
 	ok = ok and table.is_visible_in_tree() and table._rows.size() == 2 and _fits(table, scroller)
 	for row in table._rows:
 		ok = ok and row.get_child(0).text.is_valid_int()
-	var held: bool = game.warehouse.hold_barrage(12)
+	var installed: AsterTurretSite = game.get_node("DREADNOUGHT_01")
+	installed.begin()
+	installed.repair(game.balance.construction_work[KIND])
+	panel._refresh_turrets()
+	ok = ok and table._rows[0].get_child(3).text.replace(" ", "") == "6/6" and table._rows[1].get_child(3).text == "—"
 	panel.select_tab(AsterCommandPanel.Tab.STOCK)
 	for frame in 4:
 		await process_frame
 	var stock: AsterDataTable = panel._stock._inventory
 	var cell: Label = stock._rows[SHELL].get_child(6)
-	ok = ok and held and stock.is_visible_in_tree() and _fits(stock, panel._stock_page) and not cell.text.contains("резерв")
-	game.warehouse.release_barrage()
+	ok = ok and stock.is_visible_in_tree() and _fits(stock, panel._stock_page) and not cell.text.contains("резерв")
 	game.set_tuning(false)
 	ok = ok and not panel.visible
 	print("ASTER T5 UI ",root.size," positions=",table._rows.size()," shipment=",cell.text," ok=",ok)

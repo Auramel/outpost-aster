@@ -32,7 +32,9 @@ func stat(path: int, preview_level := -1) -> float:
 func payload_for(type: AsterTurretTuning.Type, preview_level := -1) -> int:
 	var profile := _balance.drone_payloads[type]
 	var level := upgrade_level(Path.PAYLOAD) if preview_level < 0 else preview_level
-	return roundi(profile.x + _balance.tuning_gain(level) * profile.y)
+	# One more T-5 shell per rank, without rounding adjacent ranks to the same load.
+	var gain := float(level) / MAX_LEVEL if type == AsterTurretTuning.Type.DREADNOUGHT else _balance.tuning_gain(level)
+	return roundi(profile.x + gain * profile.y)
 
 func reload_time(fraction: float) -> float:
 	return lerpf(_balance.turret_reload_min, _balance.turret_reload_max, fraction * (1.0 - stat(Path.RELOAD)))

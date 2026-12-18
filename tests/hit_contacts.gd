@@ -151,11 +151,9 @@ func _player_shot(label: String, kind: int, offset: Vector3, distance := 8.0, wa
 	await _trigger(label, bug, offset, moving, capture, cover)
 	if label == "wing":
 		# A second registered hit severs the same wing. Shoot through the
-		# vacated space, then through the corpse after a real player kill.
+		# vacated space, then through the body without a second kill.
 		var kills: int = game.kills
-		for attempt in ["sever", "missing-wing", "finish", "finish", "finish", "corpse"]:
-			if attempt == "finish" and bug.hp <= 0.0:
-				continue
+		for attempt in ["sever", "missing-wing", "corpse"]:
 			player.set_physics_process(true)
 			Input.action_press(&"aim")
 			for frame in 20:
@@ -164,7 +162,7 @@ func _player_shot(label: String, kind: int, offset: Vector3, distance := 8.0, wa
 			await _trigger(attempt, bug, point)
 			bug.set_physics_process(false)
 			if attempt == "sever":
-				_check(bug.hp > 0 and not bug._organs[1].visuals[0].visible and bug.state == &"falling", "detached wing")
+				_check(bug.hp == 0.0 and not bug._organs[1].visuals[0].visible and game.kills == kills + 1, "fatal wing loss")
 		_check(bug.hp == 0.0 and game.kills == kills + 1 and not game.assault.enemies.has(bug), "one credited kill")
 	if cover:
 		cover.free()
@@ -212,7 +210,8 @@ func _feedback(bug: AsterBug, shot: AsterBallistics.Round, hit: Dictionary, drop
 	var zone := bug._organs[organ].zone if organ >= 0 else bug.hit_zone(hit.position, hit.normal)
 	var dealt := AsterDamage.after_armor(shot.damage, bug._zone_armor[zone], shot.penetration)
 	var glanced := dealt <= shot.damage * AsterDamage.MIN_FRACTION
-	_check(absf(bug.hp - maxf(0, hp - dealt)) < .001, "single damage event")
+	var severed: bool = zone == AsterDamage.Zone.WING and dealt >= organ_hp[organ]
+	_check(absf(bug.hp - (0.0 if severed else maxf(0, hp - dealt))) < .001, "single damage event")
 	if not shot.heavy:
 		_check(player.hit_flash > 0.0 and player.hit_armored == glanced, "HUD marker")
 	if bug.hp > 0:
@@ -362,7 +361,10 @@ func _turret_shot(model: int, opposite := false) -> void:
 		for frame in 300:
 			dread.tick(DT, 0.0)
 		_check(dread.aligned(), "T5 aligned")
-		dread.fire_salvo()
+		dread.tuning.apply_upgrade(AsterTurretTuning.SupportPath.SPECIAL_AMMO)
+		dread.fire()
+		_check(ammo._rounds.size() == 1 and ammo._rounds[0].payload == AsterTurretTuning.Payload.HIGH_EXPLOSIVE
+			and is_equal_approx(ammo._rounds[0].damage, 660.0) and is_equal_approx(ammo._rounds[0].blast_radius, 8.4), "T5 HE shell damage and radius")
 	var spark: int = game.effects._next
 	if model <= Type.DRAGONFLY:
 		_check(ammo._rounds[0].gauss == (model == Type.STINGER), label + " travel")
@@ -375,7 +377,7 @@ func _turret_shot(model: int, opposite := false) -> void:
 	else:
 		var blast: int = game.effects._next_blast
 		var count := ammo._rounds.size()
-		_check(count == (1 if gun else 2), label + " rounds")
+		_check(count == 1, label + " rounds")
 		for shot in ammo._rounds:
 			_check(shot.blast_radius > 0 and shot.velocity.is_zero_approx() == (gun == null), label + " trajectory")
 		for frame in 360:

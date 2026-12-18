@@ -3,7 +3,7 @@ extends RefCounted
 
 const MODEL := preload("res://assets/art/models/turrets/dreadnought_t5.glb")
 const Path = AsterTurretTuning.SupportPath
-const BRANCHES := {"Salvos": Path.SALVOS, "Range": Path.RANGE, "Radius": Path.BLAST_RADIUS}
+const BRANCHES := {"Salvos": Path.RELOAD, "Range": Path.RANGE, "Radius": Path.BLAST_RADIUS}
 
 var _upgrades: Dictionary[int, Dictionary] = {}
 var _warning: MeshInstance3D

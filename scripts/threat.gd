@@ -70,7 +70,7 @@ func estimate(game: Node) -> float:
 	var load_improved: float = game.drone_tuning.stat(AsterDroneTuning.Path.SPEED) / tuning.drone_base_speed
 	var repair_improved: float = game.engineering.robot_tuning.stat(AsterEngineeringTuning.Robot.REPAIR) / tuning.engineer_repair
 	defense += tuning.threat_support_weight * (loaded * supply.fill_fraction() * sqrt(load_improved) + repair * sqrt(repair_improved))
-	if ground.w > 0.0 and (game.barrage.active or game.barrage.can_engage()):
+	if ground.w > 0.0 and game.barrage.can_engage():
 		defense += tuning.threat_support_weight
 	if not game.daylight.storm_active() and (game.orbital.point.is_finite() or (game.orbital.cooldown <= 0.0 and game.combat_points >= tuning.orbital_price)):
 		defense += tuning.threat_support_weight
@@ -94,7 +94,7 @@ func _attack_weight(bug: AsterBug, tuning: AsterBalance) -> float:
 		Kind.KAMIKAZE:
 			power = tuning.kamikaze_damage
 		Kind.TRANSPORTER:
-			power = tuning.flyer_damage * (1.8 if bug.is_airborne() else 0.45)
+			power = tuning.flyer_damage * 1.8
 	return 1.0 + tuning.threat_attack_gain * (sqrt(maxf(power, 0.0) / tuning.ground_damage) - 1.0)
 
 func _firepower(turret: AsterTurret, targets: Vector4, tuning: AsterBalance) -> float:

@@ -77,7 +77,14 @@ func setup(game: Node, target: AsterTuning, path: int, title: String, descriptio
 	button.pressed.connect(func() -> void:
 		_game.purchase_tuning(tuning, index)
 		refresh())
+	if _values.is_valid():
+		tuning.upgraded.connect(_other_upgrade)
 	refresh()
+
+func _other_upgrade(path: int, _level: int) -> void:
+	# A payload can also change the radius shown by another branch.
+	if path != index:
+		_refresh_values(tuning.upgrade_level(index), tuning.level_cap(index))
 
 func content_minimum() -> Vector2:
 	return _body.get_combined_minimum_size() + get_theme_stylebox(&"panel").get_minimum_size()

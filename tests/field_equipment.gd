@@ -75,7 +75,6 @@ func _run() -> void:
 	player = game.player
 	game.assault.set_physics_process(false)
 	game.ammo_fleet.process_mode = Node.PROCESS_MODE_DISABLED
-	game.barrage.cooldown = 500.0
 	for turret: AsterTurret in game.turrets:
 		turret.rounds = 0
 	game.daylight.set_clock(72.0)
@@ -98,6 +97,7 @@ func _full_roster() -> void:
 		if site.type == AsterTurretTuning.Type.DREADNOUGHT:
 			site.begin()
 			site.repair(game.balance.construction_work[site.type])
+			site.dreadnought.cooldown = 500.0
 	var ground := [Kind.GROUND, Kind.TANK, Kind.SHOOTER, Kind.RAM, Kind.CATAPULT, Kind.SUPER_TANK]
 	var air := [Kind.FLYER, Kind.KAMIKAZE, Kind.TRANSPORTER]
 	for index in director.ground_cap():

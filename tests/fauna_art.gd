@@ -52,6 +52,16 @@ func _run() -> void:
 		_check_surfaces(actor)
 		_prepare(actor)
 		_check_surfaces(actor)
+		if _weather == "storm" and actor is AsterFlyingBug:
+			actor.ground_in_storm()
+			_check(actor.hp == 0.0 and actor not in _game.assault.enemies, "no live flyer in a storm")
+			if kind != Kind.KAMIKAZE:
+				actor.process_mode = Node.PROCESS_MODE_ALWAYS
+				var height := actor.global_position.y
+				for tick in 16:
+					await physics_frame
+				actor.set_physics_process(false)
+				_check(actor.global_position.y < height, "storm review depicts the falling body")
 		await _capture(AsterFaunaModels.FAMILIES[kind], [actor])
 		if actor is AsterFlyingBug and _weather != "storm":
 			_check_wings(actor)
@@ -75,16 +85,8 @@ func _place(kind: int, x: float, z: float, altitude := 2.4) -> AsterBug:
 	return bug
 
 func _prepare(actor: AsterBug) -> void:
-	if _weather == "storm" and actor is AsterFlyingBug:
-		(actor as AsterFlyingBug).ground_in_storm(0.0)
-		actor.global_position.y = AsterTerrain.surface_height(actor.global_position.x, actor.global_position.z) + .043
-		actor.state = &"front"
-		for index in range(28):
-			actor._update_pose(1.0 / 60.0)
-		_check(not actor.is_airborne(), "storm review depicts an actual grounded flyer")
-	else:
-		actor._phase = TAU * .035 if actor is AsterFlyingBug else .06
-		actor._update_pose(1.0 / 60.0)
+	actor._phase = TAU * .035 if actor is AsterFlyingBug else .06
+	actor._update_pose(1.0 / 60.0)
 	if actor.kind == Kind.CATAPULT:
 		var catapult := actor as AsterSpecialBug
 		catapult._rock.position = catapult._look.to_local(catapult._scoop_socket.global_position)
@@ -147,9 +149,9 @@ func _check_wings(flyer: AsterFlyingBug) -> void:
 			if _membrane == null:
 				_membrane = pane
 			_check(_membrane == pane, "winged families share the same texture set")
-			flyer._damage_organ(organ, organ.hp)
-			_check(flyer._flight_disabled and not organ.visuals.any(func(piece: MeshInstance3D) -> bool: return piece.visible),
-				"breaking a wing grounds the flyer and hides all membranes on that side")
+			flyer.damage(organ.hp, Vector3.INF, Vector3.UP, INF, flyer._organs.find(organ))
+			_check(flyer.hp == 0.0 and not organ.visuals.any(func(piece: MeshInstance3D) -> bool: return piece.visible),
+				"breaking a wing kills the flyer and hides all membranes on that side")
 			for piece in organ.visuals:
 				var center := piece.to_global(piece.mesh.get_aabb().get_center())
 				var hit := flyer.direct_contact(center + Vector3.UP * 2, center - Vector3.UP * 2)
@@ -197,9 +199,10 @@ func _carry() -> void:
 	_remove(ground)
 
 func _remove(enemy: AsterBug) -> void:
-	_game.assault.enemies.erase(enemy)
-	if enemy is AsterFlyingBug:
-		_game.assault.flyer_count -= 1
+	if enemy in _game.assault.enemies:
+		_game.assault.enemies.erase(enemy)
+		if enemy is AsterFlyingBug:
+			_game.assault.flyer_count -= 1
 	enemy.queue_free()
 
 func _capture(label: String, subjects: Array[AsterBug], angle := Vector3(-.80, .24, -1)) -> void:
@@ -220,6 +223,11 @@ func _capture(label: String, subjects: Array[AsterBug], angle := Vector3(-.80, .
 				var corner := piece.global_transform * piece.get_aabb().get_endpoint(i)
 				limits = AABB(corner, Vector3.ZERO) if points.is_empty() else limits.expand(corner)
 				points.append(corner)
+	if points.is_empty() and subjects.size() == 1 and subjects[0].kind == Kind.KAMIKAZE:
+		var radius: Vector3 = Vector3.ONE * _game.balance.kamikaze_radius
+		limits = AABB(subjects[0].hit_point() - radius, 2.0 * radius)
+		for index in 8:
+			points.append(limits.get_endpoint(index))
 	var center := limits.get_center()
 	var camera_distance := minf(limits.get_longest_axis_size() + 2.6, 9.0)
 	_camera.look_at_from_position(center + angle.normalized() * camera_distance, center)

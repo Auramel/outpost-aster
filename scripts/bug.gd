@@ -356,6 +356,8 @@ func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP, penetration
 	var dealt := AsterDamage.after_armor(amount, _zone_armor[zone], penetration)
 	var glanced := hit.is_finite() and not area_damage and dealt <= amount * AsterDamage.MIN_FRACTION
 	hp = maxf(0.0, hp - dealt)
+	if organ != null and organ.hp > 0.0 and (hp > 0.0 or zone == Zone.WING):
+		_damage_organ(organ, dealt)
 	if hit.is_finite():
 		if glanced:
 			var contact := _shell_contact(hit, normal) if surface == null and organ == null else hit
@@ -366,8 +368,6 @@ func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP, penetration
 			if organ == null:
 				_add_wound(hit, normal, surface)
 			_game.bug_fx.spray(hit + normal * 0.036, normal, hp == 0.0)
-	if hp > 0.0 and organ != null and organ.hp > 0.0:
-		_damage_organ(organ, dealt)
 	if hp <= 0.0:
 		killed_by = source
 		_finish_death()
@@ -400,7 +400,7 @@ func _damage_organ(organ: Organ, amount: float) -> void:
 		visual.hide()
 	if organ.zone == Zone.TAIL:
 		_tail_disabled = true
-	elif organ.zone == Zone.SAC:
+	elif organ.zone == Zone.SAC or organ.zone == Zone.WING:
 		hp = 0.0
 
 func _organ_hit(_organ: Organ) -> void:
@@ -547,13 +547,13 @@ func _physics_process(delta: float) -> void:
 	_update_pose(delta)
 
 func is_ground_target() -> bool:
-	return not is_airborne() and state != &"carried" and state != &"transport_fall"
+	return hp > 0.0 and not is_airborne() and state != &"carried" and state != &"transport_fall"
 
 func is_heavy() -> bool:
 	return is_tank() or kind == Kind.RAM or kind == Kind.CATAPULT
 
 func is_rocket_target() -> bool:
-	return hp > 0.0 and is_ground_target() and global_position.z >= AsterTerrain.FRONT_APPROACH_Z \
+	return is_ground_target() and global_position.z >= AsterTerrain.FRONT_APPROACH_Z \
 		and (state != &"incoming" or _entry_index >= _confined_entry_points)
 
 func can_throw_rock() -> bool:
@@ -570,7 +570,7 @@ func player_sight_range() -> float:
 
 func _update_player_sight(delta: float) -> void:
 	var player: AsterPlayer = _game.player
-	if not player.alive or state in [&"carried", &"launch", &"falling"]:
+	if not player.alive or state in [&"carried", &"launch"]:
 		_player_visible = false
 		_player_search_left = 0.0
 		return
@@ -1029,7 +1029,7 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 func _replan_around_rock(goal: Vector3, direction: Vector3) -> void:
 	# If the first step of a detour is itself blocked, another ray query
 	# from the same pocket can keep returning that identical first step.
-	var marching := horde_number > 0 and state == &"incoming" and _entry_index > _confined_entry_points and goal == _entry[_entry_index]
+	var marching := horde_number > 0 and state == &"incoming" and _entry_index >= _confined_entry_points and goal == _entry[_entry_index]
 	if marching and _detour_index < _detour.size():
 		_rejoin_march(goal)
 		return
@@ -1058,9 +1058,11 @@ func _replan_around_rock(goal: Vector3, direction: Vector3) -> void:
 		_rejoin_march(goal)
 
 func _rejoin_march(goal: Vector3) -> void:
-	var alternate: PackedVector3Array = _game.assault.horde.rejoin(global_position, _rock_clearance())
+	var alternate: PackedVector3Array = _game.assault.horde.rejoin(global_position, _rock_clearance(), goal)
 	if alternate.is_empty():
-		_detour = PackedVector3Array([_entry[_entry_index - 1], goal])
+		# A replacement route may itself be blocked before the first waypoint.
+		# Retry the local detour instead of using index -1 across the valley.
+		_detour = PackedVector3Array([_entry[_entry_index - 1], goal]) if _entry_index > 0 else PackedVector3Array()
 	else:
 		_entry = alternate
 		_entry_index = 0

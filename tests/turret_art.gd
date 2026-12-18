@@ -210,7 +210,7 @@ func _exercise_dreadnought(mount: AsterDreadnought) -> void:
 				ranks[path] += 1
 				_check(tuning.upgrade_level(path) == ranks[path], "Dreadnought installs %s rank %d" % [DREADNOUGHT_BRANCHES[path], ranks[path]])
 				_check_dreadnought_visibility(ranks)
-		await _capture(mount, Type.DREADNOUGHT, "max" if ranks[Support.SALVOS] == 5 else "mixed-%d" % ranks[Support.SALVOS])
+		await _capture(mount, Type.DREADNOUGHT, "max" if ranks[Support.RELOAD] == 5 else "mixed-%d" % ranks[Support.RELOAD])
 	_check_dreadnought_fire(mount, true)
 	_check(is_equal_approx(tuning.damage(), 440.0), "Dreadnought upgrades preserve fixed shot damage")
 	print("TURRET T-5 | %d stock meshes | %d upgraded meshes | 15 rank transitions on 2 mounts" % [stock_meshes, _geometry(mount).size()])
@@ -227,7 +227,7 @@ func _check_dreadnought_visibility(ranks: Array[int]) -> void:
 		var parents: Array[Node3D] = [gun._head, gun._head, gun._head, gun]
 		var suffixes := ["Head", "Head", "Head", "Ring"]
 		for index in range(parents.size()):
-			var path := index if index < ranks.size() else Support.SALVOS
+			var path := index if index < ranks.size() else Support.RELOAD
 			for rank in range(1, AsterTuning.MAX_LEVEL + 1):
 				var label := "%s%02d%s" % [DREADNOUGHT_BRANCHES[path], rank, suffixes[index]]
 				var part := parents[index].get_node_or_null(NodePath(label)) as MeshInstance3D
@@ -291,15 +291,20 @@ func _check_dreadnought_fire(mount: AsterDreadnought, upgraded: bool) -> void:
 		var slide := mount._barrels.transform * barrels.transform * barrels.get_aabb() if barrels != null else AABB()
 		minimum_overlap = minf(minimum_overlap, minf(sleeve.end.z, slide.end.z) - maxf(sleeve.position.z, slide.position.z))
 		var flash_start := effects._next
-		mount.fire_salvo()
+		var target := mount.aim_point
 		for index in range(rims.size()):
-			var shell: AsterBallistics.Round = ballistics._rounds[ballistics._rounds.size() - rims.size() + index]
+			mount.aim_point = target
+			mount.cooldown = 0.0
+			var before := ballistics._rounds.size()
+			mount.fire()
+			_check(ballistics._rounds.size() == before + 1 and mount.cooldown > 0.0, "one projectile from the selected bore")
+			var shell: AsterBallistics.Round = ballistics._rounds.back()
 			fixed_damage = fixed_damage and is_equal_approx(shell.damage, 440.0)
 			var flash := effects._muzzles[(flash_start + index) % AsterEffects.COUNT]
 			var rim := mount._barrels.to_global(rims[index])
 			var muzzle := AsterDreadnought.MUZZLE
 			muzzle.x = signf(rims[index].x) * muzzle.x
-			flash_error = maxf(flash_error, flash.global_position.distance_to(rim + rim.direction_to(mount.aim_point) * .44))
+			flash_error = maxf(flash_error, flash.global_position.distance_to(rim + rim.direction_to(target) * .44))
 			ballistic_error = maxf(ballistic_error, shell.position.distance_to(mount._barrels.to_global(muzzle)))
 		mount.tick(0.0, 0.0)
 		recoil_returns = recoil_returns and is_equal_approx(mount._barrels.position.z, 1.05)
@@ -315,6 +320,8 @@ func _check_dreadnought_fire(mount: AsterDreadnought, upgraded: bool) -> void:
 	mount._head.rotation.y = original_yaw
 	mount._elevation.rotation.x = original_pitch
 	mount.shots_fired = original_shots
+	mount.rounds = mount.capacity()
+	mount.cooldown = 0.0
 
 func _exercise_stinger(mount: AsterTurret) -> void:
 	var tuning := mount.tuning

@@ -188,7 +188,7 @@ class DisplayPreview extends ConfirmationDialog:
 static func barrage_controls(parent: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
-	var shake := _barrage_slider(row, "Тряска от залпа", barrage_shake)
+	var shake := _barrage_slider(row, "Тряска от артиллерии", barrage_shake)
 	shake.value_changed.connect(func(value: float) -> void: barrage_shake = value)
 	return row
 

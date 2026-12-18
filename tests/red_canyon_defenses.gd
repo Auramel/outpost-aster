@@ -20,6 +20,7 @@ func _check(passed: bool, label: String) -> void:
 		failures += 1
 
 func _run() -> void:
+	AsterSettings.config_path = OS.get_temp_dir().path_join("aster-defenses-%d.cfg" % OS.get_process_id())
 	await _start()
 	await _build_all()
 	if game.turrets.size() == 22:
@@ -120,15 +121,18 @@ func _build_all() -> void:
 	print("R5 built ", game.turrets.size() + game.dreadnoughts.size(), " pending ", game.active_sites.size())
 
 func _resupply() -> void:
-	for turret: AsterTurret in game.turrets:
+	var mounts: Array[Node3D] = []
+	mounts.append_array(game.turrets)
+	mounts.append_array(game.dreadnoughts)
+	for turret in mounts:
 		turret.rounds = 0
 	for frame in range(180 * 60):
-		if game.turrets.all(func(turret: AsterTurret) -> bool: return turret.rounds > 0):
+		if mounts.all(func(turret: Node3D) -> bool: return turret.rounds > 0):
 			break
 		await physics_frame
-	for turret: AsterTurret in game.turrets:
+	for turret in mounts:
 		_check(turret.rounds > 0, turret.name + " resupplied")
-	print("R5 resupplied ", game.turrets.filter(func(turret: AsterTurret) -> bool: return turret.rounds > 0).size())
+	print("R5 resupplied ", mounts.filter(func(turret: Node3D) -> bool: return turret.rounds > 0).size())
 
 func _operator_repairs() -> void:
 	var player: AsterPlayer = game.player

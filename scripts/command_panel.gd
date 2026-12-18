@@ -322,10 +322,22 @@ func _refresh_turrets() -> void:
 	var built := 0
 	for site: AsterTurretSite in game.turret_sites:
 		if site.type == AsterTurretTuning.Type.DREADNOUGHT:
-			var installed := is_instance_valid(site.dreadnought)
+			var gun := site.dreadnought
+			var installed := is_instance_valid(gun)
 			built += int(installed)
-			rows[site.type].append([str(site.ordinal), _health(site.hp, site.max_hp) if site.building else "—", "—", "—",
-				[AsterEngineeringPanel.site_status(site), AsterUI.INK]])
+			var ammo := _health(gun.rounds, gun.capacity()) if installed else "—"
+			var status := AsterEngineeringPanel.site_status(site)
+			if installed:
+				if gun.reload_left > 0.0:
+					status = "Загрузка БК"
+				elif gun.rounds == 0:
+					status = "Нет БК"
+				elif gun.cooldown > 0.0:
+					status = "Перезаряжается"
+				elif gun.aim_point.is_finite():
+					status = "Наведение"
+			rows[site.type].append([str(site.ordinal), _health(site.hp, site.max_hp) if site.building else "—", "—", ammo,
+				[status, AsterUI.DANGER if status == "Нет БК" else AsterUI.INK]])
 			continue
 		var mount := site.turret
 		var installed := is_instance_valid(mount)

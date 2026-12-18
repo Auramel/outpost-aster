@@ -91,22 +91,22 @@ func _priorities() -> void:
 	distant.velocity = Vector3.FORWARD * 70
 	airborne.append(close)
 	airborne.append(distant)
-	battery.tick(0.25, airborne)
-	_check(not battery.active, "Dreadnought excludes aircraft, the safety zone and targets outside actual range")
+	battery._assign(airborne)
+	_check(not gun.aim_point.is_finite(), "Dreadnought excludes aircraft, the safety zone and targets outside actual range")
 	var tank := _fixed(Kind.TANK, 22, 100)
 	var ram := _fixed(Kind.RAM, -12, 72)
 	ram.max_hp = 9900
 	tank.hp = 1
-	battery.tick(0.25, [ram, tank])
-	_check(battery.active and battery._assigned[0] == tank, "Dreadnought prefers the most armored isolated target")
+	battery._assign([ram, tank])
+	_check(gun.aim_point.is_finite() and battery._assigned[0] == tank, "Dreadnought prefers the most armored isolated target")
 	var flank := _fixed(Kind.GROUND, -10.8, 72)
-	battery.tick(0.25, [ram, flank, tank])
-	_check(battery.active and battery._assigned[0] == tank, "a pair does not displace a tank")
+	battery._assign([ram, flank, tank])
+	_check(gun.aim_point.is_finite() and battery._assigned[0] == tank, "a pair does not displace a tank")
 	var third := _fixed(Kind.GROUND, -9.6, 72)
-	battery.tick(0.25, [ram, flank, third, tank])
-	_check(battery.active and battery._assigned[0] == ram, "a group of three outranks a tank and centers on armor")
-	battery.tick(0.25, [ram])
-	_check(battery.active and battery._assigned[0] == ram, "a lone armored ground target needs no escort")
+	battery._assign([ram, flank, third, tank])
+	_check(gun.aim_point.is_finite() and battery._assigned[0] == ram, "a group of three outranks a tank and centers on armor")
+	battery._assign([ram])
+	_check(gun.aim_point.is_finite() and battery._assigned[0] == ram, "a lone armored ground target needs no escort")
 
 func _incoming_tank() -> void:
 	# Skip the long approach but keep the authored route, movement, battery,
@@ -129,7 +129,7 @@ func _incoming_tank() -> void:
 		if gun.shots_fired > 0 and tank.state == &"incoming":
 			fired_on_approach = true
 	_check(fired_on_approach and gun.shots_fired == 1, "one Dreadnought fires at an isolated tank on its entry route")
-	_check(not is_instance_valid(tank) or tank.hp < hp, "the moving tank takes damage from the first salvo")
+	_check(not is_instance_valid(tank) or tank.hp < hp, "the moving tank takes damage from the first shell")
 
 func _direct_targets() -> void:
 	var thresher: AsterTurret = game.get_node("THRESHER_01").turret
@@ -171,18 +171,17 @@ func _direct_targets() -> void:
 	_check(aa.target == flyer, "drop interrupts the T3 scan interval")
 	aa._shot_timer = 0.0
 	_check(aa._find_enemy([carrier, flyer, runner], pivot) == flyer, "empty carrier loses priority immediately after drop")
-	flyer._lose_flight()
+	flyer.damage(flyer._organs[0].hp, Vector3.INF, Vector3.UP, INF, 0)
 	flyer.position = runner.position
-	flyer._resume_ground_assault()
 	aa.target = flyer
 	aa.rounds = 1
 	aa._search = .10
 	aa.tick(1.0 / 60.0, [flyer, runner])
-	_check(aa.target == null and aa.shots_fired == 0, "a landed flyer cannot retain a T3 lock between scans")
+	_check(aa.target == null and aa.shots_fired == 0, "a dead flyer cannot retain a T3 lock between scans")
 	aa.rounds = 0
-	_check(thresher._find_enemy([ram, flyer], thresher._head.global_position) == flyer, "a landed flyer becomes a light ground target")
+	_check(thresher._find_enemy([ram, flyer], thresher._head.global_position) == ram, "T1 ignores the body and keeps the live target")
 	flyer.position = Vector3(stinger.position.x, AsterTerrain.surface_height(stinger.position.x, 40) + .6, 40)
-	_check(stinger._find_enemy([flyer], stinger._head.global_position) == flyer, "T2 accepts a downed flyer")
+	_check(stinger._find_enemy([flyer], stinger._head.global_position) == null, "T2 ignores the body even at ground level")
 
 	var order: Array[AsterBug] = []
 	for kind: int in [Kind.GROUND, Kind.SHOOTER, Kind.CATAPULT, Kind.RAM, Kind.TANK, Kind.SUPER_TANK]:
@@ -256,12 +255,12 @@ func _battery_targets() -> void:
 	battery.tick(.25, [runner])
 	battery.tick(.25, [shooter])
 	battery.tick(.25, [runner, shooter])
-	_check(not battery.active and warehouse.held_barrage() == 0, "single light bugs or a pair never reserve shells")
+	_check(not gun.aim_point.is_finite() and gun.rounds == gun.capacity(), "single light bugs or a pair never trigger a shot")
 	game.balance.barrage_group_minimum = 5
 	battery.tick(.25, [runner, shooter, third])
-	_check(not battery.active, "comparison at five rejects a trio")
+	_check(not gun.aim_point.is_finite(), "comparison at five rejects a trio")
 	battery.tick(.25, large)
-	_check(battery.active, "comparison at five accepts five")
+	_check(gun.aim_point.is_finite(), "comparison at five accepts five")
 	battery.tick(.25, [])
 	game.balance.barrage_group_minimum = 3
 	var heavy := _fixed(Kind.RAM, 22, 100)
@@ -270,31 +269,32 @@ func _battery_targets() -> void:
 	var mixed: Array[AsterBug] = large.duplicate()
 	mixed.append_array([heavy, catapult, _fixed(Kind.GROUND, 24.4, 100)])
 	battery.tick(.25, mixed)
-	_check(battery.active and battery._assigned[0] == heavy, "a concentration of heavies beats a larger light group")
+	_check(gun.aim_point.is_finite() and battery._assigned[0] == heavy, "a concentration of heavies beats a larger light group")
 	mixed.append(giant)
 	battery.tick(.25, mixed)
-	_check(battery.active and battery._assigned[0] == giant, "a single super tank outranks a heavy group")
+	_check(gun.aim_point.is_finite() and battery._assigned[0] == giant, "a single super tank outranks a heavy group")
 	battery.tick(.25, [catapult])
-	_check(battery.active and battery._assigned[0] == catapult, "an isolated catapult remains eligible")
+	_check(gun.aim_point.is_finite() and battery._assigned[0] == catapult, "an isolated catapult remains eligible")
 	battery.tick(.25, [])
-	var taken := warehouse.take(Shell, start - 5)
+	gun.rounds = 0
 	battery.tick(.25, large)
-	_check(not battery.active and warehouse.held_barrage() == 0, "one gun needs its full six shells")
-	warehouse.return_rounds(Shell, taken)
+	_check(not gun.aim_point.is_finite() and gun.shots_fired == 0 and not battery.can_engage(), "empty gun waits for delivery")
+	gun.rounds = 1
 	battery.tick(.25, [runner, shooter, third])
-	battery.tick(1.59, [runner, shooter, third])
-	_check(gun.shots_fired == 0 and warehouse.held_barrage() == 6, "preparation lasts 1.6 s without spending the reserve")
-	battery.tick(.02, [runner, shooter])
-	_check(not battery.active and warehouse.held_barrage() == 0 and warehouse.stock(Shell) == start and battery.cooldown == 0.0,
-		"dispersion immediately before the first shot cancels the reservation without reload")
+	_check(gun.aim_point.is_finite() and gun.rounds == 1, "one shell is sufficient for a target lock")
+	battery.tick(1.0, [runner, shooter])
+	_check(not gun.aim_point.is_finite() and gun.rounds == 1 and gun.cooldown == 0.0,
+		"dispersion on the alignment tick cancels the shot without reload")
 	battery.tick(.25, [runner, shooter, third])
-	battery.tick(1.61, [runner, shooter, third])
-	_check(gun.shots_fired == 1 and warehouse.held_barrage() == 4 and warehouse.stock(Shell) == start - 6, "one actual T5 salvo spends two shells")
-	battery.tick(2.09, [runner, shooter, third])
-	_check(gun.shots_fired == 1, "the second salvo cannot fire early")
-	battery.tick(.02, [runner, shooter])
-	_check(gun.shots_fired == 1 and not battery.active and warehouse.held_barrage() == 0
-		and warehouse.stock(Shell) == start - 2 and battery.cooldown == 30.0, "last-moment loss of the trio releases four shells and starts the stock reload")
+	battery.tick(1.0, [runner, shooter, third])
+	_check(gun.shots_fired == 1 and gun.rounds == 0 and warehouse.stock(Shell) == start, "one shot spends exactly the last loaded shell")
+	_check(gun.start_drone_reload(2) == 2, "fresh delivery accepted during cooldown")
+	battery.tick(2.11, large)
+	_check(gun.shots_fired == 1 and gun.rounds == 2 and is_equal_approx(gun.cooldown, 27.89), "delivery never triggers a follow-up volley or resets cooldown")
+	battery.tick(27.88, large)
+	_check(gun.shots_fired == 1 and not gun.ready_to_fire(), "stock cooldown lasts thirty seconds")
+	battery.tick(.01, [runner, shooter])
+	_check(gun.shots_fired == 1 and gun.rounds == 2, "the next firing tick excludes a disbanded group")
 
 func _incoming_rocket() -> void:
 	var bulba: AsterTurret = game.get_node("BULBA_02").turret

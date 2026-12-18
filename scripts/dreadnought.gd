@@ -7,7 +7,13 @@ const Support = AsterTurretTuning.SupportPath
 const KIND := AsterTurretTuning.Type.DREADNOUGHT
 
 var tuning: AsterTurretTuning
+var title: String
+var delivery_drone: AsterAmmoDrone
+var rounds := 0
+var reload_left := 0.0
+var cooldown := 0.0
 var shots_fired := 0
+var _reload_rounds := 0
 var aim_point := Vector3.INF
 var _game: Node
 var _head := Node3D.new()
@@ -22,6 +28,8 @@ var ordinal: int
 func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 	_game = game
 	tuning = upgrades
+	title = "%s №%02d" % [AsterTurretTuning.TITLES[KIND], ordinal]
+	rounds = _game.warehouse.take(KIND, capacity())
 	add_child(_head)
 	_head.position.y = 0.72
 	_head.rotation.y = PI
@@ -42,10 +50,41 @@ func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 
 
 func _update_module(path: int, level: float) -> void:
-	if path != Support.RELOAD:
+	if path in AsterDreadnoughtKit.BRANCHES.values():
 		_kit.update_rank(path, floori(level))
 
+func capacity() -> int:
+	return roundi(tuning.stat(Support.CAPACITY))
+
+func ammo_point() -> Vector3:
+	return to_global(Vector3(0, 3.2, -1.4))
+
+func needs_drone_ammo(payload: int) -> bool:
+	return reload_left <= 0.0 and payload > 0 and capacity() - rounds >= mini(payload, ceili(capacity() * .5))
+
+func start_drone_reload(amount: int) -> int:
+	if amount <= 0 or reload_left > 0.0:
+		return 0
+	_reload_rounds = mini(capacity() - rounds, amount)
+	if _reload_rounds > 0:
+		reload_left = _game.drone_tuning.reload_time(float(_reload_rounds) / capacity())
+		aim_point = Vector3.INF
+	return _reload_rounds
+
+func can_track() -> bool:
+	return rounds > 0 and reload_left <= 0.0 and cooldown <= _game.balance.dreadnought_aim_ahead
+
+func ready_to_fire() -> bool:
+	return cooldown <= 0.0 and reload_left <= 0.0 and rounds > 0
+
 func tick(delta: float, alert: float) -> void:
+	cooldown = maxf(0.0, cooldown - delta)
+	if reload_left > 0.0:
+		reload_left = maxf(0.0, reload_left - delta)
+		if reload_left <= 0.00001:
+			reload_left = 0.0
+			rounds = mini(capacity(), rounds + _reload_rounds)
+			_reload_rounds = 0
 	if _kick > 0.0:
 		_kick = move_toward(_kick, 0.0, delta * 1.6)
 		_barrels.position.z = _kick
@@ -93,15 +132,22 @@ func can_hit(point: Vector3) -> bool:
 	var pivot := _head.global_position + Vector3.UP * _elevation.position.y - forward * _elevation.position.z
 	return AsterArt.ray(get_world_3d(), pivot, point, AsterArt.SOLID).is_empty()
 
-func fire_salvo() -> void:
-	var damage := tuning.damage()
-	var radius := tuning.stat(AsterTurretTuning.SupportPath.BLAST_RADIUS)
-	for side: float in [-1, 1]:
-		var muzzle := Vector3(side * MUZZLE.x, MUZZLE.y, MUZZLE.z)
-		var tip := _barrels.to_global(muzzle)
-		_game.fire_artillery(tip, tip.direction_to(aim_point), damage, radius, tip.distance_to(aim_point) + 1.1, self, tip)
+func fire() -> void:
+	if not ready_to_fire() or not aligned():
+		return
+	var muzzle := MUZZLE
+	if shots_fired % BARRELS == 0:
+		muzzle.x = -muzzle.x
+	var tip := _barrels.to_global(muzzle)
+	var radius := tuning.stat(Support.BLAST_RADIUS)
+	_game.fire_artillery(tip, tip.direction_to(aim_point), tuning.damage(), radius, tip.distance_to(aim_point) + 1.1, self, tip)
+	_game.turret_audio.play_shot(KIND, self, tip)
+	_game.player.barrage_jolt(effect_strength(_game.player.global_position))
 	_kick = 1.05
 	shots_fired += 1
+	rounds -= 1
+	cooldown = tuning.stat(Support.RELOAD)
+	aim_point = Vector3.INF
 
 func effect_strength(point: Vector3) -> float:
 	return 1.0 - smoothstep(5.0, 105.0, point.distance_to(global_position))

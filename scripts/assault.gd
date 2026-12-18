@@ -309,7 +309,7 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 func ground_flyers_in_storm() -> void:
 	for bug in enemies.duplicate():
 		if bug is AsterFlyingBug:
-			bug.ground_in_storm(_balance.storm_flyer_damage_fraction)
+			bug.ground_in_storm()
 
 func _spawn_flyers(count: int) -> bool:
 	var nests: PackedVector3Array = _game.nests
@@ -331,6 +331,8 @@ func _spawn_flyers(count: int) -> bool:
 func _remove_enemy(bug: AsterBug) -> void:
 	if enemies.has(bug):
 		enemies.erase(bug)
+		if bug.horde_number != 0:
+			horde.removed(bug)
 		_cluster_frame = -1
 		if bug is AsterFlyingBug:
 			flyer_count -= 1
@@ -616,7 +618,7 @@ func _rebuild_grid() -> void:
 		var at := bug.global_position
 		if not _grid_has_tank and bug.is_tank():
 			_grid_has_tank = true
-		if bug is AsterFlyingBug and bug.is_airborne() and bug.state not in [&"launch", &"falling"]:
+		if bug is AsterFlyingBug and bug.state != &"launch":
 			bug.air_drift = Vector3.ZERO
 			_airborne.append(bug)
 			flight_positions.append(at)

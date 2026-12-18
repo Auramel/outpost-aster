@@ -273,14 +273,14 @@ func _reduced_limit() -> void:
 		"a transported passenger occupies exactly one ground slot")
 	cycle._storm_wait = .01
 	await physics_frame
-	_expect(cycle.storm_active() and carrier._flight_disabled and passenger.state == &"transport_fall"
-		and assault.flyer_count == 1 and assault.enemies.size() == 2, "grounding drops the passenger and retains the air slot")
-	var full := await _fill(6)
-	_expect(full and assault.enemies.size() == 4 and assault.flyer_count == 1 and assault.spawn_enemy(Vector3.ZERO) == null,
-		"a small limit enforces three ground slots and one downed flyer")
-	carrier.damage(1e6)
+	_expect(cycle.storm_active() and carrier.hp == 0.0 and passenger.state == &"transport_fall"
+		and passenger.transport == null and assault.flyer_count == 0 and assault.enemies.size() == 1,
+		"storm kills the carrier, drops the passenger and frees the air slot")
+	await _frames(6*HZ)
+	_expect(assault.enemies.size() == 3 and not assault.flyer_count and assault.spawn_enemy(Vector3.ZERO) == null,
+		"a small limit enforces three ground slots in the storm")
 	await _frames(3*HZ)
 	_expect(assault.enemies.size() == 3 and not assault.flyer_count, "vacant air slots remain empty throughout the storm")
 	cycle._storm_left = .01
-	full = await _fill(4)
+	var full := await _fill(4)
 	_expect(full and assault.flyer_count == 1, "air replacements resume after the storm")

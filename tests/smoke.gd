@@ -374,24 +374,24 @@ func _special_ammunition() -> void:
 	var thresher: AsterTurretTuning = game.turret_tunings[Type.THRESHER]
 	_expect(panel.card_for(thresher, Path).visible and panel.card_for(thresher, Path).button.disabled and not game.purchase_tuning(thresher, Path),
 		"the special ammo card is visible but the 10000 combat point cost is enforced")
-	game.combat_points = 40000
+	game.combat_points = 50000
 	var queued := true
-	for type in range(Type.DREADNOUGHT):
+	for type in range(Type.size()):
 		var tuning: AsterTurretTuning = game.turret_tunings[type]
 		panel.select_armory(type)
 		queued = queued and panel.card_for(tuning, Path).button.text == "Приобрести · 10 000 БО" and panel.card_for(tuning, Path)._time.text.ends_with("15 с")
 		panel.card_for(tuning, Path).button.pressed.emit()
 		queued = queued and tuning.upgrade_level(Path) == 0 and tuning.level_cap(Path) == 1 \
 			and tuning.payload() == Payload.STANDARD and tuning.remaining(Path) == 15.0 and not game.purchase_tuning(tuning, Path)
-	_expect(queued and game.combat_points == 0, "four independent technologies charge once each and stay inactive while installing")
+	_expect(queued and game.combat_points == 0, "five independent technologies charge once each and stay inactive while installing")
 	panel.select_armory(Type.DREADNOUGHT)
 	var support: AsterTurretTuning = game.turret_tunings[Type.DREADNOUGHT]
-	_expect(panel.card_for(support, Path) == null and support.payload() == Payload.STANDARD and not game.purchase_tuning(support, Path),
-		"the shared Dreadnought battery has no special ammo technology")
+	_expect(panel.card_for(support, Path).button.disabled and support.payload() == Payload.STANDARD and not game.purchase_tuning(support, Path),
+		"the shared HE module is locked while installing")
 	game.set_tuning(false)
 	await _frames(904)
 	var ready := true
-	for type in range(Type.DREADNOUGHT):
+	for type in range(Type.size()):
 		var tuning: AsterTurretTuning = game.turret_tunings[type]
 		ready = ready and tuning.payload() == AsterTurretTuning.SPECIAL_PAYLOADS[type] and not tuning.queue_upgrade(Path)
 	var dragonfly: AsterTurret = game.get_node("DRAGONFLY_03").turret
@@ -399,7 +399,7 @@ func _special_ammunition() -> void:
 	var standard := dragonfly.find_child("rank_frag_0_magazine", true, false) as MeshInstance3D
 	_expect(ready and _thresher_rank_visible(game.turrets[0], Path, 1) and frag != null and frag.is_visible_in_tree()
 		and standard != null and not standard.is_visible_in_tree(),
-		"all four upgrades finish after the timer and show special ammunition markings on compatible turrets")
+		"all five upgrades finish after the timer and show special ammunition markings on compatible turrets")
 	game.command_points = 5000
 	panel = await _construction_terminal()
 	var site: AsterTurretSite = game.get_node("STINGER_01")
@@ -1098,7 +1098,7 @@ func _tuning_and_points() -> void:
 	var combat_before: int = game.combat_points
 	var base_rocket_load := drone_tuning.payload_for(AsterTurretTuning.Type.BULBA)
 	_expect(_buy_and_finish(drone_tuning, DronePath.PAYLOAD) and game.command_points == 400 and game.combat_points == combat_before, "the shared drone upgrade debits only command points")
-	_expect(drone_tuning.payload_for(AsterTurretTuning.Type.BULBA) > base_rocket_load,
+	_expect(drone_tuning.payload_for(AsterTurretTuning.Type.BULBA) > base_rocket_load and drone_tuning.payload_for(AsterTurretTuning.Type.DREADNOUGHT) == 2,
 		"the same payload purchase increases delivery amounts across different calibers")
 	var drone_stops := {}
 	for drone: AsterAmmoDrone in game.ammo_fleet.drones:
@@ -1194,7 +1194,7 @@ func _economy() -> void:
 	for index in range(20):
 		var bug: AsterBug = game.assault.spawn_enemy(point)
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.combat_points == 725 and game.command_points == 150 and game.kills == 27, "income bonuses boost bounties while ten-kill bonuses stay fixed")
+	_expect(game.combat_points == 825 and game.command_points == 300 and game.kills == 27, "income bonuses boost bounties while ten-kill bonuses stay fixed")
 	for rank in range(4):
 		economy.apply_upgrade(command)
 	var treasury: int = game.command_points
@@ -1892,7 +1892,7 @@ func _specialist_upgrade_paths() -> void:
 	_expect(pause < default_pause and radius > default_radius and base_rank.visible,
 		"Bulba cooldown and blast upgrades improve their own stats and install visible components")
 	panel.select_armory(Type.DREADNOUGHT)
-	_expect(panel._cards.size() == 4, "the Dreadnought offers salvo count, range, blast radius and reload")
+	_expect(panel._cards.size() == 5, "the Dreadnought offers reload, range, blast radius, capacity and HE shells")
 	game.set_tuning(false)
 
 	var target: AsterBug = game.assault.spawn_enemy(Vector3(bulba.global_position.x, 0.1, 33.0))
@@ -2216,7 +2216,7 @@ func _autonomous_artillery() -> void:
 		if site.type == Type.DREADNOUGHT:
 			sites.append(site)
 	_expect(sites.size() == 2 and game.dreadnoughts.is_empty() and not battery.can_engage()
-		and battery.shells() == 0 and not game.has_method("purchase_support"),
+		and not game.has_method("purchase_support"),
 		"both T-5 positions start empty and the battery has no activation purchase")
 	if sites.size() != 2:
 		return
@@ -2236,8 +2236,8 @@ func _autonomous_artillery() -> void:
 		_expect(site.repair(450.0) and is_instance_valid(site.dreadnought) and not site.can_order(),
 			String(site.name) + " mounts a T-5 when construction completes")
 	game.set_tuning(false)
-	_expect(game.dreadnoughts.size() == 2 and battery.salvos() == 3 and battery.shells() == 12
-		and game.command_points == 0 and game.combat_points == 0, "two installed T-5s have three paired salvos")
+	_expect(game.dreadnoughts.size() == 2 and warehouse.stock(Shell) == warehouse.capacity(Shell) - 12
+		and game.command_points == 0 and game.combat_points == 0, "two installed T-5s receive six shells each from stock")
 	if game.dreadnoughts.size() != 2:
 		return
 	var first: AsterDreadnought = game.dreadnoughts[0]
@@ -2245,64 +2245,49 @@ func _autonomous_artillery() -> void:
 	var director: AsterAssault = game.assault
 	var targets: Array[AsterBug] = []
 	await _frames(65)
-	_expect(not battery.active and first.shots_fired == 0 and second.shots_fired == 0,
+	_expect(not first.aim_point.is_finite() and not second.aim_point.is_finite() and first.shots_fired == 0 and second.shots_fired == 0,
 		"the automatic battery remains idle without targets")
 	for x: float in [-12.0, -10.8, -9.6, 22.0, 23.2, 24.4]:
 		targets.append(_artillery_target(director, Kind.GROUND, x, 72.0))
 	var initial_stock := warehouse.physical_stock(Shell)
-	var withdrawn := warehouse.take(Shell, initial_stock - 11)
-	await _frames(30)
-	_expect(not battery.can_engage() and not battery.active and warehouse.held_barrage() == 0,
-		"dense groups cannot activate a two-gun series without all twelve shells")
-	warehouse.return_rounds(Shell, withdrawn)
-	for frame in range(35):
-		if battery.active:
-			break
-		await physics_frame
-	_expect(battery.active and warehouse.held_barrage() == 12 and warehouse.physical_stock(Shell) == initial_stock
-		and game.combat_points == 0 and game.command_points == 0,
-		"dense groups automatically reserve the full series without currency or weapons discharge")
+	var withdrawn := warehouse.take(Shell, initial_stock)
+	battery._assign(targets)
+	_expect(battery.can_engage() and first.aim_point.is_finite() and second.aim_point.is_finite()
+		and minf(first.aim_point.x, second.aim_point.x) < -6.0 and maxf(first.aim_point.x, second.aim_point.x) > 6.0,
+		"loaded guns split dense groups even when the warehouse is empty")
+	_expect(first.rounds == 6 and second.rounds == 6 and game.combat_points == 0 and game.command_points == 0,
+		"tracking spends neither shells nor currency")
 	var panel: AsterCommandPanel = game.hud._command_panel
 	panel._refresh_turrets()
 	panel._stock.refresh()
 	_expect(panel._turrets[Type.DREADNOUGHT]._rows.size() == sites.size()
+		and panel._turrets[Type.DREADNOUGHT]._rows[0].get_child(3).text == "6 / 6"
 		and not panel._stock._inventory._rows[Shell].get_child(6).text.contains("резерв"),
-		"T-5 positions and stock have no extra battery row or reserve message")
-	await _frames(55)
-	_expect(first.shots_fired == 0 and second.shots_fired == 0 and first._red_glow.visible,
-		"the warning light precedes the first pair of salvos")
-	var shot_ticks: Array[int] = []
-	for frame in range(880):
-		if first.shots_fired > shot_ticks.size():
-			shot_ticks.append(frame)
-			if shot_ticks.size() == 1:
-				var sectors := Vector2(INF, -INF)
-				for point in battery.last_burst:
-					sectors.x = minf(sectors.x, point.x)
-					sectors.y = maxf(sectors.y, point.x)
-				_expect(not game.hud._events.any(func(event) -> bool: return event.text.begins_with("Дредноуты")),
-					"automatic T-5 salvos do not post a battery notice")
-				_expect(second.shots_fired == 1 and sectors.x < -6.0 and sectors.y > 6.0
-					and warehouse.physical_stock(Shell) == initial_stock - 4,
-					"the first paired salvo covers distinct concentrations and spends four shells")
-		if not battery.active:
+		"T-5 positions show actual magazine contents without a reserve message")
+	var warning := false
+	for frame in 200:
+		warning = warning or first._red_glow.visible or second._red_glow.visible
+		if first.shots_fired != 0 and second.shots_fired != 0:
 			break
 		await physics_frame
-	var cadence := shot_ticks.size() == 3 and shot_ticks[1] - shot_ticks[0] >= 125 and shot_ticks[2] - shot_ticks[1] >= 125
-	_expect(cadence and first.shots_fired == 3 and second.shots_fired == 3 and not battery.active
-		and warehouse.physical_stock(Shell) == initial_stock - 12 and warehouse.held_barrage() == 0,
-		"all three paired salvos are spaced at least 2.1 s apart and consume twelve actual shells")
+	_expect(warning, "T5 warning lights operate while aiming")
+	_expect(first.shots_fired == 1 and second.shots_fired == 1 and first.rounds == 5 and second.rounds == 5
+		and warehouse.stock(Shell) == 0, "two single shots spend one loaded shell per gun")
+	_expect(first.cooldown > 28.0 and second.cooldown > 28.0 and not battery.can_engage(),
+		"each stock gun starts its own thirty-second cooldown")
+	await _frames(300)
+	_expect(first.shots_fired == 1 and second.shots_fired == 1 and targets.any(func(target: AsterBug) -> bool: return target.hp < 90000.0),
+		"both single shots reach the field without follow-up salvos")
 	_expect(not game.hud._events.any(func(event) -> bool: return event.text.begins_with("Дредноуты")),
-		"automatic T-5 reload does not post a battery notice")
-	_expect(battery.cooldown > 29.8 and battery.cooldown <= 30.0 and not battery.can_engage() and targets.any(func(target: AsterBug) -> bool: return target.hp < 90000.0),
-		"a completed attack damages its targets and starts the thirty-second cooldown")
+		"automatic T-5 fire and reload do not post a battery notice")
 	for target in targets:
 		target.damage(target.hp, Vector3.INF, Vector3.UP, INF)
 	await process_frame
-	battery.tick(29.0, [])
-	_expect(battery.cooldown > 0.0 and not battery.can_engage(), "the battery cannot engage early during the cooldown")
-	battery.tick(2.0, [])
-	_expect(battery.can_engage(), "the battery is ready again after thirty seconds")
+	warehouse.return_rounds(Shell, withdrawn)
+	battery.tick(minf(first.cooldown, second.cooldown) - .01, [])
+	_expect(not battery.can_engage(), "the battery cannot engage early during the cooldown")
+	battery.tick(maxf(first.cooldown, second.cooldown) + .01, [])
+	_expect(first.ready_to_fire() and second.ready_to_fire(), "both guns ready after their own cooldowns")
 	for kind: AsterBug.Kind in [Kind.TANK, Kind.SUPER_TANK]:
 		var heavy := _artillery_target(director, kind, 22.0, 72.0)
 		for lane: Vector2 in [Vector2(22, 72), Vector2(-12, 72), Vector2(18, 54), Vector2(14, 44), Vector2(0, 38)]:
@@ -2312,31 +2297,20 @@ func _autonomous_artillery() -> void:
 			target.y = floor_height + clampf(target.y - floor_height, .40, 1.8)
 			if first.can_hit(target) or second.can_hit(target):
 				break
-		for frame in range(32):
-			if battery.active:
-				break
-			await physics_frame
+		battery._assign([heavy])
 		var contact := heavy.hit_point()
 		var aimed := minf(AsterArt.horizontal(first.aim_point - contact).length(),
 			AsterArt.horizontal(second.aim_point - contact).length())
-		_expect(battery.active and aimed < 2.0,
-			"an isolated heavy beetle qualifies without a group, kind %s, status %s, horizontal error %.3f" % [
-				kind, battery.status(), aimed,
-			])
+		_expect(aimed < 2.0, "an isolated heavy qualifies, kind %s, error %.3f" % [kind, aimed])
 		heavy.damage(heavy.hp, Vector3.INF, Vector3.UP, INF)
-		await process_frame
-		for frame in range(500):
-			if not battery.active:
-				break
-			await physics_frame
-		_expect(not battery.active and warehouse.held_barrage() == 0 and battery.cooldown == 0.0
-			and first.shots_fired == 3 and second.shots_fired == 3,
-			"loss of the target before firing releases unused shells and leaves the battery ready")
+		await _frames(20)
+		_expect(first.ready_to_fire() and second.ready_to_fire() and first.shots_fired == 1 and second.shots_fired == 1
+			and first.rounds == 5 and second.rounds == 5 and not first.aim_point.is_finite() and not second.aim_point.is_finite(),
+			"lost targets cost no ammunition or cooldown")
 	var tuning := first.tuning
-	_expect(tuning.apply_upgrade(Support.SALVOS) and battery.salvos() == 4 and battery.shells() == 16
-		and second.tuning == tuning and is_equal_approx(tuning.damage(), 440.0),
-		"the shared salvo upgrade increases the reservation without changing shell damage")
-
+	_expect(tuning.apply_upgrade(Support.CAPACITY) and first.capacity() == 7 and second.capacity() == 7
+		and first.rounds == 5 and second.rounds == 5 and second.tuning == tuning and is_equal_approx(tuning.damage(), 440.0),
+		"the shared magazine upgrade creates space without adding shells or changing damage")
 
 func _artillery_target(director: AsterAssault, kind: AsterBug.Kind, x: float, z: float) -> AsterBug:
 	var beetle := director.spawn_enemy(_sand_point(x, z), kind)
@@ -2443,14 +2417,15 @@ func _night_assault_and_storm() -> void:
 	for level in range(tuned.tuning.level_cap(Path.RANGE)):
 		tuned.tuning.apply_upgrade(Path.RANGE)
 	var nominal := tuned.detection_range()
-	var far := director.spawn_enemy(Vector3(tuned.global_position.x, 14.0, tuned.global_position.z + 55.0), AsterBug.Kind.FLYER)
+	# Keep the range probe alive through the storm, independently of the air casualties.
+	var far := director.spawn_enemy(Vector3(tuned.global_position.x, 14.0, tuned.global_position.z + 55.0))
 	far.set_physics_process(false)
 	var pivot := tuned._head.global_position
 	var safe_line := tuned._find_enemy([far], pivot) == far
 	var battery: AsterDreadnoughtBattery = game.barrage
 	var clear_artillery := battery.detection_range() > 61.0
 	var storm_flyer := director.spawn_enemy(Vector3(3, 12, 49), AsterBug.Kind.FLYER) as AsterFlyingBug
-	var hp_before := storm_flyer.hp
+	var kills_before: int = game.kills
 	cycle._storm_wait = 0.02
 	var clear_range := cycle._environment.fog_depth_end
 	await _frames(360)
@@ -2462,8 +2437,8 @@ func _night_assault_and_storm() -> void:
 	_expect(cycle.dark and cycle._environment.fog_light_color.get_luminance() < moonlit_dust,
 		"storm dust is darker when moonlight fades")
 	_expect(_top_center_clear(), "a storm leaves the top center of the HUD clear")
-	_expect(cycle.storm_active() and storm_flyer._flight_disabled and not storm_flyer.is_airborne()
-		and is_equal_approx(storm_flyer.hp, hp_before * .5), "a live flyer is damaged on storm onset, lands and stops flying")
+	_expect(cycle.storm_active() and not is_instance_valid(storm_flyer) and director.flyer_count == 0
+		and game.kills == kills_before, "storm onset clears all flyers without awarding kills")
 	for kind: AsterBug.Kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER]:
 		_expect(director.spawn_enemy(Vector3(-5, 10, 30), kind) == null, "storm blocks new flyers of type %d" % kind)
 	var in_storm := true
@@ -2963,6 +2938,8 @@ func _cap_and_replacements() -> void:
 	game.balance.shooter_share = 0.0
 	game.balance.air_special_chance = 0.0
 	var director: AsterAssault = game.assault
+	# Jumping the siege clock to peak pressure can otherwise land in the horde's approach.
+	director.horde.schedule(INF, 723)
 	var ground_cap := 80
 	game.balance.active_limit = ground_cap
 	var flyer_cap := 40
@@ -3001,12 +2978,15 @@ func _cap_and_replacements() -> void:
 		var bug: AsterBug = director.enemies[0]
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
 	_expect(game.kills == 9 and game.combat_points == 135, "ninth kill has no milestone bonus")
+	# Flyers and ground bugs pay different command bounties in a mixed wave.
+	var command: int = game.command_points + game.balance.kill_reward(director.enemies[0].kind).y
 	director.enemies[0].damage(director.enemies[0].hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.kills == 10 and game.combat_points == 200, "tenth kill adds fifty points to its base reward")
+	_expect(game.kills == 10 and game.combat_points == 250 and game.command_points == command + 100, "tenth kill adds 100 of each currency to its base reward")
 	for index in range(10):
 		var bug: AsterBug = director.enemies[0]
+		command += game.balance.kill_reward(bug.kind).y
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.kills == 20 and game.combat_points == 400, "another ten kills award the same fifty-point bonus")
+	_expect(game.kills == 20 and game.combat_points == 500 and game.command_points == command + 200, "another ten kills award the same bonus in both currencies")
 
 	for index in range(650):
 		if director.enemies.size() == cap:

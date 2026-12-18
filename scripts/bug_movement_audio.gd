@@ -14,16 +14,15 @@ const FADE_IN := 0.14
 const FADE_OUT := 0.085
 const MIN_STEP_SPEED := 0.18
 const FLOOR_ROUTE := [&"ramp", &"ledge"]
-const SILENT_STATES := [&"carried", &"transport_fall", &"transport_stun", &"falling", &"drop"]
+const SILENT_STATES := [&"carried", &"transport_fall", &"transport_stun", &"drop"]
 # Ground profiles give level in dB, reference distance and audible radius.
 const STEP_PROFILE := {
 	&"scuttle": Vector3(-13.5, 7.0, 44.0),
 	&"carapace": Vector3(-13.0, 9.0, 47.0),
-	&"drag": Vector3(-14.5, 6.0, 32.0),
 	&"tank": Vector3(-14.0, 12.0, 51.0),
 	&"titan": Vector3(-14.0, 16.0, 58.0),
 }
-const STEP_SPACING := {&"scuttle": 0.68, &"carapace": 0.88, &"drag": 0.64, &"tank": 1.17, &"titan": 1.60}
+const STEP_SPACING := {&"scuttle": 0.68, &"carapace": 0.88, &"tank": 1.17, &"titan": 1.60}
 const FLIGHT_PROFILE := {
 	&"flyer": Vector3(-16.0, 13.0, 54.0),
 	&"kamikaze": Vector3(-14.0, 12.0, 53.0),
@@ -169,18 +168,12 @@ static func _mobile(bug: AsterBug) -> bool:
 
 
 static func _can_step(bug: AsterBug) -> bool:
-	if not _mobile(bug):
-		return false
-	var flyer := bug as AsterFlyingBug
-	if flyer != null:
-		return flyer._flight_disabled and flyer.is_on_floor()
-	return bug.is_on_floor() or bug.state in FLOOR_ROUTE
+	return _mobile(bug) and not bug.is_airborne() and (bug.is_on_floor() or bug.state in FLOOR_ROUTE)
 
 
 static func _can_fly(bug: AsterBug) -> bool:
 	var flyer := bug as AsterFlyingBug
-	return _mobile(flyer) and not flyer._flight_disabled \
-		and (flyer.state != &"launch" or flyer._launch_wait <= 0.0)
+	return _mobile(flyer) and (flyer.state != &"launch" or flyer._launch_wait <= 0.0)
 
 
 static func step_group(kind: int) -> StringName:
@@ -189,7 +182,6 @@ static func step_group(kind: int) -> StringName:
 		Kind.RAM, Kind.CATAPULT: return &"carapace"
 		Kind.TANK: return &"tank"
 		Kind.SUPER_TANK: return &"titan"
-		Kind.FLYER, Kind.KAMIKAZE, Kind.TRANSPORTER: return &"drag"
 	return &""
 
 

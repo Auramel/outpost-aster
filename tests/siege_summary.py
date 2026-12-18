@@ -90,9 +90,8 @@ def summarize(run, start, stop):
     for i in range(4):
         row[f"shots_t{i+1}"] = last["shots"][i]-first["shots"][i]
         row[f"rounds_t{i+1}"] = last["rounds"][i]
-    # fire_salvo() records one shot per T-5, expending a shell from each of two barrels.
-    row["salvos_t5"] = last["shots"][4]-first["shots"][4] if setup.get("garrison") else 0
-    row["shots_t5"] = 2*row["salvos_t5"]
+    # Logs predating single shots counted two shells per trigger.
+    row["shots_t5"] = (last["shots"][4]-first["shots"][4])*setup.get("t5_rounds_per_shot",2) if setup.get("garrison") else 0
     row["stock"] = "/".join(map(str,last["stock"]))
     for label, air in (("g",False),("a",True)):
         group = [u for u in units if u["air"] == air]

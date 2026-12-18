@@ -5,6 +5,9 @@ extends RefCounted
 signal released(bug: AsterBug)
 
 const Kind := AsterBug.Kind
+# The hive has a clear shaft below each nest. Use its screened interior
+# so the view over the gate does not funnel the whole wave into one exit.
+const NEST_DEPTH := 8.0
 const SHOULDERS := [-3.0, 3.0, -6.0, 6.0, -10.0, 10.0, -14.0, 14.0]
 
 class Mouth:
@@ -32,6 +35,7 @@ var _ground_left := 0
 var _shooters_left := 0
 var _air_left := 0
 var _warned := false
+var _alive := 0
 var _lanes: Array[Vector2] = []
 var _recovery := -INF
 
@@ -68,6 +72,7 @@ func tick() -> void:
 		_begin()
 	if now >= contact + _balance.horde_duration:
 		active = false
+		_assault._game.environment_audio.set_horde_alert(false)
 		_recovery = now
 		contact += _interval()
 		_ground_start = INF
@@ -75,13 +80,12 @@ func tick() -> void:
 		return
 	if not _warned and now >= contact - _balance.horde_warning:
 		_warned = true
-		for bug in _assault.enemies:
-			if bug.horde_number == number:
-				_assault._game.notify("Орда на подходе! До штурма около %d с" % roundi(contact - now))
-				break
+		if _alive > 0:
+			_assault._game.notify("Орда на подходе! До штурма около %d с" % roundi(contact - now))
+			_assault._game.environment_audio.set_horde_alert(true)
 	if _ground_left > 0 and now < _ground_start + _balance.horde_ground_window:
 		_release_ground(now)
-	if now >= _air_next and now < _air_start + _balance.horde_air_window:
+	if now + .000001 >= _air_next and now < _air_start + _balance.horde_air_window:
 		_release_air(now)
 
 # The quiet interval must leave the hive before the horde does. Fresh
@@ -116,7 +120,8 @@ func _plan() -> void:
 
 func _flight(point: Vector3) -> float:
 	var wall := Vector3(0, point.y, AsterAssault.MEETING_Z - _balance.horde_wall_distance)
-	return point.distance_to(wall) / _balance.flyer_speed + 1.4
+	var climb := NEST_DEPTH / (_balance.flyer_speed * AsterFlyingBug.LAUNCH_SPEED_FACTOR)
+	return point.distance_to(wall) / _balance.flyer_speed + 1.4 + climb
 
 # Extend only the last open part of the authored path. Certify one shoulder
 # per tick. The original ground routes remain untouched for ordinary waves.
@@ -143,16 +148,17 @@ func _begin() -> void:
 	number += 1
 	active = true
 	_warned = false
+	_alive = 0
 	launched = Vector3i.ZERO
 	_lanes.clear()
 	var mix := _balance.horde_composition
 	var air := _assault._regular_flyer_cap()
 	var regular := _assault._regular_ground_cap()
 	var limit := clampi(_balance.horde_limit, regular + air, AsterBalance.MAX_HORDE_CAP)
-	flyer_cap = clampi(roundi(float(limit * mix.z) / maxi(1, mix.x + mix.y + mix.z)), air, limit - regular)
+	flyer_cap = clampi(mix.z, air, limit - regular)
 	ground_cap = limit - flyer_cap
 	# Freeze each roster once, at its own departure. Casualties never earn
-	# extra tickets. A downed flyer still occupies its original air slot.
+	# extra tickets, including airborne losses in a storm.
 	_ground_left = maxi(0, ground_cap - (_assault.enemies.size() - _assault.flyer_count))
 	_shooters_left = roundi(float(ground_cap * mix.y) / maxi(1, mix.x + mix.y))
 	for bug in _assault.enemies:
@@ -188,8 +194,19 @@ func _release_ground(now: float) -> void:
 	_ground_left -= 1
 	_shooters_left -= int(shooter)
 	launched[int(shooter)] += 1
+	_register(bug)
+
+func _register(bug: AsterBug) -> void:
 	bug.horde_number = number
+	_alive += 1
 	released.emit(bug)
+
+func removed(bug: AsterBug) -> void:
+	if not active or bug.horde_number != number:
+		return
+	_alive -= 1
+	if _alive == 0 and _warned:
+		_assault._game.environment_audio.set_horde_alert(false)
 
 func _branch(mouth: Mouth, target: float) -> int:
 	# Spread each pocket around the neighbouring lanes' predicted Z60
@@ -215,7 +232,7 @@ func _available(point: Vector3) -> bool:
 
 # Separation can push a walker down a bank beside the original lane.
 # Only try another certified route after a failed local obstacle detour.
-func rejoin(point: Vector3, clearance: float) -> PackedVector3Array:
+func rejoin(point: Vector3, clearance: float, blocked_goal: Vector3) -> PackedVector3Array:
 	var world: World3D = _assault._game.get_world_3d()
 	var nearest := 14.0 * 14.0
 	var result := PackedVector3Array()
@@ -226,7 +243,7 @@ func rejoin(point: Vector3, clearance: float) -> PackedVector3Array:
 			if at.z > point.z + 6.0:
 				break
 			var distance := point.distance_squared_to(at)
-			if distance >= nearest or distance < 1.0:
+			if distance >= nearest or distance < 1.0 or at.distance_squared_to(blocked_goal) < 1.0:
 				continue
 			if _assault._entry_is_clear(world, PackedVector3Array([point, at]), clearance, 0.65, AsterArt.SOLID):
 				nearest = distance
@@ -249,16 +266,16 @@ func _release_air(now: float) -> void:
 	var target := contact + launched.z * _balance.horde_launch_interval
 	for point: Vector3 in _assault._game.nests:
 		var error := absf(now + _flight(point) - target) + _rng.randf_range(0.0, 1.0)
-		if error < best and _available(point):
+		var inside := point - Vector3.UP * NEST_DEPTH
+		if error < best and _available(inside):
 			best = error
-			nest = point
+			nest = inside
 	if nest == Vector3.INF:
 		return
 	var flyer := _assault.spawn_enemy(nest, Kind.FLYER) as AsterFlyingBug
 	if flyer:
 		flyer.horde_lane = _rng.randf_range(-_balance.horde_flight_spread, _balance.horde_flight_spread)
-		flyer.launch_from_nest()
+		flyer.launch_from_nest(NEST_DEPTH)
 		_air_left -= 1
 		launched.z += 1
-		flyer.horde_number = number
-		released.emit(flyer)
+		_register(flyer)

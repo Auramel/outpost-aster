@@ -129,13 +129,6 @@ const BUGS := {
 		preload("res://assets/audio/movement/Bugs/ground/carapace_04.wav"),
 		preload("res://assets/audio/movement/Bugs/ground/carapace_05.wav"),
 	],
-	&"drag": [
-		preload("res://assets/audio/movement/Bugs/ground/drag_01.wav"),
-		preload("res://assets/audio/movement/Bugs/ground/drag_02.wav"),
-		preload("res://assets/audio/movement/Bugs/ground/drag_03.wav"),
-		preload("res://assets/audio/movement/Bugs/ground/drag_04.wav"),
-		preload("res://assets/audio/movement/Bugs/ground/drag_05.wav"),
-	],
 	&"tank": [
 		preload("res://assets/audio/movement/Bugs/ground/tank_01.wav"),
 		preload("res://assets/audio/movement/Bugs/ground/tank_02.wav"),

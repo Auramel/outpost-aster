@@ -109,15 +109,15 @@ func _measure() -> void:
 		var families: Array = game.turret_tunings if max_all else [game.turret_tuning]
 		for tuning: AsterTurretTuning in families:
 			for path in range(tuning.path_count()):
-				if tuning.type != AsterTurretTuning.Type.DREADNOUGHT and path == AsterTurretTuning.Path.SPECIAL_AMMO:
+				if path == AsterTurretTuning.Path.SPECIAL_AMMO:
 					continue
 				for level in range(tuning.level_cap(path)):
 					tuning.apply_upgrade(path)
 		for mount: AsterTurret in game.turrets:
 			mount.rounds = mount.capacity()
 	if max_all or "--special-ammo" in arguments:
-		for type in range(AsterTurretTuning.Type.DREADNOUGHT):
-			game.turret_tunings[type].apply_upgrade(AsterTurretTuning.Path.SPECIAL_AMMO)
+		for tuning: AsterTurretTuning in game.turret_tunings:
+			tuning.apply_upgrade(AsterTurretTuning.Path.SPECIAL_AMMO)
 	if "--equipment" in arguments:
 		for tuning: AsterTuning in [game.player.rifle_tuning, game.player.operator_tuning, game.player.repair_tuning]:
 			for path in range(tuning.path_count()):

@@ -6,19 +6,11 @@ const Type = AsterTurretTuning.Type
 const TARGET_REFRESH := 0.24
 enum Priority { NONE, HEAVY, GROUP, HEAVY_GROUP, SUPER_TANK }
 
-var cooldown := 0.0
-var active := false
-var rounds_left := 0
-var last_burst: PackedVector3Array
 var _game: Node
 var _guns: Array[AsterDreadnought]
-var _series_guns: Array[AsterDreadnought] = []
 var _balance: AsterBalance
 var _tuning: AsterTurretTuning
-var _warehouse: AsterSupply
 var _assigned: Array[AsterBug] = []
-var _targeting_left := 0.0
-var _delay := 0.0
 var _replan := 0.0
 var _time := 0.0
 
@@ -27,143 +19,44 @@ func setup(game: Node, guns: Array[AsterDreadnought]) -> void:
 	_guns = guns
 	_balance = game.balance
 	_tuning = game.turret_tunings[Type.DREADNOUGHT]
-	_warehouse = game.warehouse
-
-func salvos() -> int:
-	return roundi(_tuning.stat(Support.SALVOS))
-
-func shells() -> int:
-	return salvos() * _guns.size() * AsterDreadnought.BARRELS
 
 func detection_range() -> float:
 	return _game.daylight.turret_detection_range(_tuning.stat(Support.RANGE))
 
 func can_engage() -> bool:
-	return not active and cooldown <= 0.0 and not _guns.is_empty() \
-		and _warehouse.stock(AsterSupply.Ammo.DREADNOUGHT) >= shells()
-
-func status() -> String:
-	if active:
-		return "Серия залпов"
-	if _guns.is_empty():
-		return "Т-5 не установлены"
-	if cooldown > 0.0:
-		return "Перезарядка"
-	if _warehouse.stock(AsterSupply.Ammo.DREADNOUGHT) < shells():
-		return "Недостаточно снарядов"
-	return "Ожидание целей"
+	for gun in _guns:
+		if gun.ready_to_fire():
+			return true
+	return false
 
 func tick(delta: float, enemies: Array[AsterBug]) -> void:
-	cooldown = maxf(0.0, cooldown - delta)
 	_time += delta
-	var alert := 0.60 + 0.40 * sin(_time * 15.0) if active else 0.0
-	for gun: AsterDreadnought in _guns:
-		if is_instance_valid(gun):
-			gun.tick(delta, alert if gun in _series_guns else 0.0)
-	if active:
-		_advance_series(delta, enemies)
-	elif can_engage():
-		_seek_target(delta, enemies)
-
-func _seek_target(delta: float, enemies: Array[AsterBug]) -> void:
 	_replan -= delta
-	if _replan > 0.0:
-		return
-	_replan = TARGET_REFRESH
-	# Give the series a fixed crew and ammunition budget. New guns join the next one.
-	for gun: AsterDreadnought in _guns:
-		if is_instance_valid(gun):
-			_series_guns.append(gun)
-	_assigned.resize(_series_guns.size())
-	_assign(enemies)
-	var has_target := _assigned.any(func(target: AsterBug) -> bool: return target != null)
-	var series_shells := salvos() * _series_guns.size() * AsterDreadnought.BARRELS
-	if not has_target or not _warehouse.hold_barrage(series_shells):
-		_clear_assignments()
-		return
-	active = true
-	rounds_left = salvos()
-	last_burst.clear()
-	_delay = _balance.barrage_warning
-	_targeting_left = _delay + _balance.barrage_target_timeout
-	_time = 0.0
-
-func _advance_series(delta: float, enemies: Array[AsterBug]) -> void:
-	_delay = maxf(0.0, _delay - delta)
-	if rounds_left <= 0:
-		if _delay <= 0.0:
-			_finish()
-		return
-	_targeting_left -= delta
-	_replan -= delta
-	# Revalidate the live group on the very tick of the shot, including
-	# during a long alignment. Never keep a stale centre after dispersion.
-	var due := _delay <= 0.0
-	if _replan > 0.0 and (not due or (_targeting_left > 0.0 and not _aligned())):
-		return
-	_replan = TARGET_REFRESH
-	_assign(enemies)
-	if not _assigned.any(func(target: AsterBug) -> bool: return target != null):
-		_finish()
-		return
-	if not due:
-		return
-	var ready: Array[AsterDreadnought] = []
-	for index in range(_series_guns.size()):
-		if _assigned[index] == null:
-			continue
-		var gun := _series_guns[index]
-		if gun.aligned():
-			ready.append(gun)
-		elif _targeting_left > 0.0:
-			return
-	if ready.is_empty():
-		_finish()
-		return
-	_burst(ready)
-
-func _aligned() -> bool:
-	for index in range(_series_guns.size()):
-		var gun := _series_guns[index]
-		if is_instance_valid(gun) and is_instance_valid(_assigned[index]) and not gun.aligned():
-			return false
-	return true
-
-func _burst(ready: Array[AsterDreadnought]) -> void:
-	last_burst.clear()
-	var impact := 0.0
-	var firing_origin := Vector3.ZERO
-	for gun in ready:
-		last_burst.append(gun.aim_point)
-		gun.fire_salvo()
-		firing_origin += gun.global_position
-		_warehouse.fire_reserved_shells(AsterDreadnought.BARRELS)
-		impact = maxf(impact, gun.effect_strength(_game.player.global_position))
-	_game.turret_audio.play_shot(Type.DREADNOUGHT, _game, firing_origin / last_burst.size())
-	_game.player.barrage_jolt(impact)
-	rounds_left -= 1
-	_delay = _balance.barrage_interval if rounds_left > 0 else _balance.barrage_last_impact_delay
-	_targeting_left = _delay + _balance.barrage_target_timeout
-
-func _finish() -> void:
-	active = false
-	rounds_left = 0
-	_warehouse.release_barrage()
-	_clear_assignments()
-	if not last_burst.is_empty():
-		cooldown = _tuning.stat(Support.RELOAD)
-		_replan = 0.0
-
-func _clear_assignments() -> void:
-	_assigned.clear()
-	for gun: AsterDreadnought in _series_guns:
-		if is_instance_valid(gun):
+	var tracking := false
+	var due := false
+	for gun in _guns:
+		var alert := 0.60 + 0.40 * sin(_time * 15.0) if gun.aim_point.is_finite() else 0.0
+		gun.tick(delta, alert)
+		if gun.can_track():
+			tracking = true
+			if gun.ready_to_fire() and gun.aligned():
+				due = true
+		else:
 			gun.aim_point = Vector3.INF
-	_series_guns.clear()
+	if not tracking or (not due and _replan > 0.0):
+		return
+	# Revalidate the group on the firing tick, even between scheduled scans.
+	_replan = TARGET_REFRESH
+	_assign(enemies)
+	for index in range(_guns.size()):
+		var gun := _guns[index]
+		if gun.ready_to_fire() and gun.aligned():
+			gun.fire()
+			_assigned[index] = null
 
 func _any_in_range(points: PackedVector3Array) -> bool:
-	for gun in _series_guns:
-		if not is_instance_valid(gun):
+	for gun in _guns:
+		if not gun.can_track():
 			continue
 		var origin := gun.global_position
 		var reach := gun.detection_range()
@@ -174,14 +67,15 @@ func _any_in_range(points: PackedVector3Array) -> bool:
 	return false
 
 func _assign(enemies: Array[AsterBug]) -> void:
+	_assigned.resize(_guns.size())
 	var positions := PackedVector3Array()
 	var candidates: Array[AsterBug] = []
 	var radius := _tuning.stat(Support.BLAST_RADIUS)
 	# Cave routes start far outside the battery's reach. Keep the extra radius
 	# so neighbours of a target at the edge can still form a group.
 	var far_limit := -INF
-	for gun in _series_guns:
-		if is_instance_valid(gun):
+	for gun in _guns:
+		if gun.can_track():
 			far_limit = maxf(far_limit, gun.global_position.z + gun.detection_range() + radius)
 	for enemy in enemies:
 		if _ground_target(enemy) and enemy.hit_point().z <= far_limit:
@@ -191,9 +85,8 @@ func _assign(enemies: Array[AsterBug]) -> void:
 	# predicted impact. Once one is in range, all neighbours still count.
 	if not _any_in_range(positions):
 		_assigned.fill(null)
-		for gun in _series_guns:
-			if is_instance_valid(gun):
-				gun.aim_point = Vector3.INF
+		for gun in _guns:
+			gun.aim_point = Vector3.INF
 		return
 	var contacts := positions.duplicate()
 	var heavies := PackedVector3Array()
@@ -210,9 +103,10 @@ func _assign(enemies: Array[AsterBug]) -> void:
 			heavies.append(predicted)
 	var densities := AsterAssault.cluster_sizes(positions, radius * radius)
 	var claimed := PackedVector3Array()
-	for index in range(_series_guns.size()):
-		var gun := _series_guns[index]
-		if not is_instance_valid(gun):
+	for index in range(_guns.size()):
+		var gun := _guns[index]
+		if not gun.can_track():
+			gun.aim_point = Vector3.INF
 			_assigned[index] = null
 			continue
 		var best := _choose_position(gun, candidates, contacts, positions, densities, heavies, claimed, radius)

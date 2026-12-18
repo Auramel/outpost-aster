@@ -72,20 +72,12 @@ func _build_shell() -> void:
 
 func _organ_hit(organ: Organ) -> void:
 	super._organ_hit(organ)
-	if kind != Kind.TRANSPORTER or organ.hp > 0.0:
-		return
-	if organ.zone == Zone.GRIP:
+	if organ.zone == Zone.GRIP and organ.hp <= 0.0:
 		_grips_disabled = true
-	if _grips_disabled or _flight_disabled:
-		_release(1.2)
-
-func ground_in_storm(damage_fraction: float) -> void:
-	super.ground_in_storm(damage_fraction)
-	if kind == Kind.TRANSPORTER and _flight_disabled:
 		_release(1.2)
 
 func _move(delta: float) -> void:
-	if _flight_disabled or kind == Kind.KAMIKAZE or state == &"launch":
+	if kind == Kind.KAMIKAZE or state == &"launch":
 		super._move(delta)
 		return
 	if is_instance_valid(_passenger):
@@ -140,12 +132,6 @@ func _dive(victim: Node3D, point: Vector3, delta: float) -> void:
 				break
 	if contact:
 		_detonate_on_contact()
-
-func _hit(target_node: Node) -> void:
-	if kind == Kind.KAMIKAZE and not is_airborne():
-		_detonate_on_contact()
-	else:
-		super._hit(target_node)
 
 func _detonate_on_contact() -> void:
 	awards_kill = false
@@ -248,6 +234,7 @@ func _on_death() -> void:
 		_look.hide()
 	else:
 		_release(randf_range(1.0, 2.0))
+		super._on_death()
 
 func _update_pose(delta: float) -> void:
 	super._update_pose(delta)

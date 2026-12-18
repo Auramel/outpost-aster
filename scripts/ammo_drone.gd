@@ -10,7 +10,7 @@ const CRATE_SCALE := Vector3(0.60, 0.64, 0.68)
 var flight := Flight.PARKED
 var payload := 0
 var flights_completed := 0
-var turret: AsterTurret
+var turret: Node3D
 var parking_slot: int
 var title: String
 var hp: float
@@ -95,6 +95,8 @@ func _dock() -> Vector3:
 	return _home
 
 func _turret_dock() -> Vector3:
+	if turret is AsterDreadnought:
+		return turret.ammo_point()
 	var pad := AsterTurretKit.DRONE_PAD if turret.tuning.type == AsterTurretTuning.Type.THRESHER else Vector3(1.33, 0.15, -0.96)
 	# Keep the suspended crate clear of the observation cabin's raised rim.
 	var lift := .59 if turret.tuning.type == AsterTurretTuning.Type.DRAGONFLY else .24
@@ -144,7 +146,7 @@ func _advance(delta: float) -> bool:
 		_waypoint += 1
 	return _waypoint >= _route.size()
 
-func dispatch(target: AsterTurret) -> void:
+func dispatch(target: Node3D) -> void:
 	turret = target
 	target.delivery_drone = self
 	_depart(_pickup(), Flight.OUTBOUND)
@@ -199,7 +201,7 @@ func tick(delta: float) -> void:
 		return
 	for index in range(_rotors.size()):
 		_rotors[index].rotate_y(delta * (17.0 if index % 2 == 0 else -17.0))
-	if flight != Flight.RETURNING and (not is_instance_valid(turret) or turret.rebuilding):
+	if flight != Flight.RETURNING and (not is_instance_valid(turret) or (turret is AsterTurret and turret.rebuilding)):
 		cancel_delivery()
 		return
 	match flight:
@@ -210,7 +212,7 @@ func tick(delta: float) -> void:
 		Flight.LOADING:
 			_loading -= delta
 			if _loading <= 0.0:
-				var kind := turret.tuning.type
+				var kind: AsterTurretTuning.Type = turret.tuning.type
 				var requested := mini(upgrades.payload_for(kind), turret.capacity() - turret.rounds)
 				payload = _warehouse.take(kind, requested)
 				if payload == 0:

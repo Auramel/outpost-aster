@@ -33,7 +33,7 @@ def siege(path):
     crossings = [max((bisect_left(times, t+seconds*hz)-i for i,t in enumerate(times)), default=0) for seconds in (3,10)]
     spend = last["shots"].copy()
     if len(spend) == 5:
-        spend[4] *= 2
+        spend[4] *= setup.get("t5_rounds_per_shot", 2)
     contacts = [u["wall"] / hz for u in ground if u["wall"] >= 0]
     return dict(name=path.stem, mounts=setup["mounts"], peak=end["peak"], mix=end["mix"], event=end["horde"],
                 visible=len(points), at=seen["t"]/hz, spans=spans, z60=crossings, z39=sum(u["z39"]>=0 for u in ground),
@@ -126,7 +126,7 @@ if __name__ == "__main__":
     bench.add_argument("case", choices=["peak23","peak24","ordinary","start","garrison","strike"])
     bench.add_argument("pack", type=Path)
     bench.add_argument("out", type=Path)
-    bench.add_argument("--limit", type=int, default=300, choices=range(165,501), metavar="165..500")
+    bench.add_argument("--limit", type=int, default=500, choices=range(165,501), metavar="165..500")
     bench.add_argument("--approach", type=int, default=141)
     bench.add_argument("--seed", type=int, default=723)
     for key in ["siege","timing"]:

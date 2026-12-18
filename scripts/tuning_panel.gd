@@ -11,9 +11,9 @@ const BASE_TABS := ["Строительство", "Экономика", "Дро�
 const DRONE_TABS := ["Заряжающие", "Технические", "Орбитальный"]
 const ROLES := ["Сначала стрелки и наземные цели", "Приоритет · броня на земле", "ПВО · камикадзе и десант",
 	"Катапульты и скопления", "Сверхтанки, группы и тяжёлые цели"]
-const AMMO_TITLES := ["Зажигательные патроны", "Бронебойные снаряды", "Осколочные патроны", "Кассетные ракеты"]
+const AMMO_TITLES := ["Зажигательные патроны", "Бронебойные снаряды", "Осколочные патроны", "Кассетные ракеты", "Осколочно-фугасные снаряды"]
 const AMMO_EFFECTS := ["Поджигают жука после пробития", "Пробивают более толстую броню",
-	"Задевают соседние воздушные цели", "Увеличивают радиус поражения ракеты"]
+	"Задевают соседние воздушные цели", "Увеличивают радиус поражения ракеты", "Увеличивают урон и радиус взрыва"]
 const TURRET_FIELDS := ["Скорострельность", "Дальность обнаружения", "Боезапас", "Стабилизация"]
 const TURRET_UNITS := ["выстр./с", "м", "шт.", "%"]
 const RIFLE_FIELDS := ["Скорострельность", "Урон", "Точность", "Компенсация отдачи", "Бронепробитие", "Ёмкость магазина", "Переносимый боезапас"]
@@ -232,8 +232,8 @@ func _add_turret(tuning: AsterTurretTuning) -> void:
 			titles = ["Пауза между залпами", "Дальность обнаружения", "Боезапас", "Радиус взрыва", "", "Ракет в залпе"]
 			units = ["с", "м", "ракет", "м", "", "шт."]
 		AsterTurretTuning.Type.DREADNOUGHT:
-			titles = ["Количество залпов", "Дальность", "Радиус взрыва", "Перезарядка"]
-			units = ["залпов", "м", "м", "с"]
+			titles = ["Перезарядка", "Дальность", "Радиус взрыва", "Боезапас"]
+			units = ["с", "м", "м", "снарядов"]
 		AsterTurretTuning.Type.THRESHER, AsterTurretTuning.Type.DRAGONFLY:
 			pass
 	for path in range(tuning.path_count()):
@@ -241,8 +241,7 @@ func _add_turret(tuning: AsterTurretTuning) -> void:
 			continue
 		var percent: bool = units[path] == "%"
 		_add_stat(tuning, path, titles[path], units[path], 100.0 if percent else 1.0, 0.0, "Меньше разброс и отдача" if percent else "")
-	if tuning.type != AsterTurretTuning.Type.DREADNOUGHT:
-		_add(tuning, AsterTurretTuning.Path.SPECIAL_AMMO, AMMO_TITLES[tuning.type], AMMO_EFFECTS[tuning.type])
+	_add(tuning, AsterTurretTuning.Path.SPECIAL_AMMO, AMMO_TITLES[tuning.type], AMMO_EFFECTS[tuning.type])
 
 func _add_rifle() -> void:
 	var rifle: AsterRifleTuning = _game.player.rifle_tuning
@@ -294,7 +293,7 @@ func _add_fleet(reloading: bool) -> void:
 
 func _payload(level: int, tuning: AsterDroneTuning) -> Array:
 	var rows: Array = []
-	for kind in range(AsterTurretTuning.Type.DREADNOUGHT):
+	for kind in AsterTurretTuning.Type.values():
 		rows.append(["Т-%d" % (kind + 1), AsterUI.count(tuning.payload_for(kind, level))])
 	return rows
 

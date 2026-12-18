@@ -377,6 +377,9 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 			_set_barrel_travel(index, move_toward(travel, 0.0, delta * 1.12))
 	_advance_reload(delta)
 	_refresh_visual()
+	if tuning.type == Type.DRAGONFLY and is_instance_valid(target) and not target.is_airborne():
+		target = null
+		_search = 0.0
 	if not ready_to_fire():
 		if _salvo_left > 0:
 			_finish_bulba_salvo()
@@ -458,7 +461,9 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 		_pose_recoil(_visual_carriage, minf(_kick + recoil * steadiness, 0.21))
 		_set_barrel_travel(index, lerpf(.052, .095, steadiness))
 		exit_point = _head.to_global(_kit.case_port(side))
-	_game.fire_round(tip, aim, detection + 3.0, tuning.damage(), true, exit_point,
+	# Air defence can lose its lock in flight. The shell still follows its original ray.
+	var travel_range: float = _balance.dragonfly_round_range if tuning.type == Type.DRAGONFLY else detection + 3.0
+	_game.fire_round(tip, aim, travel_range, tuning.damage(), true, exit_point,
 		_carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)), barrel)
 	_record_shot(steadiness, recoil)
 	if _kit != null:

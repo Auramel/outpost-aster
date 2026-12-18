@@ -84,7 +84,8 @@ const MARCH_FAST := 2.06
 @export var stinger_stats: Array[Vector2] = [Vector2(0, 24), Vector2(72, 43), Vector2(64, 96)]
 @export var stinger_spread := 0.00076
 @export var dragonfly_damage: float = 7.0
-@export var dragonfly_stats: Array[Vector2] = [Vector2(12, 36), Vector2(64, 50), Vector2(1350, 2150)]
+@export var dragonfly_round_range := 324.0
+@export var dragonfly_stats: Array[Vector2] = [Vector2(12, 36), Vector2(64, 107), Vector2(1350, 2150)]
 @export var bulba_damage: float = 67.0
 @export var bulba_stats: Array[Vector2] = [Vector2(13.75, -4.25), Vector2(83, 64), Vector2(12, 24), Vector2(4.2, 1.2)]
 @export var bulba_stock_salvo := 3
@@ -92,7 +93,10 @@ const MARCH_FAST := 2.06
 @export var bulba_overlap_penalty := 2.0
 @export var bulba_salvo_prices := PackedInt32Array([1000, 2500])
 @export var dreadnought_damage: float = 440.0
-@export var dreadnought_stats: Array[Vector2] = [Vector2(3, 5), Vector2(138, 60), Vector2(5.6, 3.4)]
+@export var dreadnought_capacity := Vector2(6, 10)
+@export var dreadnought_range := Vector2(138, 60)
+@export var dreadnought_radius := Vector2(5.6, 3.4)
+@export var dreadnought_reload := PackedFloat32Array([30, 28, 26, 24, 22, 20])
 
 @export_group("Особые боеприпасы")
 @export var special_ammo_price: int = 10000
@@ -106,6 +110,8 @@ const MARCH_FAST := 2.06
 @export var fragmentation_penetration_bonus := 3.0
 @export_range(0.0, 1.0) var fragmentation_damage_fraction: float = 0.65
 @export var cluster_radius_factor: float = 1.45
+@export var high_explosive_radius_factor := 1.5
+@export var high_explosive_damage_factor := 1.5
 
 @export_group("Жуки и осада")
 @export var ground_hp: float = 156.0
@@ -115,7 +121,6 @@ const MARCH_FAST := 2.06
 @export var flyer_speed: float = 8.1
 ## World Y at the centre of a cruising flyer, level with DRAGONFLY_03.
 @export var flyer_cruise_height := 21.67
-@export var downed_flyer_speed := 1.10
 @export var flyer_damage: float = 18.0
 @export var bug_attack_period: float = 0.88
 @export_range(1, MAX_GROUND_CAP) var active_limit: int = 125
@@ -133,21 +138,21 @@ const MARCH_FAST := 2.06
 @export var assault_clear_delay: float = 2.0
 
 @export_group("Орда")
-## Total living cap, including the regular siege. Shares describe 200/60/40 at 300.
-@export_range(165, MAX_HORDE_CAP) var horde_limit := 300
-@export var horde_composition := Vector3i(200, 60, 40)
+## Total living cap, including the regular siege. Ground weights and fixed air quota.
+@export_range(165, MAX_HORDE_CAP) var horde_limit := 500
+@export var horde_composition := Vector3i(308, 92, 100)
 @export var horde_interval := Vector2(600.0, 900.0)
 @export var horde_warning := 30.0
 @export var horde_lull := 16.0
 @export var horde_duration := 12.0
-## Expire blocked departures. Both windows can fit the 500-actor experiment.
+## Expire blocked departures instead of saving up a backlog.
 @export var horde_ground_window := 32.0
-@export var horde_air_window := 13.0
+@export var horde_air_window := 22.0
 ## Travel time beyond the open-route estimate (cave bends, slopes and steering).
-@export var horde_march_delay := 2.5
+@export var horde_march_delay := 6.25
 @export var horde_wall_distance := 40.0
 @export var horde_exit_interval := Vector2(0.56, 0.68)
-@export var horde_launch_interval := 0.18
+@export var horde_launch_interval := 0.10
 @export var horde_flight_spread := 18.0
 
 @export_group("Спецжуки")
@@ -209,8 +214,8 @@ const MARCH_FAST := 2.06
 @export var tank_reward := Vector2i(100, 20)
 @export var super_tank_reward := Vector2i(2000, 450)
 @export var kill_bonus_interval := 10
-@export var kill_bonus_combat_points := 50
-@export var kill_bonus_command_points := 25
+@export var kill_bonus_combat_points := 100
+@export var kill_bonus_command_points := 100
 @export var command_points_per_combat_upgrade := 1
 @export var economy_prices: Array[int] = [65, 145, 300, 640, 1250]
 @export var economy_income_percents: Array[int] = [5, 12, 22, 35, 50]
@@ -285,7 +290,7 @@ const MARCH_FAST := 2.06
 @export var auto_supply_price := 2000
 @export var auto_supply_upgrade_time := 15.0
 ## Initial payload and maximum increase, by automatic turret type.
-@export var drone_payloads: Array[Vector2i] = [Vector2i(100, 1200), Vector2i(18, 68), Vector2i(220, 1390), Vector2i(5, 24)]
+@export var drone_payloads: Array[Vector2i] = [Vector2i(100, 1200), Vector2i(18, 68), Vector2i(220, 1390), Vector2i(5, 24), Vector2i(1, 5)]
 @export var drone_initial_count := 2
 @export var drone_limit := 8
 @export var drone_price := 120
@@ -348,11 +353,7 @@ const MARCH_FAST := 2.06
 @export var orbital_price := 10000
 @export var orbital_cooldown := 60.0
 @export var orbital_radius := 200.0
-@export var barrage_reload := PackedFloat32Array([30, 28, 26, 23, 19, 15])
-@export var barrage_warning := 1.6
-@export var barrage_interval := 2.1
-@export var barrage_target_timeout := 5.4
-@export var barrage_last_impact_delay := 1.30
+@export var dreadnought_aim_ahead := 1.6
 @export_range(3, 10) var barrage_group_minimum := 3
 @export_range(2, 10) var barrage_heavy_minimum := 2
 @export var barrage_overlap_penalty := 5.0
@@ -371,7 +372,6 @@ const MARCH_FAST := 2.06
 @export var storm_clear_time := Vector2(110.0, 360.0)
 @export var storm_duration := Vector2(25.0, 55.0)
 @export var storm_visibility := 44.0
-@export_range(0.0, 1.0) var storm_flyer_damage_fraction := 0.50
 @export var storm_turret_visibility_bonus := 6.0
 
 # Use the same speed envelope for travel estimates and actual movement.

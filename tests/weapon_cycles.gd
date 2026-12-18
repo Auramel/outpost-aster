@@ -6,7 +6,7 @@ const GAME := preload("res://scenes/outpost.tscn")
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
 const Support = AsterTurretTuning.SupportPath
-const Reload := [30, 28, 26, 23, 19, 15]
+const Reload := [30, 28, 26, 24, 22, 20]
 const Prices := [300, 750, 1500, 3000, 6000]
 const Times := [2, 3, 5, 7, 10]
 const Rates := [12.0, 15.6, 21.0, 28.2, 37.2, 48.0]
@@ -45,7 +45,9 @@ func _run() -> void:
 	game.ammo_fleet.process_mode = Node.PROCESS_MODE_DISABLED
 	for tick in 6:
 		await physics_frame
-	if console:
+	if "--fly-through" in args:
+		await _fly_through()
+	elif console:
 		await _console()
 	else:
 		await _sustained_fire("--mix" in args)
@@ -67,23 +69,32 @@ func _console() -> void:
 		await physics_frame
 	game.set_tuning(true)
 	game.set_physics_process(false)
-	game.combat_points = 20000
+	game.combat_points = 40000
 	var tuning: AsterTurretTuning = game.turret_tunings[Type.DREADNOUGHT]
 	var panel: AsterTuningPanel = game.hud._tuning
 	panel.select_armory(Type.DREADNOUGHT)
 	for frame in 4:
 		await process_frame
 	var card := panel.card_for(tuning, Support.RELOAD)
-	_check(panel.visible and panel._cards.size() == 4 and card != null, "T5 four shared upgrades")
+	_check(panel.visible and panel._cards.size() == 5 and card != null, "T5 five shared upgrades")
 	if card == null:
 		return
 	var initial := card.get_global_rect()
+	var technology := panel.card_for(tuning, Support.SPECIAL_AMMO)
+	_check(technology != null and technology.caption.text == "Осколочно-фугасные снаряды"
+		and panel._scroll.get_global_rect().grow(1.0).encloses(technology.get_global_rect())
+		and technology.button.text == "Приобрести · 10 000 БО", "HE module available instead of salvos")
+	var args := OS.get_cmdline_user_args()
+	if "--capture-dir" in args and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var folder := args[args.find("--capture-dir") + 1]
+		root.get_texture().get_image().save_png(folder.path_join("T5-%d.png" % root.size.x))
 	_check(card.caption.text == "Перезарядка (с)" and panel._scroll.get_global_rect().grow(1.0).encloses(initial), "visible reload card")
 	for rank in range(Reload.size()):
 		panel.refresh()
 		var labels := card.readout
 		var next := str(Reload[rank + 1]) if rank < 5 else "—"
-		_check(labels[0].text == str(Reload[rank]) and labels[1].text == next and labels[2].text == "15"
+		_check(labels[0].text == str(Reload[rank]) and labels[1].text == next and labels[2].text == "20"
 			and card.get_global_rect().is_equal_approx(initial), "current, next, maximum at rank " + str(rank))
 		if rank == 5:
 			break
@@ -101,24 +112,110 @@ func _console() -> void:
 		await process_frame
 		_check(tuning.stat(Support.RELOAD) == Reload[rank + 1], "completed reload rank")
 	_check(card.button.disabled and not game.purchase_tuning(tuning, Support.RELOAD), "sixth purchase blocked")
+	var prior: int = game.combat_points
+	technology.button.pressed.emit()
+	_check(game.combat_points == prior - 10000 and tuning.remaining(Support.SPECIAL_AMMO) == 15.0
+		and tuning.damage() == 440.0 and is_equal_approx(tuning.stat(Support.BLAST_RADIUS), 5.6)
+		and not game.purchase_tuning(tuning, Support.SPECIAL_AMMO), "HE only charges once and waits for installation")
+	tuning.advance_upgrades(15.01)
+	panel.refresh()
+	_check(tuning.damage() == 660.0 and is_equal_approx(tuning.stat(Support.BLAST_RADIUS), 8.4)
+		and technology.button.disabled and not game.purchase_tuning(tuning, Support.SPECIAL_AMMO), "HE boosts radius and damage")
+	var range_card := panel.card_for(tuning, Support.BLAST_RADIUS)
+	_check(range_card.readout[0].text == "8,4" and range_card.readout[2].text == "13,5", "radius values update on HE installation")
+	for rank in 5:
+		tuning.apply_upgrade(Support.BLAST_RADIUS)
+	panel.refresh()
+	var radius := panel.card_for(tuning, Support.BLAST_RADIUS)
+	_check(is_equal_approx(tuning.stat(Support.BLAST_RADIUS), 13.5) and radius.readout[0].text == "13,5", "HE stacks with radius ranks in the console")
 	print("ASTER T5 RELOAD viewport=", root.size, " card=", initial, " rank=", tuning.upgrade_level(Support.RELOAD))
-	game.set_tuning(false)
+	var ammo_card := panel.card_for(tuning, Support.CAPACITY)
+	_check(ammo_card.caption.text == "Боезапас (снарядов)" and ammo_card.readout[0].text == "6" and ammo_card.readout[2].text == "16", "own T5 magazine branch")
 	var battery: AsterDreadnoughtBattery = game.barrage
-	var tank: AsterBug = game.assault.spawn_enemy(Vector3(-12, 0, 72), AsterBug.Kind.TANK)
+	var tank: AsterBug = game.assault.spawn_enemy(Vector3(0, 0, 72), AsterBug.Kind.TANK)
 	tank.set_physics_process(false)
 	for index in [1, 2]:
 		var site: AsterTurretSite = game.get_node("DREADNOUGHT_%02d" % index)
 		site.begin()
 		site.repair(game.balance.construction_work[site.type])
-		battery.tick(.25, [tank])
-		battery.tick(1.61, [tank])
-		battery.tick(.25, [])
-		_check(site.dreadnought.tuning == tuning and battery.cooldown == 15.0 and game.warehouse.held_barrage() == 0,
-			"interrupted firing series uses rank five with " + str(index) + " guns")
-		battery.tick(14.99, [])
-		_check(not battery.can_engage(), "full tuned pause")
-		battery.tick(.02, [])
-		_check(battery.can_engage(), "tuned battery ready")
+		var mount := site.dreadnought
+		tank.global_position = Vector3(-12 if index == 1 else 22, 0, 72)
+		var start: int = game.ballistics._rounds.size()
+		for tick in 160:
+			battery.tick(1.0 / 60.0, [tank])
+			if mount.shots_fired > 0:
+				break
+		_check(mount.tuning == tuning and mount.cooldown == 20.0 and mount.rounds == 5
+			and game.ballistics._rounds.size() == start + 1, "one shell and independent reload on mount " + str(index))
+		var shot: AsterBallistics.Round = game.ballistics._rounds.back()
+		_check(shot.payload == AsterTurretTuning.Payload.HIGH_EXPLOSIVE and shot.damage == 660.0
+			and is_equal_approx(shot.blast_radius, 13.5) and shot.penetration == 30.0, "HE values reach the projectile")
+	_check(game.dreadnoughts[0].cooldown < game.dreadnoughts[1].cooldown, "second gun starts during first cooldown")
+	var first: AsterDreadnought = game.dreadnoughts[0]
+	battery.tick(first.cooldown - .01, [])
+	_check(not battery.can_engage(), "full tuned pause")
+	battery.tick(.02, [])
+	_check(battery.can_engage() and first.ready_to_fire() and not game.dreadnoughts[1].ready_to_fire(), "independent release at twenty seconds")
+
+	for rank in 5:
+		var price_before: int = game.combat_points
+		ammo_card.button.pressed.emit()
+		_check(tuning.remaining(Support.CAPACITY) == Times[rank] and game.combat_points == price_before - Prices[rank],
+			"paid magazine installation " + str(rank + 1))
+		tuning.advance_upgrades(Times[rank] + .01)
+		panel.refresh()
+	_check(first.capacity() == 16 and game.dreadnoughts[1].capacity() == 16 and first.rounds == 5 and game.dreadnoughts[1].rounds == 5
+		and ammo_card.button.disabled and ammo_card.readout[0].text == "16", "shared capacity without a free refill")
+	game.set_tuning(false)
+
+func _fly_through() -> void:
+	game.set_physics_process(false)
+	var mount: AsterTurret = game.turrets[0]
+	var pivot := mount._head.global_position
+	var aim := Vector3(0, .08, 1).normalized()
+	var near: AsterBug = game.assault.spawn_enemy(pivot + aim * 54.0, AsterBug.Kind.FLYER)
+	var far: AsterBug = game.assault.spawn_enemy(pivot + aim * 106.0, AsterBug.Kind.FLYER)
+	for bug in [near, far]:
+		bug.set_physics_process(false)
+	var roster: Array[AsterBug] = game.assault.enemies
+	var shots: AsterBallistics = game.ballistics
+	for tick in 120:
+		mount.tick(1.0 / 60.0, roster)
+		if mount.shots_fired > 0:
+			break
+	_check(mount.target == near and shots._rounds.size() == 1, "T3 fired on the close flyer only")
+	if shots._rounds.is_empty():
+		return
+	var bullet := shots._rounds[0]
+	var origin := bullet.position
+	var direction := bullet.direction
+	far.global_position += origin + direction * 106.0 - far.hit_point()
+	await physics_frame
+	shots.tick(1.0 / 60.0)
+	near.damage(near._organs[0].hp, Vector3.INF, Vector3.UP, INF, 0)
+	var pitch := mount._elevation.rotation.x
+	var hp := far.hp
+	var clear := true
+	var past := false
+	for tick in 100:
+		await physics_frame
+		mount.tick(1.0 / 60.0, roster)
+		clear = clear and mount.target == null and mount.shots_fired == 1 and is_equal_approx(mount._elevation.rotation.x, pitch)
+		shots.tick(1.0 / 60.0)
+		if not shots._rounds.is_empty() and bullet.traveled > 80.0:
+			past = bullet.direction == direction
+	_check(clear, "no tracking, downward pitch or fire at the falling body")
+	_check(past and far.hp < hp and shots._rounds.is_empty(), "the original bullet passes the dead flyer, exceeds detection range and hits a second flyer")
+	print("ASTER T3 line shots=", mount.shots_fired, " beyond_80m=", past, " damage=", hp - far.hp, " stopped=", clear)
+
+func _stationary_target() -> AsterBug:
+	var flyer: AsterBug = game.assault.spawn_enemy(Vector3(0, 36, 27), AsterBug.Kind.FLYER)
+	flyer.set_physics_process(false)
+	flyer.hp = 1000000.0
+	for organ in flyer._organs:
+		organ.max_hp = flyer.hp
+		organ.hp = organ.max_hp
+	return flyer
 
 func _sustained_fire(mix: bool) -> void:
 	var mounts: Array[AsterTurret] = game.turrets
@@ -130,9 +227,7 @@ func _sustained_fire(mix: bool) -> void:
 	tuning.apply_upgrade(Path.SPECIAL_AMMO)
 	_check(Engine.physics_ticks_per_second == 60 and mounts.size() == 4 and tuning.penetration() == 9.0
 		and tuning.damage() == 7.0 and tuning.stat(Path.RANGE) == 64.0, "four FRAG mounts, stock range, damage and penetration")
-	var flyer: AsterBug = game.assault.spawn_enemy(Vector3(0, 36, 27), AsterBug.Kind.FLYER)
-	flyer.set_physics_process(false)
-	flyer.hp = 1000000.0
+	var flyer := _stationary_target()
 	for tick in 100:
 		await physics_frame
 	var before := PackedInt32Array()
@@ -164,15 +259,13 @@ func _sustained_fire(mix: bool) -> void:
 		_end_mix(rifle - game.player.magazine)
 		return
 	var mount := mounts[0]
-	flyer._lose_flight()
-	flyer._resume_ground_assault()
+	flyer._organs[0].hp = 10.0
+	flyer.damage(flyer._organs[0].hp, Vector3.INF, Vector3.UP, INF, 0)
 	var stopped := mount.shots_fired
 	for tick in 15:
 		await physics_frame
-	_check(mount.shots_fired == stopped, "landing interrupts the burst")
-	var second: AsterBug = game.assault.spawn_enemy(Vector3(0, 36, 27), AsterBug.Kind.FLYER)
-	second.set_physics_process(false)
-	second.hp = 1000000.0
+	_check(flyer.hp == 0.0 and mount.shots_fired == stopped, "a lost wing kills the flyer and interrupts the burst")
+	_stationary_target()
 	for tick in 20:
 		await physics_frame
 	_check(mount.shots_fired > stopped and mount.shots_fired - stopped <= 17, "new target resumes fire without catch-up rounds")

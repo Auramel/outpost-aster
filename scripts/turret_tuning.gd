@@ -5,12 +5,12 @@ enum Type { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT }
 enum Path { RATE, RANGE, CAPACITY, STABILITY, SPECIAL_AMMO }
 enum StingerPath { PENETRATION, RANGE, CAPACITY }
 enum BulbaPath { SALVO_PAUSE, RANGE, CAPACITY, BLAST_RADIUS, SPECIAL_AMMO, SALVO_SIZE }
-enum SupportPath { SALVOS, RANGE, BLAST_RADIUS, RELOAD }
-enum Payload { STANDARD, INCENDIARY, PIERCING, FRAGMENTATION, CLUSTER }
+enum SupportPath { RELOAD, RANGE, BLAST_RADIUS, CAPACITY, SPECIAL_AMMO }
+enum Payload { STANDARD, INCENDIARY, PIERCING, FRAGMENTATION, CLUSTER, HIGH_EXPLOSIVE }
 
 const TITLES := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут"]
-const PAYLOAD_COLORS := [Color.WHITE, Color("#ff973d"), Color("#67d7ff"), Color("#e5ff96"), Color("#ffb78e")]
-const SPECIAL_PAYLOADS := [Payload.INCENDIARY, Payload.PIERCING, Payload.FRAGMENTATION, Payload.CLUSTER]
+const PAYLOAD_COLORS := [Color.WHITE, Color("#ff973d"), Color("#67d7ff"), Color("#e5ff96"), Color("#ffb78e"), Color("#ff6439")]
+const SPECIAL_PAYLOADS := [Payload.INCENDIARY, Payload.PIERCING, Payload.FRAGMENTATION, Payload.CLUSTER, Payload.HIGH_EXPLOSIVE]
 
 var type: Type
 
@@ -51,7 +51,8 @@ func damage() -> float:
 		Type.STINGER: return _balance.stinger_damage
 		Type.DRAGONFLY: return _balance.dragonfly_damage
 		Type.BULBA: return _balance.bulba_damage
-		Type.DREADNOUGHT: return _balance.dreadnought_damage
+		Type.DREADNOUGHT:
+			return _balance.dreadnought_damage * (_balance.high_explosive_damage_factor if payload() == Payload.HIGH_EXPLOSIVE else 1.0)
 	return _balance.turret_damage
 
 func firing_rate() -> float:
@@ -75,11 +76,14 @@ func stat(path: int, preview_level: int = -1) -> float:
 	var gain := _balance.tuning_gain(level)
 	if type == Type.DREADNOUGHT:
 		if path == SupportPath.RELOAD:
-			return _balance.barrage_reload[level]
-		var profile := _balance.dreadnought_stats[path]
-		if path == SupportPath.SALVOS:
-			return profile.x + level * profile.y / MAX_LEVEL
-		return profile.x + gain * profile.y
+			return _balance.dreadnought_reload[level]
+		if path == SupportPath.CAPACITY:
+			return roundi(_balance.dreadnought_capacity.x + gain * _balance.dreadnought_capacity.y)
+		var profile := _balance.dreadnought_range if path == SupportPath.RANGE else _balance.dreadnought_radius
+		var value := profile.x + gain * profile.y
+		if path == SupportPath.BLAST_RADIUS and payload() == Payload.HIGH_EXPLOSIVE:
+			value *= _balance.high_explosive_radius_factor
+		return value
 	if type == Type.STINGER:
 		var profile := _balance.stinger_stats[path]
 		var base := _balance.turret_penetration[type] if path == StingerPath.PENETRATION else profile.x

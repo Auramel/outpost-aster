@@ -1,6 +1,7 @@
 class_name AsterFlyingBug
 extends AsterBug
 
+const LAUNCH_SPEED_FACTOR := 0.62
 const FLIGHT_HEIGHT := 4.8
 const DESCENT_SPEED := 6.4
 const DIVE_RANGE := 6.0
@@ -13,7 +14,6 @@ var air_drift := Vector3.ZERO
 var _orbit_angle := 0.0
 var _wings: Array[Node3D] = []
 var _flight_legs: Array[Node3D] = []
-var _tail_fold := 0.0
 var _flight_left := 0.0
 var _recovery_point := Vector3.ZERO
 var _turn_side := 1.0
@@ -23,7 +23,6 @@ var _base_scan_left := 0.0
 var _nest_top := Vector3.ZERO
 var _launch_wait := 0.0
 var horde_lane := 0.0
-var _flight_disabled := false
 var _body_hitbox: CollisionShape3D
 var _wing_speed_factor := 1.0
 var _wing_yaw := 0.0
@@ -57,7 +56,7 @@ func _build_flight_body(radius: float, height: float, depth: float) -> void:
 	add_child(_body_hitbox)
 
 func is_airborne() -> bool:
-	return not _flight_disabled or state == &"falling"
+	return hp > 0.0
 
 func _build_shell() -> void:
 	_shell = _new_part(_look, &"Body", &"flyer")
@@ -83,38 +82,27 @@ func _build_flight_legs() -> void:
 		_flight_legs.append(joint)
 		_new_part(joint, &"FlightLegs", &"flight_legs", Vector3.ZERO, Vector3(side, 1, 1), false)
 
-func launch_from_nest() -> void:
+func launch_from_nest(depth := 0.0) -> void:
 	state = &"launch"
-	_nest_top = global_position + Vector3.UP * 4.1 + Vector3.FORWARD * 2.45
+	_nest_top = global_position + Vector3.UP * (4.1 + depth) + Vector3.FORWARD * 2.45
 	_launch_wait = randf_range(0.18, 0.52)
 
 func _organ_hit(organ: Organ) -> void:
-	if organ.zone != Zone.WING:
+	if organ.zone != Zone.WING or organ.hp <= 0.0:
 		return
 	var integrity := 0.0
 	for part in _organs:
 		if part.zone == Zone.WING:
 			integrity += part.hp / part.max_hp
 	_wing_speed_factor = 1.0 - _balance.wing_speed_loss * (1.0 - integrity * 0.5)
-	if organ.hp <= 0.0:
-		_lose_flight()
 
-func ground_in_storm(damage_fraction: float) -> void:
-	if hp <= 0.0 or _flight_disabled:
+func ground_in_storm() -> void:
+	if hp <= 0.0:
 		return
-	_lose_flight()
-	# Environmental losses do not grant combat points.
-	var credit := awards_kill
 	awards_kill = false
-	damage(max_hp * damage_fraction, Vector3.INF, Vector3.UP, INF)
-	if hp > 0.0:
-		awards_kill = credit
+	damage(hp, Vector3.INF, Vector3.UP, INF)
 
-func _lose_flight() -> void:
-	if _flight_disabled:
-		return
-	_flight_disabled = true
-	state = &"falling"
+func _on_death() -> void:
 	motion_mode = MOTION_MODE_GROUNDED
 	velocity.y = minf(0.0, velocity.y)
 	var capsule := _body_hitbox.shape as CapsuleShape3D
@@ -123,23 +111,7 @@ func _lose_flight() -> void:
 	_body_hitbox.rotation = Vector3.ZERO
 	_body_hitbox.position = Vector3(0, 0.585, 0)
 
-func _fall_with_wing_damage(delta: float) -> void:
-	velocity.x = move_toward(velocity.x, 0.0, delta * 2.6)
-	velocity.z = move_toward(velocity.z, 0.0, delta * 2.6)
-	velocity.y = maxf(velocity.y - 18.0 * delta, -17.0)
-	move_and_slide()
-	if is_on_floor():
-		velocity = Vector3.ZERO
-		_speed = _balance.downed_flyer_speed
-		_resume_ground_assault()
-
 func _move(delta: float) -> void:
-	if _flight_disabled:
-		if state == &"falling":
-			_fall_with_wing_damage(delta)
-		else:
-			super._move(delta)
-		return
 	if state == &"launch":
 		_launch(delta)
 		return
@@ -188,7 +160,7 @@ func _move(delta: float) -> void:
 func _launch(delta: float) -> void:
 	_launch_wait -= delta
 	if _launch_wait <= 0.0:
-		_fly_toward(_nest_top, _speed * 0.62, delta)
+		_fly_toward(_nest_top, _speed * LAUNCH_SPEED_FACTOR, delta)
 		if global_position.y > _nest_top.y - 0.32:
 			state = &"cruise"
 
@@ -306,19 +278,17 @@ func _fly_toward(point: Vector3, speed: float, delta: float) -> void:
 	move_and_slide()
 
 func _update_pose(delta: float) -> void:
-	var crawling := not is_airborne()
-	var stride := clampf(AsterArt.horizontal(velocity).length() / _balance.downed_flyer_speed, 0.0, 1.0) if crawling else 1.0
-	_phase += delta * lerpf(1.4, 5.2, stride)
-	var swing := sin(_phase * 7.5) * _wing_speed_factor if not _flight_disabled else -0.60
+	_phase += delta * 5.2
+	var swing := sin(_phase * 7.5) * _wing_speed_factor
 	if state == &"launch" and _launch_wait > 0.0:
 		swing = -0.65
 	var strike := smoothstep(0.0, 1.0, _strike_left / STRIKE_TIME)
 	var body_position := _look.position
-	body_position.y = sin(_phase) * (0.025 if crawling else 0.064) * stride
+	body_position.y = sin(_phase) * 0.064
 	var tilt := _look.rotation
-	tilt.x = lerpf(tilt.x, (0.12 if crawling else clampf(velocity.y * 0.054, -0.35, 0.29)) - strike * 0.16, minf(delta * 10.0, 1.0))
+	tilt.x = lerpf(tilt.x, clampf(velocity.y * 0.054, -0.35, 0.29) - strike * 0.16, minf(delta * 10.0, 1.0))
 	var bank := clampf(global_basis.x.dot(velocity) * 0.042, -0.26, 0.26)
-	var responsive := kind == Kind.FLYER and not _flight_disabled
+	var responsive := kind == Kind.FLYER
 	if responsive:
 		# Body lag intentionally uses the previous bank. Wings use the new one.
 		bank += _wing_bank + _hit_recoil.x * (_flash / .16) * .14
@@ -326,45 +296,48 @@ func _update_pose(delta: float) -> void:
 	var tail := _tail.rotation
 	tail.x = sin(_phase - 0.8) * 0.12 + strike * 0.48
 	tail.y = sin(_phase * 0.68) * 0.08
-	if kind == Kind.FLYER:
-		_tail_fold = move_toward(_tail_fold, 1.0 if crawling else 0.0, delta * 3.5)
-		tail.z = _tail_fold * 1.06
+	if responsive:
 		var turn := angle_difference(_wing_yaw, rotation.y)
 		_wing_yaw = rotation.y
-		if responsive:
-			_wing_bank = lerpf(_wing_bank, clampf(turn / delta * .095, -.35, .35), minf(1.0, delta * 6.0))
-			_wing_tuck = move_toward(_wing_tuck, 1.0 if state == &"dive" else 0.0, delta * 5.0)
-			body_position.x = _hit_recoil.x * (_flash / .16) * .065
-			tail.y -= _wing_bank * .69
-		else:
-			body_position.x = 0.0
+		_wing_bank = lerpf(_wing_bank, clampf(turn / delta * .095, -.35, .35), minf(1.0, delta * 6.0))
+		_wing_tuck = move_toward(_wing_tuck, 1.0 if state == &"dive" else 0.0, delta * 5.0)
+		body_position.x = _hit_recoil.x * (_flash / .16) * .065
+		tail.y -= _wing_bank * .69
 	_look.position = body_position
 	_look.rotation = tilt
 	_tail.rotation = tail
 	_pose_jaws(.10 + .14 * swing, strike)
 	if not _flight_legs.is_empty():
-		var frequency := 2 if crawling else 1
-		var rest := .22 if crawling else .035 * swing
-		_flight_legs[0].rotation = Vector3(sin(_phase * frequency) * .16 * stride + rest, 0, 0)
-		_flight_legs[1].rotation = Vector3(sin((_phase + PI) * frequency) * .16 * stride + rest, 0, 0)
+		var rest := .035 * swing
+		_flight_legs[0].rotation = Vector3(sin(_phase) * .16 + rest, 0, 0)
+		_flight_legs[1].rotation = Vector3(sin(_phase + PI) * .16 + rest, 0, 0)
 	for index in range(_wings.size()):
 		var side := -1.0 if index == 0 else 1.0
 		var pose := Vector3(0.055 * swing, side * 0.08 * swing, side * (0.20 + swing * 0.58))
-		if crawling:
-			# Fold the remaining wing(s) back above the legs.
-			pose.y -= side * .72
-		elif responsive:
+		if responsive:
 			pose.y -= side * _wing_tuck * .24
 			pose.z = side * (.20 + swing * lerpf(.56, .31, _wing_tuck)) - _wing_bank * .30
 			pose.x += .11 * _wing_tuck + .035 * sin(_phase * 15.0 - .7 * side)
 		_wings[index].rotation = pose
 
 func _update_fall(delta: float) -> void:
-	velocity *= maxf(0.0, 1.0 - delta * 1.5)
-	velocity.y -= 23.0 * delta
-	move_and_slide()
-	_look.rotation.z = move_toward(_look.rotation.z, 1.4, delta * 2.8)
-	_look.rotation.x = move_toward(_look.rotation.x, -0.66, delta * 2.4)
+	# Damp horizontal drift only so the body reaches the sand from cruise height.
+	if not is_on_floor():
+		var drag := maxf(0.0, 1.0 - delta * 1.5)
+		velocity.x *= drag
+		velocity.z *= drag
+		velocity.y -= 23.0 * delta
+		move_and_slide()
+		if is_on_floor():
+			velocity = Vector3.ZERO
+	var side := 1.0 if _wings[1].get_child(0).visible else -1.0
+	_look.rotation.z = move_toward(_look.rotation.z, side * 1.4, delta * 2.8)
+	_look.rotation.x = move_toward(_look.rotation.x, 0.0 if is_on_floor() else -0.66, delta * 4.8)
+	# Roll about the shell, not the root at ground level. Offsets measured
+	# from the two rigs at rest and nose down.
+	var support := Vector2(.53, .86) if kind == Kind.TRANSPORTER else Vector2(.245, .54)
+	var height := lerpf(support.x, support.y, absf(_look.rotation.x) / .66)
+	_look.position = Vector3(.8 * side, height, 0) * (absf(_look.rotation.z) / 1.4)
 	_tail.rotation.x = move_toward(_tail.rotation.x, 0.48, delta * 2.8)
-	_wings[0].rotation.z = move_toward(_wings[0].rotation.z, 1.0, delta * 4.2)
-	_wings[1].rotation.z = move_toward(_wings[1].rotation.z, -1.0, delta * 4.2)
+	_wings[0].rotation.z = move_toward(_wings[0].rotation.z, 1.9 if side > 0 else 1.0, delta * 4.2)
+	_wings[1].rotation.z = move_toward(_wings[1].rotation.z, -1.9 if side < 0 else -1.0, delta * 4.2)

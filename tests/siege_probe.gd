@@ -141,7 +141,7 @@ func _run() -> void:
 	var mounts := [0,0,0,0]
 	for mount: AsterTurret in game.turrets:
 		mounts[mount.tuning.type] += 1
-	print("SIEGE setup ", JSON.stringify({"seed":key,"seconds":duration,"mounts":mounts,"t5":game.dreadnoughts.size(),
+	print("SIEGE setup ", JSON.stringify({"seed":key,"seconds":duration,"mounts":mounts,"t5":game.dreadnoughts.size(),"t5_rounds_per_shot":1,
 		"garrison":garrison,"legacy_start":legacy_start,"swarm":swarm,"requested":ground_limit,
 		"cap":[assault.ground_cap(),assault.flyer_cap()],"fov":game.player.eye.fov,"capture":directory,"hz":HZ,"stride":STRIDE}))
 	var expected := GARRISON if garrison else [2 if legacy_start else 6,0,1,0]
@@ -368,12 +368,15 @@ func _sample() -> Dictionary:
 			if mount.hp > 0. and is_instance_valid(mount.target) and not mount.target is AsterFlyingBug and mount.target.hp > 0.:
 				aim += 1
 	if garrison:
-		var salvos := 0
+		var shells := 0
+		var available := 0
 		for gun: AsterDreadnought in game.dreadnoughts:
-			salvos += gun.shots_fired
+			shells += gun.shots_fired
+			available += gun.rounds
 			if swarm:
 				fire.append(gun.shots_fired)
-		shots.append(salvos)
+		shots.append(shells)
+		rounds.append(available)
 	var wall_loss := 0.
 	var down := 0
 	for wall: AsterStructure in game.walls:

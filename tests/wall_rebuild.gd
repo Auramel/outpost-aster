@@ -90,13 +90,12 @@ func _occupants(wall: AsterStructure) -> void:
 	flyer.set_physics_process(false)
 	await physics_frame
 	_check(wall._volume_clear(), "airborne flyer above the wall leaves it clear")
-	flyer.ground_in_storm(.5)
 	flyer.global_position = BREACH
-	flyer._resume_ground_assault()
 	await physics_frame
-	wall.tick(DT)
-	_check(not flyer.is_airborne() and not wall.blocking, "grounded flyer in breach")
-	flyer.global_position = CLEAR + Vector3.LEFT * 6.0
+	_check(not wall._volume_clear(), "a live flyer crossing the breach blocks repair")
+	flyer.ground_in_storm()
+	await physics_frame
+	_check(flyer.hp == 0.0 and wall._volume_clear(), "a fallen body leaves the breach clear")
 	engineer.global_position = BREACH
 	await physics_frame
 	wall.tick(DT)

@@ -4,7 +4,8 @@ extends Node3D
 const RIFLE_SPEED := 145.0
 const TURRET_SPEED := 162.0
 const GAUSS_SPEED := 365.0
-const MAX_ROUNDS := 256
+# Four fully tuned AA mounts alone can have 384 rounds in flight.
+const MAX_ROUNDS := 640
 const TRACER_LENGTH := 0.86
 const GAUSS_TRACER_LENGTH := 2.8
 const ROCKET_GRAVITY := 42.0
@@ -15,7 +16,7 @@ const Brass = preload("res://assets/fx01/kit/brass.gd")
 const Tracer = preload("res://assets/fx01/kit/tracer.gd")
 enum CaseKind { LEGACY, OPERATOR, THRESHER }
 const Payload = AsterTurretTuning.Payload
-const TRACER_COLORS := [Color("#ffe49b"), Color("#ff9250"), Color("#f8edbc"), Color("#fff3db"), Color("#ffbb77")]
+const TRACER_COLORS := [Color("#ffe49b"), Color("#ff9250"), Color("#f8edbc"), Color("#fff3db"), Color("#ffbb77"), Color("#ff6439")]
 
 class Round:
 	var position: Vector3

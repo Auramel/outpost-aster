@@ -72,13 +72,22 @@ func _cruise_and_storm() -> void:
 	_check(spread < 0.12, "all three airborne species cruise level with the installed T-3")
 	assault.ground_flyers_in_storm()
 	for bug in group:
-		_check(bug.state == &"falling" and is_equal_approx(bug.hp, bug.max_hp * 0.5),
-			"storm grounds species %d with normal damage" % bug.kind)
-	for tick in 200:
+		_check(bug.hp == 0.0 and not bug.awards_kill and not bug.is_airborne() and not bug.is_ground_target(),
+			"storm kills species %d immediately without leaving a target" % bug.kind)
+		_check(not AsterBugMovementAudio._can_fly(bug) and not AsterBugMovementAudio._can_step(bug),
+			"silenced wings and no steps for species %d" % bug.kind)
+	_check(assault.flyer_count == 0 and assault.enemies.is_empty() and game.kills == 0
+		and game.combat_points == 0 and game.command_points == 0, "storm frees every slot without a reward")
+	for tick in 90:
 		await physics_frame
-	for bug in group:
-		_check(not bug.is_airborne() and bug.hp > 0 and bug.global_position.y < level - 10.0,
-			"species %d lands alive after a fall from the higher approach" % bug.kind)
+	_check(not is_instance_valid(group[1]), "detonated kamikaze is removed")
+	for index in [0, 2]:
+		var corpse := group[index]
+		_check(is_instance_valid(corpse) and corpse.is_on_floor() and corpse.global_position.y < level - 10.0,
+			"body %d hits the terrain from cruise height before cleanup" % index)
+	for tick in 15:
+		await physics_frame
+	_check(not is_instance_valid(group[0]) and not is_instance_valid(group[2]), "bodies expire after the fall")
 
 func _capture_cruise(group: Array[AsterFlyingBug]) -> void:
 	var args := OS.get_cmdline_user_args()

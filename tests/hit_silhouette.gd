@@ -42,9 +42,9 @@ func _run() -> void:
 		var poses := ["walk","windup","strike"]
 		match kind:
 			Kind.FLYER, Kind.KAMIKAZE:
-				poses = ["cruise","dive","fallen","lost_wing"]
+				poses = ["cruise","dive","launch","damaged_wing"]
 			Kind.TRANSPORTER:
-				poses = ["cruise","carry","fallen","lost_wing"]
+				poses = ["cruise","carry","launch","damaged_wing"]
 			Kind.RAM:
 				poses = ["walk","ram_windup","ram_charge"]
 			Kind.TANK:
@@ -119,15 +119,14 @@ func _place(kind: int, pose: String) -> Array[AsterBug]:
 			actor._phase = .11 if pose == "cruise" else -.69
 			actor.velocity = Vector3(1,-5,-5) if pose == "dive" else Vector3(0,0,-4)
 			ticks = 10 if pose == "dive" else 1
-		"fallen":
-			(actor as AsterFlyingBug).ground_in_storm(0.0)
-			actor.state = &"front"
-			ticks = 28
-		"lost_wing","lost_leg":
-			var removed := AsterDamage.Zone.WING if pose == "lost_wing" else AsterDamage.Zone.LEG
+		"launch":
+			(actor as AsterFlyingBug).launch_from_nest()
+			actor.velocity = Vector3.ZERO
+		"damaged_wing","lost_leg":
+			var zone := AsterDamage.Zone.WING if pose == "damaged_wing" else AsterDamage.Zone.LEG
 			for organ in actor._organs:
-				if organ.zone == removed:
-					actor._damage_organ(organ,organ.hp)
+				if organ.zone == zone:
+					actor._damage_organ(organ,organ.hp * .75 if zone == AsterDamage.Zone.WING else organ.hp)
 					break
 		"carry":
 			var passenger: AsterBug = game.assault.spawn_enemy(SITE,Kind.GROUND)

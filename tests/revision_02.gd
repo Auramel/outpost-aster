@@ -118,6 +118,11 @@ func _card_layout() -> void:
 		if tab < Type.size():
 			_check(not panel._cards.any(func(card: AsterUpgradeCard) -> bool: return card.caption.text.begins_with("Урон")),
 				"turret family %d has no damage upgrade card" % tab)
+		if tab == Type.DRAGONFLY:
+			var reach := panel.card_for(game.turret_tunings[tab], Path.RANGE)
+			_check(reach.readout[0].text == "64" and reach.readout[1].text == "74,7" and reach.readout[2].text == "171",
+				"T-3 shows stock, first upgrade and maximum range in meters")
+			await _capture("03b-dalnost-t3")
 	var operator_cards := panel._cards.filter(func(card: AsterUpgradeCard) -> bool: return card.tuning == game.player.operator_tuning)
 	_check(panel._cards.size() == 6 and operator_cards.size() == 3
 		and panel.card_for(game.player.operator_tuning, AsterPlayerTuning.Path.THERMAL) != null,
@@ -152,14 +157,33 @@ func _card_layout() -> void:
 	await _settle()
 	var payload := panel.card_for(game.drone_tuning, AsterDroneTuning.Path.PAYLOAD)
 	var speed := panel.card_for(game.drone_tuning, AsterDroneTuning.Path.SPEED)
-	_check(payload.figures._rows.size() == 4 and payload.size == speed.size and speed.size.y > size.y,
-		"the four-caliber table drives the size of its own grid")
-	for kind in range(Type.DREADNOUGHT):
+	_check(payload.figures._rows.size() == Type.size() and payload.size == speed.size and speed.size.y > size.y,
+		"the five-caliber table drives the size of its own grid")
+	for kind in Type.values():
 		var row := payload.figures._rows[kind]
 		_check(row.get_child(0).text == "Т-%d" % (kind + 1)
 			and row.get_child(1).text == AsterUI.count(game.drone_tuning.payload_for(kind, 0))
-			and row.get_child(3).text == AsterUI.count(game.drone_tuning.payload_for(kind, 1)), "the table keeps caliber %d and both values" % (kind + 1))
+			and row.get_child(3).text == AsterUI.count(game.drone_tuning.payload_for(kind, 1))
+			and row.get_child(4).text == AsterUI.count(game.drone_tuning.payload_for(kind, 5)), "caliber %d and all payload values" % (kind + 1))
 	await _capture("06-gruzopodyomnost")
+	var initial := payload.get_global_rect()
+	var last := payload.figures._rows[Type.DREADNOUGHT]
+	_check(panel._scroll.get_global_rect().grow(1.0).encloses(initial) and initial.encloses(last.get_global_rect())
+		and last.get_global_rect().end.y <= payload.button.get_global_rect().position.y, "T-5 row clears the purchase button and stays in view")
+	for rank in range(1, 6):
+		var funds: int = game.command_points
+		var price: int = game.drone_tuning.upgrade_price(payload.index)
+		_click(payload.button)
+		_check(game.command_points == funds - price and payload.button.disabled and last.get_child(1).text == str(rank),
+			"payload purchase %d keeps the old T-5 load until installation" % rank)
+		game.drone_tuning.advance_upgrades(100.0)
+		panel.refresh()
+		await _rank_frame()
+		var next := str(rank + 2) if rank < 5 else "—"
+		_check(payload.get_global_rect().is_equal_approx(initial) and last.get_child(1).text == str(rank + 1)
+			and last.get_child(3).text == next and last.get_child(4).text == "6", "T-5 load at rank %d" % rank)
+	_check(payload.button.disabled, "maximum payload blocks a sixth purchase")
+	await _capture("06b-gruzopodyomnost-maksimum")
 
 func _check_automation(tuning: AsterTuning, path: int) -> void:
 	var funds: int = game.command_points

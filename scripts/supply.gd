@@ -21,7 +21,6 @@ class Shipment:
 var transport: AsterOrbitalTuning
 var fleet_ready := true
 var _stock: PackedInt32Array
-var _barrage_hold := 0
 var _reserved := PackedInt32Array([0, 0, 0, 0, 0, 0])
 var _orders: Array[Shipment] = []
 var _clock := 0.0
@@ -62,30 +61,13 @@ func physical_stock(kind: int) -> int:
 	return _stock[kind]
 
 func stock(kind: int) -> int:
-	return physical_stock(kind) - (_barrage_hold if kind == Ammo.DREADNOUGHT else 0)
+	return physical_stock(kind)
 
 func fill_fraction() -> float:
 	var total := 0.0
 	for kind in range(Ammo.size()):
 		total += float(physical_stock(kind)) / capacity(kind)
 	return clampf(total / Ammo.size(), 0.0, 1.0)
-
-func held_barrage() -> int:
-	return _barrage_hold
-
-func hold_barrage(quantity: int) -> bool:
-	if _barrage_hold > 0 or quantity <= 0 or quantity > stock(Ammo.DREADNOUGHT):
-		return false
-	_barrage_hold = quantity
-	return true
-
-func fire_reserved_shells(quantity: int) -> void:
-	var spent := clampi(quantity, 0, _barrage_hold)
-	_barrage_hold -= spent
-	_stock[Ammo.DREADNOUGHT] -= spent
-
-func release_barrage() -> void:
-	_barrage_hold = 0
 
 func reserved(kind: int) -> int:
 	return _reserved[kind]

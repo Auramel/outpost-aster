@@ -22,11 +22,9 @@ func _run() -> void:
 		if site.type == Type.DREADNOUGHT:
 			site.begin()
 			site.repair(game.balance.construction_work[site.type])
-			battery._series_guns.append(site.dreadnought)
-	battery._assigned.resize(battery._series_guns.size())
 	var roster: Array[AsterBug] = game.assault.enemies
 	# Populate the test roster directly without overriding normal spawn caps.
-	for count: int in [125, 260]:
+	for count: int in [125, 260, 400]:
 		for i in range(roster.size(), count):
 			var x := (i % 20 - 9.5) * 2.1 + randf_range(-.3, .3)
 			var z := 35.0 + floorf(i / 20.0) * 1.9 + randf_range(-.3, .3)

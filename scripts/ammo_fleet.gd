@@ -74,13 +74,14 @@ func tick(delta: float) -> void:
 	_dispatch_left = 0.22
 	# Dispatch reserves only the destination. Stock changes on pickup.
 	# Insertion order preserves the original tie-break for every drone.
-	var demand: Dictionary[AsterTurret, float] = {}
+	var demand: Dictionary[Node3D, float] = {}
 	var planned := false
 	for drone in drones:
 		if drone.flight != AsterAmmoDrone.Flight.PARKED or drone.servicing():
 			continue
 		if not planned:
-			_collect_demand(demand)
+			_collect_demand(_game.turrets, demand)
+			_collect_demand(_game.dreadnoughts, demand)
 			planned = true
 		if demand.is_empty():
 			break
@@ -89,23 +90,23 @@ func tick(delta: float) -> void:
 			drone.dispatch(target)
 			demand.erase(target)
 
-func _collect_demand(demand: Dictionary[AsterTurret, float]) -> void:
-	for turret: AsterTurret in _game.turrets:
+func _collect_demand(mounts: Array, demand: Dictionary[Node3D, float]) -> void:
+	for turret: Node3D in mounts:
 		if is_instance_valid(turret.delivery_drone):
 			continue
-		var kind := turret.tuning.type
+		var kind: AsterTurretTuning.Type = turret.tuning.type
 		var payload: int = mini(_game.drone_tuning.payload_for(kind), turret.capacity())
 		var available: int = mini(payload, _game.warehouse.stock(kind))
 		if not turret.needs_drone_ammo(available):
 			continue
 		demand[turret] = float(turret.rounds) / turret.capacity()
 
-func _next_delivery(drone: AsterAmmoDrone, demand: Dictionary[AsterTurret, float]) -> AsterTurret:
-	var chosen: AsterTurret
+func _next_delivery(drone: AsterAmmoDrone, demand: Dictionary[Node3D, float]) -> Node3D:
+	var chosen: Node3D
 	var least_filled := INF
 	var shortest := INF
 	var origin := drone.global_position
-	for turret: AsterTurret in demand:
+	for turret: Node3D in demand:
 		var fill := demand[turret]
 		var distance := origin.distance_squared_to(turret.global_position)
 		if fill < least_filled or (is_equal_approx(fill, least_filled) and distance < shortest):
