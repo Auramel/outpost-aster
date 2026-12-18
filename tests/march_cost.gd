@@ -6,7 +6,7 @@ const GAME := preload("res://scenes/outpost.tscn")
 const DELTA := 1.0 / 60.0
 const SAMPLES := 18
 const BLOCKS := 11
-const GROUND := 80
+var ground_count := 260 if "--horde" in OS.get_cmdline_user_args() else 80
 const FLYERS := 40
 var game: Node
 var assault: AsterAssault
@@ -23,11 +23,15 @@ func _run() -> void:
 	AsterSettings.graphics_quality = AsterGraphics.Quality.HIGH
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
-	game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
+	game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
 	root.add_child(game)
 	assault = game.assault
 	game.set_physics_process(false)
 	assault.set_physics_process(false)
+	if "--horde" in OS.get_cmdline_user_args():
+		# Use the event limits only inside this stationary CPU fixture.
+		game.balance.horde_limit = ground_count + FLYERS
+		assault.horde._begin()
 	await physics_frame
 	await physics_frame
 	var caves := PackedInt64Array()
@@ -39,9 +43,12 @@ func _run() -> void:
 	print("ASTER MARCH CAVES ",JSON.stringify({"us":caves, "routes":assault._cave_routes.size(),
 		"branches":hash(assault._cave_branches)}))
 	seed(723)
-	for index in GROUND + FLYERS:
-		var air := index >= GROUND
-		var bug := assault.spawn_enemy(Vector3(0, 10, 90), AsterBug.Kind.FLYER if air else AsterBug.Kind.GROUND)
+	for index in ground_count + FLYERS:
+		var air := index >= ground_count
+		var kind := AsterBug.Kind.FLYER if air else AsterBug.Kind.GROUND
+		if not air and ground_count == 260 and index % 13 < 3:
+			kind = AsterBug.Kind.SHOOTER
+		var bug := assault.spawn_enemy(Vector3(0, 10, 90), kind)
 		bug.set_physics_process(false)
 		bug._phase = float((723 + index * 17) % 37)
 		bug._stride_phase = fmod(bug._phase * .27, 1.0)
@@ -52,7 +59,7 @@ func _run() -> void:
 		sockets.append(bug._direct_area)
 		for mesh: MeshInstance3D in bug.find_children("*","MeshInstance3D",true,false):
 			sockets.append(mesh)
-	if ground.size() != GROUND or flyers.size() != FLYERS or game.turrets.size() != 21 or assault._cave_routes.size() != 12:
+	if ground.size() != ground_count or flyers.size() != FLYERS or game.turrets.size() != 22 or assault._cave_routes.size() != 12:
 		printerr("FAIL march roster")
 		game.free()
 		quit(1)
@@ -63,7 +70,7 @@ func _run() -> void:
 	quit()
 
 func _sample(dense: bool) -> void:
-	for index in GROUND:
+	for index in ground_count:
 		var bug := ground[index]
 		var spacing := 1.2 if dense else 6.0
 		var x := (index % 10 - 4.5) * spacing

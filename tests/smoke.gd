@@ -495,7 +495,7 @@ func _rampart_access() -> void:
 		var turret: AsterTurret = game.turrets[index]
 		var at := _mount_position("THRESHER_%02d" % (index + 1))
 		var mount := AsterArt.ray(world, at + Vector3.UP * .20, at - Vector3.UP * .20, AsterArt.SOLID)
-		_expect(turret.wall.support == turret and turret.global_position.is_equal_approx(at)
+		_expect(turret in turret.wall.mounted_turrets and turret.global_position.is_equal_approx(at)
 			and not mount.is_empty() and AsterArt.hit_target(mount.collider) == turret.wall,
 			turret.title + " is mounted on its recessed lower wall socket")
 		observed.append(turret.global_position)
@@ -828,18 +828,20 @@ func _expanded_base() -> void:
 	_expect(west_walkable, "the western flights lead to the suspended gallery over a guarded connection")
 
 	await _warp(Vector3(12.95, 7.08, -2.83))
-	var stair_walkable := true
-	for flight in range(6):
-		var x := 7.86 if flight % 2 == 0 else 12.88
-		var z := -2.82 if flight % 2 == 0 else -4.755
-		var height := 7.02 + (flight + 1) * 1.5293
-		var climbed_flight := await _go(Vector3(x, height, z))
-		stair_walkable = stair_walkable and climbed_flight and absf(player.global_position.y - height) < .15
-		if flight < 5:
-			var turned := await _go(Vector3(x, height, -4.755 if flight % 2 == 0 else -2.82))
-			stair_walkable = stair_walkable and turned
-	_expect(stair_walkable and await _go(AsterCommandLift.LANDING) and not player.crouching,
-		"the six switchback flights connect the courtyard to the command landing without jumping")
+	_expect(await _go(AsterCommandLift.COURTYARD) and not player.crouching, "unobstructed lower approach to lift")
+	for trip in range(2):
+		await _aim(player.interaction.anchor(game.command_lift.lower_door))
+		await _press(&"interact", 5)
+		await _frames(112)
+		_expect(player.input_enabled and not player.crouching and player.global_position.distance_to(AsterCommandLift.LANDING) < .17
+			and await _go(Vector3(16.74, loft, -3.15)) and await _go(Vector3(16.74, loft, .92))
+			and await _go(Vector3(16.74, loft, -3.15)) and await _go(AsterCommandLift.LANDING),
+			"standing passage from lift to bridge and back, trip %d" % trip)
+		await _aim(player.interaction.anchor(loft_door))
+		await _press(&"interact", 5)
+		await _frames(112)
+		_expect(player.input_enabled and not player.crouching and player.global_position.distance_to(AsterCommandLift.COURTYARD) < .18
+			and player.interaction.can_reach(game.command_lift.lower_door), "lift ready again in the yard")
 
 	var road := AsterRedCanyon.authored(Vector3(10, 3.10, -70))
 	var before := road + Vector3.BACK * 4.0
@@ -1192,7 +1194,7 @@ func _economy() -> void:
 	for index in range(20):
 		var bug: AsterBug = game.assault.spawn_enemy(point)
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.combat_points == 645 and game.command_points == 120 and game.kills == 27, "income bonuses boost bounties while ten-kill bonuses stay fixed")
+	_expect(game.combat_points == 725 and game.command_points == 150 and game.kills == 27, "income bonuses boost bounties while ten-kill bonuses stay fixed")
 	for rank in range(4):
 		economy.apply_upgrade(command)
 	var treasury: int = game.command_points
@@ -1213,7 +1215,7 @@ func _engineer_construction() -> void:
 	const Types = AsterTurretTuning.Type
 	var service: AsterEngineering = game.engineering
 	var robot := service.robots[0]
-	_expect(game.turrets.size() == 7 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 23
+	_expect(game.turrets.size() == 7 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 24
 		and service.robots.size() == 1 and game.get_node("DRAGONFLY_03").turret.tuning.type == Types.DRAGONFLY,
 		"new session begins with six Threshers, one Dragonfly, two free rooftop sockets and one engineer")
 	_hold_fire()
@@ -1239,8 +1241,8 @@ func _engineer_construction() -> void:
 			var floor_hit := AsterArt.ray(world, authored_mount + Vector3.UP * .25, authored_mount + Vector3.DOWN * .18, AsterArt.SOLID)
 			live_placement = live_placement and site.position.is_equal_approx(authored_mount)
 			live_placement = live_placement and not floor_hit.is_empty() and absf(floor_hit.position.y - authored_mount.y) < .02
-	_expect(live_placement and air_sites == 4 and sting_sites == 3 and construction._site_orders[Types.STINGER].visible,
-		"four Dragonfly and three Stinger sites use the authored tower and second-tier mounts")
+	_expect(live_placement and air_sites == 4 and sting_sites == 4 and construction._site_orders[Types.STINGER].visible,
+		"four Dragonfly and four Stinger sites use the authored tower and second-tier mounts")
 	var thresher: AsterTurretSite = game.get_node("THRESHER_07")
 	var choice: Button = construction._site_buttons[thresher.slot]
 	choice.pressed.emit()
@@ -1890,7 +1892,7 @@ func _specialist_upgrade_paths() -> void:
 	_expect(pause < default_pause and radius > default_radius and base_rank.visible,
 		"Bulba cooldown and blast upgrades improve their own stats and install visible components")
 	panel.select_armory(Type.DREADNOUGHT)
-	_expect(panel._cards.size() == 3, "the Dreadnought offers salvo count, range and blast radius")
+	_expect(panel._cards.size() == 4, "the Dreadnought offers salvo count, range, blast radius and reload")
 	game.set_tuning(false)
 
 	var target: AsterBug = game.assault.spawn_enemy(Vector3(bulba.global_position.x, 0.1, 33.0))
@@ -2292,15 +2294,15 @@ func _autonomous_artillery() -> void:
 		"all three paired salvos are spaced at least 2.1 s apart and consume twelve actual shells")
 	_expect(not game.hud._events.any(func(event) -> bool: return event.text.begins_with("Дредноуты")),
 		"automatic T-5 reload does not post a battery notice")
-	_expect(battery.cooldown > 59.8 and not battery.can_engage() and targets.any(func(target: AsterBug) -> bool: return target.hp < 90000.0),
-		"a completed attack damages its targets and starts the one-minute cooldown")
+	_expect(battery.cooldown > 29.8 and battery.cooldown <= 30.0 and not battery.can_engage() and targets.any(func(target: AsterBug) -> bool: return target.hp < 90000.0),
+		"a completed attack damages its targets and starts the thirty-second cooldown")
 	for target in targets:
 		target.damage(target.hp, Vector3.INF, Vector3.UP, INF)
 	await process_frame
-	battery.tick(59.0, [])
+	battery.tick(29.0, [])
 	_expect(battery.cooldown > 0.0 and not battery.can_engage(), "the battery cannot engage early during the cooldown")
 	battery.tick(2.0, [])
-	_expect(battery.can_engage(), "the battery is ready again after sixty seconds")
+	_expect(battery.can_engage(), "the battery is ready again after thirty seconds")
 	for kind: AsterBug.Kind in [Kind.TANK, Kind.SUPER_TANK]:
 		var heavy := _artillery_target(director, kind, 22.0, 72.0)
 		for lane: Vector2 in [Vector2(22, 72), Vector2(-12, 72), Vector2(18, 54), Vector2(14, 44), Vector2(0, 38)]:
@@ -3000,11 +3002,11 @@ func _cap_and_replacements() -> void:
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
 	_expect(game.kills == 9 and game.combat_points == 135, "ninth kill has no milestone bonus")
 	director.enemies[0].damage(director.enemies[0].hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.kills == 10 and game.combat_points == 160, "tenth kill adds ten points to its base reward")
+	_expect(game.kills == 10 and game.combat_points == 200, "tenth kill adds fifty points to its base reward")
 	for index in range(10):
 		var bug: AsterBug = director.enemies[0]
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.kills == 20 and game.combat_points == 320, "another ten kills award the same ten-point bonus")
+	_expect(game.kills == 20 and game.combat_points == 400, "another ten kills award the same fifty-point bonus")
 
 	for index in range(650):
 		if director.enemies.size() == cap:

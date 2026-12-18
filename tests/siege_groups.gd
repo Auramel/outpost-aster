@@ -30,6 +30,8 @@ func _run() -> void:
 	game.balance = game.balance.duplicate()
 	root.add_child(game)
 	assault = game.assault
+	if "horde" in assault:
+		assault.get("horde").schedule(INF, SEED)
 	cycle = game.daylight
 	assault._rng.seed = SEED
 	assault._flyer_rng.seed = SEED+1

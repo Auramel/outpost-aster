@@ -43,6 +43,9 @@ func _run() -> void:
 		await scene_changed
 		var loaded := Time.get_ticks_usec()
 		var game := current_scene
+		if game.turret_sites.size() != 24 or game.turrets.size() != 7 or game.dreadnoughts.size() != 0:
+			printerr("Unexpected defenses at match start")
+			failed = true
 		game.assault._rng.seed = 723
 		game.assault._flyer_rng.seed = 724
 		game.assault._special_rng.seed = 725
@@ -52,7 +55,8 @@ func _run() -> void:
 		var ready := Time.get_ticks_usec()
 		var info := {"match":index+1, "scene_ms":(loaded-click)/1000., "input_ms":(ready-click)/1000.,
 			"first_tick":Engine.get_physics_frames()-tick, "first_elapsed":game.assault.elapsed,
-			"enabled":game.player.input_enabled, "cached":AsterBug._surfaces.size()}
+			"enabled":game.player.input_enabled, "cached":AsterBug._surfaces.size(),
+			"positions":game.turret_sites.size(), "active":game.turrets.size()}
 		var last := ready
 		tick = Engine.get_physics_frames()
 		var rows := []
@@ -99,4 +103,8 @@ func _run() -> void:
 		game.hud._main_menu.pressed.emit()
 		game.hud._confirm.confirmed.emit()
 		await scene_changed
-	quit(int(failed))
+	if failed:
+		quit(1)
+	else:
+		print("ENTRY returning to menu and pressing Exit")
+		current_scene._exit.pressed.emit()

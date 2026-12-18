@@ -39,8 +39,8 @@ func _run() -> void:
 		var count := 1 if site.type in [Type.THRESHER,Type.DREADNOUGHT] else 0
 		_check(cycle._fixtures.size() == before+count, "light count "+String(site.name))
 		_compare(game,String(site.name))
-	_check(game.turrets.size() == 21 and game.dreadnoughts.size() == 2 and branches.size() == 5
-		and cycle._fixtures.size() == initial+12, "completed all 23 sites")
+	_check(game.turrets.size() == 22 and game.dreadnoughts.size() == 2 and branches.size() == 5
+		and cycle._fixtures.size() == initial+12, "completed all 24 sites")
 
 	var partial := cycle.has_method(&"add_fixtures")
 	var empty := Node3D.new()

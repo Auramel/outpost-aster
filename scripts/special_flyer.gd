@@ -152,6 +152,9 @@ func _detonate_on_contact() -> void:
 	hp = 0.0
 	_finish_death()
 
+func has_passenger() -> bool:
+	return is_instance_valid(_passenger) and _passenger.hp > 0.0 and _passenger.state == &"carried"
+
 func _eligible_passenger(bug: AsterBug) -> bool:
 	return bug.kind == Kind.GROUND and bug.hp > 0.0 and bug.state in [&"incoming", &"front", &"approach"] \
 		and bug.global_position.z > AsterTerrain.FRONT_Z + 1.3 and bug.global_position.z < 119.0

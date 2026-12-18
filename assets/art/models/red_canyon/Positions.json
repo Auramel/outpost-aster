@@ -185,12 +185,12 @@
     "tier": 2,
     "installed": false,
     "blender_m": [
-      0.0,
+      -3.55,
       -11.6812,
       9.645
     ],
     "godot_m": [
-      0.0,
+      -3.55,
       9.645,
       11.6812
     ],
@@ -231,6 +231,24 @@
       13.221917
     ],
     "model_node": "STINGER_03",
+    "preview_only": true
+  },
+  {
+    "id": "STINGER_04",
+    "marker": "STINGER_04_Available",
+    "tier": 2,
+    "installed": false,
+    "blender_m": [
+      3.55,
+      -11.6812,
+      9.645
+    ],
+    "godot_m": [
+      3.55,
+      9.645,
+      11.6812
+    ],
+    "model_node": "STINGER_04",
     "preview_only": true
   },
   {

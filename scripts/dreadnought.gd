@@ -42,7 +42,8 @@ func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 
 
 func _update_module(path: int, level: float) -> void:
-	_kit.update_rank(path, floori(level))
+	if path != Support.RELOAD:
+		_kit.update_rank(path, floori(level))
 
 func tick(delta: float, alert: float) -> void:
 	if _kick > 0.0:

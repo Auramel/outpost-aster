@@ -53,6 +53,7 @@ var _entry := PackedVector3Array()
 var _entry_index := 0
 var _confined_entry_points := 0
 var march_scale := 1.0
+var horde_number := 0
 var _march_exit_z := 0.0
 var _rock_block_time := 0.0
 var _detour := PackedVector3Array()
@@ -419,6 +420,8 @@ func _finish_death() -> void:
 	remove_from_group(&"wall_occupants")
 	set_deferred(&"collision_layer", 0)
 	_airborne_corpse = state == &"carried" or state == &"transport_fall"
+	if state == &"carried":
+		_game.passenger_changed.emit()
 	if _airborne_corpse:
 		_fall_time = 1.2
 	_death_left = _fall_time
@@ -434,12 +437,14 @@ func begin_carry() -> void:
 	state = &"carried"
 	velocity = Vector3.ZERO
 	wall = null
+	_game.passenger_changed.emit()
 
 func release_from_transport(carry_velocity: Vector3, stun: float) -> void:
 	transport = null
 	state = &"transport_fall"
 	velocity = carry_velocity
 	_landing_stun = stun
+	_game.passenger_changed.emit()
 
 func _add_wound(hit: Vector3, normal: Vector3, surface: MeshInstance3D) -> void:
 	var patch: MeshInstance3D
@@ -543,6 +548,16 @@ func _physics_process(delta: float) -> void:
 
 func is_ground_target() -> bool:
 	return not is_airborne() and state != &"carried" and state != &"transport_fall"
+
+func is_heavy() -> bool:
+	return is_tank() or kind == Kind.RAM or kind == Kind.CATAPULT
+
+func is_rocket_target() -> bool:
+	return hp > 0.0 and is_ground_target() and global_position.z >= AsterTerrain.FRONT_APPROACH_Z \
+		and (state != &"incoming" or _entry_index >= _confined_entry_points)
+
+func can_throw_rock() -> bool:
+	return kind == Kind.CATAPULT and not _tail_disabled
 
 func body_armor() -> float:
 	return _zone_armor[Zone.BODY]
@@ -798,8 +813,8 @@ func _return_to_transit(delta: float) -> void:
 	_updated = .44
 
 func _ledge(delta: float) -> void:
-	var turret: AsterTurret = wall.support
-	if is_instance_valid(turret) and turret.hp > 0.0 and wall.blocking:
+	var turret := wall.nearest_turret(global_position)
+	if turret != null and wall.blocking:
 		_turn(-wall.outward, delta)
 		_hit(turret)
 		return
@@ -1012,6 +1027,12 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 	return false
 
 func _replan_around_rock(goal: Vector3, direction: Vector3) -> void:
+	# If the first step of a detour is itself blocked, another ray query
+	# from the same pocket can keep returning that identical first step.
+	var marching := horde_number > 0 and state == &"incoming" and _entry_index > _confined_entry_points and goal == _entry[_entry_index]
+	if marching and _detour_index < _detour.size():
+		_rejoin_march(goal)
+		return
 	for index in range(get_slide_collision_count()):
 		var contact := get_slide_collision(index)
 		var body := contact.get_collider() as StaticBody3D
@@ -1031,6 +1052,22 @@ func _replan_around_rock(goal: Vector3, direction: Vector3) -> void:
 			_detour_index = 0
 			_detour_goal = goal
 			return
+
+	# Rejoin a clear adjacent route on foot, or retrace the previous segment.
+	if marching:
+		_rejoin_march(goal)
+
+func _rejoin_march(goal: Vector3) -> void:
+	var alternate: PackedVector3Array = _game.assault.horde.rejoin(global_position, _rock_clearance())
+	if alternate.is_empty():
+		_detour = PackedVector3Array([_entry[_entry_index - 1], goal])
+	else:
+		_entry = alternate
+		_entry_index = 0
+		_confined_entry_points = 0
+		_detour = PackedVector3Array([_entry[0]])
+	_detour_index = 0
+	_detour_goal = _entry[_entry_index]
 
 func _rock_clearance() -> float:
 	return 0.63

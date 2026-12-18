@@ -34,7 +34,7 @@ func _run() -> void:
 	AsterSettings.graphics_quality = AsterGraphics.Quality.HIGH
 	_game = Game.instantiate()
 	_game.balance = _game.balance.duplicate()
-	_game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
+	_game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
 	root.add_child(_game)
 	_game.process_mode = Node.PROCESS_MODE_DISABLED
 	if _destination != "":
@@ -641,12 +641,10 @@ func _check_dragonfly_fire(mount: AsterTurret) -> void:
 			continue
 		var shot_side := 1.0 if shots % 2 == 0 else -1.0
 		var upper := shots / 2 % 2 == 1
-		var ballistic_row := shots / 2 % 3
-		var muzzle := Vector3(shot_side * .72, .12 + .16 * ballistic_row, -1.69 + .06 * ballistic_row)
 		var marker := mount._dragonfly_kit.muzzle(shot_side, upper)
 		mount._pose_recoil(mount._carriage, pre_kick)
 		mount._pose_recoil(mount._visual_carriage, pre_kick)
-		var round_origin := mount._carriage.to_global(muzzle)
+		var round_origin := marker.global_position
 		var flash_origin := marker.global_position
 		mount._pose_recoil(mount._carriage, mount._kick)
 		mount._pose_recoil(mount._visual_carriage, mount._kick)
@@ -664,8 +662,8 @@ func _check_dragonfly_fire(mount: AsterTurret) -> void:
 	daylight.storm_strength = storm
 	_check(absf(angle_difference(start_yaw, mount._head.rotation.y)) > .1 and absf(start_pitch - mount._elevation.rotation.x) > .1,
 		"Dragonfly yaws and elevates while tracking a flying beetle in the game scene")
-	_check(shots == 6 and mount.rounds == 0 and valid_payload, "Dragonfly fires its complete six-shot cycle with FRAG rounds")
-	_check(flash_error < .004 and ballistic_error < .004, "live flashes and ballistic origins follow their respective barrel sequences")
+	_check(shots == 6 and mount.rounds == 0 and valid_payload, "Dragonfly fires four FRAG rounds and repeats the lower pair")
+	_check(flash_error < .004 and ballistic_error < .004, "live flashes and ballistic origins follow the same four bores")
 	print("DRAGONFLY FIRE | %d rounds | flash error %.4f m | ballistic origin error %.4f m" % [shots, flash_error, ballistic_error])
 
 func _exercise_bulba(mount: AsterTurret) -> void:

@@ -12,7 +12,7 @@ const CONCRETE := [
 const METAL := [
 	"GateApproach", "WestGallery", "FlightDeck",
 	"WestMarch", "EastMarch", "RedCanyonMarchTreads", "RedCanyonMarchTreads2",
-	"BridgeAccessStairs", "CourtEastTransfer", "DeckSockets",
+	"CommandLanding", "CourtEastTransfer", "DeckSockets",
 	"Clinic_Interior", "Clinic_Shell", "OpsRoom_Communications", "OpsRoom_CommunicationsSeats",
 	"OpsRoom_DataBays", "OpsRoom_Plotter", "OpsRoom_PowerBays", "OpsRoom_Telemetry",
 	"OpsRoom_TelemetrySeats",

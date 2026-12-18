@@ -6,7 +6,6 @@ const THRESHER_VISUAL_PIVOT := Vector3(0.0, 0.0, -0.3575)
 const THRESHER_VISUAL_MUZZLE := Vector3(0.14465, 0.0, -1.2529)
 const CASE_PORT := Vector3(0.552, 0.077, -0.223)
 const STINGER_MUZZLE := Vector3(0, 0.015, -2.61)
-const DRAGONFLY_MUZZLE := Vector3(0.72, 0.12, -1.69)
 const DRAGONFLY_VISUAL_PIVOT := Vector3(0, -0.16484, 0.06996)
 const DRAGONFLY_VISUAL_SLIDE := 0.34
 const BULBA_MUZZLE := Vector3(0.61, 0.37, -0.79)
@@ -17,6 +16,7 @@ const BARREL_SKINS := [
 	preload("res://assets/fx01/masks/thresher_left.res"),
 	preload("res://assets/fx01/masks/thresher_right.res"),
 ]
+const Kind = AsterBug.Kind
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
 const Bulba = AsterTurretTuning.BulbaPath
@@ -31,14 +31,15 @@ const REST_ELEVATIONS := [0.0, 0.0, 15.0, 56.0]
 # Valid only between the projectile step and the end of one turret loop.
 # Building this lazily keeps idle ticks free and preserves roster order on ties.
 class TargetScan:
-	const DIRECT := 1
+	const GROUND := 1
 	const AIR := 2
 	const ROCKET := 4
+	const DIRECT := GROUND | AIR
 
 	var prepared := false
 	var points := PackedVector3Array()
 	var masks := PackedByteArray()
-	var by_distance: Array[Vector2] = []
+	var candidates: Array[Vector4] = []
 
 	func prepare(enemies: Array) -> void:
 		points.resize(enemies.size())
@@ -50,11 +51,13 @@ class TargetScan:
 				continue
 			var point := enemy.hit_point()
 			points[index] = point
-			var mask := DIRECT
+			var mask := 0
 			if enemy.is_airborne():
-				mask |= AIR
-			elif point.z >= AsterTerrain.FRONT_APPROACH_Z and enemy.state != &"incoming":
-				mask |= ROCKET
+				mask = AIR
+			elif enemy.is_ground_target():
+				mask = GROUND
+				if enemy.is_rocket_target():
+					mask |= ROCKET
 			masks[index] = mask
 		prepared = true
 
@@ -68,7 +71,7 @@ var wall: AsterStructure
 var site: AsterTurretSite
 var direct_ramp := false
 var facing := Vector3.BACK
-var target: Node3D
+var target: AsterBug
 var shots_fired := 0
 var delivery_drone: AsterAmmoDrone
 var reload_left := 0.0
@@ -114,13 +117,15 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 	_game = game
 	_balance = game.balance
 	tuning = upgrades
+	if tuning.type == Type.DRAGONFLY:
+		game.passenger_changed.connect(_refresh_air_targets)
 	title = name_on_base
 	wall = base_wall
 	direct_ramp = via_ramp
 	var tracking_exclusions: Array[RID] = []
 	var muzzle_exclusions: Array[RID] = []
 	if is_instance_valid(wall):
-		wall.support = self
+		wall.mounted_turrets.append(self)
 		facing = wall.outward
 		if is_instance_valid(wall.turret_bay_cover):
 			tracking_exclusions.append(wall.turret_bay_cover.get_rid())
@@ -382,26 +387,19 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 		_launch_bulba(detection)
 		return
 	_search -= delta
-	if _search <= 0.0:
-		_search = 0.15
-		target = _find_enemy(enemies, pivot, scan, detection)
-	if not is_instance_valid(target) or target.hp <= 0.0:
-		return
-	var current_hit: Vector3 = target.hit_point()
 	var indirect := tuning.type == Type.BULBA
-	if pivot.distance_squared_to(current_hit) > detection * detection \
-			or (tuning.type == Type.STINGER and not target.is_ground_target()):
-		target = null
-		_search = 0.0
+	var scanned := _search <= 0.0
+	if not scanned and is_instance_valid(target):
+		scanned = target.hp <= 0.0 or not _can_track(target) or pivot.distance_squared_to(target.hit_point()) > detection * detection
+	if scanned:
+		# Continue tracking while reloading, but avoid recomputing all
+		# clusters every 150 ms when this launcher cannot fire yet.
+		_search = clampf(_shot_timer - 0.6, 0.15, 0.9) if indirect else 0.15
+		target = _find_enemy(enemies, pivot, scan, detection)
+	if not is_instance_valid(target):
 		return
 	var side := 1.0 if shots_fired % 2 == 0 else -1.0
-	var muzzle := _muzzle(side)
-	var speed := AsterBallistics.GAUSS_SPEED if tuning.type == Type.STINGER else AsterBallistics.TURRET_SPEED
-	var flight_time := AsterBallistics.rocket_duration(pivot, current_hit) * 0.75 if indirect else maxf(0.0, pivot.distance_to(current_hit) + muzzle.z) / speed
-	var intercept: Vector3 = current_hit + target.velocity * flight_time
-	if indirect:
-		intercept.z = maxf(intercept.z, AsterTerrain.FRONT_APPROACH_Z)
-		intercept.y = AsterTerrain.surface_height(intercept.x, intercept.z) + 0.20
+	var intercept := _intercept(pivot, target.hit_point(), target.velocity, _muzzle(side).z)
 	var direction := (AsterBallistics.rocket_velocity(pivot, intercept) if indirect else intercept - pivot).normalized()
 	var yaw := atan2(-direction.x, -direction.z)
 	var pitch := asin(direction.y)
@@ -412,18 +410,31 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 	if _shot_timer > 0.0 or absf(angle_difference(_head.rotation.y, yaw)) > tolerance or absf(_elevation.rotation.x - pitch) > tolerance:
 		return
 	if indirect:
+		# The shared gap can span several scans. Only commit the aim when
+		# this launcher is actually allowed to send its first rocket.
+		if _game._rocket_launch_wait > 0.0:
+			return
+		if not scanned:
+			var next := _find_enemy(enemies, pivot, scan, detection)
+			if next != target:
+				target = next
+				return
 		_salvo_left = mini(roundi(tuning.stat(Bulba.SALVO_SIZE)), rounds)
 		_salvo_aim = intercept
 		_launch_bulba(detection)
 		return
-	var tip := _carriage.to_global(muzzle)
+	# A Dragonfly marker follows the pitched, sliding gondola. Re-read it
+	# after turning, just before both the projectile and the flash are emitted.
+	var tip := _carriage.to_global(_muzzle(side))
 	var world := get_world_3d()
 	if not _clear_shot_path(world, pivot, tip, intercept):
 		if tuning.type == Type.STINGER:
+			_search = 0.0
 			return
 		side = -side
 		tip = _carriage.to_global(_muzzle(side))
 		if not _clear_shot_path(world, pivot, tip, intercept):
+			_search = 0.0
 			return
 	var stinger := tuning.type == Type.STINGER
 	var steadiness := 1.0 if stinger else 1.0 - tuning.stat(Path.STABILITY)
@@ -520,16 +531,14 @@ func _muzzle(side: float) -> Vector3:
 		Type.STINGER:
 			return STINGER_MUZZLE
 		Type.DRAGONFLY:
-			var row := (shots_fired / 2) % 3
-			return Vector3(side * DRAGONFLY_MUZZLE.x, DRAGONFLY_MUZZLE.y + 0.16 * float(row), DRAGONFLY_MUZZLE.z + 0.06 * float(row))
+			return _visual_muzzle(side)
 		Type.BULBA:
 			var cell := (shots_fired / 2) % 6
 			return Vector3(side * BULBA_MUZZLE.x + (0.12 if cell % 2 == 0 else -0.12), BULBA_MUZZLE.y - 0.24 * float(cell / 2), BULBA_MUZZLE.z)
 	return Vector3(side * MUZZLE.x, MUZZLE.y, MUZZLE.z)
 
 func _visual_muzzle(side: float) -> Vector3:
-	# Presentation follows the hollow tubes. The cover and ballistic origins
-	# remain in _muzzle() so the new silhouette cannot change hit outcomes.
+	# Dragonfly uses the same four markers for clearance, launch and flash.
 	match tuning.type:
 		Type.THRESHER:
 			var barrel := _barrels[0 if side < 0.0 else 1]
@@ -567,6 +576,61 @@ func sees(point: Vector3, range_squared := -1.0) -> bool:
 	return origin.distance_squared_to(point) <= range_squared \
 		and _unobstructed(get_world_3d(), _tracking_query, origin, point)
 
+func _refresh_air_targets() -> void:
+	_search = 0.0
+
+func _can_track(enemy: AsterBug) -> bool:
+	match tuning.type:
+		Type.STINGER: return enemy.is_ground_target()
+		Type.DRAGONFLY: return enemy.is_airborne()
+		Type.BULBA: return enemy.is_rocket_target()
+	return enemy.is_ground_target() or enemy.is_airborne()
+
+func _intercept(pivot: Vector3, point: Vector3, velocity: Vector3, muzzle_z: float) -> Vector3:
+	if tuning.type == Type.BULBA:
+		var aim := point + velocity * AsterBallistics.rocket_duration(pivot, point) * 0.75
+		aim.z = maxf(aim.z, AsterTerrain.FRONT_APPROACH_Z)
+		aim.y = AsterTerrain.surface_height(aim.x, aim.z) + 0.20
+		return aim
+	var speed := AsterBallistics.GAUSS_SPEED if tuning.type == Type.STINGER else AsterBallistics.TURRET_SPEED
+	return point + velocity * (maxf(0.0, pivot.distance_to(point) + muzzle_z) / speed)
+
+func _priority(enemy: AsterBug, airborne: bool) -> float:
+	match tuning.type:
+		Type.STINGER:
+			return enemy.body_armor()
+		Type.DRAGONFLY:
+			if enemy.kind == Kind.KAMIKAZE:
+				return 3.0
+			if enemy.kind == Kind.TRANSPORTER:
+				return 2.0 if enemy is AsterSpecialFlyer and enemy.has_passenger() else 0.0
+			return 1.0
+		Type.BULBA:
+			if not enemy.can_throw_rock():
+				return 0.0
+			return 2.0 if enemy.state in [&"catapult_dig", &"catapult_throw"] else 1.0
+	if airborne:
+		return 0.0
+	if enemy.kind == Kind.SHOOTER:
+		return 4.0
+	if enemy.kind == Kind.GROUND:
+		return 3.0
+	return 1.0 if enemy.is_heavy() else 2.0
+
+func _clear_arc(world: World3D, origin: Vector3, point: Vector3) -> bool:
+	var duration := AsterBallistics.rocket_duration(origin, point)
+	var launch := AsterBallistics.rocket_velocity(origin, point)
+	var previous := origin
+	# Chord error below 9 cm under the projectile's actual gravity.
+	var steps := ceili(duration * 8.0)
+	for step in range(1, steps + 1):
+		var time := duration * step / steps
+		var next := origin + launch * time - Vector3.UP * (0.5 * AsterBallistics.ROCKET_GRAVITY * time * time)
+		if not _unobstructed(world, _muzzle_query, previous, next):
+			return false
+		previous = next
+	return true
+
 func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detection := -1.0) -> AsterBug:
 	if scan == null:
 		scan = TargetScan.new()
@@ -574,61 +638,76 @@ func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detect
 		scan.prepare(enemies)
 	if detection < 0.0:
 		detection = detection_range()
-	var selected: AsterBug
 	var limit := detection * detection
-	var best_distance := limit
-	var best_group := -1
-	var clusters: Dictionary[AsterBug, int]
 	var indirect := tuning.type == Type.BULBA
-	var required := TargetScan.ROCKET if indirect else TargetScan.AIR if tuning.type == Type.DRAGONFLY else TargetScan.DIRECT
+	var required := TargetScan.DIRECT
+	match tuning.type:
+		Type.STINGER: required = TargetScan.GROUND
+		Type.DRAGONFLY: required = TargetScan.AIR
+		Type.BULBA: required = TargetScan.ROCKET
 	var points := scan.points
 	var masks := scan.masks
-	var candidates := scan.by_distance
+	var candidates := scan.candidates
 	candidates.clear()
+	var clusters: Dictionary[AsterBug, int]
+	var impacts := PackedVector3Array()
+	var radius_squared := 0.0
+	var best := Vector4.INF
 	for index in range(points.size()):
 		if (masks[index] & required) == 0:
 			continue
 		var point := points[index]
 		var distance := pivot.distance_squared_to(point)
-		if distance >= limit:
-			continue
-		if not indirect:
-			# Equal distances keep the original roster order.
-			candidates.append(Vector2(distance, index))
+		if distance > limit:
 			continue
 		var enemy: AsterBug = enemies[index]
-		if best_group < 0:
-			# Count neighbours from the full roster, including those outside range.
-			clusters = _game.assault.ground_clusters(enemies, tuning.rocket_radius() ** 2)
-		var group := int(clusters.get(enemy, 1))
-		if group < best_group or (group == best_group and distance >= best_distance):
-			continue
-		best_group = group
-		selected = enemy
-		best_distance = distance
+		var priority := _priority(enemy, (masks[index] & TargetScan.AIR) != 0)
+		var density := 0.0
+		if indirect:
+			if radius_squared == 0.0:
+				radius_squared = tuning.rocket_radius() ** 2
+				# Neighbours outside detection still count at the perimeter.
+				clusters = _game.assault.ground_clusters(enemies, radius_squared)
+				impacts = _game.ballistics.rocket_impacts()
+			if priority == 0.0:
+				density = clusters.get(enemy, 1)
+				if density < _balance.bulba_group_minimum:
+					continue
+			if not impacts.is_empty():
+				# Compare the horizontal footprints of both ground impacts.
+				var aim := point + enemy.velocity * AsterBallistics.rocket_duration(pivot, point) * 0.75
+				aim.z = maxf(aim.z, AsterTerrain.FRONT_APPROACH_Z)
+				for impact in impacts:
+					if AsterArt.horizontal(aim - impact).length_squared() < radius_squared:
+						density -= _balance.bulba_overlap_penalty
+		# Lexicographic order tests the best trajectory first. The roster
+		# index preserves exact ties even though Array.sort is unstable.
+		var rank := Vector4(-priority, -density, distance, index)
+		if rank < best:
+			best = rank
+		candidates.append(rank)
 	if candidates.is_empty():
-		return selected
-
-	# Visibility queries do not advance the world. Check the nearest candidates
-	# first so a clear result also rules out all later ties at the same priority.
-	candidates.sort()
+		return null
 	var world := get_world_3d()
 	var side := 1.0 if shots_fired % 2 == 0 else -1.0
 	var muzzle := _muzzle(side)
-	var alternate_muzzle := _muzzle(-side)
-	var stinger := tuning.type == Type.STINGER
-	for candidate in candidates:
-		var index := int(candidate.y)
+	var alternate := _muzzle(-side)
+	for attempt in range(candidates.size()):
+		# Only need the full order if the highest priority target is screened.
+		if attempt == 1:
+			candidates.sort()
+		var index := int(best.w if attempt == 0 else candidates[attempt].w)
 		var enemy: AsterBug = enemies[index]
-		if stinger and (not enemy.is_ground_target() or (selected != null and enemy.body_armor() <= selected.body_armor())):
-			continue
-		var point := points[index]
-		var direction := pivot.direction_to(point)
+		var point := _intercept(pivot, points[index], enemy.velocity, muzzle.z)
+		var direction := AsterBallistics.rocket_velocity(pivot, point).normalized() if indirect else pivot.direction_to(point)
 		var aim := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
-		if not _clear_shot_path(world, pivot, pivot + aim * muzzle, point) and (stinger
-			or not _clear_shot_path(world, pivot, pivot + aim * alternate_muzzle, point)):
-			continue
-		if not stinger:
+		var tip := pivot + aim * muzzle
+		if indirect:
+			if _game.daylight.storm_strength > 0.0 and pivot.distance_squared_to(point) > limit:
+				continue
+			if _clear_arc(world, tip, point):
+				return enemy
+		elif _clear_shot_path(world, pivot, tip, point) or (tuning.type != Type.STINGER
+				and _clear_shot_path(world, pivot, pivot + aim * alternate, point)):
 			return enemy
-		selected = enemy
-	return selected
+	return null

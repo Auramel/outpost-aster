@@ -22,6 +22,7 @@ var _base_victim: Node3D
 var _base_scan_left := 0.0
 var _nest_top := Vector3.ZERO
 var _launch_wait := 0.0
+var horde_lane := 0.0
 var _flight_disabled := false
 var _body_hitbox: CollisionShape3D
 var _wing_speed_factor := 1.0
@@ -265,6 +266,10 @@ func _cruise_y() -> float:
 	return _balance.flyer_cruise_height - _body_hitbox.position.y
 
 func _approach(point: Vector3, delta: float) -> void:
+	# Keep the horde spread over the approaches even when only one nest
+	# is hidden. Converge on the actual victim before the final dive.
+	if horde_lane != 0.0:
+		point.x += horde_lane * smoothstep(13.0, AsterAssault.MEETING_Z, global_position.z - point.z)
 	# Return to the original attack or pickup height by the dive radius.
 	# smoothstep's steepest slope is 1.5. Faster flyers need a longer descent.
 	var level := _cruise_y()

@@ -23,7 +23,7 @@ func _review() -> void:
 	seed(723)
 	_game = GAME.instantiate()
 	_game.balance = _game.balance.duplicate()
-	_game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
+	_game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
 	root.add_child(_game)
 	if "--validate-package" in arguments and not _validate_contact_maps():
 		quit(1)

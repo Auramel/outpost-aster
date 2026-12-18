@@ -1,6 +1,8 @@
 class_name AsterOutpost
 extends Node3D
 
+signal passenger_changed
+
 # R4 ward, measured from the first treatment aisle behind the courtyard portal.
 const HOSPITAL_INTERIOR := AABB(Vector3(-2.55, -.10, -7.30), Vector3(6.44, 2.22, 7.98))
 const WAREHOUSE_LANDING := Vector3(-0.156, 0.153, 4.5238)
@@ -12,11 +14,16 @@ const DEPOT_COLLISIONS := [
 	"R5Depot_Physics_Rank5", "R5Depot_Physics_Automation",
 ]
 const DEFENSE_POSITIONS := preload("res://assets/art/models/red_canyon/Positions.json")
-const MAIN_LINE := ["THRESHER_09", "STINGER_02", "THRESHER_07", "STINGER_01",
-	"THRESHER_08", "STINGER_03", "THRESHER_10"]
+# Main wall slots are numbered 1–7. Both bridge sockets rest on the inner gate.
+const MAIN_LINE := {
+	"THRESHER_09": 1, "STINGER_02": 2, "THRESHER_07": 3,
+	"STINGER_01": 4, "STINGER_04": 4,
+	"THRESHER_08": 5, "STINGER_03": 6, "THRESHER_10": 7,
+}
 # Remote maintenance contacts on the accessible side of the works.
 const SERVICE_POINTS := {
-	"STINGER_01": Vector3(0, 7.132, -2),
+	"STINGER_01": Vector3(-1.35, 7.132, -2),
+	"STINGER_04": Vector3(1.35, 7.132, -2),
 	"STINGER_02": Vector3(-3, 7.02, -2),
 	"STINGER_03": Vector3(3, 7.132, -2),
 	"DRAGONFLY_03": Vector3(-8, 7.02, -1),
@@ -124,9 +131,8 @@ func _build_defenses() -> void:
 		var kind := (int(mount.tier) - 1) as AsterTurretTuning.Type
 		var ordinal := id.get_slice("_", 1).to_int()
 		var wall: AsterStructure
-		var section := MAIN_LINE.find(id)
-		if section >= 0:
-			wall = walls[section]
+		if MAIN_LINE.has(id):
+			wall = walls[MAIN_LINE[id] - 1]
 		elif kind == AsterTurretTuning.Type.THRESHER:
 			wall = _build_outwork(ordinal - 1, mount.wall_contact_m, at.y)
 		var site := AsterTurretSite.new()

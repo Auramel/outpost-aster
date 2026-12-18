@@ -88,7 +88,7 @@ func _measure() -> void:
 		game.balance.active_limit = requested
 	var max_all := "--all-turret-upgrades" in arguments
 	if max_all or "--max-turrets" in arguments:
-		game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
+		game.balance.initial_turrets = PackedInt32Array([10, 3 if "--legacy-garrison" in args else 4, 4, 4])
 	if empty and not max_all and "--max-turrets" not in args:
 		game.balance.initial_turrets = PackedInt32Array([0,0,0,0])
 	root.add_child(game)
@@ -162,6 +162,8 @@ func _measure() -> void:
 	if "--no-capture" not in arguments:
 		await _capture("aster-preparation")
 	if not natural:
+		if "horde" in game.assault:
+			game.assault.get("horde").schedule(INF,key)
 		game.assault.elapsed = game.balance.assault_ramp_time
 		game.core.hp = 30000
 		game.core.max_hp = 30000

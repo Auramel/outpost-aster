@@ -35,12 +35,13 @@ var blocking := true
 var outward := Vector3.ZERO
 var ceiling := WALL_HEIGHT
 var is_outwork := false
-var support
+var mounted_turrets: Array[AsterTurret] = []
 var turret_bay_cover: StaticBody3D
 var authored_section := ""
 var authored_bounds := AABB()
 var _balance: AsterBalance
 var _solid: CollisionObject3D
+var _operator_lip: StaticBody3D
 var _repair_volumes: Array[PhysicsShapeQueryParameters3D] = []
 var _body_visual := Node3D.new()
 var _damage_visual := Node3D.new()
@@ -151,6 +152,9 @@ func _build_authored_section() -> void:
 	var bounds := shell.global_transform * shell.get_aabb()
 	authored_bounds = AABB(to_local(bounds.position), bounds.size)
 	_solid = AsterCanyonFortress.add_collision(self, authored_section, &"concrete", self)
+	if authored_section.begins_with("MainWall"):
+		_operator_lip = AsterCanyonFortress.add_collision(self, authored_section + "Lip", &"metal")
+		_operator_lip.collision_layer = AsterArt.OPERATOR_BARRIER
 	var contact_size := Vector3(authored_bounds.size.x, .46, .52)
 	AsterArt.collider(self, contact_size, Vector3(authored_bounds.get_center().x, .34, -.22), AsterArt.TARGET, self, true)
 	if not is_core:
@@ -273,8 +277,8 @@ func damage(amount: float, penetration := 0.0) -> void:
 		_gate_motion = 0.0
 		_gate_fraction = 0.0
 		_set_blocking(false)
-		if is_instance_valid(support):
-			support.destroy()
+		for turret in mounted_turrets:
+			turret.destroy()
 		destroyed.emit(self)
 	_refresh()
 
@@ -286,6 +290,18 @@ func repair(amount: float) -> bool:
 		restoring = false
 	_refresh()
 	return true
+
+func nearest_turret(point: Vector3) -> AsterTurret:
+	var nearest: AsterTurret
+	var distance := INF
+	for turret in mounted_turrets:
+		if turret.hp <= 0.0:
+			continue
+		var candidate := point.distance_squared_to(turret.global_position)
+		if candidate < distance or (candidate == distance and turret.site.ordinal < nearest.site.ordinal):
+			nearest = turret
+			distance = candidate
+	return nearest
 
 func supports_turret() -> bool:
 	return (blocking or (is_gate and (gate_open or _gate_motion != 0.0))) and hp >= max_hp * _balance.turret_foundation_fraction
@@ -394,6 +410,8 @@ func _set_blocking(value: bool) -> void:
 		# Publish the wall in the same physics tick as the occupancy check,
 		# before later actors can step back into the opening.
 		_solid.collision_layer = layer
+		if _operator_lip != null:
+			_operator_lip.collision_layer = AsterArt.OPERATOR_BARRIER if value else 0
 	else:
 		_solid.set_deferred(&"collision_layer", layer)
 	for cover in _cover_bodies:
@@ -402,8 +420,8 @@ func _set_blocking(value: bool) -> void:
 func _refresh() -> void:
 	_body_visual.visible = blocking or (is_gate and (gate_open or _gate_motion != 0.0))
 	_cover.visible = _body_visual.visible
-	if is_instance_valid(support):
-		support.set_foundation_visible(_body_visual.visible)
+	for turret in mounted_turrets:
+		turret.set_foundation_visible(_body_visual.visible)
 	_rubble.visible = not _body_visual.visible
 	var fraction := hp / max_hp
 	damage_stage = 4 if hp <= 0.0 else 0

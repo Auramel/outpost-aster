@@ -17,6 +17,7 @@ const CLOSE_TARGETS := {
 	"STINGER_01": Vector2(0, 58.081),
 	"STINGER_02": Vector2(-18.257, 30.097),
 	"STINGER_03": Vector2(13.729, 38.052),
+	"STINGER_04": Vector2(0, 58.081),
 }
 
 var failures := 0
@@ -42,8 +43,8 @@ func _run() -> void:
 		var site := game.get_node(id) as AsterTurretSite
 		var gun := site.turret
 		_check(_supported(gun), id + " deck under base and barrels")
-		if id == "STINGER_01" or id == "STINGER_02":
-			_check(_guarded(gun, 2.123 if id == "STINGER_01" else 2.453), id + " open bore, protected walkway")
+		if id in ["STINGER_01", "STINGER_02", "STINGER_04"]:
+			_check(_guarded(gun, 2.453 if id == "STINGER_02" else 2.123), id + " open bore, protected walkway")
 		var at: Vector2 = CLOSE_TARGETS[id]
 		bug.global_position = Vector3(at.x, AsterTerrain.surface_height(at.x, at.y), at.y)
 		for frame in 30:

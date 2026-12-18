@@ -18,7 +18,7 @@ func _run() -> void:
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
 	game.balance.engineer_initial_count = 5
-	game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
+	game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
 	root.add_child(game)
 	game.set_physics_process(false)
 	game.player.set_physics_process(false)
@@ -52,7 +52,7 @@ func _consecutive_jobs() -> void:
 
 func _breach() -> void:
 	var wall: AsterStructure = game.get_node("MainWall01")
-	var turret: AsterTurret = wall.support
+	var turret: AsterTurret = wall.mounted_turrets.front()
 	wall.damage(wall.max_hp, INF)
 	_check(not wall.blocking and turret.rebuilding, "breach brings down the mounted gun")
 	await _until(func() -> bool: return wall.blocking and wall.hp == wall.max_hp and turret.hp == turret.max_hp,

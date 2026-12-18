@@ -59,6 +59,8 @@ func refresh() -> void:
 func anchor(node: Node3D) -> Vector3:
 	if node is AsterTurret:
 		return node.service_position()
+	if node == game.command_lift.lower_door or node == game.command_lift.upper_door:
+		return node.to_global(AsterCommandLift.DOOR_CENTER)
 	if node == game.command_lift.room.table:
 		return node.global_position
 	if node in game.terminals:

@@ -4,10 +4,11 @@ extends Node3D
 const FLOOR_Y := 16.1824
 const CENTER := Vector3(16.64, FLOOR_Y, 4.096)
 const INTERIOR := AABB(CENTER - Vector3(7.46, .06, 4.12), Vector3(14.92, 3.08, 12.78))
-const LANDING := Vector3(15.3608, FLOOR_Y + .08, -5.10)
-const COURTYARD := Vector3(15.3608, 7.08, -4.92)
-const LIFT_BASE := Vector3(15.3608, 7.02, -6.07)
-const LIFT_TOP := Vector3(15.3608, FLOOR_Y, LIFT_BASE.z)
+const LIFT_BASE := Vector3(15.3608, 7.0044, -6.0377)
+const LIFT_TOP := Vector3(LIFT_BASE.x, 16.198, LIFT_BASE.z)
+const DOOR_CENTER := Vector3(0, 1.0125, .033)
+const LANDING := LIFT_TOP + Vector3(0, .06, 1.34)
+const COURTYARD := LIFT_BASE + Vector3(0, .06, 1.34)
 const TRANSIT_TIME := 1.25
 
 var room: AsterCommandRoom
@@ -37,7 +38,7 @@ func _set_door(door: Node3D, label: String, at: Vector3) -> void:
 	door.name = label
 	door.position = at
 	add_child(door)
-	AsterArt.collider(door, Vector3(1.72, 1.52, .26), Vector3(0, .85, .06), AsterArt.ACCESS, door)
+	AsterArt.collider(door, Vector3(1.45, 2.025, .06), DOOR_CENTER, AsterArt.ACCESS, door)
 
 func travel(player: AsterPlayer, ascending: bool) -> bool:
 	if _left > 0.0 or not player.alive:

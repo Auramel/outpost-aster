@@ -94,7 +94,7 @@ def run():
     parser.add_argument("--cases",default=",".join(main))
     parser.add_argument("--scale",action="store_true")
     parser.add_argument("--scale-frames",action="store_true")
-    parser.add_argument("--burst-scale",action="store_true",help="Repeat 23-mount cold volleys at native and selected scalers")
+    parser.add_argument("--burst-scale",action="store_true",help="Repeat 24-mount cold volleys at native and selected scalers")
     parser.add_argument("--gallery",action="store_true")
     parser.add_argument("--source",action="store_true")
     parser.add_argument("--diagnostic",action="store_true")

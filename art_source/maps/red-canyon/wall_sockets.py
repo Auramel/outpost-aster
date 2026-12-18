@@ -1,10 +1,13 @@
 """Move the R4 wall mounts and their R5 deck markings as rigid units."""
+import argparse
 import json
 from math import cos, sin
+from pathlib import Path
 import sys
 
-from canyon_mesh_edits import components
-from canyon_segments import SegmentWriter, Source, WIDTHS
+from canyon_mesh_edits import components, replace_components
+from canyon_segments import Source, Transform, WIDTHS
+from fortress_decks import command_landing, parapets, write_assets
 from command_headroom import replace
 from r4_collision import SUPPORT
 
@@ -71,7 +74,7 @@ def extend_view(source, index, values):
 def firing_port(source, name, center, angle, depth):
     # Shorten each rail from both ends of a 56 cm embrasure. The original
     # upright becomes two jambs. Their clear span stays below the 66 cm
-    # operator diameter. Keep the low toe plate on the gate.
+    # operator diameter. The new parapet follows these two jambs.
     cx, cy, cz = center
     dx, dz = cos(angle), -sin(angle)
     gap = .28
@@ -83,13 +86,11 @@ def firing_port(source, name, center, angle, depth):
         front = (z-cz)*dx - (x-cx)*dz
         if abs(along) > .3 or abs(front-depth) > .02 or not cy < y < cy+.59:
             continue
-        if name == "GateApproach" and y < cy+.1:
-            continue
         count += 1
         half = (part.high[0]-part.low[0]) / (2*dx)
         for primitive, faces in part.faces.items():
             selected.setdefault(primitive, []).append((faces, along, half))
-    if count != (3 if name == "GateApproach" else 4):
+    if count != 4:
         raise ValueError(f"Unexpected rail layout in {name}")
     for index, parts in selected.items():
         primitive = source.primitives(name)[index]
@@ -117,14 +118,18 @@ def firing_port(source, name, center, angle, depth):
         extend_view(source, primitive["indices"], indices)
 
 
-def fit_wall_sockets(original, destination):
+def load_assets(original, destination):
     assets = {}
     for key in ("sections", "static", "collision", "r5", "r5_collision"):
         directory = original if key == "sections" else destination
         source = Source(directory / f"fortress_{key}.glb")
         source.binary = bytearray(source.binary)
         assets[key] = source
+    return assets
 
+
+def fit_wall_sockets(original, destination):
+    assets = load_assets(original, destination)
     positions = json.loads((original / "Positions.json").read_text())
     mounts = {item["id"]: item for item in positions}
     for key, (angle, distance) in OFFSETS.items():
@@ -148,16 +153,55 @@ def fit_wall_sockets(original, destination):
         x, z = round(x + delta[0], 6), round(z + delta[1], 6)
         mount["godot_m"] = [x, y, z]
         mount["blender_m"] = [x, -z, y]
-        if key == "STINGER_01":
-            for asset in (visual, assets["collision"]):
-                firing_port(asset, "GateApproach", mount["godot_m"], angle, 2.123)
         if key == "STINGER_02":
             for asset in (visual, assets["collision"]):
                 firing_port(asset, section, mount["godot_m"], angle, 2.453)
 
-    for key, source in assets.items():
-        writer = SegmentWriter(source)
-        writer.document = source.document
-        writer.binary = source.binary
-        writer.write(destination / f"fortress_{key}.glb")
+    finish_decks(assets, positions, destination)
+
+
+def finish_decks(assets, positions, destination):
+    # The fixed gate sockets share the arch, independent of the moving doors.
+    offset = 3.55
+    mounts = {item["id"]: item for item in positions}
+    if "STINGER_04" in mounts:
+        raise ValueError("Start from the single centre mount")
+    first = mounts["STINGER_01"]
+    x, y, z = first["godot_m"]
+    if x != 0:
+        raise ValueError("Unexpected gate centre")
+    for key, name, expected in (("static", "DeckSockets", 956), ("collision", "DeckSockets", 188),
+                                ("static", "GateDetails", 648)):
+        asset = assets[key]
+
+        def selected(p):
+            u, v, w = p.center
+            return abs(v-y) < .025 and abs(u) < 1.5 and abs(w-z) < 1.6
+
+        left = Transform((1,1,1), (-offset,0,0))
+        right = Transform((1,1,1), (offset,0,0))
+        extra = list(replace_components(asset, name, lambda p: right if selected(p) else None))
+        if sum(asset.attribute(p["indices"])[0]["count"] for p in extra) != 3 * expected:
+            raise ValueError(f"Unexpected centre mount in {name}")
+        asset.set_primitives(name, replace_components(asset, name, lambda p: left if selected(p) else True))
+        asset.add_primitives(name, extra)
+    first.update(godot_m=[-offset,y,z], blender_m=[-offset,-z,y])
+    fourth = dict(first, id="STINGER_04", model_node="STINGER_04", marker="STINGER_04_Available",
+                  godot_m=[offset,y,z], blender_m=[offset,-z,y])
+    positions.insert(positions.index(mounts["STINGER_03"])+1, fourth)
+    command_landing(assets)
+    parapets(assets, offset)
+    write_assets(assets, destination)
     (destination / "Positions.json").write_text(json.dumps(positions, ensure_ascii=False, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Repeat the final R5 pass from the 5b71910c runtime assets.")
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("destination", type=Path)
+    args = parser.parse_args()
+    if args.baseline.resolve() == args.destination.resolve():
+        parser.error("Use a separate output directory")
+    args.destination.mkdir(parents=True, exist_ok=True)
+    data = json.loads((args.baseline / "Positions.json").read_text())
+    finish_decks(load_assets(args.baseline, args.baseline), data, args.destination)

@@ -36,7 +36,7 @@ func _run() -> void:
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
-	game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
+	game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
 	root.add_child(game)
 	player = game.player
 	ammo = game.ballistics
@@ -310,7 +310,7 @@ func _flight(label: String, bug: AsterBug, source: Node3D, record: Dictionary, c
 		"hp_loss": hp - bug.hp, "normal": hit.get("normal"), "reference_normal": first.get("normal"), "payload": shot.payload, "difference": diff})
 	print("ASTER CONTACT ", JSON.stringify(record))
 
-func _turret_shot(model: int) -> void:
+func _turret_shot(model: int, opposite := false) -> void:
 	var label := "T%d" % (model + 1)
 	player.hit_flash = 0.0
 	var gun: AsterTurret
@@ -318,16 +318,21 @@ func _turret_shot(model: int) -> void:
 		if turret.tuning.type == model:
 			gun = turret
 			break
+	if model == Type.STINGER:
+		gun = game.get_node("STINGER_04" if opposite else "STINGER_01").turret
+		if opposite:
+			label += "-right"
 	var dread: AsterDreadnought = game.dreadnoughts[0]
 	var pos := Vector3(dread.global_position.x, 0, 52)
 	var kind := Kind.GROUND
 	if gun:
-		gun.tuning.apply_upgrade(AsterTurretTuning.Path.SPECIAL_AMMO)
+		if not opposite:
+			gun.tuning.apply_upgrade(AsterTurretTuning.Path.SPECIAL_AMMO)
 		pos = gun.global_position + gun.facing * (22 if model == Type.THRESHER else 34)
 		pos.y = 0
 	if model == Type.STINGER:
 		kind = Kind.RAM
-		pos = Vector3(1.7, 0, 43)
+		pos = Vector3(-1.7 if opposite else 1.7, 0, 43)
 	elif model == Type.DRAGONFLY:
 		kind = Kind.TRANSPORTER
 		pos.y = 16
@@ -407,4 +412,6 @@ func _cases() -> void:
 	await _player_shot("wall-edge", Kind.TRANSPORTER, Vector3(0, .72, 0), 64.5, true, false, true)
 	for model in range(Type.DREADNOUGHT + 1):
 		await _turret_shot(model)
+		if model == Type.STINGER and not baseline:
+			await _turret_shot(model, true)
 

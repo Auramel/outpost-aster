@@ -422,7 +422,8 @@ func _catapult() -> void:
 		"a Catapult rock targets the base and damages the structure, player and allied beetles")
 
 func _catapult_cover() -> void:
-	game.gate.support.hp = 0.0
+	for turret: AsterTurret in game.gate.mounted_turrets:
+		turret.hp = 0.0
 	var catapult := _spawn(Kinds.CATAPULT, Vector3(0.0, 0.05, 35.0)) as AsterSpecialBug
 	var ground := AsterTerrain.surface_height(0.0, 31.3)
 	AsterArt.collider(game, Vector3(2.4, 2.65, 1.0), Vector3(0.0, ground + 1.27, 31.3), AsterArt.SOLID)

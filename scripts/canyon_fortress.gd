@@ -40,7 +40,7 @@ static func build(world: Node3D) -> void:
 	revision.name = "R5"
 	fortress.add_child(revision)
 	for light: Light3D in fortress.find_children("*", "Light3D", true, false):
-		light.light_energy *= 2.4 if light.name.begins_with("RouteLamp_") else 1.8
+		light.light_energy *= 1.8
 		AsterDaylight.fixture(light)
 
 

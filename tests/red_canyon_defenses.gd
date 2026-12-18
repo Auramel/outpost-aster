@@ -3,7 +3,7 @@ extends SceneTree
 const GAME := preload("res://scenes/outpost.tscn")
 const START := ["THRESHER_01", "THRESHER_02", "THRESHER_03", "THRESHER_04",
 	"THRESHER_05", "THRESHER_06", "DRAGONFLY_03"]
-const SECOND_TIER := ["THRESHER_09", "STINGER_02", "THRESHER_07", "STINGER_01",
+const SECOND_TIER := ["THRESHER_09", "STINGER_02", "THRESHER_07", "STINGER_01", "STINGER_04",
 	"THRESHER_08", "STINGER_03", "THRESHER_10"]
 
 var game: Node
@@ -22,14 +22,19 @@ func _check(passed: bool, label: String) -> void:
 func _run() -> void:
 	await _start()
 	await _build_all()
-	if game.turrets.size() == 21:
+	if game.turrets.size() == 22:
 		await _resupply()
 		await _operator_repairs()
+		await _gate_pair()
 		await _breach()
 	await _start()
+	await _reverse_build()
 	current_scene = null
 	game.free()
-	print("R4 defenses checks=", checks, " failures=", failures)
+	for tick in 6:
+		await process_frame
+		OS.delay_msec(20)
+	print("R5 defenses checks=", checks, " failures=", failures)
 	quit(int(failures != 0))
 
 func _start() -> void:
@@ -44,7 +49,7 @@ func _start() -> void:
 	game.assault.set_physics_process(false)
 	await physics_frame
 	await physics_frame
-	_check(game.turrets.size() == START.size() and game.dreadnoughts.is_empty() and game.turret_sites.size() == 23, "starting roster")
+	_check(game.turrets.size() == START.size() and game.dreadnoughts.is_empty() and game.turret_sites.size() == 24, "starting roster")
 	_check(game.engineering.population() == 1 and game.ammo_fleet.population() == 2, "initial fleets")
 	_check(game.find_child("FullOccupancy_Preview", true, false) == null, "preview excluded")
 	var counts := [0, 0, 0, 0, 0]
@@ -65,18 +70,18 @@ func _start() -> void:
 		_check(tier == record.tier and node.global_position.distance_to(at) < .001, id + " placement")
 		_check(live == (id in START), id + " initial state")
 		if node.type == AsterTurretTuning.Type.THRESHER and id in START:
-			_check(live and not node.can_order() and node.wall.support == node.turret
+			_check(live and not node.can_order() and node.turret in node.wall.mounted_turrets
 				and node.turret.hp == node.turret.max_hp and node.turret.rounds == node.turret.capacity(),
 				id + " ready on lower wall with full health and ammunition")
 		var deck := AsterArt.ray(node.get_world_3d(), at + Vector3.UP * .1, at + Vector3.DOWN * .1, AsterArt.SOLID)
 		_check(not deck.is_empty() and absf(deck.position.y - at.y) < .002, id + " socket level")
-	_check(counts == [10, 3, 4, 4, 2], "site totals")
+	_check(counts == [10, 4, 4, 4, 2], "site totals")
 	var left := -INF
 	for index in SECOND_TIER.size():
 		var site := game.get_node(SECOND_TIER[index]) as AsterTurretSite
-		_check(site.wall == game.walls[index] and site.position.x > left, "second tier " + site.name)
+		_check(site.wall == game.walls[[0, 1, 2, 3, 3, 4, 5, 6][index]] and site.position.x > left, "second tier " + site.name)
 		left = site.position.x
-	print("R4 start ", counts, " installed ", game.turrets.size() + game.dreadnoughts.size())
+	print("R5 start ", counts, " installed ", game.turrets.size() + game.dreadnoughts.size())
 
 func _build_all() -> void:
 	game.set_test_funds()
@@ -91,7 +96,7 @@ func _build_all() -> void:
 			_check(game.purchase_site(site.slot) and not game.purchase_site(site.slot)
 				and points - game.command_points == game.balance.construction_prices[site.type], site.name + " paid once")
 	game.set_tuning(false)
-	_check(game.active_sites.size() == 16, "16 simultaneous orders including the two T-5 positions")
+	_check(game.active_sites.size() == 17, "17 simultaneous orders including the two T-5 positions")
 	for index in range(4):
 		_check(game.engineering.enqueue(game.command_points), "engineer order")
 	for index in range(6):
@@ -111,8 +116,8 @@ func _build_all() -> void:
 	if not game.active_sites.is_empty():
 		for robot: AsterEngineer in game.engineering.robots:
 			printerr(robot.name, " ", robot.position, " target ", robot.assignment, " ", robot._route)
-	_check(game.turrets.size() == 21 and game.dreadnoughts.size() == 2, "full roster")
-	print("R4 built ", game.turrets.size() + game.dreadnoughts.size(), " pending ", game.active_sites.size())
+	_check(game.turrets.size() == 22 and game.dreadnoughts.size() == 2, "full roster")
+	print("R5 built ", game.turrets.size() + game.dreadnoughts.size(), " pending ", game.active_sites.size())
 
 func _resupply() -> void:
 	for turret: AsterTurret in game.turrets:
@@ -123,7 +128,7 @@ func _resupply() -> void:
 		await physics_frame
 	for turret: AsterTurret in game.turrets:
 		_check(turret.rounds > 0, turret.name + " resupplied")
-	print("R4 resupplied ", game.turrets.filter(func(turret: AsterTurret) -> bool: return turret.rounds > 0).size())
+	print("R5 resupplied ", game.turrets.filter(func(turret: AsterTurret) -> bool: return turret.rounds > 0).size())
 
 func _operator_repairs() -> void:
 	var player: AsterPlayer = game.player
@@ -175,4 +180,55 @@ func _breach() -> void:
 		await physics_frame
 		_check(site.wall.blocking and mount.visible and mount._target_box.collision_layer == AsterArt.TARGET
 			and mount.repair(mount.max_hp) and not mount.rebuilding, site.name + " restored")
-	print("R4 restored both wall tiers")
+	print("R5 restored both wall tiers")
+
+func _gate_pair() -> void:
+	var gate: AsterStructure = game.gate
+	var left: AsterTurret = game.get_node("STINGER_01").turret
+	var right: AsterTurret = game.get_node("STINGER_04").turret
+	_check(gate.mounted_turrets.size() == 2 and left in gate.mounted_turrets and right in gate.mounted_turrets,
+		"both Stingers belong to the same section")
+	_check(gate.nearest_turret(left.position) == left and gate.nearest_turret(right.position) == right,
+		"ledge attackers choose the nearer live gun")
+	for opened in [true, false]:
+		_check(gate.toggle_gate(), "gate drive starts")
+		for tick in 72:
+			await physics_frame
+			if not left.visible or not right.visible or left.rebuilding or right.rebuilding:
+				_check(false, "both guns stay visible throughout the gate cycle")
+				break
+		_check(gate.gate_open == opened and left._mount_ready() and right._mount_ready(), "gate leaves move independently")
+	gate.damage(gate.max_hp, INF)
+	await physics_frame
+	await physics_frame
+	for mount: AsterTurret in [left,right]:
+		_check(mount.rebuilding and not mount.visible and mount.rounds == 0 and not mount.repair(1.0)
+			and mount._target_box.collision_layer == 0, mount.name + " lost with the bridge")
+	# A drone brings complete loads (18 rounds for a 64-round magazine).
+	var payload: int = game.drone_tuning.payload_for(left.tuning.type)
+	var loaded := left.capacity() - left.capacity() % payload
+	for tick in range(360 * 60):
+		if gate.blocking and not left.rebuilding and not right.rebuilding and left.rounds == loaded and right.rounds == loaded:
+			break
+		await physics_frame
+	for mount: AsterTurret in [left,right]:
+		print(mount.name, " after repair ", mount.hp, "/", mount.max_hp, " ammo ", mount.rounds, "/", loaded)
+		_check(gate.blocking and mount.visible and not mount.rebuilding and mount.hp == mount.max_hp
+			and mount.rounds == loaded and mount.has_box and mount._target_box.collision_layer == AsterArt.TARGET,
+			mount.name + " rebuilt by engineers and resupplied")
+
+func _reverse_build() -> void:
+	var left := game.get_node("STINGER_01") as AsterTurretSite
+	var right := game.get_node("STINGER_04") as AsterTurretSite
+	game.set_physics_process(false)
+	for site: AsterTurretSite in [right, left]:
+		_check(site.begin() and site.repair(game.balance.construction_work[site.type]), site.name + " reverse build")
+	_check(left.turret != right.turret and left.service_point.distance_to(right.service_point) > 1.0,
+		"independent guns and repair contacts")
+	var hp := left.turret.hp
+	right.turret.damage(right.turret.max_hp, INF)
+	_check(right.turret.rebuilding and left.turret.hp == hp and is_equal_approx(hp, left.turret.max_hp)
+		and left.turret.rounds == left.turret.capacity() and game.gate.nearest_turret(right.position) == left.turret,
+		"losing one gun preserves the other")
+	game.gate.damage(game.gate.max_hp, INF)
+	_check(left.turret.rebuilding and not right.turret.visible and not left.turret.visible, "reverse order loses both")

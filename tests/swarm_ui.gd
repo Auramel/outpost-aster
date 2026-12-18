@@ -35,6 +35,10 @@ func _run() -> void:
 		await process_frame
 	scroller.scroll_vertical = 100000
 	await process_frame
+	var gate_guns: AsterDataTable = panel._turrets[AsterTurretTuning.Type.STINGER]
+	ok = ok and gate_guns._rows.size() == 4 and _fits(gate_guns, scroller)
+	for i in gate_guns._rows.size():
+		ok = ok and gate_guns._rows[i].get_child(0).text.to_int() == i + 1
 	var table: AsterDataTable = panel._turrets[KIND]
 	ok = ok and table.is_visible_in_tree() and table._rows.size() == 2 and _fits(table, scroller)
 	for row in table._rows:

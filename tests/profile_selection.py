@@ -8,7 +8,7 @@ from unittest.mock import patch
 SUMMARY = Path(__file__).with_name("profile_summary.py")
 DISPLAY = "(3440, 1440)"
 
-def probe(scene, firing=23, shots=(100,100,100,100,100), seed=723, fps=18, **changes):
+def probe(scene, firing=24, shots=(100,100,100,100,100), seed=723, fps=18, **changes):
     flags = "--automated --graphics 2 --render-scale 100 --warmup 0.1 --seconds 16".split()
     zoom = scene.split("-")[-1]
     if zoom in ("4x","16x"):
@@ -17,16 +17,16 @@ def probe(scene, firing=23, shots=(100,100,100,100,100), seed=723, fps=18, **cha
         flags.append("--placement")
     units = changes.pop("units",[40,24,6,6,8,8,7,20,1])
     sample = dict(at=0,clock=45,active=sum(units),near=112,units=units,storm=0,eye="origin",look="front",
-        fov={"4x":23.289,"16x":5.899}.get(zoom,79),turrets=21,battery=2,drones=8,engineers=5,
+        fov={"4x":23.289,"16x":5.899}.get(zoom,79),turrets=22,battery=2,drones=8,engineers=5,
         fill=1,physics_ms=12,process_ms=54,setup_ms=1,view_cpu=2,view_gpu=0,objects=12000,
         nodes=8000,orphans=0,static_mib=470,renderer_mib=1320,texture_mib=850,buffer_mib=180,
         center="front",stock=[],kills=0)
     sample.update(changes)
     mounts = {}
-    for family,(count,total) in enumerate(zip((10,3,4,4,2),shots),1):
+    for family,(count,total) in enumerate(zip((10,4,4,4,2),shots),1):
         for index in range(count):
             mounts[f"T{family}-{index}"] = total//count + int(index<total%count)
-    if firing==22:
+    if firing==23:
         mounts["T1-1"] += mounts["T1-0"]
         mounts["T1-0"] = 0
     record = dict(samples=[sample],args=flags,seed=seed,seconds=16,display=DISPLAY,
@@ -58,11 +58,11 @@ class Selection(unittest.TestCase):
             for suffix in ("","-4x","-16x"):
                 scene = prefix+"fixed"+suffix
                 with self.subTest(scene=scene):
-                    short = dict(firing=22,fps=60)
+                    short = dict(firing=23,fps=60)
                     module,tables = summarize(scene,[({},{}),({},short),(short,{}),(short,short)])
                     self.assertEqual(len(tables["runs"]),8)
                     for run in tables["runs"]:
-                        self.assertEqual(run["valid"]=="True",run["mounts_firing"]=="23")
+                        self.assertEqual(run["valid"]=="True",run["mounts_firing"]=="24")
                     self.assertEqual([r["comparable"] for r in tables["pairs"]],["True","False","False","False"])
                     for pair in tables["pairs"][1:]:
                         self.assertIn("not_all_firing",pair["exclude"].split())

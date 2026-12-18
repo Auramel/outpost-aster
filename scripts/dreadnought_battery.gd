@@ -4,6 +4,7 @@ extends RefCounted
 const Support = AsterTurretTuning.SupportPath
 const Type = AsterTurretTuning.Type
 const TARGET_REFRESH := 0.24
+enum Priority { NONE, HEAVY, GROUP, HEAVY_GROUP, SUPER_TANK }
 
 var cooldown := 0.0
 var active := false
@@ -95,28 +96,38 @@ func _advance_series(delta: float, enemies: Array[AsterBug]) -> void:
 		return
 	_targeting_left -= delta
 	_replan -= delta
-	if _replan <= 0.0:
-		_replan = TARGET_REFRESH
-		_assign(enemies)
-	if _delay > 0.0:
+	# Revalidate the live group on the very tick of the shot, including
+	# during a long alignment. Never keep a stale centre after dispersion.
+	var due := _delay <= 0.0
+	if _replan > 0.0 and (not due or (_targeting_left > 0.0 and not _aligned())):
+		return
+	_replan = TARGET_REFRESH
+	_assign(enemies)
+	if not _assigned.any(func(target: AsterBug) -> bool: return target != null):
+		_finish()
+		return
+	if not due:
 		return
 	var ready: Array[AsterDreadnought] = []
-	var assigned_count := 0
 	for index in range(_series_guns.size()):
-		var target := _assigned[index]
-		var gun := _series_guns[index]
-		if not is_instance_valid(gun) or not is_instance_valid(target) or not _ground_target(target) \
-				or not gun.in_detection_range(target.hit_point()):
+		if _assigned[index] == null:
 			continue
-		assigned_count += 1
-		if gun.aligned() and gun.can_hit(gun.aim_point):
+		var gun := _series_guns[index]
+		if gun.aligned():
 			ready.append(gun)
-	if _targeting_left > 0.0 and (ready.is_empty() or ready.size() < assigned_count):
-		return
+		elif _targeting_left > 0.0:
+			return
 	if ready.is_empty():
 		_finish()
 		return
 	_burst(ready)
+
+func _aligned() -> bool:
+	for index in range(_series_guns.size()):
+		var gun := _series_guns[index]
+		if is_instance_valid(gun) and is_instance_valid(_assigned[index]) and not gun.aligned():
+			return false
+	return true
 
 func _burst(ready: Array[AsterDreadnought]) -> void:
 	last_burst.clear()
@@ -140,7 +151,7 @@ func _finish() -> void:
 	_warehouse.release_barrage()
 	_clear_assignments()
 	if not last_burst.is_empty():
-		cooldown = _balance.barrage_cooldown
+		cooldown = _tuning.stat(Support.RELOAD)
 		_replan = 0.0
 
 func _clear_assignments() -> void:
@@ -184,75 +195,106 @@ func _assign(enemies: Array[AsterBug]) -> void:
 			if is_instance_valid(gun):
 				gun.aim_point = Vector3.INF
 		return
+	var contacts := positions.duplicate()
+	var heavies := PackedVector3Array()
 	for index in range(positions.size()):
 		var enemy := candidates[index]
 		var point := positions[index]
 		var lead := minf(1.12, point.z / AsterBallistics.TURRET_SPEED)
 		var predicted := point + enemy.velocity * lead
-		var ground_offset := point.y - AsterTerrain.surface_height(point.x, point.z)
-		predicted.y = AsterTerrain.surface_height(predicted.x, predicted.z) + clampf(ground_offset, 0.40, 1.8)
+		var ground := AsterTerrain.surface_height(point.x, point.z)
+		var destination := ground if predicted.x == point.x and predicted.z == point.z else AsterTerrain.surface_height(predicted.x, predicted.z)
+		predicted.y = destination + clampf(point.y - ground, 0.40, 1.8)
 		positions[index] = predicted
-	var radius_squared := radius * radius
-	var densities := PackedInt32Array()
-	densities.resize(positions.size())
-	densities.fill(1)
-	for index in range(positions.size()):
-		var point := positions[index]
-		for neighbor in range(index + 1, positions.size()):
-			if point.distance_squared_to(positions[neighbor]) < radius_squared:
-				densities[index] += 1
-				densities[neighbor] += 1
+		if enemy.is_heavy():
+			heavies.append(predicted)
+	var densities := AsterAssault.cluster_sizes(positions, radius * radius)
 	var claimed := PackedVector3Array()
 	for index in range(_series_guns.size()):
 		var gun := _series_guns[index]
 		if not is_instance_valid(gun):
 			_assigned[index] = null
 			continue
-		var best := _choose_position(gun, candidates, positions, densities, claimed, radius)
+		var best := _choose_position(gun, candidates, contacts, positions, densities, heavies, claimed, radius)
 		_assigned[index] = candidates[best] if best >= 0 else null
 		gun.aim_point = positions[best] if best >= 0 else Vector3.INF
 		if best >= 0:
 			claimed.append(positions[best])
 
-func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], positions: PackedVector3Array,
-		densities: PackedInt32Array, claimed: PackedVector3Array, radius: float) -> int:
+func _priority(target: AsterBug, total: int, heavy: int) -> Priority:
+	if target.kind == AsterBug.Kind.SUPER_TANK:
+		return Priority.SUPER_TANK
+	if total >= _balance.barrage_group_minimum:
+		return Priority.HEAVY_GROUP if heavy >= _balance.barrage_heavy_minimum else Priority.GROUP
+	return Priority.HEAVY if target.is_heavy() else Priority.NONE
+
+func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], contacts: PackedVector3Array,
+		positions: PackedVector3Array, densities: PackedInt32Array, heavies: PackedVector3Array,
+		claimed: PackedVector3Array, radius: float) -> int:
 	var best := -1
-	var best_priority := -Vector3.INF
+	var best_priority := -Vector4.INF
 	var spread := radius * 1.7
 	var inner := radius * 0.40
+	var radius_squared := radius * radius
+	var ordered: Array[Vector4] = []
 	for index in range(positions.size()):
 		var target := candidates[index]
 		var point := positions[index]
-		# Compare density, then body armour, then proximity. Even an overlapping
-		# concentration outranks an isolated target for the second gun.
-		var priority := Vector3(0, target.body_armor(), -point.distance_squared_to(gun.global_position))
-		if densities[index] >= _balance.barrage_group_minimum:
-			priority.x = densities[index]
-			for previous in claimed:
-				priority.x -= 5.0 * (1.0 - smoothstep(inner, spread, point.distance_to(previous)))
-			priority.x = maxf(1.0, priority.x)
-		if priority <= best_priority or not gun.in_detection_range(target.hit_point()) or not gun.can_hit(point):
+		var total := densities[index]
+		var heavy := 0
+		if total >= _balance.barrage_group_minimum and heavies.size() >= _balance.barrage_heavy_minimum:
+			for contact in heavies:
+				if point.distance_squared_to(contact) < radius_squared:
+					heavy += 1
+					if heavy == _balance.barrage_heavy_minimum:
+						break
+		var category := _priority(target, total, heavy)
+		if category == Priority.NONE:
 			continue
-		if priority.x > 0.0 and not _group_still_dense(point, candidates, radius * radius):
-			priority.x = 0.0
-		if priority > best_priority:
-			best_priority = priority
+		var overlap := 0.0
+		for previous in claimed:
+			overlap += _balance.barrage_overlap_penalty * (1.0 - smoothstep(inner, spread, point.distance_to(previous)))
+		# A lone heavy keeps the original armour tie-break even next to one light escort.
+		var density := total if category != Priority.HEAVY else 1
+		ordered.append(Vector4(-category, overlap - density, contacts[index].distance_squared_to(gun.global_position), index))
+	ordered.sort()
+	for candidate in ordered:
+		if -candidate.x < best_priority.x or (-candidate.x == best_priority.x and -candidate.y < best_priority.y):
+			break
+		var index := int(candidate.w)
+		var target := candidates[index]
+		var score := Vector4(-candidate.x, -candidate.y, target.body_armor(), -candidate.z)
+		if score <= best_priority or not gun.in_detection_range(contacts[index]) or not gun.can_hit(positions[index]):
+			continue
+		# Density is an upper bound until screened or diverging neighbours
+		# are removed. Only cast rays for a candidate that can still win.
+		if densities[index] >= _balance.barrage_group_minimum:
+			var group := _visible_group(index, candidates, contacts, positions, radius_squared)
+			var category := _priority(target, group.x, group.y)
+			if category == Priority.NONE:
+				continue
+			score.x = category
+			score.y -= densities[index] - (group.x if category != Priority.HEAVY else 1)
+		if score > best_priority:
+			best_priority = score
 			best = index
 	return best
 
-func _group_still_dense(point: Vector3, enemies: Array[AsterBug], radius_squared: float) -> bool:
+func _visible_group(index: int, candidates: Array[AsterBug], contacts: PackedVector3Array,
+		positions: PackedVector3Array, radius_squared: float) -> Vector2i:
 	var world: World3D = _game.get_world_3d()
+	var point := positions[index]
 	var origin := point + Vector3.UP * 0.08
-	var count := 0
-	for enemy in enemies:
-		var contact := enemy.hit_point()
-		if point.distance_squared_to(contact) >= radius_squared or not AsterArt.ray(world, origin, contact, AsterArt.SOLID).is_empty():
+	var counts := Vector2i(1, int(candidates[index].is_heavy()))
+	for neighbor in range(positions.size()):
+		if neighbor == index or point.distance_squared_to(positions[neighbor]) >= radius_squared \
+				or contacts[index].distance_squared_to(contacts[neighbor]) >= radius_squared:
 			continue
-		count += 1
-		if count >= _balance.barrage_group_minimum:
-			return true
-	return false
+		if AsterArt.ray(world, origin, positions[neighbor], AsterArt.SOLID).is_empty():
+			counts.x += 1
+			counts.y += int(candidates[neighbor].is_heavy())
+	return counts
 
 static func _ground_target(enemy: AsterBug) -> bool:
-	return is_instance_valid(enemy) and enemy.hp > 0.0 and enemy.is_ground_target() \
+	return is_instance_valid(enemy) and enemy.is_rocket_target() \
 		and enemy.hit_point().z > AsterTerrain.FRONT_APPROACH_Z + 7.0

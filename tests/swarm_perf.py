@@ -18,7 +18,7 @@ from pathlib import Path
 
 SIZE = "(3440, 1440)"
 NATIVE = dict(aa=6, upscale=0, internal=SIZE, viewport=SIZE)
-ALL = [10, 3, 4, 4]
+ALL = [10, 4, 4, 4]
 START = {"legacy": [2, 0, 1, 0], "default": [6, 0, 1, 0], "garrison": ALL}
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT/"dist/Outpost Aster.app/Contents/MacOS/Форпост Астер"
@@ -240,7 +240,7 @@ def read_run(path, meta):
     require(len(mounts) == sum(setup["mounts"]) + setup["t5"], "mount count")
     require(min(mounts.values()) >= 0 and sum(mounts.values()) > 0, "no firing or counter reset")
     if not natural:
-        require(min(mounts.values()) > 0 and sum(record["shots"]) == sum(mounts.values()), f"not all 23 firing {mounts}")
+        require(min(mounts.values()) > 0 and sum(record["shots"]) == sum(mounts.values()), f"not all 24 firing {mounts}")
     n = len(ms)
     sec = record["seconds"]
     require(n == record["frames"] == len(ticks) and abs(sum(ms)-1000*sec) < .1, "frame accounting")

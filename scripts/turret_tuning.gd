@@ -5,7 +5,7 @@ enum Type { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT }
 enum Path { RATE, RANGE, CAPACITY, STABILITY, SPECIAL_AMMO }
 enum StingerPath { PENETRATION, RANGE, CAPACITY }
 enum BulbaPath { SALVO_PAUSE, RANGE, CAPACITY, BLAST_RADIUS, SPECIAL_AMMO, SALVO_SIZE }
-enum SupportPath { SALVOS, RANGE, BLAST_RADIUS }
+enum SupportPath { SALVOS, RANGE, BLAST_RADIUS, RELOAD }
 enum Payload { STANDARD, INCENDIARY, PIERCING, FRAGMENTATION, CLUSTER }
 
 const TITLES := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут"]
@@ -74,6 +74,8 @@ func stat(path: int, preview_level: int = -1) -> float:
 	var level := upgrade_level(path) if preview_level < 0 else preview_level
 	var gain := _balance.tuning_gain(level)
 	if type == Type.DREADNOUGHT:
+		if path == SupportPath.RELOAD:
+			return _balance.barrage_reload[level]
 		var profile := _balance.dreadnought_stats[path]
 		if path == SupportPath.SALVOS:
 			return profile.x + level * profile.y / MAX_LEVEL

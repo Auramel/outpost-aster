@@ -50,7 +50,7 @@ def read(path):
     end, = data["end"]
     samples, units, weather = data["sample"], data["unit"], data["weather"]
     ground, air = setup["cap"]
-    mounts = [10, 3, 4, 4] if setup["garrison"] else [2 if setup["legacy_start"] else 6, 0, 1, 0]
+    mounts = [10, 4, 4, 4] if setup["garrison"] else [2 if setup["legacy_start"] else 6, 0, 1, 0]
     if (not setup["swarm"] or setup["hz"] != HZ or setup["stride"] != 15
             or setup["mounts"] != mounts or setup["t5"] != 2 * setup["garrison"]
             or ground != setup["requested"] or ground < 80 or air != 40):

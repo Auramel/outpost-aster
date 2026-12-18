@@ -26,6 +26,7 @@ const ROUTE_BRANCHES: Array[Vector2] = [
 const GROUND_SCREEN_OFFSETS: Array[Vector3] = [
 	Vector3.ZERO, Vector3(-0.66, 1.16, 0), Vector3(0.66, 1.16, 0), Vector3(0, 1.16, -0.78),
 ]
+var horde := preload("res://scripts/horde.gd").new()
 var elapsed := 0.0
 var enemies: Array[AsterBug] = []
 var _thermal_material: ShaderMaterial
@@ -44,6 +45,7 @@ var _grid_timer := 0.0
 var _cells: Dictionary[Vector2i, Array] = {}
 var _neighborhoods: Dictionary[Vector2i, Array] = {}
 var _airborne: Array[AsterFlyingBug] = []
+var _grid_has_tank := false
 var _cluster_frame := -1
 var _cluster_radius_squared := 0.0
 var _ground_clusters: Dictionary[AsterBug, int] = {}
@@ -67,6 +69,7 @@ var _super_tank_routes_ready := false
 func setup(game: Node) -> void:
 	_game = game
 	_balance = game.balance
+	horde.setup(self)
 	_entry_query.shape = _entry_box
 	_entry_query.collision_mask = AsterArt.SPAWN_SCREEN
 	# Offset independent reads to avoid a single burst of texture uploads.
@@ -88,11 +91,17 @@ func setup(game: Node) -> void:
 func _exit_tree() -> void:
 	AsterFaunaModels.finish_requests()
 
-func ground_cap() -> int:
+func _regular_ground_cap() -> int:
 	return clampi(_balance.active_limit, 1, AsterBalance.MAX_GROUND_CAP)
 
+func _regular_flyer_cap() -> int:
+	return mini(40, floori(_regular_ground_cap() * 0.5))
+
+func ground_cap() -> int:
+	return horde.ground_cap if horde.active else _regular_ground_cap()
+
 func flyer_cap() -> int:
-	return mini(40, floori(ground_cap() * 0.5))
+	return horde.flyer_cap if horde.active else _regular_flyer_cap()
 
 func active_cap() -> int:
 	return ground_cap() + flyer_cap()
@@ -125,6 +134,7 @@ func _physics_process(delta: float) -> void:
 	if _grid_timer <= 0.0:
 		_grid_timer = 0.085
 		_rebuild_grid()
+	horde.tick()
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = spawn_interval() if _spawn_wave(true) else 0.23
@@ -150,9 +160,10 @@ func _ground_interval() -> float:
 func _spawn_wave(flying: bool) -> bool:
 	if flying and _game.daylight.storm_active():
 		return false
-	var cap := flyer_cap() if flying else ground_cap()
+	# The regular director never refills the horde's temporary quota.
+	var cap := _regular_flyer_cap() if flying else _regular_ground_cap()
 	var count := flyer_count if flying else enemies.size() - flyer_count
-	var slots := target_population(cap, flying) - count
+	var slots := roundi(target_population(cap, flying) * horde.reinforcement_factor(flying)) - count
 	if slots <= 0:
 		return false
 	if flying:
@@ -195,14 +206,16 @@ func _spawn_ground(count: int) -> bool:
 		if bug != null:
 			bug.set_entry_path(path.slice(1), _cave_throat_points(path))
 			if kind == AsterBug.Kind.GROUND or kind == AsterBug.Kind.SHOOTER:
-				var profile := profiles[index]
 				var target := _approach.y + (elapsed - _rush_start) * 0.82 + _rng.randf_range(-0.32, 0.32)
-				var needed := (target - elapsed) * _balance.ground_speed
-				var fraction := clampf((profile.z - needed) / maxf(0.001, profile.z - profile.w), 0.0, 1.0)
-				bug.march_scale = lerpf(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST, fraction)
+				set_march_rate(bug, profiles[index], target)
 			_rush_members += 1
 			spawned = true
 	return spawned
+
+func set_march_rate(bug: AsterBug, profile: Vector4, target: float) -> void:
+	var needed := (target - elapsed) * _balance.ground_speed
+	var fraction := clampf((profile.z - needed) / maxf(0.001, profile.z - profile.w), 0.0, 1.0)
+	bug.march_scale = lerpf(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST, fraction)
 
 func _cave_throat_points(path: PackedVector3Array) -> int:
 	var open_valley := path[0].z - AsterRedCanyon.CAVE_THROAT_DEPTH
@@ -268,7 +281,7 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 	var flying := kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER]
 	var count := flyer_count if flying else enemies.size() - flyer_count
 	var cap := flyer_cap() if flying else ground_cap()
-	if count >= cap or (flying and _game.daylight.storm_active()):
+	if count >= cap or enemies.size() >= active_cap() or (flying and _game.daylight.storm_active()):
 		return null
 	var bug: AsterBug
 	match kind:
@@ -549,6 +562,29 @@ func _entry_floor(world: World3D, point: Vector3, direction: Vector3) -> Vector3
 func _cell(point: Vector3) -> Vector2i:
 	return Vector2i(floori(point.x / CELL_SIZE), floori(point.z / CELL_SIZE))
 
+# Spatial sweep for both artillery families. The order of the caller's
+# candidates stays intact so equal scores still favour the first live bug.
+static func cluster_sizes(positions: PackedVector3Array, radius_squared: float) -> PackedInt32Array:
+	var counts := PackedInt32Array()
+	counts.resize(positions.size())
+	counts.fill(1)
+	var by_x: Array[Vector2] = []
+	for index in range(positions.size()):
+		by_x.append(Vector2(positions[index].x, index))
+	by_x.sort()
+	var radius := sqrt(radius_squared)
+	for left in range(by_x.size()):
+		var index := int(by_x[left].y)
+		var point := positions[index]
+		for right in range(left + 1, by_x.size()):
+			if by_x[right].x - point.x >= radius:
+				break
+			var neighbor := int(by_x[right].y)
+			if point.distance_squared_to(positions[neighbor]) < radius_squared:
+				counts[index] += 1
+				counts[neighbor] += 1
+	return counts
+
 func ground_clusters(candidates: Array, radius_squared: float) -> Dictionary[AsterBug, int]:
 	var live_roster := is_same(candidates, enemies)
 	var frame := Engine.get_physics_frames()
@@ -556,18 +592,11 @@ func ground_clusters(candidates: Array, radius_squared: float) -> Dictionary[Ast
 		return _ground_clusters
 	var ground: Array[AsterBug] = []
 	var positions := PackedVector3Array()
-	var counts := PackedInt32Array()
 	for bug: AsterBug in candidates:
-		if is_instance_valid(bug) and bug.hp > 0.0 and not bug.is_airborne():
+		if is_instance_valid(bug) and bug.is_rocket_target():
 			ground.append(bug)
 			positions.append(bug.global_position)
-			counts.append(1)
-	for index in range(ground.size()):
-		var point := positions[index]
-		for neighbor in range(index + 1, ground.size()):
-			if point.distance_squared_to(positions[neighbor]) < radius_squared:
-				counts[index] += 1
-				counts[neighbor] += 1
+	var counts := cluster_sizes(positions, radius_squared)
 	var result: Dictionary[AsterBug, int] = {}
 	for index in range(ground.size()):
 		result[ground[index]] = counts[index]
@@ -581,9 +610,12 @@ func _rebuild_grid() -> void:
 	_cells.clear()
 	_neighborhoods.clear()
 	_airborne.clear()
+	_grid_has_tank = false
 	var flight_positions := PackedVector3Array()
 	for bug in enemies:
 		var at := bug.global_position
+		if not _grid_has_tank and bug.is_tank():
+			_grid_has_tank = true
 		if bug is AsterFlyingBug and bug.is_airborne() and bug.state not in [&"launch", &"falling"]:
 			bug.air_drift = Vector3.ZERO
 			_airborne.append(bug)
@@ -638,21 +670,22 @@ func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 	var lateral := Vector3(-direction.z, 0, direction.x)
 	var steer := 0.0
 	var brake := 0.0
+	# Most horde cells contain only light actors. Reject distant pairs
+	# before dispatching any neighbour methods, preserving traversal order.
 	var tank := bug.is_tank()
-	for entry in nearby:
-		if entry == bug or not is_instance_valid(entry):
-			continue
-		var other: AsterBug = entry
-		if other.hp <= 0.0:
+	var has_tanks := tank or _grid_has_tank
+	var limit := TANK_SPACING * TANK_SPACING if has_tanks else SPACING * SPACING
+	for other: AsterBug in nearby:
+		if other == bug or not is_instance_valid(other) or other.hp <= 0.0:
 			continue
 		var offset := other.global_position - at
 		if absf(offset.y) > 0.8:
 			continue
 		offset.y = 0.0
 		var distance_sq := offset.length_squared()
-		if distance_sq >= TANK_SPACING * TANK_SPACING:
+		if distance_sq >= limit:
 			continue
-		var clearance := TANK_SPACING if tank or other.is_tank() else SPACING
+		var clearance := TANK_SPACING if tank or (has_tanks and other.is_tank()) else SPACING
 		if distance_sq >= clearance * clearance:
 			continue
 		var distance := sqrt(distance_sq)
@@ -669,6 +702,9 @@ func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 func _is_screened(world: World3D, eye: Vector3, point: Vector3, offsets: Array[Vector3] = GROUND_SCREEN_OFFSETS) -> bool:
 	if not _game.player.alive:
 		return true
+	return screened_from_camera(world, eye, point, offsets)
+
+func screened_from_camera(world: World3D, eye: Vector3, point: Vector3, offsets: Array[Vector3] = GROUND_SCREEN_OFFSETS) -> bool:
 	if eye.distance_squared_to(point) < MIN_SPAWN_DISTANCE * MIN_SPAWN_DISTANCE:
 		return false
 	var windows: Array[RID] = _game.command_lift.window_bodies

@@ -67,24 +67,24 @@ func _check_base_lighting(scene: AsterOutpost) -> void:
 		"lunar fill follows the same curve on approach and retreat in " + scene.name)
 	var deck := scene.get_node("AuthoredNightPracticals").find_children("DeckFill*", "OmniLight3D", true, false)
 	var covered := not deck.is_empty()
-	for point: Vector3 in [Vector3(0, 7, 0), Vector3(11, 12, -4), Vector3(-22, 7, 5), Vector3(21, 5, 11),
+	for point: Vector3 in [Vector3(0, 7, 0), Vector3(15.36, 8.3, -4.7), Vector3(-22, 7, 5), Vector3(21, 5, 11),
 			Vector3(-16, 2.5, 18), Vector3(31, 16, -3), Vector3(8, 17, -24)]:
 		var lit := false
 		for fill: OmniLight3D in deck:
 			if fill in cycle._fixtures and fill.visible and fill.light_energy > 0.0 and fill.global_position.distance_to(point) < fill.omni_range * .85:
 				lit = true
 		covered = covered and lit
-	_expect(covered, "local fill reaches the court, stairs, both walls and service decks in " + scene.name)
+	_expect(covered, "local fill reaches the court, lift, both walls and service decks in " + scene.name)
 	var confined := true
 	for fill: OmniLight3D in deck:
 		confined = confined and not fill.shadow_enabled and fill.global_position.z + fill.omni_range < 30.0
 	_expect(confined, "base fill ends before the canyon approaches in " + scene.name)
 	var lamps := base.find_children("*", "OmniLight3D", true, false)
-	_expect(lamps.size() == 23 and base.find_children("ClinicLight_*", "OmniLight3D", true, false).size() == 4
+	_expect(lamps.size() == 18 and base.find_children("ClinicLight_*", "OmniLight3D", true, false).size() == 4
 		and base.find_children("OpsRoom_*", "OmniLight3D", true, false).size() == 10
-		and base.find_children("RouteLamp_*", "OmniLight3D", true, false).size() == 5
+		and base.find_children("RouteLamp_*", "OmniLight3D", true, false).is_empty()
 		and base.find_children("R5Depot_Light_*", "OmniLight3D", true, false).size() == 4,
-		"clinic, bridge, stair and depot lights appear once in " + scene.name)
+		"clinic, bridge and depot lights appear once, removed stair lights are absent in " + scene.name)
 	scene.daylight.set_clock(75.0)
 	var energy := {}
 	for lamp: OmniLight3D in lamps:

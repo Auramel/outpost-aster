@@ -138,6 +138,14 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float,
 	rocket.trail_left = 0.0
 	return velocity
 
+func rocket_impacts() -> PackedVector3Array:
+	var impacts := PackedVector3Array()
+	for bullet in _rounds:
+		if bullet.velocity != Vector3.ZERO:
+			var time := bullet.remaining
+			impacts.append(bullet.position + bullet.velocity * time - Vector3.UP * (0.5 * ROCKET_GRAVITY * time * time))
+	return impacts
+
 func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: float, heavy: bool, blast_radius: float, penetration: float) -> Round:
 	var bullet: Round
 	if _rounds.size() == MAX_ROUNDS:

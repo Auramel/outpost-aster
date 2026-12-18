@@ -14,6 +14,12 @@ var args := OS.get_cmdline_user_args()
 var key := int(args[args.find("--seed")+1]) if "--seed" in args else 723
 var approach := float(args[args.find("--approach")+1]) if "--approach" in args else APPROACH
 var swarm := "--swarm" in args
+var horde_limit := int(args[args.find("--horde")+1]) if "--horde" in args else 0
+var contact := float(args[args.find("--contact")+1]) if "--contact" in args else 150.
+var orbital := "--orbital" in args
+var strike_count := 0
+var impact_time := 0.0
+var strike_reward := Vector2i.ZERO
 var failed := false
 
 var focus_losses := 0
@@ -45,14 +51,18 @@ func _run() -> void:
 	# Same initial state and random streams as siege_probe.gd.
 	seed(key)
 	game = GAME.instantiate()
-	if legacy or garrison or "--ground-limit" in args:
+	if legacy or garrison or "--ground-limit" in args or horde_limit or "--clear" in args:
 		game.balance = game.balance.duplicate()
+		if horde_limit:
+			game.balance.horde_limit = horde_limit
+		if "--clear" in args:
+			game.balance.first_storm_delay = Vector2(10000,10000)
 		if "--ground-limit" in args:
 			game.balance.active_limit = requested
 		if legacy:
 			game.balance.initial_turrets = PackedInt32Array([2])
 		elif garrison:
-			game.balance.initial_turrets = PackedInt32Array([10,3,4,4])
+			game.balance.initial_turrets = PackedInt32Array([10,4,4,4])
 	root.add_child(game)
 	# Isolate the observer from keyboard and mouse events in this test process.
 	# Keep player physics, weapons, damage, HUD and focus notifications live.
@@ -66,7 +76,15 @@ func _run() -> void:
 				site.begin()
 				site.repair(game.balance.construction_work[site.type])
 	current_scene = game
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	assault = game.assault
+	if "horde" in assault:
+		assault.get("horde").schedule(contact if horde_limit else INF, key)
+	if "--isolated" in args:
+		assault._ground_timer = INF
+		assault._timer = INF
+	if orbital:
+		assault.bug_defeated.connect(_credit_strike)
 	seed(key)
 	assault._rng.seed = key
 	assault._flyer_rng.seed = key+1
@@ -79,7 +97,7 @@ func _run() -> void:
 	var delay: Vector2 = game.balance.first_storm_delay
 	game.daylight._storm_wait = game.daylight._weather_rng.randf_range(delay.x,delay.y)
 	game.daylight._clear_duration = game.daylight._storm_wait
-	game.daylight.set_clock(0.,true)
+	game.daylight.set_clock(75. - contact if "--clear" in args else 0.,true)
 	game.player.global_position = Vector3(-14.59697,2.4,17.30684)
 	game.player.rotation.y = PI+.028
 	game.player.eye.rotation.x = .015
@@ -91,12 +109,12 @@ func _run() -> void:
 	var mounts := [0,0,0,0]
 	for turret: AsterTurret in game.turrets:
 		mounts[turret.tuning.type] += 1
-	var expected := [10,3,4,4] if garrison else ([2,0,1,0] if legacy else [6,0,1,0])
+	var expected := [10,4,4,4] if garrison else ([2,0,1,0] if legacy else [6,0,1,0])
 	print("SIEGE TIMING setup ",JSON.stringify({"size":root.get_texture().get_size(),
 		"buffers":game.daylight.render_sample.last,"screen":AsterDisplay.screen_pixels(AsterDisplay.screen_id(root)),
 		"mode":root.mode,"window":root.size,"arch":Engine.get_architecture_name(),"seed":key,"mounts":mounts,
 		"cap":[assault.ground_cap(),assault.flyer_cap()],"t5":game.dreadnoughts.size(),
-		"approach":approach,"version":Engine.get_version_info().string,"quality":AsterSettings.graphics_quality,
+		"approach":approach,"horde":horde_limit,"contact":contact,"version":Engine.get_version_info().string,"quality":AsterSettings.graphics_quality,
 		"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),
 		"renderer":RenderingServer.get_current_rendering_method(),"time_scale":Engine.time_scale,"hz":Engine.physics_ticks_per_second,
 		"audio":AudioServer.call("get_driver_name") if AudioServer.has_method("get_driver_name") else "",
@@ -111,14 +129,30 @@ func _run() -> void:
 		return
 	await RenderingServer.frame_post_draw
 	paused = false
-	await _window("release",8.)
+	if "--isolated" not in args:
+		await _window("release",8.)
 	await _advance()
 	await _window("approach",approach+16.)
+	if orbital:
+		print("SIEGE STRIKE ",JSON.stringify({"at":impact_time,"count":strike_count,"bo":strike_reward.x,
+			"ko":strike_reward.y,"cost":game.balance.orbital_price,"radius":game.balance.orbital_radius}))
+		if not strike_count:
+			failed = true
 	game.queue_free()
 	for frame in 6:
 		await process_frame
 		OS.delay_msec(20)
 	quit(int(failed))
+
+func _credit_strike(_point: Vector3, kind: AsterBug.Kind, source: Node3D) -> void:
+	if source != game.orbital:
+		return
+	# This observer uses base rewards and the actual match-wide counter.
+	impact_time = assault.elapsed
+	strike_count += 1
+	strike_reward += game.balance.kill_reward(kind)
+	if game.kills % game.balance.kill_bonus_interval == 0:
+		strike_reward += Vector2i(game.balance.kill_bonus_combat_points, game.balance.kill_bonus_command_points)
 
 func _advance() -> void:
 	var start := assault.elapsed
@@ -167,6 +201,10 @@ func _sample() -> Dictionary:
 	return {"at":Time.get_ticks_msec(),"clock":assault.elapsed,"active":assault.enemies.size(),"near":near,
 		"units":units,"drones":drones,"engineers":workers,"storm":game.daylight.storm_strength,
 		"eye":str(game.player.eye.global_position),"look":str(-game.player.eye.global_basis.z),"fov":game.player.eye.fov,
+		"kills":game.kills,"bo":game.combat_points,"ko":game.command_points,
+		"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,
+		"cpu_ms":RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()),
+		"gpu_ms":RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()),
 		"renderer_mib":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576.}
 
 func _window(label: String, until: float) -> void:
@@ -184,6 +222,7 @@ func _window(label: String, until: float) -> void:
 	var burst_ms := 0.
 	var slowest_at := 0.
 	var slowest := 0.
+	var order := orbital and label == "approach"
 	var previous := assault.enemies.size()-assault.flyer_count
 	var installed := _mount_totals() if swarm else {}
 	var samples := [_sample()] if swarm else []
@@ -193,6 +232,15 @@ func _window(label: String, until: float) -> void:
 	while assault.elapsed < until and not game.lost:
 		await RenderingServer.frame_post_draw
 		var now := Time.get_ticks_usec()
+		if order and assault.elapsed >= approach + 5.0:
+			# Model purchase from the map without moving the observer's camera.
+			game.combat_points += game.balance.orbital_price
+			game.tuning_open = true
+			game.terminal_page = AsterTuningPanel.Page.MAP
+			if not game.purchase_orbital(Vector2(0,60)):
+				printerr("FAIL orbital order")
+				failed = true
+			order = false
 		var current := Engine.get_physics_frames()
 		var ms := (now-last)*.001
 		var ground := assault.enemies.size()-assault.flyer_count

@@ -1,18 +1,18 @@
 extends SceneTree
 
-# Normal match by default. Separate --garrison fixture installs all 21 mounts and both T-5s.
+# Normal match by default. Separate --garrison fixture installs all 22 mounts and both T-5s.
 # No upgrades, warmup, manual actions, enemy overrides or pre-filled mobs in either case.
 # Run with --fixed-fps 60 --script ... -- --automated --seed 723 --seconds 300
 const GAME := preload("res://scenes/outpost.tscn")
 const SIZE := Vector2i(3440,1440)
-const EYE := Vector3(-14.59697,3.978513,17.30684)
 const SHOTS := [165,170,175,180,185,190,195,200,210,220,240]
-const GARRISON := [10,3,4,4]
+const GARRISON := [10,4,4,4]
 const HZ := 60
 const STRIDE := 15
 
 var game: Node
 var assault: AsterAssault
+var eye := Vector3(-14.59697,3.978513,17.30684)
 var view := (Basis(Vector3.UP,PI+.028) * Basis(Vector3.RIGHT,.015)).transposed()
 var units := {}
 var step := 0
@@ -24,6 +24,16 @@ var garrison := "--garrison" in args
 var legacy_start := "--legacy-start" in args
 var swarm := "--swarm" in args
 var terrain: Node
+var horde_limit := int(option("--horde","0"))
+var contact := float(option("--contact","150"))
+var isolated := "--isolated" in args
+var unarmed := "--unarmed" in args
+var released := {}
+var repaired := 0.0
+var previous_health := {}
+var peak := 0
+var peak_mix := []
+var repairs := 0
 
 func option(flag: String, fallback: String) -> String:
 	return args[args.find(flag)+1] if flag in args else fallback
@@ -44,7 +54,7 @@ func _run() -> void:
 				quit(1)
 				return
 			shots.append(int(value))
-	if legacy_start and garrison:
+	if (legacy_start and garrison) or (unarmed and (garrison or legacy_start)) or (horde_limit and not swarm):
 		printerr("Choose --legacy-start or --garrison")
 		quit(1)
 		return
@@ -68,9 +78,15 @@ func _run() -> void:
 	seed(key)
 	game = GAME.instantiate()
 	var ground_limit := int(option("--ground-limit",str(game.balance.active_limit)))
-	if garrison or legacy_start or "--ground-limit" in args:
+	if garrison or legacy_start or unarmed or horde_limit or "--ground-limit" in args or "--clear" in args:
 		game.balance = game.balance.duplicate()
-	if garrison:
+	if "--clear" in args:
+		game.balance.first_storm_delay = Vector2(10000,10000)
+	if horde_limit:
+		game.balance.horde_limit = horde_limit
+	if unarmed:
+		game.balance.initial_turrets = PackedInt32Array([0,0,0,0])
+	elif garrison:
 		game.balance.initial_turrets = PackedInt32Array(GARRISON)
 	elif legacy_start:
 		game.balance.initial_turrets = PackedInt32Array([2])
@@ -90,6 +106,13 @@ func _run() -> void:
 				site.repair(game.balance.construction_work[site.type])
 	current_scene = game
 	assault = game.assault
+	if "horde" in assault:
+		assault.get("horde").schedule(contact if horde_limit else INF, key)
+		if horde_limit:
+			assault.get("horde").released.connect(func(bug: AsterBug) -> void: released[bug.get_instance_id()] = true)
+	if isolated:
+		assault._timer = INF
+		assault._ground_timer = INF
 	terrain = game.get_node("RedCanyon")
 	seed(key)
 	assault._rng.seed = key
@@ -103,10 +126,16 @@ func _run() -> void:
 	var delay: Vector2 = game.balance.first_storm_delay
 	game.daylight._storm_wait = game.daylight._weather_rng.randf_range(delay.x,delay.y)
 	game.daylight._clear_duration = game.daylight._storm_wait
-	game.daylight.set_clock(0.,true)
+	game.daylight.set_clock(75. - contact if "--clear" in args else 0.,true)
 	game.player.global_position = Vector3(-14.59697,2.4,17.30684)
 	game.player.rotation.y = PI+.028
 	game.player.eye.rotation.x = .015
+	if "--over-gate" in args:
+		game.player.global_position = Vector3(0,9.68,13.18)
+		game.player.rotation.y = PI
+		game.player.eye.rotation.x = -.24
+		eye = Vector3(0,9.617962+AsterPlayer.STAND_EYE,13.18)
+		view = (Basis(Vector3.UP,PI) * Basis(Vector3.RIGHT,-.24)).transposed()
 	for wall: AsterStructure in game.walls:
 		wall.destroyed.connect(func(_wall: AsterStructure) -> void: breaches += 1)
 	var mounts := [0,0,0,0]
@@ -116,6 +145,8 @@ func _run() -> void:
 		"garrison":garrison,"legacy_start":legacy_start,"swarm":swarm,"requested":ground_limit,
 		"cap":[assault.ground_cap(),assault.flyer_cap()],"fov":game.player.eye.fov,"capture":directory,"hz":HZ,"stride":STRIDE}))
 	var expected := GARRISON if garrison else [2 if legacy_start else 6,0,1,0]
+	if unarmed:
+		expected = [0,0,0,0]
 	if mounts != expected or game.dreadnoughts.size() != (2 if garrison else 0) \
 			or ground_limit < 80 or assault.ground_cap() != ground_limit or assault.flyer_cap() != 40:
 		printerr("Requested siege configuration not applied")
@@ -123,7 +154,20 @@ func _run() -> void:
 		return
 	while true:
 		await physics_frame
-		if assault.enemies.size()-assault.flyer_count > ground_limit or assault.flyer_count > 40:
+		if assault.enemies.size() > peak:
+			peak = assault.enemies.size()
+			peak_mix = [0,0,0,0,0,0,0,0,0]
+			for bug in assault.enemies:
+				peak_mix[bug.kind] += 1
+		if swarm:
+			for section: AsterStructure in game.walls:
+				var gain: float = section.hp - previous_health.get(section,section.hp)
+				if gain > 0.0:
+					repaired += gain
+				previous_health[section] = section.hp
+			for robot: AsterEngineer in game.engineering.robots:
+				repairs += int(robot.working)
+		if (horde_limit > 0 and peak > horde_limit) or (horde_limit == 0 and (assault.enemies.size()-assault.flyer_count > ground_limit or assault.flyer_count > 40)):
 			printerr("Population exceeded quota at tick ",step)
 			quit(1)
 			return
@@ -146,7 +190,7 @@ func _run() -> void:
 			# live camera before advancing physics. Never move the player.
 			var camera: Camera3D = game.player.eye
 			var saved := camera.transform
-			camera.global_transform = Transform3D(view.transposed(), EYE)
+			camera.global_transform = Transform3D(view.transposed(), eye)
 			RenderingServer.force_draw()
 			var frame := root.get_texture().get_image()
 			var path := directory.path_join("%d-%03d.png" % [key,step/HZ])
@@ -169,7 +213,8 @@ func _run() -> void:
 		entry.erase("hp")
 		print("SIEGE unit ",JSON.stringify(entry))
 	print("SIEGE end ",JSON.stringify({"step":step,"clock":assault.elapsed,"lost":game.lost,
-		"reason":game.loss_reason,"first_shot":first_shot,"units":units.size()}))
+		"reason":game.loss_reason,"first_shot":first_shot,"units":units.size(),"peak":peak,"mix":peak_mix,
+		"horde":released.size(),"wall_repair":repaired,"work_seconds":float(repairs)/HZ}))
 	game.queue_free()
 	# Let the audio mixer release active voices even in an accelerated run.
 	for _frame in 6:
@@ -201,6 +246,8 @@ func _track(bug: AsterBug, onset: bool) -> void:
 			entry.number = units.size()
 			entry.z0 = p.z
 			entry.line = -1
+			entry.wall = -1
+			entry.horde = released.has(id)
 			entry.z220 = -1
 		entry.threshold = p.z - AsterRedCanyon.CAVE_THROAT_DEPTH
 		units[id] = entry
@@ -221,6 +268,9 @@ func _track(bug: AsterBug, onset: bool) -> void:
 		entry.mid = step
 		entry.x_mid = p.x
 	if swarm and not entry.air:
+		if entry.wall < 0 and ((bug._attack_contact and bug._attack_target is AsterStructure)
+				or bug.state in [&"cross",&"ledge"]):
+			entry.wall = step
 		if entry.z220 < 0 and p.z <= 220.:
 			entry.z220 = step
 			entry.x220 = p.x
@@ -257,14 +307,14 @@ func _visible(target: Vector3) -> bool:
 
 # Match SIEGE_02. Distinguish framing, fog range and blockers at the hit point.
 func _visibility(target: Vector3) -> int:
-	var local := view * (target - EYE)
+	var local := view * (target - eye)
 	var height := -local.z * tan(deg_to_rad(game.balance.hip_fov * .5))
 	var limit := minf(game.player.eye.far,game.daylight._environment.fog_depth_end)
 	if absf(local.y) > height or absf(local.x) > height * SIZE.aspect():
 		return 1
 	if local.length() > limit:
 		return 2
-	var hit := AsterArt.ray(game.get_world_3d(),EYE,target,AsterArt.SOLID)
+	var hit := AsterArt.ray(game.get_world_3d(),eye,target,AsterArt.SOLID)
 	if hit.is_empty():
 		return 0
 	return 3 if terrain != null and terrain.is_ancestor_of(hit.collider) else 4

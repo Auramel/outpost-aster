@@ -42,7 +42,7 @@ def run(folder, variant, case):
                 f["audio"].lower() in ("coreaudio","core audio") and f["hz"] == 60 and
                 f["time_scale"] == 1 and r["seconds"] >= 16 and r["seed"] == 723, "conditions")
         require(f["ground"] == 125 and f["air"] == 40 and f["units"] == expected_units(125) and
-                len(r["per_mount"]) == 23 and min(r["per_mount"].values()) > 0 and
+                len(r["per_mount"]) == 24 and min(r["per_mount"].values()) > 0 and
                 f["drones"] == 8 and f["engineers"] == 5, "unexpected fixture or missing gun")
         if case == "operator":
             require(r["operator_rounds"] > 70 and min(s["fov"] for s in r["samples"]) < 79, "no ADS or burst")

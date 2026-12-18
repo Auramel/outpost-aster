@@ -69,7 +69,7 @@ func _run() -> void:
 	if stress:
 		game.balance = game.balance.duplicate()
 		game.balance.active_limit = AsterBalance.MAX_GROUND_CAP
-		game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
+		game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
 	root.add_child(game)
 	current_scene = game
 	player = game.player
@@ -104,7 +104,7 @@ func _full_roster() -> void:
 		_spawn(Vector3((index % 20 - 10) * 2.4, .02, 30 + floori(index / 20.0) * 4.0), ground[index % ground.size()])
 	for index in director.flyer_cap():
 		_spawn(Vector3((index % 10 - 5) * 4.0, 15, 25 + floori(index / 10.0) * 4), air[index % air.size()])
-	_check(director.enemies.size() == 180 and game.turrets.size() == 21 and game.dreadnoughts.size() == 2, "full roster and every turret installed")
+	_check(director.enemies.size() == 180 and game.turrets.size() == 22 and game.dreadnoughts.size() == 2, "full roster and every turret installed")
 	var room: AsterCommandRoom = game.command_lift.room
 	await _look(Vector3(16.64, 16.20, 2.4), room.table.global_position)
 	var count := room.plotter.contacts.size()

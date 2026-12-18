@@ -103,7 +103,7 @@ def replace_components(source, name, select):
             "attributes": {semantic: append_attribute(source, changed, schema, semantic)
                            for semantic, (schema, _, changed) in attributes.items()},
             "indices": append_attribute(source, indices, {"componentType": 5125, "type": "SCALAR"}),
-            "material": primitive["material"],
+            **({"material": primitive["material"]} if "material" in primitive else {}),
         }
 
 

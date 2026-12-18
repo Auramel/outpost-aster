@@ -133,3 +133,56 @@ def fit_room(directory: Path):
         writer.document = source.document
         writer.binary = source.binary
         writer.write(path)
+
+
+def lift_passage(x, y, z):
+    # Existing underside at 18.137, top of the landing at 16.198 (16.2045
+    # on the inlaid guide). Carry the recessed strips and posts up with it.
+    if 14.47 < x < 18.81 and -7.82 < z < -.94 and 18.11 < y < 18.17:
+        y += .52
+    return x, y, z
+
+
+def deck_lintel(x, y, z):
+    # Keep both finished openings equal, including the eastern light strip.
+    if 25.06 < x < 25.80 and 2.92 < z < 5.84 and 18.13 < y < 18.19:
+        y += .52
+    return x, y, z
+
+
+def shaft(x, y, z):
+    # Landing floors differ from the main hall slab. Recess the frame's
+    # back into the shaft but leave the leaves and call panel proud of it.
+    if z < -6.62:
+        return x, 18.657 if y > 18 else 7.0044 if y < 7.03 else y, z
+    if y > 18:
+        y += .509
+    elif 9.17 < y < 9.64:
+        y += .22
+    elif y < 8.78 or 16.18 < y < 17.95:
+        upper = y > 16
+        floor = 16.198 if upper else 7.0044
+        if 14.48 < x < 16.24:
+            frame = x < 14.6 or x > 16.1 or z < -6.25
+            bottom = (16.1824 if upper else 7.0096) if frame else (16.1902 if upper else 7.0174)
+            y = floor + max(0., y - bottom) * (2.235 / 1.7576 if frame else 2.025 / 1.5132)
+            z += .162 if z > -6.28 else 0
+        elif 16.25 < x < 16.4:
+            y = floor + 1.00 + y - (16.7128 if upper else 7.54)
+            z += .172 if z > -6.28 else 0
+        elif y < 7.03:
+            y = floor
+    return x, y, z
+
+
+def finish_openings(assets):
+    # Work on the fitted R5 mesh after the original room correction. The
+    # hall roof and T-5 equipment remain in their authored positions.
+    for key in ("r5", "r5_collision"):
+        suffix = "Collision_Shape01" if key.endswith("collision") else ""
+        remap(assets[key], "RearWall" + suffix, lift_passage)
+        remap(assets[key], "BridgeStructure" + suffix, deck_lintel)
+    for key in ("static", "collision"):
+        remap(assets[key], "CommandLiftShell", shaft)
+    remap(assets["static"], "OpsRoom_AccessTrim",
+          lambda x, y, z: (x, y + max(0., y - 16.1825) * .52 / 1.915, z))

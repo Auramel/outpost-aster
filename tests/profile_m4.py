@@ -68,13 +68,13 @@ def read_block(block, summary):
             ok = record["valid"] == "True" and r["focused"] and r["window_mode"] in (3,4) and r["screen"] == size
             ok &= (r["gpu_buffers"] == native and not obj["errors"] and obj["status"] == 0
                    and f"ASTER MIXED {expected}" in load
-                   and any(f"starting_enemies={ground+40} | turrets=21 | artillery=2 | drone_slots=8 | engineer_slots=5" in s for s in load))
+                   and any(f"starting_enemies={ground+40} | turrets=22 | artillery=2 | drone_slots=8 | engineer_slots=5" in s for s in load))
             if "--swarm" in args or ground != 80:
                 fixture = r.get("fixture", {})
                 ok &= (fixture.get("units") == expected and fixture.get("cap") == [ground, 40]
                        and fixture.get("ground") == ground and fixture.get("air") == 40
-                       and fixture.get("mounts") == [10, 3, 4, 4] and fixture.get("t5") == 2
-                       and len(r["per_mount"]) == 23 and min(r["per_mount"].values()) > 0)
+                       and fixture.get("mounts") == [10, 4, 4, 4] and fixture.get("t5") == 2
+                       and len(r["per_mount"]) == 24 and min(r["per_mount"].values()) > 0)
             elapsed = 0
             rows = []
             for ms,ticks in zip(r["frame_ms"], r["tick_counts"]):

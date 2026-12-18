@@ -4,6 +4,7 @@ extends Resource
 const COMMAND_PRICE_CAP := 5000
 const BASE_GROUND_CAP := 80
 const MAX_GROUND_CAP := 140
+const MAX_HORDE_CAP := 500
 const MARCH_SLOW := 1.80
 const MARCH_FAST := 2.06
 
@@ -83,10 +84,12 @@ const MARCH_FAST := 2.06
 @export var stinger_stats: Array[Vector2] = [Vector2(0, 24), Vector2(72, 43), Vector2(64, 96)]
 @export var stinger_spread := 0.00076
 @export var dragonfly_damage: float = 7.0
-@export var dragonfly_stats: Array[Vector2] = [Vector2(12, 12), Vector2(64, 50), Vector2(1350, 2150)]
+@export var dragonfly_stats: Array[Vector2] = [Vector2(12, 36), Vector2(64, 50), Vector2(1350, 2150)]
 @export var bulba_damage: float = 67.0
 @export var bulba_stats: Array[Vector2] = [Vector2(13.75, -4.25), Vector2(83, 64), Vector2(12, 24), Vector2(4.2, 1.2)]
 @export var bulba_stock_salvo := 3
+@export_range(1, 10) var bulba_group_minimum := 1
+@export var bulba_overlap_penalty := 2.0
 @export var bulba_salvo_prices := PackedInt32Array([1000, 2500])
 @export var dreadnought_damage: float = 440.0
 @export var dreadnought_stats: Array[Vector2] = [Vector2(3, 5), Vector2(138, 60), Vector2(5.6, 3.4)]
@@ -128,6 +131,24 @@ const MARCH_FAST := 2.06
 @export var assault_opening_interval: float = 1.30
 @export var assault_peak_interval: float = 0.72
 @export var assault_clear_delay: float = 2.0
+
+@export_group("Орда")
+## Total living cap, including the regular siege. Shares describe 200/60/40 at 300.
+@export_range(165, MAX_HORDE_CAP) var horde_limit := 300
+@export var horde_composition := Vector3i(200, 60, 40)
+@export var horde_interval := Vector2(600.0, 900.0)
+@export var horde_warning := 30.0
+@export var horde_lull := 16.0
+@export var horde_duration := 12.0
+## Expire blocked departures. Both windows can fit the 500-actor experiment.
+@export var horde_ground_window := 32.0
+@export var horde_air_window := 13.0
+## Travel time beyond the open-route estimate (cave bends, slopes and steering).
+@export var horde_march_delay := 2.5
+@export var horde_wall_distance := 40.0
+@export var horde_exit_interval := Vector2(0.56, 0.68)
+@export var horde_launch_interval := 0.18
+@export var horde_flight_spread := 18.0
 
 @export_group("Спецжуки")
 @export var special_start: float = 45.0
@@ -188,8 +209,8 @@ const MARCH_FAST := 2.06
 @export var tank_reward := Vector2i(100, 20)
 @export var super_tank_reward := Vector2i(2000, 450)
 @export var kill_bonus_interval := 10
-@export var kill_bonus_combat_points := 10
-@export var kill_bonus_command_points := 10
+@export var kill_bonus_combat_points := 50
+@export var kill_bonus_command_points := 25
 @export var command_points_per_combat_upgrade := 1
 @export var economy_prices: Array[int] = [65, 145, 300, 640, 1250]
 @export var economy_income_percents: Array[int] = [5, 12, 22, 35, 50]
@@ -327,12 +348,14 @@ const MARCH_FAST := 2.06
 @export var orbital_price := 10000
 @export var orbital_cooldown := 60.0
 @export var orbital_radius := 200.0
-@export var barrage_cooldown := 60.0
+@export var barrage_reload := PackedFloat32Array([30, 28, 26, 23, 19, 15])
 @export var barrage_warning := 1.6
 @export var barrage_interval := 2.1
 @export var barrage_target_timeout := 5.4
 @export var barrage_last_impact_delay := 1.30
-@export_range(2, 10) var barrage_group_minimum := 3
+@export_range(3, 10) var barrage_group_minimum := 3
+@export_range(2, 10) var barrage_heavy_minimum := 2
+@export var barrage_overlap_penalty := 5.0
 @export var recovery_price := 5000
 @export var recovery_cooldown := 120.0
 @export_range(0.0, 1.0) var recovery_fraction := 0.5

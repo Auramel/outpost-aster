@@ -1,6 +1,6 @@
 extends SceneTree
 
-# The command stair joins the lift on the right, and the deck has a notch and
+# The former stair opening now has a return. The drone deck has a notch and
 # two diagonal returns. Sliding along a rail can legitimately change direction.
 const FLIGHT_EDGE := [
 	Vector2(25.14, 8.01), Vector2(34.20, 8.01), Vector2(36.62, 6.12),
@@ -38,6 +38,8 @@ func _run() -> void:
 	_check_sockets()
 	_check_command_room()
 	_check_court_edge()
+	await _lift_route()
+	await _firing_positions()
 	await _walk("Court to command wall", Vector3(7.5, 7.02, 1.4585), Vector3(9.82, 7.02, 1.4585))
 	for offset in [-.70, 0.0, .70]:
 		await _walk("drone deck", Vector3(24.28, 16.1824, 4.381 + offset), Vector3(27.4, 16.1928, 4.381 + offset))
@@ -50,14 +52,19 @@ func _run() -> void:
 		["Clinic diagonal", Vector3(-5.15, 9.68, -2.55), Vector3(-5.98, 9.68, -3.95)],
 		["Clinic upper", Vector3(-12.29, 12.324, -1.91), Vector3(-12.29, 12.324, -3.95)],
 		["Clinic seam", Vector3(-12.29, 12.324, -1.91), Vector3(-13.27, 12.324, -3.95)],
-		["Command top stairs", Vector3(11.9, 16.18, -4.18), Vector3(12.32, 16.18, -5.64)],
+		["Command west", Vector3(12.9, 16.196, -4.18), Vector3(11.94, 16.196, -4.18)],
+		["Command corner", Vector3(12.9, 16.196, -4.18), Vector3(11.94, 16.196, -5.69)],
 		["Command gallery", Vector3(15.74, 16.19, -4.22), Vector3(14.55, 16.19, -5.58)],
 		["Command seam", Vector3(12.9, 16.196, -3.13), Vector3(13.71, 16.196, -5.63)],
-		["Command 4", Vector3(12.80, 13.137, -3.13), Vector3(12.80, 13.137, -5.63)],
-		["Command 4 diagonal", Vector3(12.80, 13.137, -3.13), Vector3(13.71, 13.137, -5.63)],
-		["Command 5", Vector3(7.84, 14.667, -3.13), Vector3(7.84, 14.667, -5.63)],
-		["Command 6", Vector3(12.9, 16.196, -3.13), Vector3(12.9, 16.196, -5.63)],
-		["Command 6 diagonal", Vector3(12.9, 16.196, -3.13), Vector3(14.20, 16.196, -5.63)],
+		["Command return", Vector3(12.9, 16.196, -4.21), Vector3(11.94, 16.196, -3.70)],
+		["Gate centre", Vector3(0, 9.633, 11.6), Vector3(0, 9.633, 13.82)],
+		["Gate left port", Vector3(-3.55, 9.645, 11.6), Vector3(-3.55, 9.645, 13.82)],
+		["Gate right port", Vector3(3.55, 9.645, 11.6), Vector3(3.55, 9.645, 13.82)],
+		["Gate seam", Vector3(3.55, 9.645, 11.6), Vector3(5.18, 9.645, 13.82)],
+		["GalleryFront centre", Vector3(-17,12.33,4.52), Vector3(-17,12.33,6.38)],
+		["GalleryFront joint", Vector3(-19,12.33,4.52), Vector3(-21.46,12.33,6.38)],
+		["LeftWing port", Vector3(-17.09,7.03,8.9), Vector3(-17.22,7.03,11.3)],
+		["RightWing low", Vector3(21.54,5.31,13.3), Vector3(21.8,5.31,15.55)],
 		["East", Vector3(37.0, 5.296, -1.04), Vector3(37.0, 5.296, -3.32)],
 		["East end", Vector3(37.0, 5.296, -1.04), Vector3(38.37, 5.296, -3.32)],
 		["Flight notch forward", Vector3(34.15, 16.20, 1.9), Vector3(36.16, 16.20, 1.23)],
@@ -108,9 +115,101 @@ func _check_command_room() -> void:
 	var width := _span(main, Vector3.RIGHT)
 	var height := _span(main, Vector3.UP)
 	_expect(width > 2.27 and absf(_span(deck, Vector3.BACK) - width) < .002, "matching entry widths")
-	_expect(height > 1.93 and absf(_span(deck, Vector3.UP) - height) < .002, "matching entry heights")
+	_expect(height > 2.45 and absf(_span(deck, Vector3.UP) - height) < .002, "matching entry heights")
+	var landing := AsterCommandLift.LANDING
+	var clearance := _span(landing + Vector3.UP, Vector3.UP)
+	_expect(clearance > 2.44, "landing clearance %.4f m" % clearance)
+	var minimum := INF
+	for step in range(101):
+		var spot := landing.lerp(Vector3(16.875, 16.2, -2.72), minf(1.0, step / 40.0))
+		if step > 40:
+			spot.z = lerpf(-2.72, 1.2, (step - 40) / 60.0)
+		for across in [-.28, 0.0, .28]:
+			minimum = minf(minimum, _span(spot + Vector3(across, 1, 0), Vector3.UP))
+	_expect(minimum > 2.40, "minimum landing to command room %.4f m" % minimum)
+	_expect(not game.has_node("BridgeAccessStairsCollision")
+		and not game.get_node("RedCanyonFortress").has_node("BridgeAccessStairs"), "no command stair mesh or ramp")
+	var platform := game.get_node_or_null("RedCanyonFortress/CommandLanding") as MeshInstance3D
+	_expect(platform != null and platform.is_visible_in_tree()
+		and platform.get_aabb().has_point(Vector3(12.88, 16.1, -4.7)), "upper landing linked to rendered scene")
+	for x in [7.85, 10.1, 12.85]:
+		for z in [-2.83, -4.75]:
+			var below := Vector3(x, 7.12, z)
+			_expect(AsterArt.ray(game.get_world_3d(), below, Vector3(x, 15.7, z),
+				AsterArt.SOLID | AsterArt.OPERATOR_BARRIER).is_empty(), "old stair void at " + str(below))
 	for spot: Vector3 in [Vector3(14, 17, 6.6), Vector3(24.1, 17, 4.381)]:
 		_expect(absf(_span(spot, Vector3.UP) - 2.5604) < .002, "raised command ceiling at " + str(spot))
+
+
+func _lift_route() -> void:
+	var lift := game.command_lift as AsterCommandLift
+	await _warp(Vector3(11.85,7.02,-4.7))
+	await _approach(AsterCommandLift.COURTYARD)
+	for trip in range(3):
+		for ascending in [true, false]:
+			var door := lift.lower_door if ascending else lift.upper_door
+			var target := AsterCommandLift.LANDING if ascending else AsterCommandLift.COURTYARD
+			var direction := player.eye.global_position.direction_to(player.interaction.anchor(door))
+			player.rotation.y = atan2(-direction.x, -direction.z)
+			player.eye.rotation.x = asin(direction.y)
+			await _frames(5)
+			_expect(player.interaction.aimed == door and player.interaction.usable == door
+				and player.interaction.action_hint().begins_with("E · Лифт"), "lift prompt " + door.name)
+			Input.action_press(&"interact")
+			await _frames(3)
+			Input.action_release(&"interact")
+			for frame in 112:
+				lift.tick(1.0 / 60.0)
+				await physics_frame
+			_expect(player.input_enabled and not player.crouching and player.is_on_floor()
+				and player.global_position.distance_to(target) < .15, "lift arrival " + str(player.global_position))
+			if ascending:
+				await _approach(Vector3(16.875, 16.2, -2.72))
+				await _approach(Vector3(16.875, 16.2, 1.24))
+				await _approach(Vector3(16.875, 16.2, -2.72))
+				await _approach(AsterCommandLift.LANDING)
+
+
+func _approach(point: Vector3) -> void:
+	Input.action_press(&"forward")
+	var standing := true
+	for frame in 80:
+		var diff := AsterArt.horizontal(point - player.global_position)
+		if diff.length() < .58:
+			break
+		player.rotation.y = atan2(-diff.x, -diff.z)
+		await physics_frame
+		standing = standing and not player.crouching and player.is_on_floor()
+	Input.action_release(&"forward")
+	await _frames(14)
+	_expect(standing and point.distance_to(player.global_position) < .21, "standing approach " + str(point))
+
+
+func _firing_positions() -> void:
+	for start: Vector3 in [Vector3(0,9.633,13.16), Vector3(32,16.193,7.28), Vector3(-15,12.324,5.72),
+			Vector3(-19,7.02,10.48), Vector3(24,5.304,14.18)]:
+		await _warp(start)
+		for z in [34.0, 54.0]:
+			var spot := Vector3(start.x, AsterTerrain.surface_height(start.x, z), z)
+			var bug: AsterBug = game.assault.spawn_enemy(spot)
+			bug.set_physics_process(false)
+			var hp := bug.hp
+			await _frames(4)
+			var count := player.magazine
+			var direction := player.eye.global_position.direction_to(bug.hit_point())
+			player.rotation.y = atan2(-direction.x, -direction.z)
+			player.eye.rotation.x = asin(direction.y)
+			await _frames(4)
+			seed(723)
+			player.fire_rifle()
+			for frame in 30:
+				game.ballistics.tick(1.0 / 60.0)
+				await physics_frame
+			_expect(player.is_on_floor() and not player.crouching and player.magazine == count - 1
+				and bug.hp < hp, "standing rifle hit from %s to %s" % [start, spot])
+			game.assault._remove_enemy(bug)
+			bug.queue_free()
+			await physics_frame
 
 
 func _check_court_edge() -> void:
@@ -149,7 +248,7 @@ func _check_sockets() -> void:
 				else:
 					deviation = maxf(deviation, absf(hit.position.y - center.y))
 		_expect(misses == 0 and deviation < .002, "%s missing %d, max error %.6f m" % [site.id, misses, deviation])
-	_expect(samples == 11040, "All 23 socket footprints sampled")
+	_expect(samples == 11520, "All 24 socket footprints sampled")
 
 
 func _warp(start: Vector3) -> void:
@@ -190,7 +289,15 @@ func _inside(zone: String, p: Vector3) -> bool:
 		"Flight":
 			return p.y > 16.0 and Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), FLIGHT_EDGE)
 		"Command":
-			return p.x > 6.83 and p.y > 12.98 and (p.z > -5.63 or p.x > 14.47)
+			return p.x > 11.94 and p.y > 16.04 and (p.z > -5.69 or p.x > 14.47)
+		"Gate":
+			return absf(p.x) < 5.18 and p.z < 13.81 and p.y > 9.48
+		"GalleryFront":
+			return p.z < 6.39 and p.x > -21.46 and p.y > 12.16
+		"LeftWing":
+			return p.z < 11.4 and p.y > 6.85
+		"RightWing":
+			return p.z < 15.8 and p.y > 5.15
 		"Spire":
 			return p.y > 13.16 and Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), SPIRE_EDGE)
 	return false

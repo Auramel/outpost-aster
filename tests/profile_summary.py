@@ -54,7 +54,7 @@ def stats(path):
     row["rss_peak_mib"] = max((x[1] for x in payload["rss_mib"]),default=None)
     row["mounts_firing"] = sum(n>0 for n in record["per_mount"].values())
     if full_battery(scene):
-        row["valid"] = row["valid"] and row["mounts_firing"]==23
+        row["valid"] = row["valid"] and row["mounts_firing"]==24
     row["shots"] = sum(record["shots"])
     row["ticks_per_frame"] = record["ticks"]/record["frames"]
     counts=record.get("tick_counts",[])
@@ -100,7 +100,7 @@ def load_check(a,b,scene=""):
     reasons = []
     if not a["valid"] or not b["valid"] or a["source"]!=b["source"] or a["args"]!=b["args"] or a["seed"]!=b["seed"]:
         reasons.append("setup")
-    if full_battery(scene) and (a["mounts_firing"]!=23 or b["mounts_firing"]!=23):
+    if full_battery(scene) and (a["mounts_firing"]!=24 or b["mounts_firing"]!=24):
         reasons.append("not_all_firing")
     if a["eye_start"]!=b["eye_start"] or any(a.get(k)!=b.get(k) for k in ["look","fov"]):
         reasons.append("camera")
@@ -183,7 +183,7 @@ for scene,rows in runs.items():
         if not a:
             continue
         reasons=load_check(dict(a,args=comparable_flags(a)),dict(b,args=comparable_flags(b)))
-        if group=="burst" and min(a["mounts_firing"],b["mounts_firing"])!=23:
+        if group=="burst" and min(a["mounts_firing"],b["mounts_firing"])!=24:
             reasons.append("not_all_firing")
         add("scaling_pairs",dict(reference=a["case"],case=b["case"],comparable=not reasons,
             exclude=" ".join(reasons),shots_native=a["shots"],shots=b["shots"],
