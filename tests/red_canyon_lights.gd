@@ -153,6 +153,7 @@ func _check_storm_shelter(game: Node) -> void:
 	var eye: Camera3D = game.player.eye
 	var rooms := {
 		"port window": Vector3(13.02, 17.39, 10.48), "starboard window": Vector3(20.37, 17.73, 9.16),
+		"drone deck doorway inside": Vector3(24.35, 17.73, 4.381),
 		"consoles": Vector3(16.64, 17.73, 7.36), "upper lift": Vector3(15.36, 17.73, -5.10),
 		"lower lift": Vector3(15.36, 8.57, -4.92), "ward": Vector3(-7.05, 8.59, -11.0),
 		"clinic canopy": Vector3(-7.64, 8.59, -4.25), "west walkway": Vector3(-11, 8.57, -2),

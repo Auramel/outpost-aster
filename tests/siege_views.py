@@ -23,7 +23,7 @@ def frames(work,side):
             if camera["second"] in cameras:
                 raise ValueError(f"{path}: duplicate frame at {camera['second']} s")
             cameras[camera["second"]] = camera
-    if not setup or setup["seed"]!=SEED or setup["hz"]!=60 or setup["garrison"] or setup["mounts"]!=[2,0,1,0]:
+    if not setup or setup["seed"]!=SEED or setup["hz"]!=60 or setup["garrison"] or setup["mounts"] not in ([2,0,1,0],[6,0,1,0]):
         raise ValueError(f"{path}: wrong setup")
     result = {}
     for second in TIMES:
@@ -46,11 +46,13 @@ def frames(work,side):
         result[second] = dict(src=f"views/{side}/{image.name}",points=points,
             **{k:sample[k] for k in ("visible","group","dark","storm")})
     angles = {(camera["eye"],camera["forward"],setup["fov"]) for camera in cameras.values()}
-    return result,angles
+    return result,angles,setup["mounts"]
 
 def build(work,out):
-    a,view_a = frames(work,"A")
-    b,view_b = frames(work,"B")
+    a,view_a,mounts_a = frames(work,"A")
+    b,view_b,mounts_b = frames(work,"B")
+    if mounts_a != mounts_b:
+        raise ValueError("Starting defenses changed between captures")
     if len(view_a)!=1 or view_a!=view_b:
         raise ValueError("Camera position, direction or FOV changed between captures")
     data = [dict(second=t,A=a[t],B=b[t]) for t in TIMES]

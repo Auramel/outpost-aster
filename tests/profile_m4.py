@@ -99,7 +99,7 @@ def read_timing(path):
     ok = (setup["buffers"] == native and setup["mode"] in (3,4) and setup["arch"]=="arm64"
           and setup["window"]==setup["screen"]==size and setup["size"] in (size,"(3440.0, 1440.0)") and setup["seed"]==723
           and setup["vsync"]==setup["max_fps"]==0 and setup["scale"]==1
-          and setup["mounts"]==[2,0,1,0] and abs(gap["tick_error"]) <= .01)
+          and setup["mounts"] in ([2,0,1,0],[6,0,1,0]) and abs(gap["tick_error"]) <= .01)
     for tag in ("release","approach"):
         block = 'paired' if name in labels else 'natural'
         r, rows = data["TIMING",tag],data["FRAMES",tag]
@@ -145,6 +145,8 @@ for a,b in paired:
     for tag in ("release","approach"):
         left,right=lookup[a,tag],lookup[b,tag]
         reasons=[]
+        if left["setup"]["mounts"] != right["setup"]["mounts"]:
+            reasons.append("mounts")
         if not (left["valid"] and right["valid"]):
             reasons.append("setup")
         for key in ("first_roster","max_gain","max_band","max_group"):

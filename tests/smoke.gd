@@ -39,7 +39,7 @@ func _frames(count: int) -> void:
 	for index in range(count):
 		await physics_frame
 
-func _fresh(run_assault := false, full_defenses := true, stinger_fixture := false) -> void:
+func _fresh(run_assault := false, full_defenses := true, stinger_fixture := false, vacant_lower_bay := false) -> void:
 	if is_instance_valid(game):
 		current_scene = null
 		game.free()
@@ -49,6 +49,8 @@ func _fresh(run_assault := false, full_defenses := true, stinger_fixture := fals
 	if full_defenses:
 		game.balance.initial_turrets = PackedInt32Array([6, 1 if stinger_fixture else 0, 2, 4])
 		game.balance.engineer_initial_count = 0
+	elif vacant_lower_bay:
+		game.balance.initial_turrets = PackedInt32Array([2])
 	root.add_child(game)
 	current_scene = game
 	player = game.player
@@ -123,7 +125,7 @@ func _run() -> void:
 	_stinger_visual_progression()
 	await _fresh(false, false)
 	await _engineer_production()
-	await _fresh(false, false)
+	await _fresh(false, false, false, true)
 	await _engineer_support()
 	await _fresh()
 	await _assets_are_live()
@@ -387,7 +389,7 @@ func _special_ammunition() -> void:
 	for type in range(Type.DREADNOUGHT):
 		var tuning: AsterTurretTuning = game.turret_tunings[type]
 		ready = ready and tuning.payload() == AsterTurretTuning.SPECIAL_PAYLOADS[type] and not tuning.queue_upgrade(Path)
-	var dragonfly: AsterTurret = game.turrets[2]
+	var dragonfly: AsterTurret = game.get_node("DRAGONFLY_03").turret
 	var frag := dragonfly.find_child("rank_frag_1_magazine", true, false) as MeshInstance3D
 	var standard := dragonfly.find_child("rank_frag_0_magazine", true, false) as MeshInstance3D
 	_expect(ready and _thresher_rank_visible(game.turrets[0], Path, 1) and frag != null and frag.is_visible_in_tree()
@@ -604,6 +606,14 @@ func _aim_and_tags() -> void:
 	await _frames(3)
 	_expect(not wall.blocking and tower._wreck.visible and not tower._complete.visible, "destroyed defenses leave damaged models")
 
+func _top_center_clear() -> bool:
+	var hud: AsterHUD = game.hud
+	var center := Rect2(hud.size.x * 0.5 - 240, 0, 480, 128)
+	for panel in hud.get_children():
+		if panel is PanelContainer and panel.is_visible_in_tree() and panel.get_rect().intersects(center):
+			return false
+	return true
+
 func _combat_hud() -> void:
 	var hud: AsterHUD = game.hud
 	var kind := AsterBug.Kind.GROUND
@@ -777,6 +787,11 @@ func _expanded_base() -> void:
 		_expect(reached_station and game.tuning_open and game.terminal_page == page,
 			"the operator can walk to and open " + station.name)
 		game.set_tuning(false)
+	_expect(await _go(Vector3(20.37, loft, 6.43)) and await _go(Vector3(24.35, loft, 6.43))
+		and await _go(Vector3(24.35, loft, 4.381)) and await _go(Vector3(27.1, loft, 4.381))
+		and await _go(Vector3(24.35, loft, 4.381)) and await _go(Vector3(24.35, loft, 6.43))
+		and await _go(Vector3(20.37, loft, 6.43)) and not player.crouching,
+		"the operator can walk from the consoles to the drone deck and back at standing height")
 	_expect(await _go(Vector3(20.37, loft, 7.15)) and await _go(Vector3(20.37, loft, 9.16))
 		and await _go(Vector3(20.37, loft, 1.66)) and await _go(Vector3(16.87, loft, .92))
 		and await _go(Vector3(16.85, loft, -4.29)) and await _go(AsterCommandLift.LANDING),
@@ -905,9 +920,7 @@ func _commander_operations() -> void:
 	var engineer: AsterEngineer = game.engineering.robots[0]
 	var drone: AsterAmmoDrone = game.ammo_fleet.drones[0]
 	game.combat_points = 10000
-	_expect(game.fleet_tuning.upgrade_price(0) == 5000,
-		"engineer replacement automation obeys the command price cap")
-	var site: AsterTurretSite = game.turret_sites[2]
+	var site: AsterTurretSite = game.get_node("THRESHER_07")
 	site.begin()
 	var work: float = game.balance.construction_work[site.type]
 	var treasury: int = game.command_points
@@ -1183,9 +1196,9 @@ func _engineer_construction() -> void:
 	const Types = AsterTurretTuning.Type
 	var service: AsterEngineering = game.engineering
 	var robot := service.robots[0]
-	_expect(game.turrets.size() == 3 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 23
-		and service.robots.size() == 1 and game.turrets[2].tuning.type == Types.DRAGONFLY,
-		"new session begins with two Threshers, one Dragonfly, two free rooftop sockets and one engineer")
+	_expect(game.turrets.size() == 7 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 23
+		and service.robots.size() == 1 and game.get_node("DRAGONFLY_03").turret.tuning.type == Types.DRAGONFLY,
+		"new session begins with six Threshers, one Dragonfly, two free rooftop sockets and one engineer")
 	_hold_fire()
 	game.command_points = 12000
 	var panel := await _construction_terminal()
@@ -1211,7 +1224,7 @@ func _engineer_construction() -> void:
 			live_placement = live_placement and not floor_hit.is_empty() and absf(floor_hit.position.y - authored_mount.y) < .02
 	_expect(live_placement and air_sites == 4 and sting_sites == 3 and construction._site_orders[Types.STINGER].visible,
 		"four Dragonfly and three Stinger sites use the authored tower and second-tier mounts")
-	var thresher: AsterTurretSite = game.turret_sites[4]
+	var thresher: AsterTurretSite = game.get_node("THRESHER_07")
 	var choice: Button = construction._site_buttons[thresher.slot]
 	choice.pressed.emit()
 	await _frames(5)
@@ -1292,7 +1305,7 @@ func _engineer_construction() -> void:
 	service.work(site, 20.0, true)
 	_expect(built.hp > hp_before and built.hp < 20.0 and built.rebuilding and built.rounds == 0,
 		"restoring a previously built unit is free, slower, and leaves an empty magazine")
-	var waiting_site: AsterTurretSite = game.turret_sites[2]
+	var waiting_site: AsterTurretSite = game.get_node("THRESHER_08")
 	var foundation := waiting_site.wall
 	waiting_site.begin()
 	foundation.damage(foundation.max_hp * 0.53, INF)
@@ -1429,7 +1442,9 @@ func _engineer_production() -> void:
 	var hp_before := first.hp
 	_expect(_buy_and_finish(service.robot_tuning, AsterEngineeringTuning.Robot.HP) and first.hp > hp_before and first.hp < first.max_hp,
 		"a robot health upgrade applies to the current crew without erasing its damage")
-	_expect(_buy_and_finish(game.fleet_tuning, 0), "the base terminal unlocks fleet replenishment for both internal parks")
+	var before_auto: int = game.command_points
+	_expect(_buy_and_finish(game.fleet_tuning, 0) and game.command_points == before_auto - 2000,
+		"fleet replenishment unlocks for both parks for 2000 command points")
 	var downed := game.turret_sites[2].wall as AsterStructure
 	downed.damage(downed.hp, INF)
 	var intact := game.walls[2] as AsterStructure
@@ -1615,10 +1630,10 @@ func _warehouse_orders() -> void:
 
 	await _reach_base()
 	game.hud._tuning.select_base(AsterTuningPanel.BaseTab.STOCK)
-	game.command_points = 7100
+	game.command_points = 4100
 	_expect(_buy_and_finish(warehouse, AsterSupply.Path.CAPACITY) and warehouse.capacity(Rifle) == 11000
 		and warehouse.stock(Rifle) == 10000, "a warehouse extension adds capacity without supplying free rounds")
-	_expect(_buy_and_finish(warehouse, AsterSupply.Path.AUTOMATION) and game.command_points == 2000, "auto ordering unlocks for 5000 command points")
+	_expect(_buy_and_finish(warehouse, AsterSupply.Path.AUTOMATION) and game.command_points == 2000, "auto ordering unlocks for 2000 command points")
 	warehouse.take(Rocket, 900)
 	var refill := warehouse.free_space(Rocket)
 	var cost := warehouse.price(Rocket, refill)
@@ -2417,7 +2432,7 @@ func _night_assault_and_storm() -> void:
 	cycle.set_clock(420.0)
 	_expect(cycle.dark and cycle._environment.fog_light_color.get_luminance() < moonlit_dust,
 		"storm dust is darker when moonlight fades")
-	_expect(game.hud._weather.text == "ПЕСЧАНАЯ БУРЯ", "the HUD shows the sandstorm status")
+	_expect(_top_center_clear(), "a storm leaves the top center of the HUD clear")
 	_expect(cycle.storm_active() and storm_flyer._flight_disabled and not storm_flyer.is_airborne()
 		and is_equal_approx(storm_flyer.hp, hp_before * .5), "a live flyer is damaged on storm onset, lands and stops flying")
 	for kind: AsterBug.Kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER]:
@@ -2855,7 +2870,7 @@ func _continuous_siege() -> void:
 	_expect(observed.size() >= 7 and director.elapsed > 11.0, "an untouched match continuously deploys attackers automatically")
 	_expect(hidden and max_x - min_x > 32.0, "initial ground attackers emerge from several distant caves")
 	_expect(director.target_population(director.ground_cap()) > population and director.spawn_interval() < interval, "spawn population rises and delay falls with survived time")
-	_expect(game.hud._phase.text.begins_with("ОСАДА") and "На поле" in game.hud._objective.text, "HUD reports elapsed siege and active enemy counts")
+	_expect(_top_center_clear(), "the active siege leaves the top center of the HUD clear")
 	for index in range(CANYON_ROUTE_TEST_TICKS):
 		if game.kills > 0:
 			break
@@ -3109,7 +3124,7 @@ func _bastion_flanks() -> void:
 		mount.rounds = 120
 	await _frames(240)
 	_expect(game.turrets[0].shots_fired > 0 and game.turrets[1].shots_fired > 0,
-		"both starting Threshers fire automatically down unobstructed lanes")
+		"the first two Threshers fire automatically down unobstructed lanes")
 	for target in targets:
 		_expect(not is_instance_valid(target) or target.hp < target.max_hp, "the physical rounds reach the exposed ground targets")
 

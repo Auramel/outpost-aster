@@ -36,6 +36,9 @@ func _run() -> void:
 	player = game.player
 	await _frames(3)
 	_check_sockets()
+	_check_command_room()
+	for offset in [-.70, 0.0, .70]:
+		await _walk("drone deck", Vector3(24.28, 16.1824, 4.381 + offset), Vector3(27.4, 16.1928, 4.381 + offset))
 	await _walk("east", Vector3(30.36, 5.296, -1.64), Vector3(37.52, 5.296, -1.64))
 	await _walk("rear", Vector3(-27.8, 16.86, -24.33), Vector3(33.18, 16.86, -24.33))
 	for data: Array in [
@@ -86,6 +89,26 @@ func _run() -> void:
 		OS.delay_msec(12)
 		await process_frame
 	quit(int(failures > 0))
+
+
+func _span(center: Vector3, axis: Vector3) -> float:
+	var world := game.get_world_3d()
+	var low := AsterArt.ray(world, center, center - axis * 3.0, AsterArt.SOLID)
+	var high := AsterArt.ray(world, center, center + axis * 3.0, AsterArt.SOLID)
+	if low.is_empty() or high.is_empty():
+		return 0.0
+	return high.position.distance_to(low.position)
+
+
+func _check_command_room() -> void:
+	var main := Vector3(16.875, 17, -1.025)
+	var deck := Vector3(25.43, 17, 4.381)
+	var width := _span(main, Vector3.RIGHT)
+	var height := _span(main, Vector3.UP)
+	_expect(width > 2.27 and absf(_span(deck, Vector3.BACK) - width) < .002, "matching entry widths")
+	_expect(height > 1.93 and absf(_span(deck, Vector3.UP) - height) < .002, "matching entry heights")
+	for spot: Vector3 in [Vector3(14, 17, 6.6), Vector3(24.1, 17, 4.381)]:
+		_expect(absf(_span(spot, Vector3.UP) - 2.5604) < .002, "raised command ceiling at " + str(spot))
 
 
 func _check_sockets() -> void:

@@ -33,13 +33,10 @@ var game: Node
 var _damage_vignette: TextureRect
 var _binocular_mask: ColorRect
 var _fps: Label
-var _phase: Label
-var _weather: Label
 var _score: Label
 var _command_score: Label
 var _tuning: AsterTuningPanel
 var _command_panel: AsterCommandPanel
-var _objective: Label
 var _health: Label
 var _health_bar: ProgressBar
 var _health_fill: StyleBoxFlat
@@ -99,13 +96,6 @@ func _ready() -> void:
 	_fps.add_theme_constant_override(&"shadow_offset_x", 1)
 	_fps.add_theme_constant_override(&"shadow_offset_y", 2)
 	_fps.hide()
-	var phase := _card(Vector2(0.5, 0), Vector2(-264, 30), 528)
-	_phase = _label(phase, "", 25, INK)
-	_objective = _label(phase, "", 17, MUTED)
-	_phase.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_weather = _label(phase, "", 14, AMBER)
-	_weather.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var score_panel := _card(Vector2.ZERO, Vector2(36, 30), 219)
 	_label(score_panel, "БОЕВЫЕ ОЧКИ", 15, MUTED)
 	_score = _label(score_panel, "", 28, INK)
@@ -523,15 +513,8 @@ func _update_render_stats() -> void:
 
 func _update() -> void:
 	var player: AsterPlayer = game.player
-	var assault: AsterAssault = game.assault
 	if _fps.visible:
 		_update_render_stats()
-	_phase.text = "%s   /   %s" % ["ПОРАЖЕНИЕ" if game.lost else "ОСАДА", _time_label(assault.elapsed)]
-	_phase.add_theme_color_override(&"font_color", DANGER if game.lost else INK)
-	_objective.text = "Уничтожено: %d   ·   На поле: %d/%d" % [game.kills, assault.enemies.size(), assault.active_cap()]
-	var daylight: AsterDaylight = game.daylight
-	_weather.text = "ПЕСЧАНАЯ БУРЯ" if daylight.storm_strength > 0.01 else daylight.phase_title()
-	_weather.add_theme_color_override(&"font_color", AMBER if daylight.storm_strength > 0.01 else MUTED)
 	_score.text = AsterUI.count(game.combat_points)
 	_command_score.text = AsterUI.count(game.command_points)
 	_health.text = str(ceili(player.hp))

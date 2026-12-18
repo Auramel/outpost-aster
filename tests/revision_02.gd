@@ -137,10 +137,12 @@ func _card_layout() -> void:
 		panel.select_base(tab)
 		await _settle()
 		_check(_consistent_grids(bounds), "base tab %d has a stable window and readable grids" % tab)
+	_check_automation(game.warehouse, AsterSupply.Path.AUTOMATION)
 	panel.select_base(Base.DRONES)
 	for tab in Drone.values():
 		panel.select_drone(tab)
 		await _settle()
+		_check_automation(game.fleet_tuning, 0)
 		_check(_consistent_grids(bounds), "drone subtab %d has a stable window and readable grids" % tab)
 	panel.select_drone(Drone.RELOAD)
 	await _settle()
@@ -155,46 +157,58 @@ func _card_layout() -> void:
 			and row.get_child(3).text == AsterUI.count(game.drone_tuning.payload_for(kind, 1)), "the table keeps caliber %d and both values" % (kind + 1))
 	await _capture("06-gruzopodyomnost")
 
+func _check_automation(tuning: AsterTuning, path: int) -> void:
+	var funds: int = game.command_points
+	var card := panel.card_for(tuning, path)
+	game.command_points = 1999
+	panel.refresh()
+	_check(card.button.disabled and not game.purchase_tuning(tuning, path) and game.command_points == 1999,
+		"automation refuses 1999 command points")
+	game.command_points = 2000
+	panel.refresh()
+	_check(not card.button.disabled and "2 000 КО" in card.button.text and tuning.upgrade_time(path) == 15.0,
+		"automation costs 2000 command points with a 15 second install")
+	game.command_points = funds
+	panel.refresh()
+
 func _construction() -> void:
 	_open(Page.BASE)
 	var builder := panel._engineering_panel
 	var t1_sites: Array = builder._sites_by_family[Type.THRESHER]
 	var order := builder._site_orders[Type.THRESHER]
-	var fourth: AsterTurretSite = t1_sites[3]
+	var eighth: AsterTurretSite = t1_sites[7]
 	await _settle()
-	_click(builder._site_buttons[fourth.slot])
+	_click(builder._site_buttons[eighth.slot])
 	game.command_points = 0
 	panel.refresh()
 	order.pressed.emit()
-	_check(builder._selected[Type.THRESHER] == fourth and not fourth.building and order.disabled
+	_check(builder._selected[Type.THRESHER] == eighth and not eighth.building and order.disabled
 		and order.tooltip_text == "Недостаточно КО", "an unaffordable order keeps the selected site and costs nothing")
 	var price: int = game.balance.construction_prices[Type.THRESHER]
-	game.command_points = price * 8
+	game.command_points = price * 4
 	panel.refresh()
 	await _capture("07-stroitelstvo-do")
 	_click(order)
-	_check(fourth.building and builder._selected[Type.THRESHER] == t1_sites[4] and game.active_sites.size() == 1
-		and game.command_points == price * 7 and "%s КО" % AsterUI.count(price * 7) == panel._funds.text,
-		"ordering T-1 number 4 charges once and immediately selects number 5")
+	_check(eighth.building and builder._selected[Type.THRESHER] == t1_sites[8] and game.active_sites.size() == 1
+		and game.command_points == price * 3 and "%s КО" % AsterUI.count(price * 3) == panel._funds.text,
+		"ordering T-1 number 8 charges once and immediately selects number 9")
 	await _capture("08-stroitelstvo-posle")
 	_click(order)
-	_check(t1_sites[4].building and builder._selected[Type.THRESHER] == t1_sites[5] and game.command_points == price * 6,
-		"another click on the same button orders number 5 and selects number 6")
-	_check(builder._next_open_site(Type.THRESHER, fourth) == t1_sites[5], "searching from number 4 skips the reserved number 5")
+	_check(t1_sites[8].building and builder._selected[Type.THRESHER] == t1_sites[9] and game.command_points == price * 2,
+		"another click on the same button orders number 9 and selects number 10")
+	_check(builder._next_open_site(Type.THRESHER, eighth) == t1_sites[9], "searching from number 8 skips the reserved number 9")
 	await _capture("09-stroitelstvo-vtoroy-zakaz")
 	var recovering: AsterTurret = t1_sites[0].turret
 	recovering.destroy()
 	recovering.repair(1.0)
 	_check(recovering.rebuilding and not t1_sites[0].can_order(), "a recovering turret keeps its site unavailable for new construction")
-	for slot in range(5, 10):
-		_click(order)
-		_check(t1_sites[slot].building, "T-1 number %d accepts the order" % (slot + 1))
-	_check(t1_sites[9].building and builder._selected[Type.THRESHER] == t1_sites[2], "the list wraps and skips built and ordered positions")
+	_click(order)
+	_check(t1_sites[9].building and builder._selected[Type.THRESHER] == t1_sites[6], "the list wraps and skips built and ordered positions")
 	_click(order)
 	var queued: int = game.active_sites.size()
 	order.pressed.emit()
 	_check(order.disabled and "Нет свободных" in order.text and builder._selected[Type.THRESHER] == null
-		and queued == 8 and queued == game.active_sites.size() and game.command_points == 0,
+		and queued == 4 and queued == game.active_sites.size() and game.command_points == 0,
 		"a full family has no selected site and an extra click creates no order")
 
 	game.set_test_funds()

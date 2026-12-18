@@ -1,7 +1,8 @@
 extends SceneTree
 
 const GAME := preload("res://scenes/outpost.tscn")
-const START := ["THRESHER_01", "THRESHER_02", "DRAGONFLY_03"]
+const START := ["THRESHER_01", "THRESHER_02", "THRESHER_03", "THRESHER_04",
+	"THRESHER_05", "THRESHER_06", "DRAGONFLY_03"]
 const SECOND_TIER := ["THRESHER_09", "STINGER_02", "THRESHER_07", "STINGER_01",
 	"THRESHER_08", "STINGER_03", "THRESHER_10"]
 
@@ -43,7 +44,7 @@ func _start() -> void:
 	game.assault.set_physics_process(false)
 	await physics_frame
 	await physics_frame
-	_check(game.turrets.size() == 3 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 23, "starting roster")
+	_check(game.turrets.size() == START.size() and game.dreadnoughts.is_empty() and game.turret_sites.size() == 23, "starting roster")
 	_check(game.engineering.population() == 1 and game.ammo_fleet.population() == 2, "initial fleets")
 	_check(game.find_child("FullOccupancy_Preview", true, false) == null, "preview excluded")
 	var counts := [0, 0, 0, 0, 0]
@@ -62,7 +63,11 @@ func _start() -> void:
 		var tier: int = node.type + 1
 		counts[tier - 1] += 1
 		_check(tier == record.tier and node.global_position.distance_to(at) < .001, id + " placement")
-		_check(live == (id in START) and (artillery or live == record.installed), id + " initial state")
+		_check(live == (id in START), id + " initial state")
+		if node.type == AsterTurretTuning.Type.THRESHER and id in START:
+			_check(live and not node.can_order() and node.wall.support == node.turret
+				and node.turret.hp == node.turret.max_hp and node.turret.rounds == node.turret.capacity(),
+				id + " ready on lower wall with full health and ammunition")
 		var deck := AsterArt.ray(node.get_world_3d(), at + Vector3.UP * .1, at + Vector3.DOWN * .1, AsterArt.SOLID)
 		_check(not deck.is_empty() and absf(deck.position.y - at.y) < .002, id + " socket level")
 	_check(counts == [10, 3, 4, 4, 2], "site totals")
@@ -86,7 +91,7 @@ func _build_all() -> void:
 			_check(game.purchase_site(site.slot) and not game.purchase_site(site.slot)
 				and points - game.command_points == game.balance.construction_prices[site.type], site.name + " paid once")
 	game.set_tuning(false)
-	_check(game.active_sites.size() == 20, "20 simultaneous orders including the two T-5 positions")
+	_check(game.active_sites.size() == 16, "16 simultaneous orders including the two T-5 positions")
 	for index in range(4):
 		_check(game.engineering.enqueue(game.command_points), "engineer order")
 	for index in range(6):

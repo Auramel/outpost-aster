@@ -24,6 +24,8 @@ python3 "$aster_map_src/r4_collision.py" "$r4_input" "$aster_r4_runtime/fortress
 python3 "$aster_map_src/r5_delta.py" "$r5_input" "$aster_r4_runtime" "$aster_r5_runtime"
 ```
 
+С 18 декабря 2026 года (от `4154564`) последним этапом `r5_delta.py` вызывает [обработку командного пункта](maps/red-canyon/command_headroom.py). Она меняет высоту потолка, остекление и выход на палубу дронов в игровых мешах и коллизиях, использует рамку основного входа и перемещает потолочные светильники. Исходная сцена Blender R5 сохранена в авторском виде. После переноса файлов и импорта в Godot обновите отсечение командой `"$GODOT" --headless --path . --script tests/fortress_occlusion.gd -- --bake` и проверьте той же командой без `-- --bake`.
+
 Сценовые файлы `fortress_static.glb` и `fortress_collision.glb` идут в `assets/art/models/red_canyon` вместе с `fortress_r5.glb` и `fortress_r5_collision.glb`. Имена форм R5 остаются такими же, как в манифесте. Для файла коллизий R5 в Godot отключены генерация LOD, касательные, теневые меши и компрессия, чтобы сохранить физические поверхности. [Сборка крепости](../scripts/canyon_fortress.gd) · [Параметры импорта формы](../assets/art/models/red_canyon/fortress_r5_collision.glb.import) · [Варианты склада](../scripts/red_canyon_depot.gd).
 
 ### База R4

@@ -254,7 +254,7 @@ const COMMAND_PRICE_CAP := 5000
 @export var orbital_rounds_per_unit := PackedInt32Array([100, 5, 100, 1, 1, 10])
 @export var drone_loading_time := 0.65
 @export var drone_loading_min := 0.22
-@export var auto_supply_price := 5000
+@export var auto_supply_price := 2000
 @export var auto_supply_upgrade_time := 15.0
 ## Initial payload and maximum increase, by automatic turret type.
 @export var drone_payloads: Array[Vector2i] = [Vector2i(100, 1200), Vector2i(18, 68), Vector2i(220, 1390), Vector2i(5, 24)]
@@ -273,7 +273,7 @@ const COMMAND_PRICE_CAP := 5000
 
 @export_group("Engineering")
 ## T-1 to T-4, in map slot order.
-# Empty by default. Scenario fixtures may override the authored starting roster by family.
+## Each entry overrides the map count for that family. Omitted families keep their authored mounts.
 @export var initial_turrets := PackedInt32Array()
 @export var construction_prices := PackedInt32Array([140, 270, 200, 415, 1500])
 @export var construction_work := PackedFloat32Array([200.0, 325.0, 260.0, 450.0, 900.0])
@@ -293,7 +293,7 @@ const COMMAND_PRICE_CAP := 5000
 @export var service_healing_gain := 24.0
 @export var service_production_times := PackedFloat32Array([15.0, 14.0, 12.5, 10.5, 8.0, 5.0])
 @export_range(0.0, 0.95) var service_cost_reduction := 0.40
-@export var fleet_auto_price := COMMAND_PRICE_CAP
+@export var fleet_auto_price := 2000
 @export var fleet_auto_time := 15.0
 @export var manual_construction_command_points := 8
 @export var repair_hp_per_command_point := 150.0

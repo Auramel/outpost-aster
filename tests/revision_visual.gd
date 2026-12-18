@@ -81,7 +81,7 @@ func _record() -> void:
 			hud._tuning._scroll.scroll_vertical = 750
 			await _capture("15-baza-ukrepleniya-niz")
 	hud._tuning.select_base(Base.BUILD)
-	game.purchase_site(2)
+	game.purchase_site(game.get_node("THRESHER_07").slot)
 	game.walls[2].damage(70, INF)
 	game.turrets[0].rounds = 0
 	game.warehouse.take(AsterSupply.Ammo.THRESHER, 68000)

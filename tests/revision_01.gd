@@ -253,7 +253,7 @@ func _threat() -> void:
 		var flyer: AsterBug = game.assault.spawn_enemy(at + Vector3.UP * 5 + Vector3.RIGHT * index, KIND.FLYER)
 		flyer.set_physics_process(false)
 	var before := threat.estimate(game)
-	var aa: AsterTurret = game.turrets[2]
+	var aa: AsterTurret = game.get_node("DRAGONFLY_03").turret
 	aa.rounds = 0
 	_check(threat.estimate(game) > before, "flight-aware threat responds to unavailable air defense")
 	game.combat_points = game.balance.orbital_price

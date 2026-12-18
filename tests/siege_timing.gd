@@ -67,7 +67,7 @@ func _run() -> void:
 		"buffers":game.daylight.render_sample.last,"screen":AsterDisplay.screen_pixels(AsterDisplay.screen_id(root)),
 		"mode":root.mode,"window":root.size,"arch":Engine.get_architecture_name(),"seed":key,"mounts":mounts,
 		"vsync":DisplayServer.window_get_vsync_mode(),"max_fps":Engine.max_fps,"scale":root.scaling_3d_scale}))
-	if mounts != [2,0,1,0] or assault.elapsed != 0. or not assault.enemies.is_empty() or Vector2i(root.get_texture().get_size()) != SIZE:
+	if mounts != [6,0,1,0] or assault.elapsed != 0. or not assault.enemies.is_empty() or Vector2i(root.get_texture().get_size()) != SIZE:
 		printerr("Expected the starting garrison, empty field and native viewport")
 		quit(1)
 		return

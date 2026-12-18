@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 from canyon_mesh_edits import append_attribute
+from command_headroom import fit_room
 from canyon_segments import CollisionWriter, IDENTITY, Source, Transform
 from r4_base import BaseWriter
 from r4_collision import body_name, shapes
@@ -169,6 +170,7 @@ def export(package, original, destination):
                          destination / "fortress_collision.glb")
     write_visual_delta(visual, meshes, lights, destination / "fortress_r5.glb")
     write_collision_delta(collision, shapes, destination / "fortress_r5_collision.glb")
+    fit_room(destination)
     print(f"R5: {len(meshes)} meshes, {len(lights)} lights and {len(shapes)} collision shapes")
 
 

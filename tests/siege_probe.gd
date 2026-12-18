@@ -85,7 +85,7 @@ func _run() -> void:
 		mounts[mount.tuning.type] += 1
 	print("SIEGE setup ", JSON.stringify({"seed":key,"seconds":duration,"mounts":mounts,"t5":game.dreadnoughts.size(),
 		"garrison":garrison,"cap":[assault.ground_cap(),assault.flyer_cap()],"fov":game.player.eye.fov,"capture":directory,"hz":HZ,"stride":STRIDE}))
-	var expected := GARRISON if garrison else [2,0,1,0]
+	var expected := GARRISON if garrison else [6,0,1,0]
 	if mounts != expected or game.dreadnoughts.size() != (2 if garrison else 0) or assault.ground_cap()!=80 or assault.flyer_cap()!=40:
 		quit(1)
 		return

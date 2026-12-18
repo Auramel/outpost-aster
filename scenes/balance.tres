@@ -4,3 +4,4 @@
 
 [resource]
 script = ExtResource("1")
+initial_turrets = PackedInt32Array(6)
