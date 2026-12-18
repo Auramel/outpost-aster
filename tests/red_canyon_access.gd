@@ -37,6 +37,8 @@ func _run() -> void:
 	await _frames(3)
 	_check_sockets()
 	_check_command_room()
+	_check_court_edge()
+	await _walk("Court to command wall", Vector3(7.5, 7.02, 1.4585), Vector3(9.82, 7.02, 1.4585))
 	for offset in [-.70, 0.0, .70]:
 		await _walk("drone deck", Vector3(24.28, 16.1824, 4.381 + offset), Vector3(27.4, 16.1928, 4.381 + offset))
 	await _walk("east", Vector3(30.36, 5.296, -1.64), Vector3(37.52, 5.296, -1.64))
@@ -109,6 +111,20 @@ func _check_command_room() -> void:
 	_expect(height > 1.93 and absf(_span(deck, Vector3.UP) - height) < .002, "matching entry heights")
 	for spot: Vector3 in [Vector3(14, 17, 6.6), Vector3(24.1, 17, 4.381)]:
 		_expect(absf(_span(spot, Vector3.UP) - 2.5604) < .002, "raised command ceiling at " + str(spot))
+
+
+func _check_court_edge() -> void:
+	var world := game.get_world_3d()
+	# Follow the sloping wall, its buttress and the gaps between the posts.
+	for z in [1.01, 1.4585, 2.1, 2.3, 3.8, 5.1, 5.8, 6.65, 7.15]:
+		var start := Vector3(8.82, 7.04, z)
+		var wall := AsterArt.ray(world, start, start + Vector3.RIGHT * 3.0, AsterArt.SOLID)
+		var supported := not wall.is_empty()
+		while supported and start.x < wall.position.x - .01:
+			var floor_hit := AsterArt.ray(world, start, start + Vector3.DOWN * .05, AsterArt.SOLID)
+			supported = not floor_hit.is_empty() and absf(floor_hit.position.y - 7.02) < .002
+			start.x += .02
+		_expect(supported, "Court floor reaches the command wall at Z=" + str(z))
 
 
 func _check_sockets() -> void:

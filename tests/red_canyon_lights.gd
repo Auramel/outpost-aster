@@ -65,6 +65,20 @@ func _check_base_lighting(scene: AsterOutpost) -> void:
 	cycle.set_clock(cycle.LIGHT_NIGHT_LENGTH)
 	_expect(rising > floor_energy and rising < peak and is_equal_approx(cycle._environment.ambient_light_energy, rising),
 		"lunar fill follows the same curve on approach and retreat in " + scene.name)
+	var deck := scene.get_node("AuthoredNightPracticals").find_children("DeckFill*", "OmniLight3D", true, false)
+	var covered := not deck.is_empty()
+	for point: Vector3 in [Vector3(0, 7, 0), Vector3(11, 12, -4), Vector3(-22, 7, 5), Vector3(21, 5, 11),
+			Vector3(-16, 2.5, 18), Vector3(31, 16, -3), Vector3(8, 17, -24)]:
+		var lit := false
+		for fill: OmniLight3D in deck:
+			if fill in cycle._fixtures and fill.visible and fill.light_energy > 0.0 and fill.global_position.distance_to(point) < fill.omni_range * .85:
+				lit = true
+		covered = covered and lit
+	_expect(covered, "local fill reaches the court, stairs, both walls and service decks in " + scene.name)
+	var confined := true
+	for fill: OmniLight3D in deck:
+		confined = confined and not fill.shadow_enabled and fill.global_position.z + fill.omni_range < 30.0
+	_expect(confined, "base fill ends before the canyon approaches in " + scene.name)
 	var lamps := base.find_children("*", "OmniLight3D", true, false)
 	_expect(lamps.size() == 23 and base.find_children("ClinicLight_*", "OmniLight3D", true, false).size() == 4
 		and base.find_children("OpsRoom_*", "OmniLight3D", true, false).size() == 10

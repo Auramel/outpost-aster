@@ -28,7 +28,7 @@ func _run() -> void:
 	game.set_tuning(true, PAGE)
 	var panel: AsterCommandPanel = game.hud._command_panel
 	var ok: bool = game.commander_open() and panel.visible and root.size == size
-	panel.select_tab(AsterCommandPanel.Tab.STATUS)
+	ok = ok and panel.current_tab == AsterCommandPanel.Tab.STATUS and not panel._map.is_visible_in_tree()
 	panel.select_status(AsterCommandPanel.Status.TURRETS)
 	var scroller: ScrollContainer = panel._status_pages[AsterCommandPanel.Status.TURRETS]
 	for frame in 4:

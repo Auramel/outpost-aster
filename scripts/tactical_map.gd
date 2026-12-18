@@ -50,6 +50,8 @@ func pixels_per_metre() -> float:
 	return _plot().size.x / BOUNDS.size.y
 
 func reset_view() -> void:
+	_drag_start = Vector2.INF
+	_dragged = false
 	zoom = 1.0
 	_offset = Vector2.ZERO
 	scale_changed.emit()
@@ -112,15 +114,7 @@ func _draw() -> void:
 		draw_line(column, Vector2(column.x, plot.position.y), GRID, 1.0)
 	for outline in _static_outlines:
 		_draw_bounds(outline, plot, FOOTPRINT, AsterUI.MUTED)
-	for wall: AsterStructure in game.walls:
-		var bounds: Rect2
-		if wall.is_gate:
-			var size_m := Vector2(wall._gate_leaf_width * 2.0, wall._gate_leaf_depth)
-			bounds = Rect2(_horizontal(wall.global_position) - size_m * .5, size_m)
-		else:
-			var footprint := wall.global_transform * wall.authored_bounds
-			bounds = Rect2(_horizontal(footprint.position), _horizontal(footprint.size))
-		_draw_bounds(bounds, plot, FOOTPRINT, BASE if wall.blocking else CONTACT)
+	_draw_walls(plot)
 	var scale := pixels_per_metre()
 	var bar := plot.position.max(Vector2(0, 0)) + Vector2(16, 29)
 	draw_line(bar, bar + Vector2(25.0 * scale, 0), BASE, 2.0)
@@ -132,6 +126,17 @@ func _draw() -> void:
 	_draw_units(plot)
 	if designation.is_finite():
 		_draw_designation(plot)
+
+func _draw_walls(plot: Rect2) -> void:
+	for wall: AsterStructure in game.walls:
+		var bounds: Rect2
+		if wall.is_gate:
+			var size_m := Vector2(wall._gate_leaf_width * 2.0, wall._gate_leaf_depth)
+			bounds = Rect2(_horizontal(wall.global_position) - size_m * .5, size_m)
+		else:
+			var footprint := wall.global_transform * wall.authored_bounds
+			bounds = Rect2(_horizontal(footprint.position), _horizontal(footprint.size))
+		_draw_bounds(bounds, plot, FOOTPRINT, BASE if wall.blocking else CONTACT)
 
 func _horizontal(at: Vector3) -> Vector2:
 	return Vector2(at.x, at.z)
@@ -163,6 +168,11 @@ func _draw_units(plot: Rect2) -> void:
 		_draw_turret(site.global_position, site.type + 1, DESIGNATION, plot)
 	for gun: AsterDreadnought in game.dreadnoughts:
 		_draw_turret(gun.global_position, 5, BASE, plot)
+	if game.get("engineering") != null:
+		for robot: AsterEngineer in game.engineering.robots:
+			_draw_robot(robot, plot, AsterUI.READY)
+		for drone: AsterAmmoDrone in game.ammo_fleet.drones:
+			_draw_robot(drone, plot, DESIGNATION)
 	for bug in contacts:
 		if not is_instance_valid(bug) or bug.hp <= 0.0:
 			continue
@@ -174,6 +184,12 @@ func _draw_units(plot: Rect2) -> void:
 		var own := _pixel(_horizontal(player.global_position), plot)
 		draw_circle(own, 5.0 * marker_scale, Color("#101112"), true, -1.0, true)
 		draw_arc(own, 5.3 * marker_scale, 0.0, TAU, 22, Color.WHITE, 2.0 * marker_scale, true)
+
+func _draw_robot(robot: Node3D, plot: Rect2, ink: Color) -> void:
+	var center := _pixel(_horizontal(robot.global_position), plot)
+	var arm := 3.5 * marker_scale
+	draw_line(center - Vector2.RIGHT * arm, center + Vector2.RIGHT * arm, ink, 2.0 * marker_scale)
+	draw_line(center - Vector2.DOWN * arm, center + Vector2.DOWN * arm, ink, 2.0 * marker_scale)
 
 func _draw_turret(at: Vector3, family: int, color: Color, plot: Rect2) -> void:
 	var center := _pixel(_horizontal(at), plot)

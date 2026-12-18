@@ -28,6 +28,7 @@ const GROUND_SCREEN_OFFSETS: Array[Vector3] = [
 ]
 var elapsed := 0.0
 var enemies: Array[AsterBug] = []
+var _thermal_material: ShaderMaterial
 var flyer_count := 0
 var _timer := 0.65
 var _ground_timer := 0.65
@@ -257,6 +258,12 @@ func _wave_kind(flying: bool) -> AsterBug.Kind:
 		return AsterBug.Kind.CATAPULT if roll < 2.0 else AsterBug.Kind.TANK
 	return AsterBug.Kind.SHOOTER if _special_rng.randf() < _balance.shooter_share else AsterBug.Kind.GROUND
 
+func set_thermal(material: ShaderMaterial) -> void:
+	_thermal_material = material
+	for bug in enemies:
+		if is_instance_valid(bug) and bug.hp > 0.0:
+			bug.set_thermal(material)
+
 func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, formation_offset := Vector2.ZERO) -> AsterBug:
 	var flying := kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER]
 	var count := flyer_count if flying else enemies.size() - flyer_count
@@ -277,6 +284,8 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 	point.y = maxf(point.y, AsterTerrain.surface_height(point.x, point.z) + (0.67 if flying else 0.025))
 	bug.global_position = point
 	bug.setup(_game, kind, formation_offset)
+	if _thermal_material != null:
+		bug.set_thermal(_thermal_material)
 	bug.died.connect(_remove_enemy)
 	enemies.append(bug)
 	_cluster_frame = -1

@@ -15,6 +15,14 @@ HALF_WIDTH = (18.0138 - 15.7362) / 2
 LINTEL = 16.1928 + (18.137 - 16.198)  # Match clear height above each local floor.
 
 
+def court_edge(x, y, z):
+    # Move the shared seam of both slabs and their foundations together.
+    # The raked base reaches x=10.86 at the corner of the 7.02 m landing.
+    if abs(x - 8.84) < .01:
+        x += 2.08
+    return x, y, z
+
+
 def bridge(x, y, z):
     # The east portal has separate jambs, a header and an inset light strip.
     if 25.06 < x < 25.80 and 2.92 < z < 5.84:
@@ -95,10 +103,12 @@ def remap(source, name, transform):
 
 
 def fit_room(directory: Path):
-    for filename in ("fortress_static.glb", "fortress_r5.glb", "fortress_r5_collision.glb"):
+    for filename in ("fortress_static.glb", "fortress_collision.glb", "fortress_r5.glb", "fortress_r5_collision.glb"):
         path = directory / filename
         source = Source(path)
         source.binary = bytearray(source.binary)
+        if filename in ("fortress_static.glb", "fortress_collision.glb"):
+            remap(source, "CentralCourt", court_edge)
         if filename == "fortress_static.glb":
             if "OpsRoom_DeckTrim" in source.nodes:
                 raise ValueError("Start from an unmodified R5 export")
@@ -115,7 +125,7 @@ def fit_room(directory: Path):
             for name in ("BridgeStructure", "R5BridgeWindowSeals", "R5BridgeGlazing"):
                 remap(source, name, bridge)
             remap(source, "RearWall", rear)
-        else:
+        elif filename == "fortress_r5_collision.glb":
             for name in ("BridgeStructure", "BridgeWindow", "R5BridgeGlazing"):
                 remap(source, name + "Collision_Shape01", bridge)
             remap(source, "RearWallCollision_Shape01", rear)

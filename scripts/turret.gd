@@ -389,7 +389,8 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 		return
 	var current_hit: Vector3 = target.hit_point()
 	var indirect := tuning.type == Type.BULBA
-	if pivot.distance_squared_to(current_hit) > detection * detection:
+	if pivot.distance_squared_to(current_hit) > detection * detection \
+			or (tuning.type == Type.STINGER and not target.is_ground_target()):
 		target = null
 		_search = 0.0
 		return
@@ -615,19 +616,19 @@ func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detect
 	var side := 1.0 if shots_fired % 2 == 0 else -1.0
 	var muzzle := _muzzle(side)
 	var alternate_muzzle := _muzzle(-side)
-	var strongest := tuning.type == Type.STINGER
+	var stinger := tuning.type == Type.STINGER
 	for candidate in candidates:
 		var index := int(candidate.y)
 		var enemy: AsterBug = enemies[index]
-		if selected != null and enemy.max_hp <= selected.max_hp:
+		if stinger and (not enemy.is_ground_target() or (selected != null and enemy.body_armor() <= selected.body_armor())):
 			continue
 		var point := points[index]
 		var direction := pivot.direction_to(point)
 		var aim := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
-		if not _clear_shot_path(world, pivot, pivot + aim * muzzle, point) and (strongest
+		if not _clear_shot_path(world, pivot, pivot + aim * muzzle, point) and (stinger
 			or not _clear_shot_path(world, pivot, pivot + aim * alternate_muzzle, point)):
 			continue
-		if not strongest:
+		if not stinger:
 			return enemy
 		selected = enemy
 	return selected

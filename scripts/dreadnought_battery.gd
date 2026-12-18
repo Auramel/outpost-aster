@@ -109,7 +109,7 @@ func _advance_series(delta: float, enemies: Array[AsterBug]) -> void:
 				or not gun.in_detection_range(target.hit_point()):
 			continue
 		assigned_count += 1
-		if gun.aligned() and gun.can_hit(gun.aim_point) and (_heavy_target(target) or _group_still_dense(gun.aim_point, enemies)):
+		if gun.aligned() and gun.can_hit(gun.aim_point):
 			ready.append(gun)
 	if _targeting_left > 0.0 and (ready.is_empty() or ready.size() < assigned_count):
 		return
@@ -165,8 +165,15 @@ func _any_in_range(points: PackedVector3Array) -> bool:
 func _assign(enemies: Array[AsterBug]) -> void:
 	var positions := PackedVector3Array()
 	var candidates: Array[AsterBug] = []
+	var radius := _tuning.stat(Support.BLAST_RADIUS)
+	# Cave routes start far outside the battery's reach. Keep the extra radius
+	# so neighbours of a target at the edge can still form a group.
+	var far_limit := -INF
+	for gun in _series_guns:
+		if is_instance_valid(gun):
+			far_limit = maxf(far_limit, gun.global_position.z + gun.detection_range() + radius)
 	for enemy in enemies:
-		if _ground_target(enemy):
+		if _ground_target(enemy) and enemy.hit_point().z <= far_limit:
 			candidates.append(enemy)
 			positions.append(enemy.hit_point())
 	# A target must be in range at its actual position as well as at the
@@ -185,7 +192,6 @@ func _assign(enemies: Array[AsterBug]) -> void:
 		var ground_offset := point.y - AsterTerrain.surface_height(point.x, point.z)
 		predicted.y = AsterTerrain.surface_height(predicted.x, predicted.z) + clampf(ground_offset, 0.40, 1.8)
 		positions[index] = predicted
-	var radius := _tuning.stat(Support.BLAST_RADIUS)
 	var radius_squared := radius * radius
 	var densities := PackedInt32Array()
 	densities.resize(positions.size())
@@ -211,37 +217,34 @@ func _assign(enemies: Array[AsterBug]) -> void:
 func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], positions: PackedVector3Array,
 		densities: PackedInt32Array, claimed: PackedVector3Array, radius: float) -> int:
 	var best := -1
-	var best_priority := -1
-	var best_score := -INF
+	var best_priority := -Vector3.INF
 	var spread := radius * 1.7
 	var inner := radius * 0.40
 	for index in range(positions.size()):
 		var target := candidates[index]
-		var heavy := _heavy_target(target)
-		if not heavy and densities[index] < _balance.barrage_group_minimum:
-			continue
 		var point := positions[index]
-		var priority := int(heavy)
-		var score := densities[index] - point.distance_to(gun.global_position) * 0.014
-		for previous in claimed:
-			score -= 5.0 * (1.0 - smoothstep(inner, spread, point.distance_to(previous)))
-		if (priority > best_priority or (priority == best_priority and score > best_score)) \
-				and gun.in_detection_range(target.hit_point()) and gun.can_hit(point) \
-				and (heavy or _group_still_dense(point, candidates, true)):
+		# Compare density, then body armour, then proximity. Even an overlapping
+		# concentration outranks an isolated target for the second gun.
+		var priority := Vector3(0, target.body_armor(), -point.distance_squared_to(gun.global_position))
+		if densities[index] >= _balance.barrage_group_minimum:
+			priority.x = densities[index]
+			for previous in claimed:
+				priority.x -= 5.0 * (1.0 - smoothstep(inner, spread, point.distance_to(previous)))
+			priority.x = maxf(1.0, priority.x)
+		if priority <= best_priority or not gun.in_detection_range(target.hit_point()) or not gun.can_hit(point):
+			continue
+		if priority.x > 0.0 and not _group_still_dense(point, candidates, radius * radius):
+			priority.x = 0.0
+		if priority > best_priority:
 			best_priority = priority
-			best_score = score
 			best = index
 	return best
 
-func _group_still_dense(point: Vector3, enemies: Array[AsterBug], prefiltered := false) -> bool:
-	var radius := _tuning.stat(Support.BLAST_RADIUS)
-	var radius_squared := radius * radius
+func _group_still_dense(point: Vector3, enemies: Array[AsterBug], radius_squared: float) -> bool:
 	var world: World3D = _game.get_world_3d()
 	var origin := point + Vector3.UP * 0.08
 	var count := 0
 	for enemy in enemies:
-		if not prefiltered and not _ground_target(enemy):
-			continue
 		var contact := enemy.hit_point()
 		if point.distance_squared_to(contact) >= radius_squared or not AsterArt.ray(world, origin, contact, AsterArt.SOLID).is_empty():
 			continue
@@ -251,9 +254,5 @@ func _group_still_dense(point: Vector3, enemies: Array[AsterBug], prefiltered :=
 	return false
 
 static func _ground_target(enemy: AsterBug) -> bool:
-	return is_instance_valid(enemy) and enemy.hp > 0.0 and not enemy.is_airborne() \
-		and enemy.state not in [&"incoming", &"carried", &"transport_fall"] \
+	return is_instance_valid(enemy) and enemy.hp > 0.0 and enemy.is_ground_target() \
 		and enemy.hit_point().z > AsterTerrain.FRONT_APPROACH_Z + 7.0
-
-static func _heavy_target(enemy: AsterBug) -> bool:
-	return enemy.kind in [AsterBug.Kind.TANK, AsterBug.Kind.SUPER_TANK]

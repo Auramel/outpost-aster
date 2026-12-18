@@ -1,7 +1,7 @@
 class_name AsterTuningPanel
 extends ColorRect
 
-enum Page { ARMORY, BASE, COMMANDER }
+enum Page { ARMORY, BASE, COMMANDER, MAP }
 enum BaseTab { BUILD, ECONOMY, DRONES, FORTIFICATIONS, STOCK }
 enum DroneTab { RELOAD, TECHNICAL, ORBITAL }
 
@@ -9,8 +9,8 @@ const Station = AsterEngineeringTuning.Station
 const ARMORY_TABS := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут", "Автомат", "Экипировка"]
 const BASE_TABS := ["Строительство", "Экономика", "Дроны", "Укрепления", "Склад"]
 const DRONE_TABS := ["Заряжающие", "Технические", "Орбитальный"]
-const ROLES := ["Универсальная оборона", "Тяжёлое высокоточное орудие", "Противовоздушная оборона",
-	"Навесной огонь по скоплениям", "Вызываемая огневая поддержка"]
+const ROLES := ["Универсальная оборона", "Приоритет · броня на земле", "Противовоздушная оборона",
+	"Навесной огонь по скоплениям", "Приоритет · группы, затем броня"]
 const AMMO_TITLES := ["Зажигательные патроны", "Бронебойные снаряды", "Осколочные патроны", "Кассетные ракеты"]
 const AMMO_EFFECTS := ["Поджигают жука после пробития", "Пробивают более толстую броню",
 	"Задевают соседние воздушные цели", "Увеличивают радиус поражения ракеты"]
@@ -257,6 +257,7 @@ func _add_equipment() -> void:
 	_add_stat(_game.player.repair_tuning, AsterRepairTuning.Path.RATE, "Скорость ремонта", "HP/с")
 	_add_stat(_game.player.repair_tuning, AsterRepairTuning.Path.RANGE, "Дальность ремонта", "м")
 	_add(_game.player.repair_tuning, AsterRepairTuning.Path.AREA, "Площадной ремонт", "С удержанием ЛКМ ремонтирует выбранный объект и соседние видимые сооружения.")
+	_add(_game.player.operator_tuning, AsterPlayerTuning.Path.THERMAL, "Тепловизор", "Выделяет живых жуков в темноте. Клавиша N включает и выключает тепловизор.")
 
 func _add_fleet(reloading: bool) -> void:
 	var heading := HBoxContainer.new()

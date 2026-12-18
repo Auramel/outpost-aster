@@ -86,13 +86,13 @@ func _record() -> void:
 	game.turrets[0].rounds = 0
 	game.warehouse.take(AsterSupply.Ammo.THRESHER, 68000)
 	game._order_ammo(AsterSupply.Ammo.THRESHER, 66000)
-	_open(Page.COMMANDER)
+	_open(Page.MAP)
 	var commander := hud._command_panel
 	await _capture("18-komandir-karta")
 	commander._strike.action.pressed.emit()
 	commander._set_point(Vector2(15, 65))
 	await _capture("18-komandir-vybor-udara")
-	commander.select_tab(Operations.STATUS)
+	_open(Page.COMMANDER)
 	for index in range(StatusTitles.size()):
 		commander.select_status(index)
 		await _capture("18-komandir-" + StatusTitles[index])
@@ -105,10 +105,13 @@ func _record() -> void:
 
 func _open(page: int) -> void:
 	game.set_tuning(false)
-	var device: Node3D = game.terminals[page]
-	var point := device.global_position
-	_pose(Vector3(point.x, AsterCommandLift.FLOOR_Y + .06, point.z) + device.global_basis.z * 1.85,
-		device.to_global(Vector3(0, 1.05, .32)))
+	if page == Page.MAP:
+		_pose(Vector3(16.64, 16.19, 2.4), game.command_lift.room.table.global_position)
+	else:
+		var device: Node3D = game.terminals[page]
+		var point := device.global_position
+		_pose(Vector3(point.x, AsterCommandLift.FLOOR_Y + .06, point.z) + device.global_basis.z * 1.85,
+			device.to_global(Vector3(0, 1.05, .32)))
 	game.set_tuning(true, page)
 	if not game.tuning_open:
 		failed = true

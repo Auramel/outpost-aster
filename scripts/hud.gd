@@ -31,6 +31,8 @@ class KillRow extends Label:
 
 var game: Node
 var _damage_vignette: TextureRect
+var _thermal_view := ColorRect.new()
+var _thermal_target := ShaderMaterial.new()
 var _binocular_mask: ColorRect
 var _fps: Label
 var _score: Label
@@ -80,6 +82,15 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_thermal_target.shader = preload("res://assets/art/thermal_target.gdshader")
+	var thermal := ShaderMaterial.new()
+	thermal.shader = preload("res://assets/art/thermal_vision.gdshader")
+	_thermal_view.material = thermal
+	_thermal_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_thermal_view.show_behind_parent = true
+	_thermal_view.hide()
+	add_child(_thermal_view)
+	_thermal_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_binocular_mask = ColorRect.new()
 	var lens := ShaderMaterial.new()
 	lens.shader = preload("res://assets/art/binoculars.gdshader")
@@ -416,7 +427,7 @@ func show_tuning(value: bool) -> void:
 	if not value:
 		_tuning.hide()
 		_command_panel.hide()
-	elif game.terminal_page == AsterTuningPanel.Page.COMMANDER:
+	elif game.terminal_page in [AsterTuningPanel.Page.COMMANDER, AsterTuningPanel.Page.MAP]:
 		_command_panel.show_menu()
 	else:
 		_tuning.show_menu()
@@ -485,6 +496,11 @@ func _process(delta: float) -> void:
 		_refresh = 0.06
 		_update()
 	var player: AsterPlayer = game.player
+	var thermal: bool = player.thermal_enabled and player.alive and is_visible_in_tree() and not (game.paused or game.lost or game.tuning_open) \
+		and get_viewport().get_camera_3d() == player.eye
+	if thermal != _thermal_view.visible:
+		_thermal_view.visible = thermal
+		game.assault.set_thermal(_thermal_target if thermal else null)
 	_binocular_mask.visible = player.alive and player.binoculars_raised() and not (game.paused or game.lost or game.tuning_open)
 	if _binocular_mask.visible:
 		_sync_eyepiece()
@@ -535,6 +551,8 @@ func _update() -> void:
 	_rifle.text = "%02d   /   %03d" % [player.magazine, player.reserve]
 	if player.reload_left > 0.0:
 		_weapon.text = "ПЕРЕЗАРЯДКА   ·   %.1f С" % player.reload_left
+	if _thermal_view.visible:
+		_weapon.text += "  ·  ИК"
 	_rifle.add_theme_color_override(&"font_color", AMBER if player.magazine <= 6 else INK)
 	_context.text = _local_context(player)
 	_context.get_parent().get_parent().visible = not _context.text.is_empty()
@@ -614,14 +632,18 @@ func _draw_window_mark(middle: Vector2, alpha: float, compact: bool, bottom: flo
 	draw_circle(middle, 4.0 * unit, Color("#ff352b", alpha), true, -1.0, true)
 
 func _draw_binocular_reticle(middle: Vector2) -> void:
-	var ink := Color(ACTIVE, 0.73)
+	if _thermal_view.visible:
+		_eyepiece_marks(middle, Color(0.03, 0.06, 0.08, .68), 3.0)
+	_eyepiece_marks(middle, Color(ACTIVE, 0.73), 1.0)
+
+func _eyepiece_marks(middle: Vector2, ink: Color, width: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		var axis := Vector2.RIGHT * side
-		draw_line(middle + axis * 8.0, middle + axis * 93.0, ink, 1.0, true)
+		draw_line(middle + axis * 8.0, middle + axis * 93.0, ink, width, true)
 		for index in range(1, 8):
 			var notch := middle + axis * (12.0 * index)
 			var height := 6.0 if index % 3 == 0 else 3.0
-			draw_line(notch + Vector2.UP * height, notch + Vector2.DOWN * height, ink, 1.0, true)
-	draw_line(middle + Vector2.UP * 26.0, middle + Vector2.UP * 8.0, ink, 1.0, true)
-	draw_line(middle + Vector2.DOWN * 8.0, middle + Vector2.DOWN * 32.0, ink, 1.0, true)
-	draw_circle(middle, 1.4, ink, true, -1.0, true)
+			draw_line(notch + Vector2.UP * height, notch + Vector2.DOWN * height, ink, width, true)
+	draw_line(middle + Vector2.UP * 26.0, middle + Vector2.UP * 8.0, ink, width, true)
+	draw_line(middle + Vector2.DOWN * 8.0, middle + Vector2.DOWN * 32.0, ink, width, true)
+	draw_circle(middle, .9 + width * .5, ink, true, -1.0, true)

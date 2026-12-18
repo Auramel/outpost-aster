@@ -2,8 +2,8 @@
 
 Pass the unpacked R5 package, a directory with the runtime R4 GLBs produced
 by r4_base.py and r4_collision.py, and a separate output directory. The
-R4 section GLB and the original valley, defenses and lighting assets are
-used as before. Each R5 collision shape retains its manifest name.
+wall socket inserts, markings and positions are fitted after the R5
+replacement pass. Each R5 collision shape retains its manifest name.
 """
 
 from array import array
@@ -17,6 +17,7 @@ from command_headroom import fit_room
 from canyon_segments import CollisionWriter, IDENTITY, Source, Transform
 from r4_base import BaseWriter
 from r4_collision import body_name, shapes
+from wall_sockets import fit_wall_sockets
 
 
 def descendants(document, index, ancestors=()):
@@ -171,6 +172,7 @@ def export(package, original, destination):
     write_visual_delta(visual, meshes, lights, destination / "fortress_r5.glb")
     write_collision_delta(collision, shapes, destination / "fortress_r5_collision.glb")
     fit_room(destination)
+    fit_wall_sockets(original, destination)
     print(f"R5: {len(meshes)} meshes, {len(lights)} lights and {len(shapes)} collision shapes")
 
 

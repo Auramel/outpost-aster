@@ -856,6 +856,11 @@ func _reach_tuning(from_screen := true) -> void:
 
 func _reach_station(page: AsterTuningPanel.Page, from_screen := true) -> void:
 	game.set_tuning(false)
+	if page == AsterTuningPanel.Page.MAP:
+		await _warp(Vector3(16.64, AsterCommandLift.FLOOR_Y + .08, 2.4))
+		await _aim(game.command_lift.room.table.global_position)
+		await _press(&"interact", 5)
+		return
 	var station: Node3D = game.terminals[page]
 	var point := station.global_position
 	var approach := station.global_basis.z * (1.85 if from_screen else 1.40)
@@ -943,11 +948,9 @@ func _commander_operations() -> void:
 	_expect(not game.purchase_orbital(Vector2.ZERO), "the armory cannot call the fleet")
 	await _reach_station(Page.COMMANDER)
 	var panel: AsterCommandPanel = game.hud._command_panel
-	_expect(game.commander_open() and panel.visible and panel.current_tab == Tab.MAP and not game.hud._tuning.visible,
-		"the middle console opens the full tactical map")
-	var contacts := panel._map.contacts
-	_expect(near in contacts and hidden not in contacts, "the map only plots contacts detected by the turrets")
-	panel.select_tab(Tab.STATUS)
+	_expect(game.commander_open() and panel.visible and panel.current_tab == Tab.STATUS and not panel._map.is_visible_in_tree()
+		and panel._tabs.size() == 2 and not game.purchase_orbital(Vector2.ZERO),
+		"the middle console has only status and stock and cannot call support")
 	_expect(panel._status_page.visible and panel.status_tab == AsterCommandPanel.Status.FORTIFICATIONS and panel._walls.size() == 3,
 		"base status opens on the three independent defensive tables")
 	panel.select_status(AsterCommandPanel.Status.TURRETS)
@@ -956,7 +959,16 @@ func _commander_operations() -> void:
 	_expect(panel._parks[0]._rows[0].get_child(0).text == drone.title, "the reload drone table shows the live drone")
 	panel.select_status(AsterCommandPanel.Status.TECHNICAL)
 	_expect(panel._parks[1]._rows[0].get_child(0).text == engineer.title, "the technical drone table shows the live engineer")
-	panel.select_tab(Tab.MAP)
+	game.set_tuning(false)
+	await _frames(10)
+	var plotter: AsterTacticalMap = game.command_lift.room.plotter
+	_expect(not game.tuning_open and near in plotter.contacts and hidden not in plotter.contacts,
+		"the physical plotter tracks detected contacts while closed")
+	await _reach_station(Page.MAP)
+	_expect(game.map_open() and panel._map.is_visible_in_tree() and not panel._tabs[0].is_visible_in_tree(),
+		"interacting at the central relief table opens only the tactical map")
+	var contacts := panel._map.contacts
+	_expect(near in contacts and hidden not in contacts, "the map only plots contacts detected by the turrets")
 	_expect(not game.purchase_orbital(Vector2.INF) and game.combat_points == 10000,
 		"fire support requires a valid selection before confirming")
 	panel._strike.action.pressed.emit()
@@ -983,7 +995,7 @@ func _commander_operations() -> void:
 	_expect((not is_instance_valid(near) or near.hp == 0.0) and (not is_instance_valid(flyer) or flyer.hp == 0.0) and hidden.hp > 0.0 and game.core.hp == integrity
 		and player.hp == personal_hp and engineer.hp == robot_hp and game.orbital.cooldown > 55.0,
 		"the orbital impact kills ground and airborne bugs inside 200 meters while sparing the base and player")
-	await _reach_station(Page.COMMANDER)
+	await _reach_station(Page.MAP)
 	var funds: int = game.combat_points
 	_expect(not game.purchase_orbital(Vector2.ZERO) and game.combat_points == funds,
 		"an orbital strike on cooldown cannot debit the player")
@@ -1733,15 +1745,16 @@ func _turret_specialists() -> void:
 	var at := Vector3(stinger.position.x + .35, 0.06, 41)
 	var near: AsterBug = game.assault.spawn_enemy(at + Vector3(0, 0, -2))
 	var farther: AsterBug = game.assault.spawn_enemy(at + Vector3(1.7, 0, 2))
-	near.max_hp = 200
-	farther.max_hp = 320
+	near.max_hp = 320
+	farther.max_hp = 200
 	farther.hp = 12
+	farther._zone_armor = game.balance.ram_zone_armor
 	for bug in [near, farther]:
 		bug.set_physics_process(false)
 	var pivot := stinger._head.global_position
-	_expect(stinger._find_enemy([near, farther], pivot) == farther, "Stinger prioritizes maximum health over distance and remaining health")
-	near.max_hp = farther.max_hp
-	_expect(stinger._find_enemy([farther, near], pivot) == near, "Stinger breaks maximum-health ties by distance")
+	_expect(stinger._find_enemy([near, farther], pivot) == farther, "Stinger prioritizes body armor over distance, maximum and remaining health")
+	farther._zone_armor = near._zone_armor
+	_expect(stinger._find_enemy([farther, near], pivot) == near, "Stinger breaks armor ties by distance")
 	var flyer: AsterBug = game.assault.spawn_enemy(at + Vector3(0, 9, 0), AsterBug.Kind.FLYER)
 	flyer.set_physics_process(false)
 	var director: AsterAssault = game.assault
@@ -1750,13 +1763,14 @@ func _turret_specialists() -> void:
 	_expect(clusters.size() == 2 and clusters[near] == 2 and clusters[farther] == 2 and not clusters.has(flyer)
 		and narrow[near] == 1 and narrow[farther] == 1, "Bulba cluster counts include close ground targets only and respect the requested roster and reach")
 	_expect(dragonfly._find_enemy([near, farther], dragonfly._head.global_position) == null and dragonfly._find_enemy([near, flyer], dragonfly._head.global_position) == flyer, "Dragonfly tracks flying targets only")
-	farther.max_hp = 400
+	_expect(stinger._find_enemy([flyer], pivot) == null, "Stinger ignores airborne targets")
+	farther._zone_armor = game.balance.ram_zone_armor
 	stinger.rounds = 1
 	dragonfly.rounds = 4
 	var near_health := near.hp
 	var flyer_health := flyer.hp
 	await _frames(180)
-	_expect(stinger.shots_fired == 1 and not is_instance_valid(farther) and near.hp == near_health, "Stinger fires on the sturdier target")
+	_expect(stinger.shots_fired == 1 and not is_instance_valid(farther) and near.hp == near_health, "Stinger fires on the better armored target")
 	_expect(stinger.tuning.firing_rate() < 0.60, "Stinger fires slowly")
 	_expect(dragonfly.shots_fired > 0 and flyer.hp < flyer_health, "Dragonfly fires on the airborne target")
 	near.hp = 275
@@ -2014,10 +2028,10 @@ func _operator_tuning() -> void:
 	await _reach_tuning()
 	var panel: AsterTuningPanel = game.hud._tuning
 	panel.select_armory(6)
-	_expect(panel.armory_tab == 6 and panel._cards.size() == 5 and tuning.path_count() == 2,
-		"the equipment tab shows operator health and armor beside the three repair paths")
+	_expect(panel.armory_tab == 6 and panel._cards.size() == 6 and tuning.path_count() == 3,
+		"the equipment tab shows health, armor, three repair paths and thermal vision")
 	var fitted := true
-	for path in range(Path.size()):
+	for path in [Path.HEALTH, Path.ARMOR]:
 		for level in range(AsterTuning.MAX_LEVEL):
 			fitted = _buy_and_finish(tuning, path) and fitted
 		fitted = fitted and tuning._repair_modules[path].visible and tuning._rifle_modules[path].visible
@@ -2228,12 +2242,10 @@ func _autonomous_artillery() -> void:
 	var second: AsterDreadnought = game.dreadnoughts[1]
 	var director: AsterAssault = game.assault
 	var targets: Array[AsterBug] = []
-	for x: float in [-12.0, -10.8]:
-		targets.append(_artillery_target(director, Kind.GROUND, x, 72.0))
 	await _frames(65)
 	_expect(not battery.active and first.shots_fired == 0 and second.shots_fired == 0,
-		"the automatic battery ignores two ordinary beetles below the density threshold")
-	for x: float in [-9.6, 22.0, 23.2, 24.4]:
+		"the automatic battery remains idle without targets")
+	for x: float in [-12.0, -10.8, -9.6, 22.0, 23.2, 24.4]:
 		targets.append(_artillery_target(director, Kind.GROUND, x, 72.0))
 	var initial_stock := warehouse.physical_stock(Shell)
 	var withdrawn := warehouse.take(Shell, initial_stock - 11)
@@ -2334,7 +2346,7 @@ func _artillery_target(director: AsterAssault, kind: AsterBug.Kind, x: float, z:
 func _emergency_recovery() -> void:
 	_hold_fire()
 	game.command_points = 10000
-	await _reach_station(AsterTuningPanel.Page.COMMANDER)
+	await _reach_station(AsterTuningPanel.Page.MAP)
 	var panel: AsterCommandPanel = game.hud._command_panel
 	_expect(panel._recovery.action.disabled and not game.purchase_recovery() and game.command_points == 10000,
 		"the recovery action is disabled with nothing to repair")

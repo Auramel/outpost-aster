@@ -83,6 +83,7 @@ var _rifle_magazine := Node3D.new()
 var _support_hand: MeshInstance3D
 var _gun_flash: MeshInstance3D
 var _flash_light: OmniLight3D
+var thermal_enabled := false
 var flashlight := SpotLight3D.new()
 var _shot_timer := 0.0
 var _reload_duration := 1.0
@@ -293,6 +294,13 @@ func _physics_process(delta: float) -> void:
 	_update_bolt()
 	if using_terminal:
 		return
+	if Input.is_action_just_pressed(&"thermal"):
+		if operator_tuning.upgrade_level(OperatorPath.THERMAL) > 0:
+			thermal_enabled = not thermal_enabled
+		elif operator_tuning.remaining(OperatorPath.THERMAL) > 0.0:
+			_game.notify("Тепловизор устанавливается")
+		else:
+			_game.notify("Тепловизор · Боевой терминал → Экипировка")
 	if Input.is_action_just_pressed(&"flashlight"):
 		flashlight.visible = not flashlight.visible
 	if Input.is_action_just_pressed(&"rifle"):
@@ -642,6 +650,7 @@ func damage(amount: float, penetration := 0.0) -> void:
 		set_deferred(&"collision_layer", 0)
 		_weapon_slot.hide()
 		flashlight.hide()
+		thermal_enabled = false
 		_game.player_died()
 
 func respawn(spawn: Vector3, initial := false) -> void:

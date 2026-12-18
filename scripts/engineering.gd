@@ -6,10 +6,15 @@ const Station = AsterEngineeringTuning.Station
 const DOCK := AsterTerrain.ENGINEER_STRIP
 const FLIGHT_HEIGHT := 25.8
 const FLIGHT_MASK := AsterArt.SOLID | AsterArt.ACCESS
+const COLUMN_OFFSETS: Array[Vector3] = [
+	Vector3.FORWARD * .66, Vector3.BACK * .66, Vector3.LEFT * .66, Vector3.RIGHT * .66,
+	Vector3(.47, 0, .47), Vector3(.47, 0, -.47), Vector3(-.47, 0, .47), Vector3(-.47, 0, -.47),
+]
 const VERTICAL_APPROACHES: Array[Vector3] = [
 	Vector3.ZERO, Vector3.BACK * 2.2, Vector3.BACK * 3.4, Vector3.FORWARD * 2.2,
 	Vector3.LEFT * 2.4, Vector3.RIGHT * 2.4, Vector3.BACK * 5.3,
 	Vector3(3.9, 0, 3.9), Vector3(-3.9, 0, 3.9),
+	Vector3(0, 3.45, -5.3), # Follow the ramp under the inner gatehouse.
 ]
 const STATION_MODULES := [&"turret_cartridge", &"station", &"turret_cartridge"]
 const STATION_LOCATIONS := [Vector3(1.69, 0.26, -0.77), Vector3(-1.66, 0.0, -0.79),
@@ -241,30 +246,48 @@ func _update_orders() -> void:
 		points[target] = _service_point(target)
 	var assigned := {}
 	for robot in robots:
-		var best: Node3D
-		var score := -INF
-		for target in worksite:
-			if target == robot:
-				continue
-			var distance := robot.global_position.distance_to(points[target])
-			var count: int = assigned.get(target, 0)
-			var rating := priorities[target] - distance * 0.22 - float(count) * 6.0
-			if target == robot.assignment:
-				rating += 1.0
-			if rating > score:
-				best = target
-				score = rating
-		if best != null:
-			assigned[best] = int(assigned.get(best, 0)) + 1
-		var at_station := best == null and robot.hp < robot.max_hp
-		var moving_target := best is AsterEngineer and robot.global_position.distance_squared_to(points[best]) > 3.25 and not robot.is_traveling()
-		var park := _parking_spot(robot.parking_slot)
-		var needs_parking := best == null and not robot.is_traveling() and robot.global_position.distance_squared_to(park) > 0.16
-		var needs_work_route := best != null and not robot.is_traveling() and not in_work_range(robot, best)
-		if best != robot.assignment or at_station != robot.servicing or robot.needs_route() or moving_target or needs_parking or needs_work_route:
-			var spread := Vector3.RIGHT * (float(robot.number % 3) - 1.0) * 0.40
-			var destination := points[best] + spread if best != null else park
-			robot.set_task(best, at_station, _path(robot.global_position, destination, not robot.needs_route()))
+		var blocked: Array[Node3D] = []
+		while true:
+			var best: Node3D
+			var score := -INF
+			for target in worksite:
+				if target == robot or target in blocked:
+					continue
+				var distance := robot.global_position.distance_to(points[target])
+				var count: int = assigned.get(target, 0)
+				var rating := priorities[target] - distance * 0.22 - float(count) * 6.0
+				if target == robot.assignment:
+					rating += 1.0
+				if rating > score:
+					best = target
+					score = rating
+			if best == null:
+				_return_to_station(robot)
+				break
+			if _assign(robot, best, points[best]):
+				assigned[best] = int(assigned.get(best, 0)) + 1
+				break
+			# Retry this job next dispatch without stranding the crew at the previous repair.
+			blocked.append(best)
+
+func _assign(robot: AsterEngineer, target: Node3D, point: Vector3) -> bool:
+	if target == robot.assignment and not robot.needs_route():
+		if robot.is_traveling() or in_work_range(robot, target):
+			return true
+	var spread := Vector3.RIGHT * (float(robot.number % 3) - 1.0) * 0.40
+	var route := _path(robot.global_position, point + spread, not robot.needs_route())
+	if route.is_empty() and not in_work_range(robot, target):
+		return false
+	robot.set_task(target, false, route)
+	return true
+
+func _return_to_station(robot: AsterEngineer) -> void:
+	var service := robot.hp < robot.max_hp
+	var park := _parking_spot(robot.parking_slot)
+	if robot.assignment == null and service == robot.servicing and not robot.needs_route():
+		if robot.is_traveling() or robot.global_position.distance_squared_to(park) <= .0025:
+			return
+	robot.set_task(null, service, _path(robot.global_position, park, not robot.needs_route()))
 
 func _priority(target: Node3D, foundation: bool) -> float:
 	if target is AsterTurretSite:
@@ -290,10 +313,14 @@ func _service_point(target: Node3D) -> Vector3:
 			toward_yard = Vector3.LEFT * signf(mount.global_position.x)
 		return mount.global_position + toward_yard * 1.42 + Vector3.UP * .50
 	if target is AsterStructure:
-		var offset := Vector3(0, 1.10, 1.12) if target.is_core else Vector3(0, 2.42, -4.32)
+		if target.is_core:
+			return target.global_position + Vector3(0, 1.10, 1.12)
 		if target.is_outwork:
-			offset = Vector3(0, 1.48, 1.62)
-		return target.global_position + offset
+			return target.global_position + Vector3(0, 1.48, 1.62)
+		if target.is_gate:
+			return target.global_position + Vector3(0, 1.50, -1.62)
+		# Stay above the sloping deck even before the missing wall reappears.
+		return target.global_position + Vector3(0, target.authored_bounds.end.y + .90, -4.80)
 	return target.global_position + Vector3(1.05, .12, .72)
 
 func in_work_range(robot: AsterEngineer, target: Node3D) -> bool:
@@ -310,13 +337,16 @@ func work_contact(robot: AsterEngineer, target: Node3D) -> Vector3:
 	return target.closest_point(robot.attack_position())
 
 func _path(from: Vector3, to: Vector3, allow_direct := true) -> PackedVector3Array:
+	# A direct approach under a roof can leave the robot without an exit after repair.
+	var approach := flight_column(to)
+	if not approach.is_finite():
+		return PackedVector3Array()
 	if allow_direct and _clear_flight(from, to):
 		return PackedVector3Array([to])
 	var takeoff := flight_column(from)
-	var approach := flight_column(to)
-	if not takeoff.is_finite() or not approach.is_finite():
+	if not takeoff.is_finite():
 		return PackedVector3Array()
-	var altitude := maxf(FLIGHT_HEIGHT, maxf(from.y, to.y) + .40)
+	var altitude := maxf(FLIGHT_HEIGHT, maxf(takeoff.y, approach.y) + .40)
 	var crest := Vector3(takeoff.x, altitude, takeoff.z)
 	var descent := Vector3(approach.x, altitude, approach.z)
 	if not _clear_flight(crest, descent):
@@ -338,9 +368,9 @@ func _clear_flight(from: Vector3, to: Vector3) -> bool:
 	var edge := Vector3.RIGHT if heading.is_zero_approx() else heading.cross(Vector3.UP)
 	var world := get_world_3d()
 	if heading.is_zero_approx():
-		# Allow for the box corners and waypoint tolerance beneath the bridge.
-		for corner: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
-			if not AsterArt.ray(world, from + corner * .66, to + corner * .66, FLIGHT_MASK).is_empty():
+		# A rotated corner can clip the edge of a gallery between the axial rays.
+		for offset in COLUMN_OFFSETS:
+			if not AsterArt.ray(world, from + offset, to + offset, FLIGHT_MASK).is_empty():
 				return false
 	for offset: Vector3 in [Vector3.UP * .34, Vector3.UP * .64, Vector3.UP * .34 + edge * .41,
 			Vector3.UP * .34 - edge * .41, Vector3.UP * .18]:

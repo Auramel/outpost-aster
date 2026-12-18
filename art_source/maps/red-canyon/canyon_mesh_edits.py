@@ -51,7 +51,9 @@ def components(source, name):
         point_indices, material_names, faces = pieces.setdefault(
             _root(parents, vertices[0]), (set(), set(), {}))
         point_indices.update(vertices)
-        material_names.add(materials[source.primitives(name)[primitive_index]["material"]]["name"])
+        material = source.primitives(name)[primitive_index].get("material")
+        if material is not None:
+            material_names.add(materials[material]["name"])
         faces.setdefault(primitive_index, []).extend(triangle)
     for vertex_ids, material_names, faces in pieces.values():
         axes = tuple(zip(*(coordinates[index] for index in vertex_ids)))

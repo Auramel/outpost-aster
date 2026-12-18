@@ -80,8 +80,15 @@ func _settings() -> void:
 
 func _open(page: int) -> void:
 	game.set_tuning(false)
-	var station: Node3D = game.terminals[page]
-	game.player.global_position = Vector3(station.global_position.x, AsterCommandLift.FLOOR_Y + .06, station.global_position.z) + station.global_basis.z * 1.85
+	if page == Page.MAP:
+		var player: AsterPlayer = game.player
+		player.global_position = Vector3(16.64, 16.19, 2.4)
+		var direction := player.eye.global_position.direction_to(game.command_lift.room.table.global_position)
+		player.rotation.y = atan2(-direction.x, -direction.z)
+		player.eye.rotation.x = asin(direction.y)
+	else:
+		var station: Node3D = game.terminals[page]
+		game.player.global_position = Vector3(station.global_position.x, AsterCommandLift.FLOOR_Y + .06, station.global_position.z) + station.global_basis.z * 1.85
 	game.set_tuning(true, page)
 
 func _terminal_layout() -> void:
@@ -115,7 +122,11 @@ func _terminal_layout() -> void:
 	_check(commander.status_tab == AsterCommandPanel.Status.FORTIFICATIONS and not game.purchase_engineer() and not game.purchase_drone(),
 		"commander defaults its status subtab and cannot order internal fleets")
 	_open(Page.COMMANDER)
-	_check(commander.current_tab == CMD.MAP and commander._tabs.size() == 3, "commander reopens on its operational map")
+	_check(game.commander_open() and commander.current_tab == CMD.STATUS and commander._tabs.size() == 2
+		and not commander._map.is_visible_in_tree(), "commander reopens on status with only status and stock tabs")
+	_open(Page.MAP)
+	_check(game.map_open() and not game.commander_open() and commander._map.is_visible_in_tree()
+		and not commander._tabs[CMD.STATUS].is_visible_in_tree(), "the map table opens independently of the commander terminal")
 	game.set_tuning(false)
 
 func _shipment_timeline() -> void:
@@ -164,8 +175,11 @@ func _hold_ship(phase: String) -> void:
 func _orbital_impact() -> void:
 	var target: AsterBug = game.assault.spawn_enemy(Vector3(0, .08, 26.0), KIND.GROUND)
 	target.set_physics_process(false)
-	_open(Page.COMMANDER)
 	game.combat_points = game.balance.orbital_price
+	_open(Page.COMMANDER)
+	_check(not game.purchase_orbital(Vector2(0, 26)) and game.combat_points == game.balance.orbital_price,
+		"the commander terminal cannot authorize orbital strikes")
+	_open(Page.MAP)
 	game.daylight._storm_left = 2.0
 	_check(not game.purchase_orbital(Vector2(0, 26)) and game.combat_points == game.balance.orbital_price, "storm blocks starting a new orbital strike")
 	game.daylight._storm_left = 0.0

@@ -1,9 +1,15 @@
 class_name AsterCommandRoom
 extends Node3D
 
+const Plotter := preload("res://scripts/plotter.gd")
+const TABLE_DIAMETER := 1.96
 const SCREEN_ROW := AsterCommandDisplay.PIXELS.y + 2
 const TERMINAL_INDEX := [0, 2, 1]
 
+var table := Node3D.new()
+var plotter := Plotter.new()
+var _projection := SubViewport.new()
+var _signals := MultiMesh.new()
 var _previews: Array[AsterTerminalPreview] = []
 
 func mount_stations(outpost: AsterOutpost) -> void:
@@ -15,6 +21,60 @@ func mount_stations(outpost: AsterOutpost) -> void:
 	for page in range(outpost.terminals.size()):
 		_station(outpost, page)
 	_status_bank(outpost)
+	_mount_table(outpost)
+
+func _mount_table(outpost: AsterOutpost) -> void:
+	table.name = "TacticalTable"
+	add_child(table)
+	table.global_position = Vector3(16.64, 17.14, 4.616)
+	AsterArt.collider(table, Vector3(1.86, .30, 1.86), Vector3.DOWN * .12, AsterArt.TARGET, table, true)
+	_projection.size = Vector2i.ONE * Plotter.DIAMETER
+	_projection.disable_3d = true
+	_projection.transparent_bg = true
+	_projection.render_target_update_mode = SubViewport.UPDATE_ONCE
+	table.add_child(_projection)
+	plotter.game = outpost
+	_projection.add_child(plotter)
+	var surface := Node3D.new()
+	table.add_child(surface)
+	surface.rotation.x = -PI * .5
+	_screen(surface, _projection, Rect2(Vector2.ZERO, plotter.size), Vector3.ZERO, Vector2.ONE * TABLE_DIAMETER)
+	# Raise the contacts above the relief so they remain visible at grazing angles.
+	var light := StandardMaterial3D.new()
+	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	light.albedo_color = AsterTacticalMap.CONTACT
+	light.emission_enabled = true
+	light.emission = Color("#fe3320")
+	light.emission_energy_multiplier = 1.4
+	var beacon := CylinderMesh.new()
+	beacon.radial_segments = 6
+	beacon.rings = 0
+	beacon.bottom_radius = .003
+	beacon.top_radius = .014
+	beacon.height = 1.0
+	beacon.material = light
+	_signals.transform_format = MultiMesh.TRANSFORM_3D
+	_signals.mesh = beacon
+	var markers := MultiMeshInstance3D.new()
+	markers.multimesh = _signals
+	markers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	table.add_child(markers)
+
+func update_table(contacts: Array[AsterBug], strike: Vector2) -> void:
+	if _signals.instance_count < contacts.size():
+		_signals.instance_count = nearest_po2(contacts.size())
+	_signals.visible_instance_count = contacts.size()
+	for index in contacts.size():
+		var bug := contacts[index]
+		var point := plotter.local_point(bug.global_position) * TABLE_DIAMETER
+		var heavy := bug.kind in [AsterBug.Kind.TANK, AsterBug.Kind.SUPER_TANK, AsterBug.Kind.CATAPULT, AsterBug.Kind.RAM]
+		var height := .095 if bug.is_airborne() else .055 if heavy else .034
+		var basis := Basis.from_scale(Vector3(1, height, 1))
+		_signals.set_instance_transform(index, Transform3D(basis, Vector3(point.x, height * .5, point.y)))
+	plotter.contacts = contacts
+	plotter.designation = strike
+	plotter.queue_redraw()
+	_projection.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _station(outpost: AsterOutpost, page: int) -> void:
 	var terminal := outpost.terminals[page]

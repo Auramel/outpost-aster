@@ -118,6 +118,10 @@ func _card_layout() -> void:
 		if tab < Type.size():
 			_check(not panel._cards.any(func(card: AsterUpgradeCard) -> bool: return card.caption.text.begins_with("Урон")),
 				"turret family %d has no damage upgrade card" % tab)
+	var operator_cards := panel._cards.filter(func(card: AsterUpgradeCard) -> bool: return card.tuning == game.player.operator_tuning)
+	_check(panel._cards.size() == 6 and operator_cards.size() == 3
+		and panel.card_for(game.player.operator_tuning, AsterPlayerTuning.Path.THERMAL) != null,
+		"equipment includes the thermal imager alongside two operator and three repair upgrades")
 	panel.select_armory(Type.BULBA)
 	var bulba: AsterTurretTuning = game.turret_tunings[Type.BULBA]
 	var salvo := panel.card_for(bulba, AsterTurretTuning.BulbaPath.SALVO_SIZE)
@@ -244,7 +248,8 @@ func _construction() -> void:
 func _tables() -> void:
 	_open(Page.COMMANDER)
 	var commander: AsterCommandPanel = game.hud._command_panel
-	commander.select_tab(Commander.STATUS)
+	_check(commander.current_tab == Commander.STATUS and not commander._map.is_visible_in_tree(),
+		"commander opens on status without the tactical map")
 	for tab in AsterCommandPanel.Status.values():
 		commander.select_status(tab)
 		await _settle()

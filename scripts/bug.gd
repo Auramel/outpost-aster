@@ -63,6 +63,7 @@ var _balance: AsterBalance
 var _look := Node3D.new()
 var _shell_parts: Array[MeshInstance3D] = []
 var _close_view := false
+var _thermal := false
 var _legs: Array[Node3D] = []
 var _jaws: Array[Node3D] = []
 var _shell: MeshInstance3D
@@ -404,7 +405,16 @@ func _damage_organ(organ: Organ, amount: float) -> void:
 func _organ_hit(_organ: Organ) -> void:
 	pass
 
+func set_thermal(material: ShaderMaterial) -> void:
+	_thermal = material != null
+	for piece in _parts:
+		piece.visual.material_override = material
+	if not _thermal and _close_view:
+		_apply_shell_finish()
+
 func _finish_death() -> void:
+	if _thermal:
+		set_thermal(null)
 	_direct_area.set_deferred(&"collision_layer", 0)
 	remove_from_group(&"wall_occupants")
 	set_deferred(&"collision_layer", 0)
@@ -496,7 +506,11 @@ func _process(_delta: float) -> void:
 	if close == _close_view:
 		return
 	_close_view = close
-	var finish := AsterFaunaModels.inside_finish(kind) if close else null
+	if not _thermal:
+		_apply_shell_finish()
+
+func _apply_shell_finish() -> void:
+	var finish := AsterFaunaModels.inside_finish(kind) if _close_view else null
 	for part in _shell_parts:
 		part.material_override = finish
 
@@ -526,6 +540,12 @@ func _physics_process(delta: float) -> void:
 		_attack_target = null
 		_windup_left = 0.0
 	_update_pose(delta)
+
+func is_ground_target() -> bool:
+	return not is_airborne() and state != &"carried" and state != &"transport_fall"
+
+func body_armor() -> float:
+	return _zone_armor[Zone.BODY]
 
 func is_airborne() -> bool:
 	return false

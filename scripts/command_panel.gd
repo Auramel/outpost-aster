@@ -1,10 +1,10 @@
 class_name AsterCommandPanel
 extends ColorRect
 
-enum Tab { MAP, STATUS, STOCK }
+enum Tab { STATUS, STOCK }
 enum Status { FORTIFICATIONS, TURRETS, RELOAD, TECHNICAL, ORBITAL }
 
-const TABS := ["Карта", "Состояние базы", "Склад"]
+const TABS := ["Состояние базы", "Склад"]
 const STATUS_TABS := ["Укрепления", "Турели", "Заряжающие", "Технические", "Орбитальный"]
 
 class SupportCard:
@@ -14,7 +14,9 @@ class SupportCard:
 	var actions: HBoxContainer
 
 var game: Node
-var current_tab := Tab.MAP
+var current_tab := Tab.STATUS
+var _title: Label
+var _hint: Label
 var status_tab := Status.FORTIFICATIONS
 var _tabs: Array[Button]
 var _status_tabs: Array[Button]
@@ -55,8 +57,8 @@ func setup(owner_game: Node) -> void:
 	var body := AsterUI.column(panel, 12)
 	var header := HBoxContainer.new()
 	body.add_child(header)
-	var title := AsterUI.label(header, AsterOutpost.TERMINAL_TITLES[AsterTuningPanel.Page.COMMANDER], 36, AsterUI.INK, &"UIHeading")
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title = AsterUI.label(header, "", 36, AsterUI.INK, &"UIHeading")
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_funds = AsterUI.label(header, "", 26, AsterUI.INK, &"UIValue")
 	_funds.custom_minimum_size.x = 400
 	_funds.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -71,8 +73,8 @@ func setup(owner_game: Node) -> void:
 	_stock.setup(game)
 	var footer := HBoxContainer.new()
 	body.add_child(footer)
-	var hint := AsterUI.label(footer, "Esc · Закрыть терминал", 17, AsterUI.MUTED)
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint = AsterUI.label(footer, "", 17, AsterUI.MUTED)
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := AsterUI.button(footer, "Закрыть")
 	close.custom_minimum_size.x = 150
 	close.pressed.connect(func() -> void: game.set_tuning(false))
@@ -104,7 +106,7 @@ func _build_map_page(body: VBoxContainer) -> void:
 	zoom_in.pressed.connect(_map.step_zoom.bind(true))
 	zoom_out.pressed.connect(_map.step_zoom.bind(false))
 	reset.pressed.connect(_map.reset_view)
-	AsterUI.label(plot, "● Наземный   △ Воздушный   ◆ Тяжёлый   ⬡ Сверхтанк   □ Установка   ○ Игрок", 19, AsterUI.MUTED)
+	AsterUI.label(plot, "● Наземный   △ Воздушный   ◆ Тяжёлый   ⬡ Сверхтанк   □ Установка   ○ Игрок   + КСМ и дроны", 19, AsterUI.MUTED)
 	AsterUI.label(plot, "Колесо · Масштаб     ЛКМ + движение · Перемещение карты", 17, AsterUI.MUTED)
 	var support := VBoxContainer.new()
 	support.custom_minimum_size.x = 415
@@ -182,14 +184,27 @@ func _table(parent: Control, title: String, headers: Array, widths: Array, right
 func show_menu() -> void:
 	show()
 	_cancel_targeting()
-	_map.reset_view()
-	_stock.reset()
-	select_tab(Tab.MAP)
-	_tabs[Tab.MAP].grab_focus()
+	_map_page.visible = game.map_open()
+	_tabs[0].get_parent().visible = not _map_page.visible
+	if _map_page.visible:
+		_title.text = "Тактическая карта"
+		_hint.text = "Esc · Закрыть карту"
+		_status_page.hide()
+		_stock_page.hide()
+		_map.reset_view()
+		refresh_map()
+		_refresh()
+	else:
+		_title.text = AsterOutpost.TERMINAL_TITLES[AsterTuningPanel.Page.COMMANDER]
+		_hint.text = "Esc · Закрыть терминал"
+		_stock.reset()
+		select_tab(Tab.STATUS)
+		_tabs[Tab.STATUS].grab_focus()
 
 func select_tab(index: int) -> void:
+	if not game.commander_open():
+		return
 	current_tab = index as Tab
-	_map_page.visible = index == Tab.MAP
 	_status_page.visible = index == Tab.STATUS
 	_stock_page.visible = index == Tab.STOCK
 	for tab in range(_tabs.size()):
@@ -241,15 +256,18 @@ func _process(delta: float) -> void:
 
 func _refresh() -> void:
 	_funds.text = "%s БО   ·   %s КО" % [AsterUI.count(game.combat_points), AsterUI.count(game.command_points)]
-	match current_tab:
-		Tab.MAP:
-			_map.contacts = game.command_contacts()
-			_contact_count.text = "Тактическая карта · Обнаружено %d" % _map.contacts.size()
-			_map.designation = game.orbital.point if game.orbital.point.is_finite() else _selection
-			_map.queue_redraw()
-			_refresh_support()
-		Tab.STATUS: _refresh_status()
-		Tab.STOCK: _stock.refresh()
+	if _map_page.visible:
+		_refresh_support()
+	elif current_tab == Tab.STATUS:
+		_refresh_status()
+	else:
+		_stock.refresh()
+
+func refresh_map() -> void:
+	_map.contacts = game.command_lift.room.plotter.contacts
+	_contact_count.text = "Обнаружено целей · %d" % _map.contacts.size()
+	_map.designation = game.orbital.point if game.orbital.point.is_finite() else _selection
+	_map.queue_redraw()
 
 func _refresh_support() -> void:
 	var balance: AsterBalance = game.balance

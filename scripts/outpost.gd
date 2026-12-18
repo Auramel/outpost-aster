@@ -128,7 +128,7 @@ func _build_defenses() -> void:
 		if section >= 0:
 			wall = walls[section]
 		elif kind == AsterTurretTuning.Type.THRESHER:
-			wall = _build_outwork(ordinal - 1, at)
+			wall = _build_outwork(ordinal - 1, mount.wall_contact_m, at.y)
 		var site := AsterTurretSite.new()
 		site.name = id
 		site.position = at
@@ -148,13 +148,13 @@ func _build_defenses() -> void:
 		if installed:
 			_install_turret(site)
 
-func _build_outwork(index: int, mount: Vector3) -> AsterStructure:
+func _build_outwork(index: int, contact: Array, deck_height: float) -> AsterStructure:
 	var wall := AsterStructure.new()
 	wall.name = "Outwork%02d" % AsterCanyonFortress.THRESHER_BAYS[index]
 	wall.authored_section = wall.name
-	# Combat contact on the outer face. The socket itself is already in world metres.
-	wall.position = Vector3(mount.x, 0, mount.z + 8.29 * AsterRedCanyon.SOURCE_SCALE)
-	wall.ceiling = mount.y - .012
+	# The combat contact stays on the outer face, independent of the gun socket.
+	wall.position = Vector3(contact[0], contact[1], contact[2])
+	wall.ceiling = deck_height - .012
 	add_child(wall)
 	var outward := Vector3.BACK.rotated(Vector3.UP, AsterCanyonFortress.THRESHER_HEADINGS[index])
 	wall.setup(balance, "Внешняя секция %02d" % (index + 1), outward, false, false, false, true)

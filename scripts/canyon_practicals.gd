@@ -3,6 +3,14 @@ extends Node3D
 
 const SOURCE := preload("res://assets/art/models/red_canyon/night_practicals.tres")
 const WATT_GAIN := 0.0031
+# Low-specular bounce over the circulation routes between narrow lamp cones.
+# Coordinates are in the assembled R5 fortress, in metres.
+const DECK_FILL := [
+	Vector3(-29, 11.6, 2), Vector3(-15, 11.6, 1), Vector3(0, 11.6, 0), Vector3(9, 11.4, -5.5), Vector3(29, 10.6, 3),
+	Vector3(-23, 7.6, 15), Vector3(-6, 7.6, 15), Vector3(10, 7.6, 15), Vector3(27, 7.6, 15),
+	Vector3(30, 20.6, 0), Vector3(15, 20.6, -1), Vector3(-15, 16.6, -6),
+	Vector3(-22, 20.6, -23), Vector3(-4, 20.6, -23), Vector3(14, 20.6, -23), Vector3(31, 20.6, -23)
+]
 
 static func install(outpost: Node3D) -> void:
 	var practicals := AsterCanyonPracticals.new()
@@ -34,9 +42,22 @@ static func install(outpost: Node3D) -> void:
 			light.set_meta(&"moon_bounce", light.light_energy)
 			light.hide()
 		else:
+			if not light.name.begins_with("Technical district"):
+				light.light_energy *= 1.75
 			AsterDaylight.fixture(light)
 			light.visibility_changed.connect(practicals._invalidate)
 			practicals._lights.append(light)
+	for point: Vector3 in DECK_FILL:
+		var fill := OmniLight3D.new()
+		fill.name = "DeckFill%d" % practicals.get_child_count()
+		fill.position = point
+		fill.light_color = Color("#d3e6ff")
+		fill.light_energy = 4.65
+		fill.omni_range = 11.2
+		fill.omni_attenuation = .70
+		fill.light_specular = .06
+		practicals.add_child(fill)
+		AsterDaylight.fixture(fill)
 	if DisplayServer.get_name() != "headless":
 		RenderingServer.frame_pre_draw.connect(practicals._cull_cones)
 

@@ -186,13 +186,13 @@
     "installed": false,
     "blender_m": [
       0.0,
-      -11.3812,
+      -11.6812,
       9.645
     ],
     "godot_m": [
       0.0,
       9.645,
-      11.3812
+      11.6812
     ],
     "model_node": "STINGER_01",
     "preview_only": true
@@ -203,14 +203,14 @@
     "tier": 2,
     "installed": false,
     "blender_m": [
-      -17.08024,
-      -8.7292,
+      -17.085737,
+      -8.829049,
       7.0237
     ],
     "godot_m": [
-      -17.08024,
+      -17.085737,
       7.0237,
-      8.7292
+      8.829049
     ],
     "model_node": "STINGER_02",
     "preview_only": true
@@ -221,14 +221,14 @@
     "tier": 2,
     "installed": false,
     "blender_m": [
-      21.39769,
-      -12.6864,
+      21.523078,
+      -13.221917,
       5.3077
     ],
     "godot_m": [
-      21.39769,
+      21.523078,
       5.3077,
-      12.6864
+      13.221917
     ],
     "model_node": "STINGER_03",
     "preview_only": true
@@ -239,17 +239,22 @@
     "tier": 1,
     "installed": true,
     "blender_m": [
-      -15.859999,
-      -18.892599,
+      -15.899942,
+      -19.189928,
       2.456
     ],
     "godot_m": [
-      -15.859999,
+      -15.899942,
       2.456,
-      18.892599
+      19.189928
     ],
     "model_node": "THRESHER_01",
-    "preview_only": false
+    "preview_only": false,
+    "wall_contact_m": [
+      -15.859999,
+      0,
+      23.203399
+    ]
   },
   {
     "id": "THRESHER_02",
@@ -257,17 +262,22 @@
     "tier": 1,
     "installed": true,
     "blender_m": [
-      20.539999,
-      -21.2118,
+      20.559755,
+      -21.511149,
       2.456
     ],
     "godot_m": [
-      20.539999,
+      20.559755,
       2.456,
-      21.2118
+      21.511149
     ],
     "model_node": "THRESHER_02",
-    "preview_only": false
+    "preview_only": false,
+    "wall_contact_m": [
+      20.539999,
+      0,
+      25.5226
+    ]
   },
   {
     "id": "THRESHER_03",
@@ -275,17 +285,22 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      -24.674,
-      -16.063799,
+      -24.785804,
+      -16.287406,
       2.456
     ],
     "godot_m": [
-      -24.674,
+      -24.785804,
       2.456,
-      16.063799
+      16.287406
     ],
     "model_node": "THRESHER_03",
-    "preview_only": true
+    "preview_only": true,
+    "wall_contact_m": [
+      -24.674,
+      0,
+      20.374599
+    ]
   },
   {
     "id": "THRESHER_04",
@@ -293,17 +308,22 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      33.165596,
-      -16.84848,
+      33.273682,
+      -17.016758,
       2.456
     ],
     "godot_m": [
-      33.165596,
+      33.273682,
       2.456,
-      16.84848
+      17.016758
     ],
     "model_node": "THRESHER_04",
-    "preview_only": true
+    "preview_only": true,
+    "wall_contact_m": [
+      33.165596,
+      0,
+      21.15928
+    ]
   },
   {
     "id": "THRESHER_05",
@@ -311,17 +331,22 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      -7.259199,
-      -19.770359,
+      -7.279993,
+      -20.069637,
       2.456
     ],
     "godot_m": [
-      -7.259199,
+      -7.279993,
       2.456,
-      19.770359
+      20.069637
     ],
     "model_node": "THRESHER_05",
-    "preview_only": true
+    "preview_only": true,
+    "wall_contact_m": [
+      -7.259199,
+      0,
+      24.081159
+    ]
   },
   {
     "id": "THRESHER_06",
@@ -329,17 +354,22 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      8.569599,
-      -20.895639,
+      8.529103,
+      -21.192893,
       2.456
     ],
     "godot_m": [
-      8.569599,
+      8.529103,
       2.456,
-      20.895639
+      21.192893
     ],
     "model_node": "THRESHER_06",
-    "preview_only": true
+    "preview_only": true,
+    "wall_contact_m": [
+      8.569599,
+      0,
+      25.206439
+    ]
   },
   {
     "id": "THRESHER_07",
@@ -347,14 +377,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      -8.75314,
-      -7.4552,
+      -8.895762,
+      -8.038003,
       7.0237
     ],
     "godot_m": [
-      -8.75314,
+      -8.895762,
       7.0237,
-      7.4552
+      8.038003
     ],
     "model_node": "THRESHER_07",
     "preview_only": true
@@ -365,14 +395,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      12.974,
-      -12.6136,
+      12.796688,
+      -13.186802,
       5.3077
     ],
     "godot_m": [
-      12.974,
+      12.796688,
       5.3077,
-      12.6136
+      13.186802
     ],
     "model_node": "THRESHER_08",
     "preview_only": true
@@ -383,14 +413,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      -25.1992,
-      -6.4828,
+      -25.552687,
+      -6.967617,
       7.0237
     ],
     "godot_m": [
-      -25.1992,
+      -25.552687,
       7.0237,
-      6.4828
+      6.967617
     ],
     "model_node": "THRESHER_09",
     "preview_only": true
@@ -401,14 +431,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      29.113859,
-      -9.3064,
+      29.476971,
+      -9.78405,
       5.3077
     ],
     "godot_m": [
-      29.113859,
+      29.476971,
       5.3077,
-      9.3064
+      9.78405
     ],
     "model_node": "THRESHER_10",
     "preview_only": true

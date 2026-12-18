@@ -463,7 +463,7 @@ func _measure() -> void:
 		"vsync":DisplayServer.window_get_vsync_mode(), "max_fps":Engine.max_fps})
 	print("ASTER RESULT ",JSON.stringify(result))
 	if "--capture-tuning" in args:
-		for page in [AsterTuningPanel.Page.ARMORY, AsterTuningPanel.Page.BASE, AsterTuningPanel.Page.COMMANDER]:
+		for page in AsterTuningPanel.Page.values():
 			_open_page(page)
 			await _capture("terminal-%d" % page)
 			game.set_tuning(false)
@@ -520,11 +520,17 @@ func _cost(label: String, start: int) -> Dictionary:
 	return {"event":label, "call_ms":call_ms, "max_ms":worst}
 
 func _open_page(page: int) -> void:
-	var station: Node3D = game.terminals[page]
 	var player: AsterPlayer = game.player
-	player.global_position = Vector3(station.global_position.x, AsterCommandLift.FLOOR_Y + .06,
-		station.global_position.z) + station.global_basis.z * 1.85
-	var direction := player.eye.global_position.direction_to(station.to_global(Vector3(0, 1.05, .32)))
+	var target: Vector3
+	if page == AsterTuningPanel.Page.MAP:
+		player.global_position = Vector3(16.64, 16.19, 2.4)
+		target = game.command_lift.room.table.global_position
+	else:
+		var station: Node3D = game.terminals[page]
+		player.global_position = Vector3(station.global_position.x, AsterCommandLift.FLOOR_Y + .06,
+			station.global_position.z) + station.global_basis.z * 1.85
+		target = station.to_global(Vector3(0, 1.05, .32))
+	var direction := player.eye.global_position.direction_to(target)
 	player.rotation.y = atan2(-direction.x, -direction.z)
 	player.eye.rotation.x = asin(direction.y)
 	game.set_tuning(true, page)

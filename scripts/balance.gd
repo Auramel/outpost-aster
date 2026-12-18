@@ -66,6 +66,8 @@ const MARCH_FAST := 2.06
 @export_group("Экипировка игрока")
 @export var operator_hp_gain: float = 0.50
 @export var operator_armor_gain: float = 8.0
+@export var thermal_price := 1500
+@export var thermal_time := 5.0
 @export var repair_rate_gain: float = 0.75
 @export var repair_range_gain: float = 0.40
 @export var area_repair_price: int = 10000
@@ -78,7 +80,7 @@ const MARCH_FAST := 2.06
 ## Для каждого параметра указаны базовое значение и максимальная прибавка.
 @export var stinger_rate := 0.52
 @export var stinger_damage: float = 83.0
-@export var stinger_stats: Array[Vector2] = [Vector2(0, 18), Vector2(72, 43), Vector2(64, 96)]
+@export var stinger_stats: Array[Vector2] = [Vector2(0, 24), Vector2(72, 43), Vector2(64, 96)]
 @export var stinger_spread := 0.00076
 @export var dragonfly_damage: float = 7.0
 @export var dragonfly_stats: Array[Vector2] = [Vector2(12, 12), Vector2(64, 50), Vector2(1350, 2150)]
@@ -104,10 +106,10 @@ const MARCH_FAST := 2.06
 
 @export_group("Жуки и осада")
 @export var ground_hp: float = 156.0
-@export var ground_speed: float = 3.75
+@export var ground_speed: float = 4.0
 @export var ground_damage: float = 14.0
 @export var flyer_hp: float = 94.0
-@export var flyer_speed: float = 7.6
+@export var flyer_speed: float = 8.1
 ## World Y at the centre of a cruising flyer, level with DRAGONFLY_03.
 @export var flyer_cruise_height := 21.67
 @export var downed_flyer_speed := 1.10
@@ -153,11 +155,11 @@ const MARCH_FAST := 2.06
 @export var catapult_radius: float = 4.0
 @export var catapult_period: float = 7.5
 @export var kamikaze_hp: float = 48.0
-@export var kamikaze_speed: float = 12.4
+@export var kamikaze_speed: float = 13.2
 @export var kamikaze_damage: float = 60.0
 @export var kamikaze_radius: float = 3.5
 @export var transporter_hp: float = 250.0
-@export var transporter_speed: float = 8.0
+@export var transporter_speed: float = 8.5
 @export var ram_hp: float = 315.0
 @export var ram_speed: float = 3.2
 @export var ram_charge_speed: float = 10.2

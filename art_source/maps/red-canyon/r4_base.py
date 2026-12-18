@@ -5,6 +5,7 @@ from copy import deepcopy
 import argparse
 import json
 from pathlib import Path
+from shutil import copyfile
 
 from canyon_segments import IDENTITY, WIDTHS, Source, SegmentWriter, Transform
 from canyon_mesh_edits import append_attribute
@@ -138,6 +139,7 @@ def export(package, destination):
 
     collect(source.nodes["Red_Canyon_Current"])
     assert len(movable) == 13 and len(lamps) == 19
+    copyfile(package / "Positions.json", destination / "Positions.json")
     for key, item in split_sockets(source, positions):
         (fixed if key == "DeckSockets" else movable)[key].append(item)
     for group, filename in [(fixed, "fortress_static"), (movable, "fortress_sections")]:

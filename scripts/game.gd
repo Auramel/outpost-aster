@@ -29,6 +29,7 @@ var economy_tuning: AsterEconomyTuning
 var _reward_remainder := Vector2i.ZERO
 var _tunings: Array[AsterTuning] = []
 var kills := 0
+var _table_left := 0.0
 var tuning_open := false
 var terminal_page := TerminalPage.ARMORY
 var _auto_supply_left := 0.0
@@ -144,7 +145,7 @@ func _configure_input() -> void:
 	var bindings := {
 		&"forward": KEY_W, &"left": KEY_A, &"back": KEY_S, &"right": KEY_D,
 		&"jump": KEY_SPACE, &"crouch": KEY_CTRL, &"sprint": KEY_SHIFT, &"reload": KEY_R, &"rifle": KEY_1, &"repair": KEY_2, &"binoculars": KEY_5, &"interact": KEY_E,
-		&"flashlight": KEY_L,
+		&"flashlight": KEY_L, &"thermal": KEY_N,
 	}
 	for action: StringName in bindings:
 		if not InputMap.has_action(action):
@@ -230,8 +231,10 @@ func _award_kill(point: Vector3, kind: AsterBug.Kind, source: Node3D) -> void:
 func set_tuning(opening: bool, page := TerminalPage.ARMORY) -> void:
 	if opening == tuning_open:
 		return
-	if opening and (lost or paused or not player.alive or not player.interaction.can_reach(terminals[page])):
-		return
+	if opening:
+		var station: Node3D = command_lift.room.table if page == TerminalPage.MAP else terminals[page]
+		if lost or paused or not player.alive or not player.interaction.can_reach(station):
+			return
 	tuning_open = opening
 	terminal_page = page
 	if not opening:
@@ -295,7 +298,14 @@ func command_contacts() -> Array[AsterBug]:
 func _tick_command_screens(delta: float) -> void:
 	if not AsterCommandLift.INTERIOR.has_point(player.eye.global_position):
 		_command_screen_left = 0.0
+		_table_left = 0.0
 		return
+	_table_left -= delta
+	if _table_left <= 0.0:
+		_table_left = .125
+		command_lift.room.update_table(command_contacts(), orbital.point)
+		if map_open():
+			hud._command_panel.refresh_map()
 	threat.update(self, delta)
 	_command_screen_left -= delta
 	if _command_screen_left > 0.0:
@@ -318,11 +328,14 @@ func _tick_command_screens(delta: float) -> void:
 	command_lift.room.refresh_previews()
 	_command_atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
 
+func map_open() -> bool:
+	return tuning_open and terminal_page == TerminalPage.MAP and player.alive and not lost and not paused
+
 func commander_open() -> bool:
 	return tuning_open and terminal_page == TerminalPage.COMMANDER and player.alive and not lost and not paused
 
 func purchase_orbital(point: Vector2) -> bool:
-	if not commander_open() or combat_points < balance.orbital_price or not orbital.start(point):
+	if not map_open() or combat_points < balance.orbital_price or not orbital.start(point):
 		return false
 	combat_points -= balance.orbital_price
 	set_tuning(false)
@@ -340,7 +353,7 @@ func recovery_targets() -> Array[Node3D]:
 	return damaged
 
 func purchase_recovery() -> bool:
-	if not commander_open() or recovery_left > 0.0 or command_points < balance.recovery_price:
+	if not map_open() or recovery_left > 0.0 or command_points < balance.recovery_price:
 		return false
 	var damaged := recovery_targets()
 	if damaged.is_empty():

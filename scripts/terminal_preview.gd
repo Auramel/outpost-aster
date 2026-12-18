@@ -9,27 +9,15 @@ const CARD := Color("#191b1d")
 
 var _outpost: AsterOutpost
 var _page: int
-var _map: AsterTacticalMap
 
 func setup(outpost: AsterOutpost, page: int) -> void:
 	_outpost = outpost
 	_page = page
 	size = Vector2(PIXELS)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if page == Page.COMMANDER:
-		_map = AsterTacticalMap.new()
-		_map.game = outpost
-		add_child(_map)
-		_map.position = Vector2(16, 86)
-		_map.size = Vector2(427, 221)
-		_map.marker_scale = .56
-		_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func refresh() -> void:
-	if _map != null:
-		_map.queue_redraw()
-	else:
-		queue_redraw()
+	queue_redraw()
 
 func _draw() -> void:
 	if not is_instance_valid(_outpost):
@@ -46,7 +34,7 @@ func _draw() -> void:
 			_construction()
 		Page.COMMANDER:
 			_tabs(AsterCommandPanel.TABS)
-			_support()
+			_status()
 
 func _tabs(titles: Array) -> void:
 	var face := AsterUI.font(&"UIHeading")
@@ -109,18 +97,25 @@ func _construction() -> void:
 		if state == "Свободна":
 			_text(origin + Vector2(180, 51), "Построить", 19, AsterUI.INK)
 
-func _support() -> void:
-	const X := 456.0
-	_text(Vector2(X, 107), "Поддержка", 23, AsterUI.INK, &"UIHeading")
-	var names := ["Орбитальный удар", "Аварийный ремонт"]
-	for index in range(names.size()):
-		var top := 118.0 + index * 44.0
-		var rect := Rect2(X, top, 168, 36)
-		draw_rect(rect, CARD)
-		draw_rect(rect, BORDER, false, 1)
-		_text(Vector2(X + 8, top + 23), names[index], 18, AsterUI.INK)
-	_text(Vector2(X, 280), "□  Установки", 18, AsterUI.MUTED)
-	_text(Vector2(X, 303), "○  Позиция игрока", 18, AsterUI.MUTED)
+func _status() -> void:
+	var totals := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+	for wall in _outpost.walls:
+		var index := 2 if wall.is_gate else 1 if wall.is_outwork else 0
+		totals[index] += Vector2(wall.hp, wall.max_hp)
+	totals[3] = Vector2(_outpost.core.hp, _outpost.core.max_hp)
+	var headings := ["Основная стена", "Передовая стена", "Ворота", "Бункер"]
+	for index in range(totals.size()):
+		var rect := _card(index, 95)
+		var total: Vector2 = totals[index]
+		var health := total.x / maxf(total.y, 1.0)
+		var ink := AsterUI.DANGER if health < .35 else AsterUI.WARNING if health < 1.0 else AsterUI.INK
+		var origin := rect.position + Vector2(11, 25)
+		_text(origin, headings[index], 23, AsterUI.INK, &"UIHeading")
+		_text(origin + Vector2(0, 27), "%d / %d HP" % [ceili(total.x), ceili(total.y)], 21, ink, &"UIValue")
+		var track := Rect2(rect.position + Vector2(11, 69), Vector2(rect.size.x - 22, 4))
+		draw_rect(track, BORDER)
+		track.size.x *= health
+		draw_rect(track, ink)
 
 func _card(index: int, top: float) -> Rect2:
 	var rect := Rect2(16 + (index % 2) * 307, top + floori(index / 2.0) * 96, 301, 88)

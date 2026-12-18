@@ -40,6 +40,7 @@ func refresh() -> void:
 	var candidates: Array[Node3D] = [game.command_lift.lower_door, game.command_lift.upper_door]
 	candidates.append_array(game.entry_gates)
 	candidates.append_array(game.terminals)
+	candidates.append(game.command_lift.room.table)
 	if aimed in candidates and can_reach(aimed):
 		usable = aimed
 		return
@@ -58,6 +59,8 @@ func refresh() -> void:
 func anchor(node: Node3D) -> Vector3:
 	if node is AsterTurret:
 		return node.service_position()
+	if node == game.command_lift.room.table:
+		return node.global_position
 	if node in game.terminals:
 		return node.to_global(Vector3(0, 1.12, 0.46))
 	return node.global_position + Vector3.UP * 1.08
@@ -91,7 +94,9 @@ func cancel() -> void:
 func _finish() -> void:
 	var target := _pending
 	cancel()
-	if target in game.terminals:
+	if target == game.command_lift.room.table:
+		game.set_tuning(true, AsterTuningPanel.Page.MAP)
+	elif target in game.terminals:
 		game.set_tuning(true, game.terminals.find(target))
 	elif _is_entry(target):
 		(target as AsterStructure).toggle_gate()
@@ -113,6 +118,8 @@ func action_hint() -> String:
 	if aimed == game.supply:
 		var stock: int = game.warehouse.stock(AsterSupply.Ammo.RIFLE)
 		return "Склад · Патроны автомата: %d" % stock if stock > 0 else "Склад · Патроны автомата закончились"
+	if usable == game.command_lift.room.table:
+		return "E · Тактическая карта"
 	if usable in game.terminals:
 		return "E · %s" % game.TERMINAL_TITLES[game.terminals.find(usable)]
 	if _is_entry(usable):
