@@ -31,7 +31,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	var caves := PackedInt64Array()
-	for step in AsterRedCanyon.ground_size():
+	while assault._cave_cursor < AsterRedCanyon.ground_size():
 		var start := Time.get_ticks_usec()
 		assault._prepare_cave(game.get_world_3d())
 		caves.append(Time.get_ticks_usec() - start)

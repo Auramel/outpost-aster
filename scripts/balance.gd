@@ -2,6 +2,10 @@ class_name AsterBalance
 extends Resource
 
 const COMMAND_PRICE_CAP := 5000
+const BASE_GROUND_CAP := 80
+const MAX_GROUND_CAP := 140
+const MARCH_SLOW := 1.80
+const MARCH_FAST := 2.06
 
 @export_group("Игрок")
 @export var player_hp: float = 100.0
@@ -107,15 +111,14 @@ const COMMAND_PRICE_CAP := 5000
 @export var downed_flyer_speed := 1.10
 @export var flyer_damage: float = 18.0
 @export var bug_attack_period: float = 0.88
-@export_range(1, 80) var active_limit: int = 80
+@export_range(1, MAX_GROUND_CAP) var active_limit: int = 125
 @export_range(1, 80) var assault_opening_population: int = 15
 @export var assault_ground_growth := 1.16
-@export_range(1, 12) var assault_ground_group := 5
+@export_range(1, 12) var assault_ground_group := 9
 @export var assault_ground_interval := 15.5
 @export var assault_ground_peak := 1.65
 @export var assault_member_interval := 0.10
-@export_range(0, 11) var assault_follow_count := 2
-@export var assault_follow_interval := 2.0
+@export var assault_follow_interval := 0.62
 @export_range(1, 40) var assault_opening_flyer_population: int = 4
 @export var assault_ramp_time: float = 510.0
 @export var assault_opening_interval: float = 1.30
@@ -343,6 +346,10 @@ const COMMAND_PRICE_CAP := 5000
 @export var storm_visibility := 44.0
 @export_range(0.0, 1.0) var storm_flyer_damage_fraction := 0.50
 @export var storm_turret_visibility_bonus := 6.0
+
+# Use the same speed envelope for travel estimates and actual movement.
+static func march_weight(z: float, exit_z: float) -> float:
+	return smoothstep(220.0, 248.0, z) * smoothstep(0.0, 14.0, exit_z - z)
 
 func bug_armor(kind: AsterBug.Kind) -> PackedFloat32Array:
 	match kind:

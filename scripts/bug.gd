@@ -52,6 +52,8 @@ var _formation_offset := Vector2.ZERO
 var _entry := PackedVector3Array()
 var _entry_index := 0
 var _confined_entry_points := 0
+var march_scale := 1.0
+var _march_exit_z := 0.0
 var _rock_block_time := 0.0
 var _detour := PackedVector3Array()
 var _detour_index := 0
@@ -196,6 +198,8 @@ func set_entry_path(points: PackedVector3Array, confined_points := 0) -> void:
 		_entry = points
 		_entry_index = 0
 		_confined_entry_points = confined_points
+		_march_exit_z = global_position.z - AsterRedCanyon.CAVE_THROAT_DEPTH
+		march_scale = 1.0
 		state = &"incoming"
 
 func hit_point() -> Vector3:
@@ -416,6 +420,7 @@ func _on_death() -> void:
 	pass
 
 func begin_carry() -> void:
+	march_scale = 1.0
 	state = &"carried"
 	velocity = Vector3.ZERO
 	wall = null
@@ -617,10 +622,20 @@ func _resume_ground_assault() -> void:
 				wall = section
 				state = &"ledge"
 
+func _march_factor() -> float:
+	if march_scale <= 1.0 or _entry_index < _confined_entry_points or hp < max_hp or _leg_damage > 0.0:
+		return 1.0
+	var at := global_position
+	var weight := AsterBalance.march_weight(at.z, _march_exit_z)
+	if weight > 0.0 and _game.player.alive:
+		var reach := _balance.rifle_range
+		weight *= smoothstep(reach, reach + 30.0, at.distance_to(_game.player.global_position))
+	return lerpf(1.0, march_scale, weight)
+
 func _follow_entry(delta: float) -> void:
 	var goal := _entry[_entry_index]
 	var arrival_squared := 0.13 if _entry_index < _confined_entry_points else 0.25
-	if _walk(goal, delta, arrival_squared):
+	if _walk(goal, delta, arrival_squared, _march_factor()):
 		_entry_index += 1
 		if _entry_index >= _entry.size():
 			state = &"front"
@@ -937,7 +952,7 @@ func _hit(target_node: Node) -> void:
 func _stop(delta: float) -> void:
 	_walk(global_position, delta)
 
-func _walk(point: Vector3, delta: float, arrival_squared := 0.0) -> bool:
+func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -> bool:
 	var at := global_position
 	var offset := point - at
 	offset.y = 0.0
@@ -955,7 +970,7 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0) -> bool:
 			offset = AsterArt.horizontal((_detour[_detour_index] if _detour_index < _detour.size() else point) - at)
 	var direction := offset.normalized()
 	var distance := offset.length()
-	var speed_now := minf(_speed * _leg_speed_factor(), distance / delta)
+	var speed_now := minf(_speed * _leg_speed_factor() * march, distance / delta)
 	var stagger := smoothstep(0.48, 1.85, distance)
 	var gait := direction
 	if not confined and _detour_index >= _detour.size() and stagger > 0.0 and (state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
@@ -1013,7 +1028,10 @@ func _update_pose(delta: float) -> void:
 	if kind == Kind.GROUND:
 		_stride_phase = fmod(_stride_phase + step / 1.36, 1.0)
 		_stride_weight = move_toward(_stride_weight, smoothstep(0.20, 1.95, step / delta), delta * 7.0)
-	_phase += delta * (15.2 if moving else 4.2)
+	var cadence := 15.2 if moving else 4.2
+	if kind == Kind.SHOOTER and moving and state == &"incoming" and _march_factor() > 1.0:
+		cadence *= maxf(1.0, AsterArt.horizontal(get_position_delta()).length() / (_speed * delta))
+	_phase += delta * cadence
 	var bob := 0.038 if moving else 0.009
 	if kind == Kind.GROUND:
 		bob = lerpf(.008, .028, _stride_weight)

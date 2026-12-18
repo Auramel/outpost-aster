@@ -1,0 +1,728 @@
+--- siege_groups.log ---
+PASS all route checks finish before tick 39
+PASS march starts outside and advances leg phase by physical stride
+Opening trajectories [{"cave":6,"eta":104.015866403259,"tick":38,"x":2.46600008010864},{"cave":5,"eta":103.816862658889,"tick":45,"x":9.32413101196289},{"cave":4,"eta":104.03381138318,"tick":52,"x":-8.3425350189209},{"cave":5,"eta":104.165750427861,"tick":90,"x":0.583410739898682},{"cave":6,"eta":104.910839093206,"tick":97,"x":9.65799999237061},{"cave":4,"eta":104.648421042479,"tick":104,"x":-12.0},{"cave":5,"eta":105.379534014322,"tick":145,"x":5.66666698455811},{"cave":7,"eta":105.270023791637,"tick":152,"x":17.558666229248},{"cave":6,"eta":105.559238560723,"tick":159,"x":6.0},{"cave":10,"eta":123.592449350421,"tick":1085,"x":61.6666679382324},{"cave":11,"eta":123.588334460358,"tick":1092,"x":65.5586624145508},{"cave":9,"eta":124.224609399747,"tick":1099,"x":42.0},{"cave":10,"eta":124.639461585274,"tick":1143,"x":58.1326675415039},{"cave":11,"eta":124.421529888,"tick":1150,"x":69.6666641235352},{"cave":9,"eta":125.372120830882,"tick":1157,"x":39.8919982910156},{"cave":11,"eta":124.886380337798,"tick":1198,"x":72.998664855957},{"cave":1,"eta":141.637782781896,"tick":2096,"x":-48.0}]
+Opening ground=17 groups=4 fronts=[0, 2]
+PASS opening launches are screened at authored exits
+PASS multiple coherent opening groups approach different sectors
+PASS all twelve exits blocked during the dark night and storm
+PASS one open exit suffices for ground reinforcement during the storm
+PASS the light night resumes without releasing an entire air quota
+PASS late siege fills 80 ground and 40 air slots
+PASS both quotas recover after simultaneous mass losses
+PASS late launches use every authored cave
+PASS a full clear leaves a two-second pause before the first replacements
+PASS a transported passenger occupies exactly one ground slot
+PASS grounding drops the passenger and retains the air slot
+PASS a small limit enforces three ground slots and one downed flyer
+PASS vacant air slots remain empty throughout the storm
+PASS air replacements resume after the storm
+PASS five independent quotas share the opening and only grow late
+PASS absolute ceiling is 140 + 40
+PASS small independent air quota 1
+PASS small independent air quota 2
+PASS small independent air quota 9
+PASS small independent air quota 41
+PASS small independent air quota 79
+PASS throat and combat speeds, smooth transitions and open-valley boost
+PASS advanced player at 65 m
+PASS advanced player at 80 m
+PASS advanced player at 95 m
+PASS damage ends boost before combat
+PASS passenger loses march order
+ASTER SIEGE GROUPS failures=0
+
+--- march_equivalence.log ---
+ASTER MARCH SERIES {"events":{"apron":{"0":7197,"1":7164,"2":7353,"3":7385,"4":7208,"5":7341,"6":7229,"7":7406,"8":7315,"9":7324,"10":7363,"11":7658},"branches":3237468138,"exits":{"0":434,"1":435,"2":435,"3":453,"4":437,"5":471,"6":454,"7":453,"8":454,"9":477,"10":454,"11":470}},"scenario":"caves","state_sha256":"6eff18812a82c6e1111f42188a33c251c3fd8856a3ea91e2fd97ce26b71ba5fa","steps":7658}
+ASTER MARCH SERIES {"events":{"passed":{"0":440,"1":624,"2":1149,"3":784,"4":760,"5":553},"turns":{"0":154,"1":166,"2":169,"3":145,"4":151,"5":157}},"scenario":"rocks","state_sha256":"709cdc2ad7bc34cdba82e9b6eb7d0d3a97686e9b686463caae359048b19c22eb","steps":1300}
+ASTER MARCH SERIES {"events":{"damage":44,"resumed":144,"seen":7},"scenario":"player","state_sha256":"b23cace2e4cba693c3e8c46c4e5a572ab17ecae3dffd1ba074a0f92622e7f3de","steps":170}
+ASTER MARCH SERIES {"events":{"landing":70,"remote":175},"scenario":"damage","state_sha256":"f61cce8cef3f1e0cc8614b6fa5e161db6749e3ee6bde3384908e6602fc31d423","steps":190}
+ASTER MARCH SERIES {"events":{"carried":52,"incoming":1,"inside":549,"transport_fall":501,"transport_stun":542},"scenario":"transport","state_sha256":"2d7fbb7095e8ca2466a4eb637ce72ef682edc47df2acd85430ca2a6e9161ee06","steps":780}
+ASTER MARCH RESULT 80da080748b58934ff173f05548418022b79e174d335fc6ad1deae91a4ef45ee scenarios=5 failures=0
+
+--- special_beetles.log ---
+PASS specials become more frequent and the Tank starts appearing near minute five
+PASS needle shooters are about 40% of common dark-night ground reinforcements
+PASS kamikazes form a visible minority of dark-night air reinforcements
+PASS normal and special units use the same air and ground caps
+PASS flat armor subtracts penetration with a five percent damage floor
+PASS player, wall and turret use the common damage calculation
+PASS real body rays resolve back, belly and head separately
+PASS a glancing shell hit sparks without bleeding
+PASS the same projectile penetrates the softer belly
+PASS high penetration defeats armor without degrading its value
+PASS the moving wing mesh has a separate projectile hitbox
+PASS a projectile damages the wing and body once, slowing flight
+PASS a destroyed wing disappears and forces a living beetle to fall
+PASS the disabled flyer lands alive without sinking into the sand
+PASS a wingless flyer crawls slowly toward the base after landing
+PASS gunfire still hits the crawling flyer's body above ground
+PASS wingless flyers land above the canyon slopes where they previously sank
+PASS wingless flyers keep crawling after landing on the canyon slopes
+PASS one destroyed leg slows ground movement
+PASS ground beetle loses its tail strike
+PASS Catapult loses its ranged attack when the tail is destroyed
+PASS Shooter loses its ranged attack without a duplicate damage event
+PASS destroying a Transporter grip drops its passenger
+PASS destroying the sac detonates a Kamikaze once and awards the kill
+PASS the physical Tank hitbox intercepts fire aimed at a smaller beetle
+PASS ground beetles cannot walk under the Tank
+PASS Tank armor reduces incoming damage
+PASS a dead Tank clears the line of fire
+PASS Tanks use all twelve cave exits and recover their full hitboxes outside
+PASS the giant is absent at the start of an ordinary siege
+PASS the giant waits for dark night like other special beetles
+PASS the giant emerges from a screened route during dark night
+PASS the giant uses a double-sized tank model with heavy armor and a long spawn interval
+PASS the giant walks out of its full-width route without getting stuck
+PASS the giant survives 20 seconds under fully upgraded automatic defenses
+PASS shooting down a Kamikaze immediately damages only the player and buildings
+PASS the visible Kamikaze residue has no damage ticks
+PASS contact also detonates without awarding the player a kill
+PASS a Transporter picks up an existing beetle
+PASS the carried beetle remains a valid bullet target
+PASS a downed Transporter drops its living passenger
+PASS a crash landing stuns the passenger for one to two seconds
+PASS the passenger resumes the assault after the stun
+PASS a successful delivery releases the same passenger over the courtyard
+PASS the Ram charges and destroys an open gate
+PASS the Ram retargets the closed inner pair after breaking the outer pair
+PASS the Shooter launches several physical quills in a ranged burst
+PASS the Shooter still attacks at close range using the normal ground beetle behavior
+PASS a Catapult rock targets the base and damages the structure, player and allied beetles
+PASS the Catapult leaves available cover to fire and returns to it afterward
+PASS the Catapult switches to the player once the defenses are destroyed
+ASTER SPECIAL BEETLES failures=0
+
+--- smoke.log ---
+PASS an invisible service point still accepts repair and never opens a terminal
+PASS E opens the left station in combat mode on the command deck
+PASS command orders are excluded from the Armory page
+PASS the right station handles command purchases
+PASS combat purchases are excluded from the Base page
+PASS the base terminal offers eight independently priced fortification branches
+PASS the drones pane opens on the reload fleet with an order button
+PASS the base uses explicit tabs and construction position buttons
+PASS new turrets are ordered in Base construction
+PASS the ongoing siege advances while terminal controls block movement and shooting
+PASS the combat station returns to its first tab when reopened
+PASS player death closes the live terminal and starts respawn
+PASS robot construction earns no command points
+PASS manual construction earns proportional points on the same project
+PASS the armory cannot call the fleet
+PASS the middle console opens the full tactical map
+PASS the map only plots contacts detected by the turrets
+PASS base status opens on the three independent defensive tables
+PASS the turret table includes each construction position
+PASS the reload drone table shows the live drone
+PASS the technical drone table shows the live engineer
+PASS fire support requires a valid selection before confirming
+PASS the confirmation is disabled until a point is chosen
+PASS a release without a drag selects the correct world position at a changed zoom
+PASS confirmed orbital support charges 10000 BO and starts its one-minute cooldown before impact
+PASS the orbital impact kills ground and airborne bugs inside 200 meters while sparing the base and player
+PASS an orbital strike on cooldown cannot debit the player
+PASS new session begins with six Threshers, one Dragonfly, two free rooftop sockets and one engineer
+PASS four Dragonfly and three Stinger sites use the authored tower and second-tier mounts
+PASS a free Thresher site is selected from the terminal and stays selected during refresh
+PASS an occupied site can be inspected but cannot be purchased
+PASS the terminal lists and offers a free construction site
+PASS a paid frame has 10 percent health and charges exactly once
+PASS enemy damage destroys the frame without refunding or placing a turret
+PASS the lost slot can be ordered again
+PASS the airborne engineer reaches the turret itself and builds
+PASS a critically damaged bunker takes priority over turret construction
+PASS taking damage does not interrupt the engineer's construction task
+PASS the player's repair tool adds construction work through the same ground console
+PASS manual construction reports its actual completion percentage by the reticle
+PASS completion installs a tuned live turret with a full starter crate and leaves the shared fleet unchanged
+PASS restoring a previously built unit is free, slower, and leaves an empty magazine
+PASS engineers reinforce a blocked foundation before restoring a less urgent turret
+PASS the queued site takes over once the foundation can carry a turret
+PASS the Thresher order charges once, starts the chosen site, and moves selection away from that site
+PASS both new Stinger slots can be selected and purchased separately
+PASS the player can finish the side Stinger from the walkway
+PASS the flying engineer completes the other Stinger and both inherit upgrades and share the fleet
+PASS both side Stingers fire over their platform armor
+PASS Stinger construction uses the new base and yaw shell
+PASS unupgraded Stinger uses the approved Blender assembly
+PASS Stinger uses the imported metal and roughness material
+PASS Stinger installs new geometry for level 1 on the early chassis
+PASS Stinger installs new geometry for level 2 on the early chassis
+PASS Stinger installs new geometry for level 3 on the early chassis
+PASS Stinger installs new geometry for level 4 on the early chassis
+PASS Stinger installs new geometry for level 5 on the early chassis
+PASS completing every branch fits the fully modernized Stinger reference
+PASS Stinger muzzle stays aligned during aiming and recoil
+PASS destroyed Stinger hides the Blender assembly
+PASS restored Stinger reuses the same Blender assembly and starts empty
+PASS Stinger reload restores the Blender magazine
+PASS the terminal charges once and starts physical production
+PASS engineering production accepts a paid slot
+PASS engineering production accepts a paid slot
+PASS engineering production accepts a paid slot
+PASS the five-unit limit includes queued and active production
+PASS a robot health upgrade applies to the current crew without erasing its damage
+PASS fleet replenishment unlocks for both parks for 2000 command points
+PASS the wall HP purchase preserves destruction and leaves other groups unchanged
+PASS all structural health and armor branches work independently and preserve existing damage
+PASS turret fortification strengthens a surviving turret
+PASS turret armor is the eighth branch
+PASS turret fortification armor mitigates damage on a turret
+PASS shared automation orders ordinary paid replacements for both fleets
+PASS one newly assembled technical drone has left the station and the next is in production
+PASS every build slot has an unobstructed flight route to its actual installation
+PASS a flying engineer reaches the compact front wall and builds the Thresher
+PASS the operator can help build the Thresher by aiming at its live frame on the low deck
+PASS an idle engineer returns from the marked yard spot and lands apart from the ammo drones
+PASS an idle engineer repairs itself at the depot
+PASS a ground beetle inside the base deliberately attacks an engineer
+PASS a flyer prefers the visible player over an engineer
+PASS a flyer can target a nearby engineer in the courtyard
+PASS effective manual repair pays once up to the target's health budget
+PASS first-person rig draws all approved Aster-02 geometry and uses only the new body
+PASS Aster-02 retains its atlases, tangents and separate emissive indicators
+PASS magazine, bolt and support hand are independent parts of the carbine rig
+PASS the firing hand mounts separately to the new carbine
+PASS the optic leaves the center clear at the authored uniform scale
+PASS rifle flash geometry stays in front of the muzzle and is occluded by the weapon
+PASS new turret meshes follow independent aim pivots
+PASS turret armor has PBR textures and the optics retain emission on the moving head
+PASS both independent Thresher barrels align with their muzzle positions
+PASS a stock turret shows its mounted ammunition cartridge with no reserve armor installed
+PASS authored Red Canyon wall, depot and terminal use imported meshes in the real scene
+PASS insect attaches four stride legs and two separate foreclaws
+PASS the beetle has baked dielectric chitin, movable jaws and an armored two-part tail
+PASS scene uses the daylight sky and textured canyon ground
+PASS the lower and upper tail articulate during the bug's movement
+PASS startup: both defense lines and twelve armed automatic sites
+PASS the two ramps remain without platform signs
+PASS first-person camera is active
+PASS the player can walk from spawn to the depot entrance
+PASS the player can walk through the open depot door
+PASS supply fills rifle reserve only
+PASS the ammunition supply no longer gives the operator cargo
+PASS rifle works at the supply rack
+PASS rifle reload works
+PASS the low wall turret is serviced directly from the deck
+PASS the repair tool restores the outer turret from the deck
+PASS holding E cannot unload the mounted cartridge
+PASS Т-1 Молотилка · 1 is mounted on its recessed lower wall socket
+PASS Т-1 Молотилка · 2 is mounted on its recessed lower wall socket
+PASS Т-1 Молотилка · 3 is mounted on its recessed lower wall socket
+PASS Т-1 Молотилка · 4 is mounted on its recessed lower wall socket
+PASS Т-1 Молотилка · 5 is mounted on its recessed lower wall socket
+PASS Т-1 Молотилка · 6 is mounted on its recessed lower wall socket
+PASS six authored mounts follow the staggered lower line
+PASS outer turret can be rebuilt on an intact wall
+PASS rebuilding does not create or replace fleet drones
+PASS the facade march at -13 runs down to the lower deck
+PASS the facade march at -13 runs back up without jumping
+PASS the facade march at 18 runs down to the lower deck
+PASS the facade march at 18 runs back up without jumping
+PASS near cover retracts the visible rifle before the muzzle goes inside
+PASS tucking the gun never lets a shot bypass solid cover
+PASS the rifle smoothly returns to its normal firing position in the open
+PASS the launcher enters the fullscreen desktop before restoring saved display settings
+PASS the 1080p layout reference keeps a native window-sized render target
+PASS right mouse starts a gradual sight transition
+PASS held aim centers the optic and narrows camera FOV
+PASS mouse look applies aim sensitivity
+PASS aiming slows movement
+PASS left mouse fires while right mouse stays held
+PASS release returns to normal FOV and weapon pose
+PASS repair tool never zooms while aim is held
+PASS reload lowers a raised optic
+PASS reload tilts the carbine while the off hand removes the magazine
+PASS reload reseats the magazine and returns the off hand to the grip
+PASS wall and turret condition has no floating meters
+PASS damage marks the wall and turret, and cartridges thin out as their ammunition drops
+PASS destroyed defenses leave damaged models
+PASS kill bursts and the ten-kill bonus appear as separate HUD lines with the actual points
+PASS the unboxed five-row log uses text arrows and keeps turret kills out of the reticle feed
+PASS the unboxed feed is below the crosshair and can show another event alongside kill rewards
+PASS low health updates the bar by the ammo count while respawns have their own counter
+PASS the dynamic rifle reticle expands under fire and movement and tightens on a crouch
+PASS the combat feed clears expired events
+PASS binoculars are bound to 5
+PASS binoculars start in the operator's hands without zoom, mask or other tools
+PASS each new left click cycles zoom once, including a held press
+PASS only the selected optics or the lowered binoculars are visible
+PASS mouse sensitivity tracks magnification
+PASS each new left click cycles zoom once, including a held press
+PASS only the selected optics or the lowered binoculars are visible
+PASS mouse sensitivity tracks magnification
+PASS each new left click cycles zoom once, including a held press
+PASS only the selected optics or the lowered binoculars are visible
+PASS mouse sensitivity tracks magnification
+PASS each new left click cycles zoom once, including a held press
+PASS only the selected optics or the lowered binoculars are visible
+PASS mouse sensitivity tracks magnification
+PASS each new left click cycles zoom once, including a held press
+PASS only the selected optics or the lowered binoculars are visible
+PASS mouse sensitivity tracks magnification
+PASS each new left click cycles zoom once, including a held press
+PASS only the selected optics or the lowered binoculars are visible
+PASS mouse sensitivity tracks magnification
+PASS each new left click cycles zoom once, including a held press
+PASS only the selected optics or the lowered binoculars are visible
+PASS mouse sensitivity tracks magnification
+PASS scrolling no longer changes the binocular zoom
+PASS binoculars cannot fire and a held click cannot cause a shot when switching back
+PASS the rifle can fire as usual after lowering the binoculars
+PASS equipping binoculars again starts with the optics lowered
+PASS the flashlight starts off, points with the camera and is bound to L
+PASS holding L toggles the flashlight on once
+PASS the beam stays on when switching to binoculars
+PASS a new press of L switches the flashlight off
+PASS the flashlight switches off when the operator dies
+PASS rifle begins with a 100-round magazine and 500 reserve
+PASS Ctrl and Shift are bound to the new movement controls
+PASS forward sprint accelerates the physical player
+PASS aiming cancels sprint
+PASS holding Ctrl lowers both camera and collision capsule
+PASS crouch reduces walking speed
+PASS left-click shoots with Ctrl held without raising the sights
+PASS player cannot stand up inside a low ceiling
+PASS clearing the ceiling restores standing
+PASS authored fortress, command room and service district use one layout
+PASS the lift ascends to the upper landing at the authored shaft
+PASS the elevated gallery connects the upper lift to the command room at standing height
+PASS both authored window bodies are registered for spawn visibility
+PASS west aisle passes the plotter and reaches the observation window
+PASS the operator can walk to and open BaseTerminal
+PASS the operator can walk to and open CommanderTerminal
+PASS the operator can walk to and open ArmoryTerminal
+PASS the operator can walk from the consoles to the drone deck and back at standing height
+PASS east aisle connects the window to the lift around the other side of the plotter
+PASS the command lift returns the player to the courtyard
+PASS both courtyard flights can be walked in both directions without jumping
+PASS the western flights lead to the suspended gallery over a guarded connection
+PASS the six switchback flights connect the courtyard to the command landing without jumping
+PASS the physical rear freight portal stays closed after taking a blast
+PASS automatic turrets start with their shared type profile and an individual drone
+PASS purchases are unavailable away from tuning terminal
+PASS a rifle kill pays one and a half times the base combat and command points
+PASS a turret kill pays the base bounty without affecting respawns
+PASS both currencies are shown on the HUD
+PASS E opens the combat terminal during live play
+PASS unaffordable upgrades neither debit nor change level
+PASS terminal explains that the combat paths and special ammo apply to the entire turret family
+PASS the terminal shows price, currency and duration
+PASS the terminal accepts only the shared turret tuning target
+PASS a paid upgrade is pending and keeps the old stat and module
+PASS repeat purchase cannot debit an active direction
+PASS independent directions can be queued on the same terminal visit
+PASS upgrades advance together with the menu open
+PASS the live game advances both upgrades in parallel
+PASS the turret retains its installed geometry and combat stat while an upgrade is pending
+PASS completion upgrades every matching turret without a second debit
+PASS the next upgrade uses the second price tier
+PASS completed tuning increases Дальность обнаружения
+PASS completed tuning increases Боезапас
+PASS completed tuning increases Стабилизация
+PASS shared capacity upgrades do not create rounds
+PASS capacity rank one adds the feed rim and leaves the reserve containers concealed
+PASS the third capacity upgrade retains the lower ranks and adds the rear reserve casing
+PASS combat funds cannot buy logistics upgrades
+PASS the shared drone upgrade debits only command points
+PASS the same payload purchase increases delivery amounts across different calibers
+PASS two shared drones have distinct pickup positions
+PASS speed and payload are independent upgrades
+PASS reload upgrades independently shorten full-crate downtime
+PASS one fleet durability purchase affects both drones and preserves damage
+PASS fleet armor upgrades separately from durability
+PASS tuning levels stop at the cap
+PASS rank five adds shoulder armor and caps Thresher cadence at 14 rounds per second
+PASS maximum stat for Скорострельность
+PASS maximum stat for Дальность обнаружения
+PASS maximum stat for Боезапас
+PASS maximum stat for Стабилизация
+PASS maximum drone speed doubles
+PASS closing the terminal returns to live play
+PASS an empty turret claims one fleet drone
+PASS drone flies from the shared roof to the real supply rack before filling
+PASS return flight installs ammunition on an empty turret
+PASS an arriving crate is clipped and interrupts firing
+PASS ammunition is added only after reloading
+PASS the drone returns to its own slot on the common roof
+PASS each session starts with empty wallets
+PASS the seven enemy bounties use their own rewards and never pay twice
+PASS economy upgrades take command points even with ample combat funds
+PASS economy can upgrade both currencies without any immediate payout
+PASS income bonuses activate only at completion
+PASS income bonuses boost bounties while ten-kill bonuses stay fixed
+PASS a ground beetle pays 8 command points at maximum command economy
+PASS the warehouse and turret magazines are stocked on a fresh session
+PASS rifle refills debit only rifle stock
+PASS manual orders must start at the supply terminal
+PASS the ammo selector chooses the caliber and capacity for arbitrary quantities
+PASS a custom amount previews its rounded cost
+PASS ordering debits command points and reserves space without producing ammunition early
+PASS invalid orders and orders exceeding reserved space never charge
+PASS two orders share the same capacity and can land together
+PASS the orbital drone carries the cargo before landing
+PASS a drone touches down on the warehouse and unloads before stock is credited
+PASS stock is credited once after unloading and the drone departs empty
+PASS the empty drone returns to the ship without duplicating the delivery
+PASS the next shipment waits for the single orbital drone to return
+PASS a warehouse extension adds capacity without supplying free rounds
+PASS auto ordering unlocks for 2000 command points
+PASS the warehouse orders the lowest fill ratio by itself and charges the normal price
+PASS the HUD reports a successful automatic order and the command points spent
+PASS automatic orders wait for the pending flight instead of reserving more stock
+PASS automatic supply does not place orders without command points
+PASS the two drones each reserve a different empty turret before a partially stocked one
+PASS the two drones take one full and one partial load from the same stock
+PASS a destroyed drone releases its target and loses its cargo
+PASS the surviving flight delivers its own cargo without duplicating the lost load
+PASS the surviving drone changes target and services the other turret
+PASS reload orders reserve up to eight slots without granting instant drones
+PASS a reload drone joins the active fleet only after finishing production
+PASS the fort fits six Threshers, one Stinger, two Dragonflies and four Bulbas
+PASS the four Bulba sites are spread along the rear wall
+PASS all specialist fixtures and live sites sit on their physical roofs or platforms
+PASS Stinger prioritizes maximum health over distance and remaining health
+PASS Stinger breaks maximum-health ties by distance
+PASS Bulba cluster counts include close ground targets only and respect the requested roster and reach
+PASS Dragonfly tracks flying targets only
+PASS Stinger fires on the sturdier target
+PASS Stinger fires slowly
+PASS Dragonfly fires on the airborne target
+PASS line to the rocket target is blocked
+PASS Bulba arcs a rocket over cover and damages the target
+PASS a Bulba impact creates a dedicated blast and a ground-conforming scorch
+PASS Bulba launches full and partial salvos one rocket at a time across the battery
+PASS the scorch stays after the initial smoke clears
+PASS a roof battery still receives ammunition from the shared fleet
+PASS the scorch mark fades and frees its mesh
+PASS upgrades are isolated by turret type
+PASS the Dreadnought tab upgrades the future battery independently of automatic turrets
+PASS Stinger offers three upgrade branches and special ammo with fixed accuracy
+PASS the fixed spread uses the former high accuracy and penetration still installs its visual module
+PASS the Stinger penetration branch reaches the actual Gauss projectile
+PASS the armor-piercing ammunition bonus stacks with Stinger tuning
+PASS the Bulba panel shows five tuning paths with current, next and max figures followed by cluster ammunition
+PASS each Bulba rack rank adds one rocket, with a cap of five
+PASS Bulba cooldown and blast upgrades improve their own stats and install visible components
+PASS the Dreadnought offers salvo count, range and blast radius
+PASS an upgraded Bulba launches five enlarged blasts and starts its pause after the last one
+PASS a Bulba cannot start its next salvo while the full post-launch pause is active
+PASS a tuned Bulba still fires a partial salvo when ammunition runs low
+PASS the special ammo card is visible but the 10000 combat point cost is enforced
+PASS four independent technologies charge once each and stay inactive while installing
+PASS the shared Dreadnought battery has no special ammo technology
+PASS all four upgrades finish after the timer and show special ammunition markings on compatible turrets
+PASS a newly built Stinger inherits special ammo and uses the same warehouse caliber
+PASS a special Thresher projectile penetrates and ignites a bug
+PASS a repeat hit refreshes burn without stacking or delaying its next tick
+PASS burn expires and deals its configured damage over time
+PASS armor-piercing Stinger rounds defeat the stock Tank's dorsal armor (76.0 → 83.0)
+PASS the player's rifle keeps ordinary rounds after turret upgrades
+PASS flak hits the main bug once and splashes only nearby unobstructed flying bugs
+PASS a Bulba launches a cluster rocket through the ordinary ballistic launcher
+PASS the rocket carries the wider blast radius in flight
+PASS the cluster blast damages beyond the stock radius with friendly fire disabled
+PASS an oversize crate waits until its usable load fits
+PASS a 1300-round drone fills a 1000-round turret after a full reload
+PASS the oversized shipment draws only the usable quantity
+PASS the drone parks once the ammunition crate is full
+PASS the rifle tab shows seven upgrades including reserve capacity
+PASS rifle tuning respects available funds
+PASS rifle upgrades use the same duration and price tiers
+PASS the rifle tab cannot purchase turret ranks
+PASS rifle buy applies rank one to path 0
+PASS rifle path 0 reaches the fifth rank and caps spending
+PASS rifle buy applies rank one to path 1
+PASS rifle path 1 reaches the fifth rank and caps spending
+PASS rifle buy applies rank one to path 2
+PASS rifle path 2 reaches the fifth rank and caps spending
+PASS rifle buy applies rank one to path 3
+PASS rifle path 3 reaches the fifth rank and caps spending
+PASS rifle buy applies rank one to path 4
+PASS rifle path 4 reaches the fifth rank and caps spending
+PASS rifle buy applies rank one to path 5
+PASS rifle path 5 reaches the fifth rank and caps spending
+PASS rifle buy applies rank one to path 6
+PASS rifle path 6 reaches the fifth rank and caps spending
+PASS a larger reserve does not hand out ammunition
+PASS an upgraded magazine can hold 200 without creating ammunition or changing an active reload
+PASS the active reload completes with its original capacity
+PASS the next reload keeps its original duration
+PASS an upgraded reload draws the extra rounds from reserve and seats the taller magazine
+PASS upgraded damage is used by the real rifle projectile
+PASS upgraded recoil and cadence affect the live shot
+PASS the rifle projectile carries the weapon's upgraded penetration
+PASS the stock gate action has a timed confirmation
+PASS walking out of reach cancels the pending gate command
+PASS the equipment tab shows operator health and armor beside the three repair paths
+PASS operator gear fits both tools and keeps the existing movement speed
+PASS max health increases while retaining prior injury
+PASS upgraded operator armor uses the normal damage calculation
+PASS equipment upgrades keep the existing command delay
+PASS the gate command starts the motor animation
+PASS the command opens the gate fully
+PASS the hospital heals to the improved health maximum
+PASS respawning keeps operator upgrades during the same session
+PASS the stock repair ray cannot reach the distant gate
+PASS the repair tab exposes the area technology before other repairs are upgraded
+PASS area repair charges once and has no combat effect while pending
+PASS range and work-rate upgrades work through the normal tool before area repair unlocks
+PASS manual repair reports the actual restored health percentage
+PASS all three repair upgrades add modules to the held tool
+PASS area repair delivers full work to the inner gate and a weaker beam to the outer gate
+PASS secondary-only work is reported when an aimed gate is already fully repaired
+PASS secondary beam stops at cover in the lock
+PASS area repair leaves a destroyed gate for direct restoration
+PASS both command roof sockets are empty and buildable
+PASS the match starts in the shorter moonlit phase
+PASS outpost fixtures stay on in both phases and shine brighter in dark night
+PASS standing outside the hospital does not heal
+PASS the player walks into the covered treatment area standing
+PASS the hospital heals the player after entering
+PASS the clinic aisle has standing clearance to the rear beds
+PASS healing continues beside the rear treatment bays
+PASS the operator can walk out through the clinic portal
+PASS healing stops outside the ward
+PASS both T-5 positions start empty and the battery has no activation purchase
+PASS a T-5 site needs its full 1,500 command points before work begins
+PASS DREADNOUGHT_01 paid frame charges 1,500 command points once
+PASS DREADNOUGHT_01 requires the full 900 construction work
+PASS DREADNOUGHT_01 mounts a T-5 when construction completes
+PASS DREADNOUGHT_02 paid frame charges 1,500 command points once
+PASS DREADNOUGHT_02 requires the full 900 construction work
+PASS DREADNOUGHT_02 mounts a T-5 when construction completes
+PASS two installed T-5s have three paired salvos
+PASS the automatic battery ignores two ordinary beetles below the density threshold
+PASS dense groups cannot activate a two-gun series without all twelve shells
+PASS dense groups automatically reserve the full series without currency or weapons discharge
+PASS T-5 positions and stock have no extra battery row or reserve message
+PASS the warning light precedes the first pair of salvos
+PASS automatic T-5 salvos do not post a battery notice
+PASS the first paired salvo covers distinct concentrations and spends four shells
+PASS all three paired salvos are spaced at least 2.1 s apart and consume twelve actual shells
+PASS automatic T-5 reload does not post a battery notice
+PASS a completed attack damages its targets and starts the one-minute cooldown
+PASS the battery cannot engage early during the cooldown
+PASS the battery is ready again after sixty seconds
+PASS an isolated heavy beetle qualifies without a group, kind 2, status Серия залпов, horizontal error 0.000
+PASS loss of the target before firing releases unused shells and leaves the battery ready
+PASS an isolated heavy beetle qualifies without a group, kind 8, status Серия залпов, horizontal error 0.000
+PASS loss of the target before firing releases unused shells and leaves the battery ready
+PASS the shared salvo upgrade increases the reservation without changing shell damage
+PASS the recovery action is disabled with nothing to repair
+PASS the commander map shows emergency repair when affordable
+PASS emergency repair costs 5000 command points
+PASS one payment adds half of max health to each live target and clamps to max
+PASS emergency repair does not resurrect wrecks, finish prior restoration or generate ammunition
+PASS recovery cannot be charged twice during the cooldown
+PASS emergency recovery cooldown advances with game time
+PASS dark night begins on schedule without waiting for a lighting update
+PASS dark night cuts global moonlight while preserving faint silhouettes and fixtures
+PASS light night uses the standard wave and forty-percent shooter share
+PASS ordinary enemies spawn and advance in light night
+PASS light night resumes at the end of each cycle
+PASS light night restores the directional moonlight and lit sky
+PASS dark night admits heavy specials at the increased siege cadence
+PASS all beetle types have the same health, damage and speed throughout the siege
+PASS a sandstorm rolls in and shortens the view
+PASS a full sandstorm obscures the authored skyline
+PASS storm dust is darker when moonlight fades
+PASS a storm leaves the top center of the HUD clear
+PASS a live flyer is damaged on storm onset, lands and stops flying
+PASS storm blocks new flyers of type 1
+PASS storm blocks new flyers of type 4
+PASS storm blocks new flyers of type 5
+PASS every turret family including the Dreadnought caps detection at 50 metres during the storm
+PASS a clear target outside 50 metres is acquired in clear weather and lost in the storm
+PASS the storm fades, restores turret detection and rolls a fresh clear interval
+PASS the distant skyline clears with the storm
+PASS flyer reinforcements resume after the storm
+PASS stock turret fires sustained automatic bursts
+PASS stock turret maintains its cadence until the crate is empty
+PASS empty mounted crate shows no cartridge layers
+PASS a max-rate Thresher resumes at 14 rounds per second after a crate change
+PASS fully tuned turret maintains its cadence until the crate is empty
+PASS the overlapping fire lane uses a regular Tank at its actual health
+PASS a front-facing Tank withstands four seconds from the 5 upgraded Threshers with an overlapping fire lane
+PASS rifle launches a traveling round and ejects a case
+PASS rifle firing kicks the camera and the view model
+PASS a fresh shot displays no tracer behind its muzzle
+PASS a widening tracer keeps its rear end at the physical muzzle on departure
+PASS the rifle bolt cycles with the shot
+PASS projectile advances before striking a distant target
+PASS the rifle bolt returns to its seat
+PASS projectile collision applies damage and confirms a hit
+PASS casings remain briefly after their rounds impact
+PASS expired casings and bullets are recycled
+PASS solid cover stops a flying projectile
+PASS the firing effects enforce finite budgets
+PASS turret barrel assembly recoils during automatic fire
+PASS only the Thresher barrel that fired recoils independently
+PASS claws wind up before the strike deals damage
+PASS impact applies damage alongside the attack follow-through
+PASS firing the rifle shows a muzzle flash and emits gas from the muzzle
+PASS projectiles leave a point-local wound and throw chitin fragments
+PASS a fresh wound continues to drip
+PASS death removes the enemy from play and begins its fall
+PASS fallen enemies are released after their animation
+PASS enemy damage lights the HUD vignette
+PASS an incoming bug leaves its route to chase and hit a nearby player outside the walls
+PASS an incoming bug keeps attacking a player who stays within reach
+PASS after losing the player and checking their last known position, a bug resumes its entry route
+PASS a bug marching to the front turns and strikes a player at point-blank range
+PASS a closed gate screens the player from a nearby bug
+PASS the opening siege launches flyers even when all ground slots are taken
+PASS the flying bug starts on one of thirteen mountain nests before taking off
+PASS airborne waves keep arriving at the opening siege cadence
+PASS the airborne model animates separate wings and a hanging tail
+PASS a nest flyer advances toward the base before seeing the player
+PASS a flyer leaves its approach when it sees the player and dives at them
+PASS a rifle round kills a flyer and drops it from the air
+PASS a flyer keeps its base target when it cannot see the live player
+PASS flyers choose the player upon seeing them
+PASS flyers switch to the nearest live turret while the player is down
+PASS a flying bug damages the turret it chose
+PASS a flying bug falls back to buildings after the turrets are gone
+PASS a flying bug can damage the bunker gate
+PASS intact wall has a clean exterior
+PASS lightly damaged wall shows individual cracks
+PASS moderate damage exposes chipped concrete
+PASS critical damage exposes the reinforcement while the section still blocks
+PASS partial repair clears critical damage visuals as health recovers
+PASS complete repair restores the clean exterior
+PASS authored enclosure is solid on both flanks and to the rear
+PASS the bunker service aisle is accessible between the stair plinth and the rear wall
+PASS the rear cliff opens into a recessed, damageable bunker gate
+PASS the repair tool can restore the bunker seal from the aisle
+PASS all defenses face the desert, with the outer gate ahead of the inner gate
+PASS both independently registered perimeter gates start closed
+PASS both gate leaves slide progressively into the jambs
+PASS E removes the inner gate collision without opening the outer gate
+PASS player walks out through the open gate
+PASS E closes the gate from outside
+PASS closed gate physically stops a player
+PASS E opens gate from outside while standing by closed panels
+PASS gate refuses to close on a player in the opening
+PASS player walks in through the open gate
+PASS player can close the gate after stepping clear
+PASS the gate can be reopened after a manual close
+PASS the 15-second auto-close waits while the opening is occupied
+PASS the gate automatically closes once the opening clears
+PASS E from the sand opens only the outside pair
+PASS player walks through the outer gate to the buffer
+PASS player opens the inner gate from the buffer and reaches the ramp
+PASS player climbs through the passage into the courtyard at standing height
+PASS player returns down the grade and through the same two gates
+PASS ground bugs cross both open perimeter gates and attack the bunker gate
+PASS destroyed gate leaves its own opening passable
+PASS repair independently restores each gate in the closed position
+PASS destroyed gate leaves its own opening passable
+PASS repair independently restores each gate in the closed position
+PASS an untouched match continuously deploys attackers automatically
+PASS initial ground attackers emerge from several distant caves
+PASS spawn population rises and delay falls with survived time
+PASS the active siege leaves the top center of the HUD clear
+PASS stock turrets earn points in a real automatic siege
+PASS all twelve caves have walkable exits and the colony has thirteen nests
+PASS most canyon exits offer multiple walkable paths with separate arrival points
+PASS ground bugs leave every cave and reach the main approach under real movement physics
+PASS six authored wind-cut screens participate in the terrain
+PASS Rock • Wind-cut screen 01 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 02 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 03 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 04 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 05 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 06 obstructs its direct approach with authored collision
+PASS ordinary beetle physically detours Rock • Wind-cut screen 01
+PASS ordinary beetle physically detours Rock • Wind-cut screen 02
+PASS ordinary beetle physically detours Rock • Wind-cut screen 03
+PASS ordinary beetle physically detours Rock • Wind-cut screen 04
+PASS ordinary beetle physically detours Rock • Wind-cut screen 05
+PASS ordinary beetle physically detours Rock • Wind-cut screen 06
+PASS the siege caps at 120 bugs with 80 ground bugs and 40 flyers
+PASS maximum-pressure siege fills both independent caps
+PASS direct spawning enforces both caps
+PASS continuous replacements refill freed ground and air slots
+PASS seven kills award only the base reward
+PASS ninth kill has no milestone bonus
+PASS tenth kill adds ten points to its base reward
+PASS another ten kills award the same ten-point bonus
+PASS all 120 slots refill before the full clear
+PASS a full clear gives two seconds before the next group
+PASS only the first staggered ground subgroup joins before the next air packet
+PASS all ground members arrive while independent air replacements continue
+PASS successive ground groups remain separated at peak pressure
+PASS neighbors ahead steer staggered columns sideways and preserve forward motion
+PASS live attackers spread apart while approaching the wall
+PASS the siege finds alternative hidden positions while the player scouts beyond the ridges
+PASS flyers can spawn while the player scouts beyond their usual side of the ridges
+PASS scouting never reveals the ground spawns in direct sight
+PASS automatic siege uses a real cave passage recessed behind rock
+PASS rock blocks fire from the turrets into the cave spawn
+PASS same target becomes eligible after entering clear range
+PASS a cave attacker rounds the bend and crosses the screening ridges
+PASS a live ground attacker reaches the real outer bay Outwork01
+PASS a live ground attacker reaches the real outer bay Outwork06
+PASS the original parapet masks a close, low target in bay 1
+PASS the original parapet masks a close, low target in bay 2
+PASS the first two Threshers fire automatically down unobstructed lanes
+PASS the physical rounds reach the exposed ground targets
+PASS the physical rounds reach the exposed ground targets
+PASS a nearer target with both barrels obstructed does not prevent tracking a clear target
+PASS a Thresher can track through its clear second barrel
+PASS the shot comes from the clear barrel and reaches the target
+PASS ground bug attacks the low wall from below and leaves its turret intact
+PASS after breaching the first line the beetle attacks the main wall
+PASS beetle follows the unobstructed route from the wing breach and attacks OuterGate
+PASS beetle follows the unobstructed route from the wing breach and attacks InnerGate
+PASS ground bug crosses both gates and attacks the bunker from the actual courtyard
+PASS the low wall has no service ramp for ground units
+PASS support wall destruction wipes turret and ammunition
+PASS turret repair is blocked while the supporting wall is down
+PASS repair waits to restore wall collision if occupied
+PASS collision returns before the wall can support turret repairs
+PASS a secure, damaged wall can support turret repairs
+PASS incoming damage still applies while structure is rebuilt
+PASS rebuilt turret remains empty
+PASS empty installed box disables turret fire
+PASS death starts countdown without debiting
+PASS respawn restores player and debits once
+PASS a living player can continue with zero points
+PASS next death at zero points ends run
+PASS destruction of the bunker gate ends the match during respawn
+PASS restart resets wallets, installed ranks and pending upgrades
+PASS application starts with the Aster splash and loading screen
+PASS startup loading screen prepares the main menu
+PASS startup offers the game, map review, settings, and exit
+PASS the menu mounts a camera and the four orbital ships
+PASS the orbit backdrop rotates the terrain and moves the flagship
+PASS automatic graphics selects Low on the reported PC and High on a 16 GiB M4
+PASS a manual graphics selection overrides Auto and survives reload
+PASS settings open and the sensitivity slider updates the input setting
+PASS settings return to the main menu
+PASS view distance is saved and loaded from the display settings
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+PASS start shows the outpost loading screen
+PASS a new game uses the configured view distance
+PASS Low removes costly visual effects while retaining the full siege population
+PASS start opens the actual outpost and activates continuous siege
+PASS graphics changes take effect on the current paused map without a restart
+PASS Auto can be selected again after using a manual preset
+PASS artillery shake persists across settings reload
+PASS the pause slider updates terrain visibility while keeping the fleet within the camera range
+PASS leaving an active game requests confirmation
+PASS pause returns to the main menu and clears the session pause
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ASTER CHECKS 617/617
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+
+--- ui-hd ---
+ASTER T5 UI (1920, 1080) positions=2 shipment=— ok=true
+
+--- ui-wide ---
+ASTER T5 UI (3440, 1440) positions=2 shipment=— ok=true

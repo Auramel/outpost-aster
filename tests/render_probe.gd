@@ -82,14 +82,22 @@ func _measure() -> void:
 		game.balance.engineer_initial_count = game.balance.engineer_limit
 	if not natural:
 		game.balance.first_storm_delay = Vector2(3600.0, 3600.0)
-	if requested > 0:
-		game.balance.active_limit = clampi(requested, 1, AsterAssault.GROUND_CAP)
+	if "--stress-count" in args:
+		# This is a ground quota, never the total population. Check the
+		# director's effective cap below, including when using an old PCK.
+		game.balance.active_limit = requested
 	var max_all := "--all-turret-upgrades" in arguments
 	if max_all or "--max-turrets" in arguments:
 		game.balance.initial_turrets = PackedInt32Array([10, 3, 4, 4])
 	if empty and not max_all and "--max-turrets" not in args:
 		game.balance.initial_turrets = PackedInt32Array([0,0,0,0])
 	root.add_child(game)
+	# Isolate the observer from keyboard and mouse events in this test process.
+	# Keep player physics, weapons, damage, HUD and focus notifications live.
+	if "--swarm" in args:
+		for action in [&"forward", &"left", &"back", &"right", &"crouch", &"jump", &"sprint", &"fire", &"aim"]:
+			InputMap.action_erase_events(action)
+		game.set_process_unhandled_input(false)
 	map_ms = (Time.get_ticks_usec()-setup_start)/1000.0
 	var build_start := Time.get_ticks_usec()
 	if "--barrage" in arguments:
@@ -117,6 +125,9 @@ func _measure() -> void:
 					tuning.apply_upgrade(path)
 	var assault: AsterAssault = game.assault
 	var ground_count := assault.ground_cap()
+	if "--stress-count" in args and (requested < 1 or requested != ground_count):
+		printerr("FAIL requested ground ", requested, ", got ", ground_count)
+		return
 	build_ms = (Time.get_ticks_usec()-build_start)/1000.0
 	seed(key)
 	assault._rng.seed = key
@@ -141,6 +152,13 @@ func _measure() -> void:
 			quit(1)
 			return
 		print("ASTER GPU BUFFERS ", buffers)
+	if "--swarm" in args and not root.has_focus():
+		# Never refocus a measured window. Allow activation before building the formation.
+		root.grab_focus()
+		for attempt in 30:
+			await RenderingServer.frame_post_draw
+			if root.has_focus():
+				break
 	if "--no-capture" not in arguments:
 		await _capture("aster-preparation")
 	if not natural:
@@ -221,6 +239,9 @@ func _measure() -> void:
 			at.y = AsterTerrain.surface_height(at.x, at.z) + .06
 		var spawn_start := Time.get_ticks_usec()
 		var bug := assault.spawn_enemy(at, kind)
+		if not bug or bug.kind != kind:
+			printerr("FAIL missing or wrong species at slot ", index)
+			return
 		if count_by_kind[kind] == 0:
 			spawn_ms.append([kind,(Time.get_ticks_usec()-spawn_start)/1000.0])
 		# Decouple the synthetic animation phase from allocation IDs.
@@ -230,7 +251,32 @@ func _measure() -> void:
 		if bug is AsterFlyingBug:
 			bug._turn_side = -1.0 if index%2 == 0 else 1.0
 		bug.hp = maxf(100000.0, bug.hp) if mixed else 10000.0
-		count_by_kind[kind] += 1
+		count_by_kind[bug.kind] += 1
+	var fixture := {}
+	if "--swarm" in args:
+		var actual := PackedInt32Array()
+		actual.resize(Kind.size())
+		var airborne := 0
+		for live: AsterBug in assault.enemies:
+			if live.hp >= 100000.0:
+				actual[live.kind] += 1
+				airborne += int(live is AsterFlyingBug)
+		var ground := assault.enemies.size() - airborne
+		var mounts := [0,0,0,0]
+		for mount: AsterTurret in game.turrets:
+			mounts[mount.tuning.type] += 1
+		fixture = {"units":Array(actual), "ground":ground, "air":airborne, "mounts":mounts,
+			"t5":game.dreadnoughts.size(), "drones":game.ammo_fleet.drones.size(),
+			"engineers":game.engineering.robots.size(), "cap":[ground_count,assault.flyer_cap()],
+			"arch":Engine.get_architecture_name(), "version":Engine.get_version_info().string,
+			"driver":RenderingServer.get_current_rendering_driver_name(),
+			"renderer":RenderingServer.get_current_rendering_method(),
+			"gpu":RenderingServer.get_video_adapter_name(), "quality":AsterSettings.graphics_quality,
+			"audio":AudioServer.call("get_driver_name") if AudioServer.has_method("get_driver_name") else "",
+			"time_scale":Engine.time_scale, "hz":Engine.physics_ticks_per_second}
+		if not mixed or actual != count_by_kind or 0 in actual or ground != requested or airborne != 40 or assault.flyer_count != airborne or assault.flyer_cap() != airborne:
+			printerr("FAIL swarm composition ",fixture)
+			return
 	if mixed:
 		print("ASTER MIXED ", count_by_kind)
 		print("ASTER CAPACITY starting_enemies=", assault.enemies.size(),
@@ -389,6 +435,8 @@ func _measure() -> void:
 	var frame_ms := times.duplicate()
 	times.sort()
 	var result := _summary(times, total, metrics/frame_count)
+	if not fixture.is_empty():
+		result["fixture"] = fixture
 	result["focused"] = focused and root.has_focus() and focus_losses == 0
 	result["window_mode"] = root.mode
 	result["screen"] = AsterDisplay.screen_pixels(AsterDisplay.screen_id(root))
@@ -631,6 +679,8 @@ func _state() -> Dictionary:
 	var view := root.get_viewport_rid()
 	return {"at":Time.get_ticks_msec(), "active":game.assault.enemies.size(),"near":near, "units":units,
 		"states":states,"ranges":ranges,"look":str(-game.player.eye.global_basis.z),"fov":game.player.eye.fov,
+		"yaw":game.player.rotation.y, "pitch":game.player.eye.rotation.x - game.player._view_kick,
+		"kick":game.player._view_kick,
 		"center":str(center/maxi(1,game.assault.enemies.size())), "eye":str(game.player.eye.global_position),
 		"turrets":game.turrets.size(), "battery":game.dreadnoughts.size(),
 		"drones":drones,"engineers":workers,"fill":game.warehouse.fill_fraction(),"stock":Array(game.warehouse._stock),

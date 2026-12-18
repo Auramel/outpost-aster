@@ -1,0 +1,272 @@
+{
+	"captures": {
+		"Bugs": {
+			"discarded_frames": 0,
+			"mix": {
+				"clipped_samples": 0,
+				"frames": 151552,
+				"left_dbfs": -44.0390898607524,
+				"peak_dbfs": -31.5602865444948,
+				"right_dbfs": -45.5813219019068,
+				"rms_dbfs": -44.7421044416449,
+				"start_frame": 175104
+			}
+		},
+		"Machines": {
+			"discarded_frames": 0,
+			"mix": {
+				"clipped_samples": 0,
+				"frames": 151552,
+				"left_dbfs": -41.6889673924805,
+				"peak_dbfs": -24.9763054823804,
+				"right_dbfs": -44.7572585608814,
+				"rms_dbfs": -42.9575992511273,
+				"start_frame": 175104
+			}
+		},
+		"Master": {
+			"discarded_frames": 0,
+			"far_0": {
+				"clipped_samples": 0,
+				"frames": 31200,
+				"left_dbfs": -37.3917279362781,
+				"peak_dbfs": -25.7303005906976,
+				"right_dbfs": -37.9846738894947,
+				"rms_dbfs": -37.6780893358687,
+				"start_frame": 46080
+			},
+			"far_180": {
+				"clipped_samples": 0,
+				"frames": 31200,
+				"left_dbfs": -37.2660826919439,
+				"peak_dbfs": -26.0979245837439,
+				"right_dbfs": -37.7442265984649,
+				"rms_dbfs": -37.4985777074367,
+				"start_frame": 129024
+			},
+			"full": {
+				"clipped_samples": 0,
+				"frames": 326656,
+				"left_dbfs": -29.5901335115235,
+				"peak_dbfs": -12.9939259932815,
+				"right_dbfs": -29.6706101838766,
+				"rms_dbfs": -29.6301854418625,
+				"start_frame": 0
+			},
+			"mix": {
+				"clipped_samples": 0,
+				"frames": 151552,
+				"left_dbfs": -26.6319558819922,
+				"peak_dbfs": -12.9939259932815,
+				"right_dbfs": -26.6828966761255,
+				"rms_dbfs": -26.6573515904046,
+				"start_frame": 175104
+			},
+			"near_0": {
+				"clipped_samples": 0,
+				"frames": 31200,
+				"left_dbfs": -38.3791935619226,
+				"peak_dbfs": -26.6609564452767,
+				"right_dbfs": -38.3542550217755,
+				"rms_dbfs": -38.3667063912667,
+				"start_frame": 10240
+			},
+			"near_180": {
+				"clipped_samples": 0,
+				"frames": 31200,
+				"left_dbfs": -36.9281048476966,
+				"peak_dbfs": -24.2298175231731,
+				"right_dbfs": -37.6971654153199,
+				"rms_dbfs": -37.2956339087908,
+				"start_frame": 92160
+			}
+		},
+		"Turrets": {
+			"discarded_frames": 0,
+			"far_0": {
+				"clipped_samples": 0,
+				"frames": 31200,
+				"left_dbfs": -64.7114080640732,
+				"peak_dbfs": -45.1328448893098,
+				"right_dbfs": -70.7320079773528,
+				"rms_dbfs": -66.7526078906324,
+				"start_frame": 46080
+			},
+			"far_180": {
+				"clipped_samples": 0,
+				"frames": 31200,
+				"left_dbfs": -70.7320079773528,
+				"peak_dbfs": -45.1328448893098,
+				"right_dbfs": -64.7114080640732,
+				"rms_dbfs": -66.7526078906324,
+				"start_frame": 129024
+			},
+			"mix": {
+				"clipped_samples": 0,
+				"frames": 151552,
+				"left_dbfs": -46.5787395117639,
+				"peak_dbfs": -25.331757882416,
+				"right_dbfs": -41.3089377063924,
+				"rms_dbfs": -43.1892346699481,
+				"start_frame": 175104
+			},
+			"near_0": {
+				"clipped_samples": 0,
+				"frames": 31200,
+				"left_dbfs": -53.8300235650908,
+				"peak_dbfs": -28.230859883415,
+				"right_dbfs": -47.8094236518112,
+				"rms_dbfs": -49.8506234783704,
+				"start_frame": 10240
+			},
+			"near_180": {
+				"clipped_samples": 0,
+				"frames": 31200,
+				"left_dbfs": -47.8094236518112,
+				"peak_dbfs": -28.230859883415,
+				"right_dbfs": -53.8300235650908,
+				"rms_dbfs": -49.8506234783704,
+				"start_frame": 92160
+			}
+		},
+		"Weapon": {
+			"discarded_frames": 0,
+			"mix": {
+				"clipped_samples": 0,
+				"frames": 151552,
+				"left_dbfs": -27.3420281988626,
+				"peak_dbfs": -13.1648060439635,
+				"right_dbfs": -27.3420281988626,
+				"rms_dbfs": -27.3420281988626,
+				"start_frame": 175104
+			}
+		}
+	},
+	"device": "Default",
+	"driver": "CoreAudio",
+	"events": {
+		"far_0": {
+			"distance": 0,
+			"metres": 60.0,
+			"missing": 0,
+			"pool": 0,
+			"rate": 0,
+			"requests": 1,
+			"started": 1,
+			"stolen": 0,
+			"variant": 2
+		},
+		"far_180": {
+			"distance": 0,
+			"metres": 60.0,
+			"missing": 0,
+			"pool": 0,
+			"rate": 0,
+			"requests": 1,
+			"started": 1,
+			"stolen": 0,
+			"variant": 2
+		},
+		"mix": {
+			"Bugs": {
+				"counts": {
+					"flight_outside_range": 0,
+					"flight_sources_limited": 0,
+					"ground_outside_range": 0,
+					"ground_sources_limited": 0,
+					"loop_peak_active": 1,
+					"loop_requests": 1,
+					"loop_started": 1
+				},
+				"cues": {
+					"flyer": 1
+				}
+			},
+			"Machines": {
+				"counts": {
+					"events": 1,
+					"loop_started": 1,
+					"requests": 1,
+					"started": 1
+				},
+				"cues": {
+					"launch": 1
+				}
+			},
+			"Weapon": {
+				"counts": {
+					"events": 23,
+					"requests": 23,
+					"started": 23
+				},
+				"cues": {
+					"shot": 23
+				}
+			},
+			"extra_pair": {
+				"far": {
+					"distance": 0,
+					"missing": 0,
+					"pool": 0,
+					"rate": 1,
+					"requests": 1,
+					"started": 0,
+					"stolen": 0
+				},
+				"ms": 60,
+				"near": {
+					"distance": 0,
+					"missing": 0,
+					"pool": 0,
+					"rate": 0,
+					"requests": 1,
+					"started": 1,
+					"stolen": 0
+				}
+			},
+			"far": {
+				"distance": 0,
+				"missing": 0,
+				"pool": 0,
+				"rate": 1,
+				"requests": 19,
+				"started": 18,
+				"stolen": 0
+			},
+			"near": {
+				"distance": 0,
+				"missing": 0,
+				"pool": 0,
+				"rate": 0,
+				"requests": 19,
+				"started": 19,
+				"stolen": 0
+			}
+		},
+		"near_0": {
+			"distance": 0,
+			"metres": 5.0,
+			"missing": 0,
+			"pool": 0,
+			"rate": 0,
+			"requests": 1,
+			"started": 1,
+			"stolen": 0,
+			"variant": 2
+		},
+		"near_180": {
+			"distance": 0,
+			"metres": 5.0,
+			"missing": 0,
+			"pool": 0,
+			"rate": 0,
+			"requests": 1,
+			"started": 1,
+			"stolen": 0,
+			"variant": 2
+		}
+	},
+	"failures": [],
+	"sample_rate": 48000,
+	"variant": 2
+}

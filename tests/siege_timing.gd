@@ -12,6 +12,8 @@ var game: Node
 var assault: AsterAssault
 var args := OS.get_cmdline_user_args()
 var key := int(args[args.find("--seed")+1]) if "--seed" in args else 723
+var approach := float(args[args.find("--approach")+1]) if "--approach" in args else APPROACH
+var swarm := "--swarm" in args
 var failed := false
 
 var focus_losses := 0
@@ -21,6 +23,13 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	var garrison := "--garrison" in args
+	var legacy := "--legacy-start" in args
+	var requested := int(args[args.find("--ground-limit")+1]) if "--ground-limit" in args else 80
+	if (legacy and garrison) or approach < 13. or requested < 1:
+		printerr("FAIL contradictory start or invalid window/quota")
+		quit(1)
+		return
 	if DisplayServer.get_name() == "headless" or "--fixed-fps" in OS.get_cmdline_args() or "--automated" not in args or Engine.physics_ticks_per_second != HZ:
 		printerr("Needs graphics, --automated and real time with 60 Hz physics")
 		quit(1)
@@ -36,7 +45,26 @@ func _run() -> void:
 	# Same initial state and random streams as siege_probe.gd.
 	seed(key)
 	game = GAME.instantiate()
+	if legacy or garrison or "--ground-limit" in args:
+		game.balance = game.balance.duplicate()
+		if "--ground-limit" in args:
+			game.balance.active_limit = requested
+		if legacy:
+			game.balance.initial_turrets = PackedInt32Array([2])
+		elif garrison:
+			game.balance.initial_turrets = PackedInt32Array([10,3,4,4])
 	root.add_child(game)
+	# Isolate the observer from keyboard and mouse events in this test process.
+	# Keep player physics, weapons, damage, HUD and focus notifications live.
+	if swarm:
+		for action in [&"forward", &"left", &"back", &"right", &"crouch", &"jump", &"sprint", &"fire", &"aim"]:
+			InputMap.action_erase_events(action)
+		game.set_process_unhandled_input(false)
+	if garrison:
+		for site: AsterTurretSite in game.turret_sites:
+			if site.type == AsterTurretTuning.Type.DREADNOUGHT:
+				site.begin()
+				site.repair(game.balance.construction_work[site.type])
 	current_scene = game
 	assault = game.assault
 	seed(key)
@@ -63,11 +91,21 @@ func _run() -> void:
 	var mounts := [0,0,0,0]
 	for turret: AsterTurret in game.turrets:
 		mounts[turret.tuning.type] += 1
+	var expected := [10,3,4,4] if garrison else ([2,0,1,0] if legacy else [6,0,1,0])
 	print("SIEGE TIMING setup ",JSON.stringify({"size":root.get_texture().get_size(),
 		"buffers":game.daylight.render_sample.last,"screen":AsterDisplay.screen_pixels(AsterDisplay.screen_id(root)),
 		"mode":root.mode,"window":root.size,"arch":Engine.get_architecture_name(),"seed":key,"mounts":mounts,
+		"cap":[assault.ground_cap(),assault.flyer_cap()],"t5":game.dreadnoughts.size(),
+		"approach":approach,"version":Engine.get_version_info().string,"quality":AsterSettings.graphics_quality,
+		"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),
+		"renderer":RenderingServer.get_current_rendering_method(),"time_scale":Engine.time_scale,"hz":Engine.physics_ticks_per_second,
+		"audio":AudioServer.call("get_driver_name") if AudioServer.has_method("get_driver_name") else "",
 		"vsync":DisplayServer.window_get_vsync_mode(),"max_fps":Engine.max_fps,"scale":root.scaling_3d_scale}))
-	if mounts != [6,0,1,0] or assault.elapsed != 0. or not assault.enemies.is_empty() or Vector2i(root.get_texture().get_size()) != SIZE:
+	if ("--ground-limit" in args and requested != assault.ground_cap()) or (swarm and assault.flyer_cap() != 40):
+		printerr("FAIL effective quota ",[assault.ground_cap(),assault.flyer_cap()])
+		quit(1)
+		return
+	if mounts != expected or game.dreadnoughts.size() != (2 if garrison else 0) or assault.elapsed != 0. or not assault.enemies.is_empty() or Vector2i(root.get_texture().get_size()) != SIZE:
 		printerr("Expected the starting garrison, empty field and native viewport")
 		quit(1)
 		return
@@ -75,7 +113,7 @@ func _run() -> void:
 	paused = false
 	await _window("release",8.)
 	await _advance()
-	await _window("approach",APPROACH+16.)
+	await _window("approach",approach+16.)
 	game.queue_free()
 	for frame in 6:
 		await process_frame
@@ -90,7 +128,7 @@ func _advance() -> void:
 	Engine.max_physics_steps_per_frame = limit * SKIP
 	Engine.physics_ticks_per_second = HZ * SKIP
 	Engine.time_scale = SKIP
-	while assault.elapsed < APPROACH-4. and not game.lost:
+	while assault.elapsed < approach-4. and not game.lost:
 		await process_frame
 	Engine.time_scale = 1.
 	Engine.physics_ticks_per_second = HZ
@@ -105,8 +143,31 @@ func _advance() -> void:
 	if absf(drift) > .01 or game.lost:
 		failed = true
 	# Discard the renderer restart and the following four seconds.
-	while assault.elapsed < APPROACH and not game.lost:
+	while assault.elapsed < approach and not game.lost:
 		await RenderingServer.frame_post_draw
+
+func _mount_totals() -> Dictionary:
+	var counts := {}
+	for mount in game.turrets + game.dreadnoughts:
+		counts[String(mount.name)] = mount.shots_fired
+	return counts
+
+func _sample() -> Dictionary:
+	var units := [0,0,0,0,0,0,0,0,0]
+	var near := 0
+	var drones := 0
+	var workers := 0
+	for bug: AsterBug in assault.enemies:
+		units[bug.kind] += 1
+		near += int(bug.global_position.distance_squared_to(game.player.global_position) < 60*60)
+	for drone: AsterAmmoDrone in game.ammo_fleet.drones:
+		drones += int(drone.flight != AsterAmmoDrone.Flight.PARKED)
+	for robot: AsterEngineer in game.engineering.robots:
+		workers += int(robot.assignment != null)
+	return {"at":Time.get_ticks_msec(),"clock":assault.elapsed,"active":assault.enemies.size(),"near":near,
+		"units":units,"drones":drones,"engineers":workers,"storm":game.daylight.storm_strength,
+		"eye":str(game.player.eye.global_position),"look":str(-game.player.eye.global_basis.z),"fov":game.player.eye.fov,
+		"renderer_mib":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576.}
 
 func _window(label: String, until: float) -> void:
 	focus_losses = 0
@@ -124,6 +185,8 @@ func _window(label: String, until: float) -> void:
 	var slowest_at := 0.
 	var slowest := 0.
 	var previous := assault.enemies.size()-assault.flyer_count
+	var installed := _mount_totals() if swarm else {}
+	var samples := [_sample()] if swarm else []
 	var tick := Engine.get_physics_frames()
 	var begin := Time.get_ticks_usec()
 	var last := begin
@@ -160,6 +223,8 @@ func _window(label: String, until: float) -> void:
 		stalls += int(ms > 100.)
 		intervals.append(ms)
 		rows.append([roundi(assault.elapsed*1000),now-last,current-tick,ground,assault.flyer_count,band.size(),group])
+		if swarm and now-begin >= samples.size()*1000000:
+			samples.append(_sample())
 		previous = ground
 		tick = current
 		last = now
@@ -173,7 +238,11 @@ func _window(label: String, until: float) -> void:
 		failed = true
 	if (label == "release" and burst == 0) or (label == "approach" and peak_band == 0):
 		failed = true
+	var per_mount := _mount_totals() if swarm else {}
+	for id in per_mount:
+		per_mount[id] -= installed.get(id, 0)
 	print("SIEGE TIMING ",label," ",JSON.stringify({"start":start,"end":assault.elapsed,"seconds":seconds,"frames":n,
+		"per_mount":per_mount,"samples":samples,
 		"fps":n/seconds,"p95_ms":intervals[ceili(.95*n)-1],"p99_ms":intervals[ceili(.99*n)-1],
 		"max_ms":slowest,"max_at":slowest_at,"over_50":slow,"over_100":stalls,"max_ground":peak_ground,
 		"max_gain":burst,"gain_frame_max_ms":burst_ms,"max_band":peak_band,"max_group":peak_group,"failed":failed,

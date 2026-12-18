@@ -117,7 +117,6 @@ func refresh() -> void:
 		var arrival := _warehouse.next_shipment(kind)
 		var stock := _warehouse.physical_stock(kind)
 		var capacity := _warehouse.capacity(kind)
-		var reserve := _warehouse.held_barrage() if kind == AsterSupply.Ammo.DREADNOUGHT else 0
 		var amount := "%s / %s" % [AsterUI.count(stock), AsterUI.count(capacity)]
 		var order := _warehouse.reserved(kind)
 		var shipment := "—"
@@ -128,7 +127,7 @@ func refresh() -> void:
 			AsterUI.WARNING if _warehouse.is_low(kind) else AsterUI.INK],
 			AsterUI.count(order), AsterUI.count(_warehouse.free_space(kind)),
 			"%s КО" % AsterUI.amount(float(_warehouse.unit_price(kind)) / AsterSupply.MILLI_PER_POINT, 3),
-			shipment if reserve == 0 else "%s · резерв Т-5 %d" % [shipment, reserve]])
+			shipment])
 	_inventory.update_rows(rows)
 	_deliveries.update_rows(delivery_rows(_warehouse))
 	_update_quote()

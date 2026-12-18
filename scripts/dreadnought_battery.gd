@@ -119,7 +119,6 @@ func _advance_series(delta: float, enemies: Array[AsterBug]) -> void:
 	_burst(ready)
 
 func _burst(ready: Array[AsterDreadnought]) -> void:
-	var first := last_burst.is_empty()
 	last_burst.clear()
 	var impact := 0.0
 	var firing_origin := Vector3.ZERO
@@ -130,8 +129,6 @@ func _burst(ready: Array[AsterDreadnought]) -> void:
 		_warehouse.fire_reserved_shells(AsterDreadnought.BARRELS)
 		impact = maxf(impact, gun.effect_strength(_game.player.global_position))
 	_game.turret_audio.play_shot(Type.DREADNOUGHT, _game, firing_origin / last_burst.size())
-	if first:
-		_game.notify("Дредноуты · батарея ведёт огонь")
 	_game.player.barrage_jolt(impact)
 	rounds_left -= 1
 	_delay = _balance.barrage_interval if rounds_left > 0 else _balance.barrage_last_impact_delay
@@ -145,7 +142,6 @@ func _finish() -> void:
 	if not last_burst.is_empty():
 		cooldown = _balance.barrage_cooldown
 		_replan = 0.0
-		_game.notify("Дредноуты · батарея на перезарядке")
 
 func _clear_assignments() -> void:
 	_assigned.clear()

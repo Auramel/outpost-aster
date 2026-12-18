@@ -31,8 +31,10 @@ func _run() -> void:
 	await _fresh()
 	await _transport()
 	game.free()
-	await process_frame
-	await process_frame
+	# Fixed-step tests can exit before the audio thread releases its voices.
+	for frame in 6:
+		await process_frame
+		OS.delay_msec(20)
 	var digest := "\n".join(sequence).sha256_text()
 	var args := OS.get_cmdline_user_args()
 	var expected := args.find("--march-hash")

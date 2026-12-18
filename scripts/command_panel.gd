@@ -319,14 +319,6 @@ func _refresh_turrets() -> void:
 			state = "Опора заблокирована" if not site.can_build() else "Перезаряжается" if mount.reload_left > 0.0 else "Нет БК" if not mount.ready_to_fire() else "Ведёт огонь" if is_instance_valid(mount.target) and mount._shot_timer > 0.0 else "Готова"
 		rows[site.type].append([str(site.ordinal), hp, AsterUI.amount(game.fortification_tuning.turret_armor()) if installed or site.building else "—", shells,
 			[state, AsterUI.DANGER if installed and (mount.hp <= 0.0 or state == "Нет БК") else AsterUI.INK]])
-	var battery: AsterDreadnoughtBattery = game.barrage
-	var stock: int = game.warehouse.stock(AsterSupply.Ammo.DREADNOUGHT)
-	if not game.dreadnoughts.is_empty():
-		var status := battery.status()
-		if battery.cooldown > 0.0:
-			status += " · " + AsterUI.timer(battery.cooldown)
-		rows[AsterTurretTuning.Type.DREADNOUGHT].append(["Батарея", "—", "—", "%d / %d" % [stock, battery.shells()],
-			[status, AsterUI.INK]])
 	_turret_totals.text = "Огневые установки   %d/%d" % [built, game.turret_sites.size()]
 	for kind in range(_turrets.size()):
 		_turrets[kind].update_rows(rows[kind])

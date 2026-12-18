@@ -7,6 +7,8 @@ import math
 import statistics as stats
 from pathlib import Path
 
+from swarm_perf import expected_units
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("work", type=Path)
 parser.add_argument("dest", type=Path)
@@ -60,10 +62,19 @@ def read_block(block, summary):
             r, = obj["runs"]
             lines = raw.with_suffix(".log").read_text().splitlines()
             load = [s for s in lines if s.startswith(("ASTER MIXED", "ASTER DISPLAY", "ASTER CAPACITY"))]
+            args = r["args"]
+            ground = int(args[args.index("--stress-count")+1]) if "--stress-count" in args else 80
+            expected = expected_units(ground)
             ok = record["valid"] == "True" and r["focused"] and r["window_mode"] in (3,4) and r["screen"] == size
             ok &= (r["gpu_buffers"] == native and not obj["errors"] and obj["status"] == 0
-                   and "ASTER MIXED [40, 24, 6, 6, 8, 8, 7, 20, 1]" in load
-                   and any("starting_enemies=120 | turrets=21 | artillery=2 | drone_slots=8 | engineer_slots=5" in s for s in load))
+                   and f"ASTER MIXED {expected}" in load
+                   and any(f"starting_enemies={ground+40} | turrets=21 | artillery=2 | drone_slots=8 | engineer_slots=5" in s for s in load))
+            if "--swarm" in args or ground != 80:
+                fixture = r.get("fixture", {})
+                ok &= (fixture.get("units") == expected and fixture.get("cap") == [ground, 40]
+                       and fixture.get("ground") == ground and fixture.get("air") == 40
+                       and fixture.get("mounts") == [10, 3, 4, 4] and fixture.get("t5") == 2
+                       and len(r["per_mount"]) == 23 and min(r["per_mount"].values()) > 0)
             elapsed = 0
             rows = []
             for ms,ticks in zip(r["frame_ms"], r["tick_counts"]):

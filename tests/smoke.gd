@@ -217,6 +217,11 @@ func _run() -> void:
 	await _fresh()
 	await _respawn()
 	await _main_menu_flow()
+	current_scene.queue_free()
+	# Fixed-step tests can exit before the audio thread releases its voices.
+	for frame in 6:
+		await process_frame
+		OS.delay_msec(20)
 	print("ASTER CHECKS ", checks - failures, "/", checks)
 	quit(0 if failures == 0 else 1)
 
@@ -2243,6 +2248,12 @@ func _autonomous_artillery() -> void:
 	_expect(battery.active and warehouse.held_barrage() == 12 and warehouse.physical_stock(Shell) == initial_stock
 		and game.combat_points == 0 and game.command_points == 0,
 		"dense groups automatically reserve the full series without currency or weapons discharge")
+	var panel: AsterCommandPanel = game.hud._command_panel
+	panel._refresh_turrets()
+	panel._stock.refresh()
+	_expect(panel._turrets[Type.DREADNOUGHT]._rows.size() == sites.size()
+		and not panel._stock._inventory._rows[Shell].get_child(6).text.contains("резерв"),
+		"T-5 positions and stock have no extra battery row or reserve message")
 	await _frames(55)
 	_expect(first.shots_fired == 0 and second.shots_fired == 0 and first._red_glow.visible,
 		"the warning light precedes the first pair of salvos")
@@ -2255,6 +2266,8 @@ func _autonomous_artillery() -> void:
 				for point in battery.last_burst:
 					sectors.x = minf(sectors.x, point.x)
 					sectors.y = maxf(sectors.y, point.x)
+				_expect(not game.hud._events.any(func(event) -> bool: return event.text.begins_with("Дредноуты")),
+					"automatic T-5 salvos do not post a battery notice")
 				_expect(second.shots_fired == 1 and sectors.x < -6.0 and sectors.y > 6.0
 					and warehouse.physical_stock(Shell) == initial_stock - 4,
 					"the first paired salvo covers distinct concentrations and spends four shells")
@@ -2265,6 +2278,8 @@ func _autonomous_artillery() -> void:
 	_expect(cadence and first.shots_fired == 3 and second.shots_fired == 3 and not battery.active
 		and warehouse.physical_stock(Shell) == initial_stock - 12 and warehouse.held_barrage() == 0,
 		"all three paired salvos are spaced at least 2.1 s apart and consume twelve actual shells")
+	_expect(not game.hud._events.any(func(event) -> bool: return event.text.begins_with("Дредноуты")),
+		"automatic T-5 reload does not post a battery notice")
 	_expect(battery.cooldown > 59.8 and not battery.can_engage() and targets.any(func(target: AsterBug) -> bool: return target.hp < 90000.0),
 		"a completed attack damages its targets and starts the one-minute cooldown")
 	for target in targets:
@@ -2935,11 +2950,11 @@ func _cap_and_replacements() -> void:
 	game.balance.air_special_chance = 0.0
 	var director: AsterAssault = game.assault
 	var ground_cap := 80
+	game.balance.active_limit = ground_cap
 	var flyer_cap := 40
 	var cap := ground_cap + flyer_cap
 	_expect(director.ground_cap() == ground_cap and director.flyer_cap() == flyer_cap and director.active_cap() == cap,
 		"the siege caps at 120 bugs with 80 ground bugs and 40 flyers")
-	game.balance.active_limit = ground_cap + 26
 	player.hp = 100000.0
 	game.core.max_hp = 100000.0
 	game.core.hp = game.core.max_hp
@@ -2993,11 +3008,20 @@ func _cap_and_replacements() -> void:
 	var next_count := director.enemies.size()
 	_expect(empty_frames >= 119 and next_count > 0 and next_count < cap, "a full clear gives two seconds before the next group")
 	var first_air := director.flyer_count
+	# Air refills independently after 0.72 s. Inspect it before then.
 	await _frames(36)
 	var first_ground := director.enemies.size() - director.flyer_count
-	_expect(director.flyer_count == first_air and first_ground == game.balance.assault_ground_group,
-		"only the staggered members of the first ground group join during the pause")
-	await _frames(36)
+	_expect(director.flyer_count == first_air and first_ground > 0 and first_ground <= 3,
+		"only the first staggered ground subgroup joins before the next air packet")
+	# Wait for the rest of the packet, allowing for the randomized gaps.
+	for tick in range(144):
+		if first_ground >= game.balance.assault_ground_group:
+			break
+		await physics_frame
+		first_ground = director.enemies.size() - director.flyer_count
+	_expect(first_ground == game.balance.assault_ground_group and director.flyer_count > first_air,
+		"all ground members arrive while independent air replacements continue")
+	await _frames(60)
 	_expect(director.enemies.size() - director.flyer_count == first_ground,
 		"successive ground groups remain separated at peak pressure")
 
@@ -3304,7 +3328,7 @@ func _main_menu_flow() -> void:
 	_expect(is_equal_approx(game.daylight._view_distance, float(menu_view_distance))
 		and game.daylight._environment.fog_depth_end >= float(menu_view_distance), "a new game uses the configured view distance")
 	_expect(not game.daylight._sun.shadow_enabled and not game.daylight._environment.ssao_enabled
-		and game.dust.quality == Quality.LOW and game.assault.active_cap() == 120,
+		and game.dust.quality == Quality.LOW and game.assault.active_cap() == 165,
 		"Low removes costly visual effects while retaining the full siege population")
 	await _frames(58)
 	_expect(game.assault.elapsed > 0.8 and not game.assault.enemies.is_empty(), "start opens the actual outpost and activates continuous siege")

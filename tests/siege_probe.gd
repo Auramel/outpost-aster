@@ -21,6 +21,9 @@ var breaches := 0
 var first_shot := -1
 var args := OS.get_cmdline_user_args()
 var garrison := "--garrison" in args
+var legacy_start := "--legacy-start" in args
+var swarm := "--swarm" in args
+var terrain: Node
 
 func option(flag: String, fallback: String) -> String:
 	return args[args.find(flag)+1] if flag in args else fallback
@@ -32,6 +35,19 @@ func _run() -> void:
 	var key := int(option("--seed","723"))
 	var duration := int(option("--seconds","300"))
 	var directory := option("--capture-dir","")
+	var shots := SHOTS.duplicate()
+	if "--shots" in args:
+		shots.clear()
+		for value in option("--shots","").split(",",false):
+			if not value.is_valid_int() or int(value) < 0 or int(value) > duration:
+				printerr("Invalid capture second ",value)
+				quit(1)
+				return
+			shots.append(int(value))
+	if legacy_start and garrison:
+		printerr("Choose --legacy-start or --garrison")
+		quit(1)
+		return
 	if Engine.physics_ticks_per_second != HZ or "--automated" not in args or duration < 1:
 		printerr("Expected --automated, positive duration and 60 Hz")
 		quit(1)
@@ -51,10 +67,22 @@ func _run() -> void:
 	AsterSettings.graphics_overrides = AsterGraphics.valid_overrides({&"scale":100})
 	seed(key)
 	game = GAME.instantiate()
-	if garrison:
+	var ground_limit := int(option("--ground-limit",str(game.balance.active_limit)))
+	if garrison or legacy_start or "--ground-limit" in args:
 		game.balance = game.balance.duplicate()
+	if garrison:
 		game.balance.initial_turrets = PackedInt32Array(GARRISON)
+	elif legacy_start:
+		game.balance.initial_turrets = PackedInt32Array([2])
+	if "--ground-limit" in args:
+		game.balance.active_limit = ground_limit
 	root.add_child(game)
+	# Isolate the observer from keyboard and mouse events in this test process.
+	# Keep player physics, weapons, damage, HUD and focus notifications live.
+	if swarm:
+		for action in [&"forward", &"left", &"back", &"right", &"crouch", &"jump", &"sprint", &"fire", &"aim"]:
+			InputMap.action_erase_events(action)
+		game.set_process_unhandled_input(false)
 	if garrison:
 		for site: AsterTurretSite in game.turret_sites:
 			if site.type == AsterTurretTuning.Type.DREADNOUGHT:
@@ -62,6 +90,7 @@ func _run() -> void:
 				site.repair(game.balance.construction_work[site.type])
 	current_scene = game
 	assault = game.assault
+	terrain = game.get_node("RedCanyon")
 	seed(key)
 	assault._rng.seed = key
 	assault._flyer_rng.seed = key+1
@@ -84,13 +113,20 @@ func _run() -> void:
 	for mount: AsterTurret in game.turrets:
 		mounts[mount.tuning.type] += 1
 	print("SIEGE setup ", JSON.stringify({"seed":key,"seconds":duration,"mounts":mounts,"t5":game.dreadnoughts.size(),
-		"garrison":garrison,"cap":[assault.ground_cap(),assault.flyer_cap()],"fov":game.player.eye.fov,"capture":directory,"hz":HZ,"stride":STRIDE}))
-	var expected := GARRISON if garrison else [6,0,1,0]
-	if mounts != expected or game.dreadnoughts.size() != (2 if garrison else 0) or assault.ground_cap()!=80 or assault.flyer_cap()!=40:
+		"garrison":garrison,"legacy_start":legacy_start,"swarm":swarm,"requested":ground_limit,
+		"cap":[assault.ground_cap(),assault.flyer_cap()],"fov":game.player.eye.fov,"capture":directory,"hz":HZ,"stride":STRIDE}))
+	var expected := GARRISON if garrison else [2 if legacy_start else 6,0,1,0]
+	if mounts != expected or game.dreadnoughts.size() != (2 if garrison else 0) \
+			or ground_limit < 80 or assault.ground_cap() != ground_limit or assault.flyer_cap() != 40:
+		printerr("Requested siege configuration not applied")
 		quit(1)
 		return
 	while true:
 		await physics_frame
+		if assault.enemies.size()-assault.flyer_count > ground_limit or assault.flyer_count > 40:
+			printerr("Population exceeded quota at tick ",step)
+			quit(1)
+			return
 		var active: bool = game.daylight.storm_active()
 		if active != storm:
 			print("SIEGE weather ",JSON.stringify([step,active]))
@@ -104,7 +140,7 @@ func _run() -> void:
 		var done: bool = step == duration*HZ or game.lost
 		if step % STRIDE == 0 or done:
 			print("SIEGE sample ", JSON.stringify(_sample()))
-		if directory and step % HZ == 0 and step/HZ in SHOTS:
+		if directory and step % HZ == 0 and step/HZ in shots:
 			# After a breach the player may fall or respawn. Render only this
 			# snapshot from the original observation point, then restore the
 			# live camera before advancing physics. Never move the player.
@@ -161,6 +197,11 @@ func _track(bug: AsterBug, onset: bool) -> void:
 			"exit":-1,"band":-1,"z39":-1,"hit":-1,"death":-1,"credit":false,"weather":-1,"mid":-1,"approach":-1,"x0":p.x}
 		if bug.kind == AsterBug.Kind.SUPER_TANK:
 			entry.cave = -2
+		if swarm:
+			entry.number = units.size()
+			entry.z0 = p.z
+			entry.line = -1
+			entry.z220 = -1
 		entry.threshold = p.z - AsterRedCanyon.CAVE_THROAT_DEPTH
 		units[id] = entry
 		bug.died.connect(_death.bind(entry))
@@ -169,6 +210,9 @@ func _track(bug: AsterBug, onset: bool) -> void:
 			entry.weather = step
 		elif bug.hp > 0. or bug.awards_kill:
 			entry.hit = step
+			if swarm:
+				entry.x_hit = p.x
+				entry.z_hit = p.z
 		entry.hp = bug.hp
 	if entry.exit < 0 and not entry.air and p.z <= entry.threshold:
 		entry.exit = step
@@ -176,6 +220,15 @@ func _track(bug: AsterBug, onset: bool) -> void:
 	if entry.mid < 0 and p.z <= 300.:
 		entry.mid = step
 		entry.x_mid = p.x
+	if swarm and not entry.air:
+		if entry.z220 < 0 and p.z <= 220.:
+			entry.z220 = step
+			entry.x220 = p.x
+		# A passenger already south of the line on landing did not walk across it.
+		if entry.line < 0 and p.z <= 60.:
+			entry.line = step
+			if entry.z0 > 60. and absf(p.x) <= 55. and bug.state not in [&"carried",&"transport_fall"]:
+				entry.x_line = p.x
 	if entry.approach < 0 and p.z <= 150.:
 		entry.approach = step
 		entry.x_approach = p.x
@@ -190,17 +243,31 @@ func _death(bug: AsterBug, entry: Dictionary) -> void:
 	_track(bug,game.daylight.storm_active() and not storm)
 	entry.death = step
 	entry.credit = bug.awards_kill
+	if swarm:
+		entry.x_death = bug.global_position.x
+		entry.z_death = bug.global_position.z
+		entry.storm_death = game.daylight.storm_active()
 
 func _in_band(bug: AsterBug) -> bool:
 	var p := bug.global_position
 	return p.z >= 25. and p.z <= 77. and absf(p.x) <= 55. and bug.state not in [&"carried",&"transport_fall"]
 
 func _visible(target: Vector3) -> bool:
+	return _visibility(target) == 0
+
+# Match SIEGE_02. Distinguish framing, fog range and blockers at the hit point.
+func _visibility(target: Vector3) -> int:
 	var local := view * (target - EYE)
 	var height := -local.z * tan(deg_to_rad(game.balance.hip_fov * .5))
 	var limit := minf(game.player.eye.far,game.daylight._environment.fog_depth_end)
-	return absf(local.y) <= height and absf(local.x) <= height * SIZE.aspect() and local.length() <= limit \
-		and AsterArt.ray(game.get_world_3d(),EYE,target,AsterArt.SOLID).is_empty()
+	if absf(local.y) > height or absf(local.x) > height * SIZE.aspect():
+		return 1
+	if local.length() > limit:
+		return 2
+	var hit := AsterArt.ray(game.get_world_3d(),EYE,target,AsterArt.SOLID)
+	if hit.is_empty():
+		return 0
+	return 3 if terrain != null and terrain.is_ancestor_of(hit.collider) else 4
 
 func _group(xs: Array) -> int:
 	xs.sort()
@@ -217,8 +284,12 @@ func _sample() -> Dictionary:
 	var band := []
 	var seen := []
 	var mouths := {}
+	var walkers := []
+	var kinds := [0,0,0,0,0,0,0,0,0]
 	for bug in assault.enemies:
 		var air := bug is AsterFlyingBug
+		if swarm:
+			kinds[bug.kind] += 1
 		if bug.global_position.distance_squared_to(game.player.global_position) <= 3600.:
 			near[int(air)] += 1
 		if air:
@@ -228,19 +299,30 @@ func _sample() -> Dictionary:
 			mouths[entry.cave] = mouths.get(entry.cave,0) + 1
 		if _in_band(bug):
 			band.append(bug.global_position.x)
-			if _visible(bug.hit_point()):
+			var reason := _visibility(bug.hit_point())
+			if swarm:
+				walkers.append([entry.number,bug.global_position.x,bug.global_position.z,reason])
+			if reason == 0:
 				seen.append(bug.global_position.x)
 	var shots := [0,0,0,0]
 	var rounds := [0,0,0,0]
 	var turret_loss := 0.
+	var aim := 0
+	var fire := []
 	for mount: AsterTurret in game.turrets:
 		shots[mount.tuning.type] += mount.shots_fired
 		rounds[mount.tuning.type] += mount.rounds
 		turret_loss += mount.max_hp - mount.hp
+		if swarm:
+			fire.append(mount.shots_fired)
+			if mount.hp > 0. and is_instance_valid(mount.target) and not mount.target is AsterFlyingBug and mount.target.hp > 0.:
+				aim += 1
 	if garrison:
 		var salvos := 0
 		for gun: AsterDreadnought in game.dreadnoughts:
 			salvos += gun.shots_fired
+			if swarm:
+				fire.append(gun.shots_fired)
 		shots.append(salvos)
 	var wall_loss := 0.
 	var down := 0
@@ -248,9 +330,15 @@ func _sample() -> Dictionary:
 		wall_loss += wall.max_hp - wall.hp
 		down += int(wall.hp <= 0.)
 	var air := assault.flyer_count
-	return {"t":step,"storm":storm,"dark":game.daylight.dark,"ground":assault.enemies.size()-air,"air":air,
-		"goal_g":assault.target_population(80),"goal_a":assault.target_population(40,true),
+	var result := {"t":step,"storm":storm,"dark":game.daylight.dark,"ground":assault.enemies.size()-air,"air":air,
+		"goal_g":assault.target_population(assault.ground_cap()),"goal_a":assault.target_population(assault.flyer_cap(),true),
 		"near_g":near[0],"near_a":near[1],"band":band.size(),"visible":seen.size(),"raw":_group(band),"group":_group(seen),
 		"mouth":mouths.values().max() if mouths else 0,"breaches":breaches,"down":down,"wall":wall_loss,"turret":turret_loss,
 		"core":game.core.hp,"points":game.points,"kills":game.kills,"bo":game.combat_points,"ko":game.command_points,
 		"shots":shots,"rounds":rounds,"stock":Array(game.warehouse._stock)}
+	if swarm:
+		result.walkers = walkers
+		result.kinds = kinds
+		result.aim_g = aim
+		result.fire = fire
+	return result

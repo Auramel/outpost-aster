@@ -48,6 +48,8 @@ func _run() -> void:
 	await _blockade()
 	await _peak()
 	await _reduced_limit()
+	_quota_curves()
+	_march_envelope()
 	game.free()
 	for frame in 6:
 		await process_frame
@@ -72,13 +74,24 @@ func _origin(bug: AsterBug) -> int:
 func _opening() -> void:
 	var launches := []
 	var hidden := true
+	var walking := false
+	var strides := true
+	var previous := 0.0
+	var leader: AsterBug
+	var planned := true
+	var prepared := false
 	for frame in 35*HZ:
 		await physics_frame
+		if frame == 36:
+			prepared = assault._cave_routes.size() == 12 and assault._route_costs.size() == 12 and assault.enemies.is_empty()
 		for bug in assault.enemies:
 			if bug is AsterFlyingBug or observed.has(bug.get_instance_id()):
 				continue
 			observed[bug.get_instance_id()] = true
 			var cave := _origin(bug)
+			if not leader:
+				leader = bug
+			planned = planned and bug.march_scale >= 1.8 and bug.march_scale <= 2.06 and bug._march_factor() == 1.
 			hidden = hidden and cave >= 0 and assault._is_screened(game.get_world_3d(),game.player.eye.global_position,bug.global_position)
 			if bug._entry.size() < 3:
 				continue
@@ -93,9 +106,18 @@ func _opening() -> void:
 					distance += AsterArt.horizontal(point-last).length()
 					last = point
 					break
-				distance += AsterArt.horizontal(point-last).length()
+				var weight := AsterBalance.march_weight((last.z+point.z)*.5,bug._march_exit_z)
+				distance += AsterArt.horizontal(point-last).length() / lerpf(1.,bug.march_scale,weight)
 				last = point
 			launches.append({"tick":frame,"cave":cave,"x":last.x,"eta":frame/float(HZ)+distance/bug._speed})
+		if leader:
+			if leader._march_factor() > 1.75 and leader.velocity.length() > 6.5:
+				var step := AsterArt.horizontal(leader.get_position_delta()).length()
+				strides = strides and absf(fposmod(leader._stride_phase - previous + .5,1.) - .5 - step/1.36) < .001
+				walking = true
+			previous = leader._stride_phase
+	_expect(prepared and not launches.is_empty() and launches[0].tick == 38, "all route checks finish before tick 39")
+	_expect(planned and walking and strides, "march starts outside and advances leg phase by physical stride")
 	var fronts := {}
 	var groups := 0
 	# Disjoint triples in one second. These thresholds never direct the live siege.
@@ -127,6 +149,7 @@ func _opening() -> void:
 
 func _blockade() -> void:
 	_clear()
+	game.balance.active_limit = 80
 	assault.elapsed = game.balance.assault_ramp_time + 1.
 	cycle.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH-.04,true)
 	cycle._storm_wait = .04
@@ -190,6 +213,51 @@ func _peak() -> void:
 		wait += 1
 	_expect(wait >= 2*HZ-1 and not assault.enemies.is_empty() and assault.enemies.size() < 120,
 		"a full clear leaves a two-second pause before the first replacements")
+
+func _quota_curves() -> void:
+	var identical := true
+	var late := true
+	for second in [0., 120., 299., 300., 400., 510., 720.]:
+		assault.elapsed = second
+		var reference := assault.target_population(80)
+		for ground in [80, 95, 110, 125, 140]:
+			game.balance.active_limit = ground
+			var goal := assault.target_population(assault.ground_cap())
+			identical = identical and assault.active_cap() == ground + 40 and assault.flyer_cap() == 40
+			if second <= 300.:
+				identical = identical and goal == reference
+			elif second >= 510.:
+				late = late and goal == ground
+			else:
+				late = late and goal >= reference and goal < ground
+	_expect(identical and late, "five independent quotas share the opening and only grow late")
+	game.balance.active_limit = 999
+	_expect(assault.active_cap() == 180 and assault.ground_cap() == 140, "absolute ceiling is 140 + 40")
+	for ground in [1, 2, 9, 41, 79]:
+		game.balance.active_limit = ground
+		_expect(assault.flyer_cap() == floori(ground*.5), "small independent air quota %d" % ground)
+
+func _march_envelope() -> void:
+	_clear()
+	game.balance.active_limit = 80
+	var start := Vector3(0, 3, 628)
+	var walker := assault.spawn_enemy(start)
+	walker.set_entry_path(PackedVector3Array([Vector3(0, 3, 60)]))
+	walker.march_scale = 2.
+	var valid := true
+	for depth in [610., 602., 595., 588., 400., 248., 234., 220., 130., 39.]:
+		walker.global_position.z = depth
+		var expected := 1. if depth >= 602. or depth <= 220. else (1.5 if depth in [595., 234.] else 2.)
+		valid = valid and is_equal_approx(walker._march_factor(), expected)
+	_expect(valid,"throat and combat speeds, smooth transitions and open-valley boost")
+	walker.global_position.z = 400.
+	for distance in [65., 80., 95.]:
+		game.player.global_position = walker.global_position + Vector3.FORWARD * distance
+		_expect(is_equal_approx(walker._march_factor(), 1.+(distance-65.)/30.),"advanced player at %d m" % distance)
+	walker.damage(1.,Vector3.INF,Vector3.UP,INF)
+	_expect(walker.hp < walker.max_hp and walker._march_factor() == 1., "damage ends boost before combat")
+	walker.begin_carry()
+	_expect(walker.march_scale == 1., "passenger loses march order")
 
 func _reduced_limit() -> void:
 	_clear()
