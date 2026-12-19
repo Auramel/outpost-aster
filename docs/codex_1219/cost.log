@@ -1,0 +1,8 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+VIEWER bug-static median forced draw ms 0.733 mode 1 CPU processing false
+VIEWER bug-spin median forced draw ms 2.177 mode 1 CPU processing true
+VIEWER gun-static median forced draw ms 0.707 mode 1 CPU processing false
+VIEWER gun-spin median forced draw ms 2.885 mode 1 CPU processing true
+VIEWER hide median forced draw ms 0.672 mode 0 CPU processing false
