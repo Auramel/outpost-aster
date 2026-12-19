@@ -11,8 +11,7 @@ const DANGER := AsterUI.DANGER
 const Catalog = preload("res://scripts/weapon_tuning.gd")
 const Kind = Catalog.Kind
 const TOOLS := {
-	1: preload("res://assets/ui/icons/rifle.png"),
-	2: preload("res://assets/ui/icons/repair.png"),
+	2: preload("res://assets/ui/codex/repair.png"),
 	5: preload("res://assets/ui/icons/crosshair.svg"),
 }
 const NOTICE_TIME := 3.8
@@ -624,7 +623,7 @@ func _update() -> void:
 	_health_fill.bg_color = DANGER if low_health else ACTIVE
 	_respawns.text = "ВОЗРОЖДЕНИЯ  ×%d" % game.points
 	var item := player.weapons.item(player.tool)
-	var icon: Texture2D = _rack.portraits[item] if item > Kind.RIFLE else TOOLS.get(player.tool)
+	var icon: Texture2D = _rack.portraits[item] if item >= Kind.RIFLE else TOOLS.get(player.tool)
 	if _weapon_icon.texture != icon:
 		_weapon_icon.texture = icon
 	var grenades := player.weapons.grenades

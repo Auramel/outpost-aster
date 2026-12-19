@@ -7,7 +7,8 @@ import numpy as np
 import argparse, json, struct, subprocess, sys, tempfile
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT.parents[3]/'arsenal'/'src'))
-from desert import apply, png
+from desert import png
+from operator_coats import apply
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--blender',default='blender')

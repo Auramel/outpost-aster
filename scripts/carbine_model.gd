@@ -9,8 +9,8 @@ const GLASS := preload("res://assets/art/models/aster-02/window.gdshader")
 const SCALE := 1.54
 const ORIGIN := Vector3(0, -0.03398, -0.22775)
 const Path = AsterRifleTuning.Path
-# Indexed by Path. Increasing carried reserve has no weapon attachment.
-const PREFIXES := ["Rate", "Damage", "Accuracy", "Recoil", "Penetration", "Magazine", "", "Range"]
+# Indexed by AsterRifleTuning.Path, including the reserve clips on the stock.
+const PREFIXES := ["Rate", "Damage", "Accuracy", "Recoil", "Penetration", "Magazine", "Reserve", "Range"]
 const WINDOW_RANK := 3
 # Scale the complete optic around its forward rail seat, in glTF coordinates.
 # Keep the exposed forward end behind the rangefinder's rear lens.

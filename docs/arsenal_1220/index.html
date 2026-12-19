@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Арсенал • Форпост Астер</title>
+<style>
+@font-face { font-family:Exo; src:url("../../assets/ui/Exo2.ttf") }
+* { box-sizing:border-box }
+body { margin:0; color:#f3f5f8; background:#101318; font:16px/1.5 Exo,system-ui,sans-serif }
+main { width:min(1220px,94%); margin:3vh auto }
+header,nav,.line,footer { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+header,footer,.line { justify-content:space-between }
+h1,h2,p { margin:0 }
+header { padding:0 0 1.5rem }
+h1 { font-size:clamp(22px,3vw,34px); font-weight:550 }
+h2 { font-size:20px; font-weight:500; margin:1.75rem 0 .75rem }
+small,footer,span { color:#b5c2d0 }
+small { letter-spacing:.14em; color:#f4b967 }
+button { font:inherit; border:1px solid #53606d; color:inherit; background:#171d24; padding:8px 18px; border-radius:4px; cursor:pointer }
+button:hover,button:focus-visible { border-color:#ffc97d }
+[aria-pressed=true] { border-color:#f5b760; background:#f5b760; color:#171d24 }
+figure { margin:0; background:#20242c; border:1px solid #414a55 }
+img { width:100%; display:block }
+#hero { aspect-ratio:1280/532; max-height:53vh; object-fit:contain }
+.line { padding:16px 2%; border-top:1px solid #414a55 }
+[hidden] { display:none }
+nav { gap:6px }
+#items { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); flex-basis:100% }
+#items button { padding:8px 2px }
+@media (max-width:840px) { #items { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+#ranks button { padding:5px 16px }
+#views { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)) }
+a { color:inherit; text-decoration:none }
+#views img { aspect-ratio:16/9; object-fit:cover; margin-bottom:8px; border:1px solid #414a55 }
+#views a:hover img { border-color:#f5b760 }
+footer { margin-top:1.5rem; border-top:1px solid #414a55; padding-top:.75rem; font-size:14px }
+@media (max-width:680px) { button,#ranks button { padding:6px 10px } main { margin-top:1rem } }
+</style>
+<main>
+<header>
+<div><small>ФОРПОСТ АСТЕР</small><h1>Арсенал оператора</h1></div>
+<nav id="items" aria-label="Оружие">
+<button data-key="rifle" aria-pressed="true">Астер-02</button>
+<button data-key="sniper">S-12 AP</button>
+<button data-key="lmg">М-75</button>
+<button data-key="shotgun">ДК-12</button>
+<button data-key="launcher">RG-4</button>
+<button data-key="knife">К-9</button>
+<button data-key="frag">F-3</button>
+<button data-key="pulse">P-8</button>
+<button data-key="repair">RM-4</button>
+</nav>
+</header>
+<figure>
+<a id="full" href="rifle-base.jpg"><img id="hero" src="rifle-base.jpg" alt="Астер-02"></a>
+<div class="line">
+<div id="caption" aria-live="polite"></div>
+<nav id="ranks" aria-label="Ранг всех веток">
+<button>База</button><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button>
+</nav>
+<button id="flip" aria-pressed="false">Другая сторона</button>
+</div>
+</figure>
+<h2>В руках оператора</h2>
+<div id="views"></div>
+<footer><span>Godot 4.7.2 · Кадры из игры · 20 декабря 2026 · от 50356cd</span>
+<a href="rack.jpg">Стойка на складе ↗</a><a href="exchange.jpg">Выдача оружия ↗</a></footer>
+</main>
+<script>
+const find = id => document.getElementById(id);
+const assets = {
+  rifle: ['Автомат', ['База', 'Все ветки на пятом ранге', 'Прицеливание']],
+  sniper: ['Снайперская винтовка', ['База', 'Все ветки на пятом ранге', 'Перезарядка']],
+  lmg: ['Ручной пулемёт', ['База', 'Все ветки на пятом ранге', 'Прицеливание']],
+  shotgun: ['Помповый дробовик', ['База', 'Все ветки на пятом ранге', 'Работа помпы']],
+  launcher: ['Гранатомёт', ['База', 'Все ветки на пятом ранге', 'Смена кассеты']],
+  frag: ['Осколочная граната', ['База', 'Все ветки на пятом ранге', 'Бросок']],
+  pulse: ['Импульсная граната', ['База', 'Все ветки на пятом ранге', 'Бросок']],
+  repair: ['Ремкомплект', ['База', 'Три модуля на максимуме', 'Ремонт турели']],
+  knife: ['Мачете', ['В руках', 'ЛКМ · Режущий удар', 'ПКМ · Колющий удар']]
+};
+let key = 'rifle', back = false, rank = 0;
+const items = Array.from(find('items').children);
+const ranks = Array.from(find('ranks').children);
+function render() {
+  const knife = key === 'knife';
+  const step = rank && !knife ? 'r' + rank : 'base';
+  const file = key + (back ? '-back-' : '-') + step + '.jpg';
+  find('full').href = file;
+  find('hero').src = file;
+  find('hero').alt = assets[key][0] + (back ? ', оборотная сторона' : '') + (knife ? '' : ', ранг ' + rank);
+  find('flip').setAttribute('aria-pressed', back);
+  find('ranks').hidden = knife;
+  const stage = key === 'repair' ? 'Скорость и дальность ' + rank + ' · Раздвоитель 1' : 'Все ветки, ранг ' + rank;
+  find('caption').textContent = assets[key][0] + '  ·  ' + (knife ? 'Без тюнинга' : rank ? stage : 'Базовая модель');
+  items.forEach(el => el.setAttribute('aria-pressed', el.dataset.key === key));
+  ranks.forEach((el,i) => el.setAttribute('aria-pressed', i === rank));
+}
+function select(model) {
+  key = model;
+  find('views').replaceChildren(...assets[key][1].map((label,i) => {
+    const link = document.createElement('a');
+    const img = document.createElement('img');
+    img.src = link.href = key + '-fp-' + i + '.jpg';
+    img.alt = label;
+    link.append(img, label);
+    return link;
+  }));
+  render();
+}
+items.forEach(el => el.onclick = () => select(el.dataset.key));
+ranks.forEach((el,i) => el.onclick = () => { rank = i; render(); });
+find('flip').onclick = () => { back = !back; render(); };
+select(key);
+</script>
+</html>

@@ -1,0 +1,17 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+ASTER GEOMETRY 212532 triangles, 48 active surfaces at R5
+ASTER MAP AsterSkin_PBR (2048, 2048) format 22 mips 11
+ASTER MAP AsterSkin_PBR (2048, 2048) format 21 mips 11
+ASTER MAP AsterSkin_PBR (2048, 2048) format 22 mips 11
+ASTER MAP AsterSkin_Blue_glass (2048, 2048) format 22 mips 11
+ASTER MAP AsterSkin_Blue_glass (2048, 2048) format 21 mips 11
+ASTER MAP AsterSkin_Blue_glass (2048, 2048) format 22 mips 11
+ASTER MAP AsterSkin_Sunset_glass (2048, 2048) format 22 mips 11
+ASTER MAP AsterSkin_Sunset_glass (2048, 2048) format 21 mips 11
+ASTER MAP AsterSkin_Sunset_glass (2048, 2048) format 22 mips 11
+ASTER MAP AsterSkin_Ice_light (2048, 2048) format 22 mips 11
+ASTER MAP AsterSkin_Ice_light (2048, 2048) format 21 mips 11
+ASTER MAP AsterSkin_Ice_light (2048, 2048) format 22 mips 11
+ASTER RANKS 678 checks 0 failures

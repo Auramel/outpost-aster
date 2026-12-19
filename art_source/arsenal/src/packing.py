@@ -31,7 +31,7 @@ def export(item, out):
         arr.append(np.hstack([verts.reshape(-1,3)[vt],norms.reshape(-1,3)[nt],np.repeat(mt.astype(np.float32),3).reshape(-1,1)]));ev.to_mesh_clear()
     arr=np.vstack(arr).reshape(-1,3,7)
     objs,mats=metadata,materials
-    if item in ("sniper", "launcher", "lmg", "shotgun", "knife", "frag", "pulse"):
+    if item in ("launcher", "shotgun", "frag", "pulse", "repair", "power", "focus", "splitter"):
         apply(mats)
     # Use shared finish regions for like surfaces. This UV set is for material sampling.
     # Chart sizing uses the longest two axes of each source object.

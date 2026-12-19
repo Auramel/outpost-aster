@@ -233,7 +233,7 @@ func _assets_are_live() -> void:
 	var triangles := carbine.mesh.get_faces()
 	triangles.append_array(trim.mesh.get_faces())
 	var total_faces := triangles.size() + magazine.mesh.get_faces().size() + bolt.mesh.get_faces().size()
-	_expect(total_faces == 176488 * 3 and carbine.layers == AsterModels.VIEWMODEL_LAYER and not player._rifle.has_node("carbine"),
+	_expect(total_faces == 181472 * 3 and carbine.layers == AsterModels.VIEWMODEL_LAYER and not player._rifle.has_node("carbine"),
 		"first-person rig draws all approved Aster-02 geometry and uses only the new body")
 	var mapped := true
 	var indicator_surfaces := 0
@@ -1971,12 +1971,12 @@ func _rifle_tuning_tab() -> void:
 		var price := tuning.upgrade_price(path)
 		panel.card_for(tuning, path).button.pressed.emit()
 		tuning.advance_upgrades(tuning.upgrade_time(path))
-		var model_installed: bool = path == Path.RESERVE or (_rank_visible(path, 1) and not _rank_visible(path, 2))
+		var model_installed: bool = _rank_visible(path, 1) and not _rank_visible(path, 2)
 		_expect(tuning.upgrade_level(path) == 1 and tuning.stat(path) > base and game.combat_points == prior - price and model_installed,
 			"rifle buy applies rank one to path %d" % path)
 		for index in range(4):
 			_buy_and_finish(tuning, path)
-		_expect(tuning.upgrade_level(path) == 5 and (path == Path.RESERVE or _rank_visible(path, 5))
+		_expect(tuning.upgrade_level(path) == 5 and _rank_visible(path, 5)
 			and not game.purchase_tuning(tuning, path), "rifle path %d reaches the fifth rank and caps spending" % path)
 	_expect(is_equal_approx(tuning.stat(Path.RANGE), 150.0), "fully tuned rifle reaches 150 metres")
 	_expect(player.reserve == game.balance.rifle_reserve and player.reserve_capacity() == 1000, "a larger reserve does not hand out ammunition")

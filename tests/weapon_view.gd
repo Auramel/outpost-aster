@@ -63,6 +63,7 @@ func _run() -> void:
 		await _exercise(key)
 	view.equip(&"")
 	_check(not view.visible and not view._flash.visible, "stowed")
+	await _cover(player)
 	await _launcher(player)
 	game.environment_audio.stop_all()
 	current_scene = null
@@ -72,6 +73,25 @@ func _run() -> void:
 		OS.delay_msec(20)
 	print("ASTER WEAPON VIEW ", checks, " checks, ", failures, " failures")
 	quit(int(failures > 0))
+
+func _cover(player: AsterPlayer) -> void:
+	player.set_tool(AsterPlayer.KNIFE_SLOT)
+	player._weapon_slot.show()
+	var wall := AsterArt.collider(player.get_parent_node_3d(), Vector3(3., 3., .16),
+			player.get_parent_node_3d().to_local(camera.to_global(Vector3(0, 0, -.62))), AsterArt.SOLID)
+	await physics_frame
+	var knife := player.weapon_view
+	for stab in [false, true]:
+		knife.strike(stab)
+		var clear := true
+		for i in 30:
+			player._update_aim(1./60., false)
+			var point := camera.to_local(knife.to_global(knife.tip))
+			clear = clear and point.z > -.54
+		_check(clear and player._weapon_retract > 0., "K-9 clears cover on " + ("stab" if stab else "slash"))
+	wall.free()
+	player.set_tool(1)
+	player._weapon_slot.hide()
 
 func _exercise(key: StringName) -> void:
 	view.equip(key)
@@ -85,15 +105,36 @@ func _exercise(key: StringName) -> void:
 	for piece: MeshInstance3D in view.find_children("*", "MeshInstance3D", true, false):
 		if piece.is_visible_in_tree():
 			_check(piece.layers == AsterModels.VIEWMODEL_LAYER and piece.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, key + " layer")
+	if key == &"knife":
+		var blade := view._model.find_child("Blade", true, false) as MeshInstance3D
+		var point := view._model.transform.affine_inverse() * view.tip
+		var bounds := blade.get_aabb()
+		_check(bounds.size.x > .55 and absf(point.x - bounds.position.x) < .001, "K-9 long blade and tip")
+		_check(absf(point.y - bounds.end.y) < .001, "K-9 raised point")
+		_check(not camera.is_position_behind(view.to_global(view.tip)), "K-9 in front of camera")
 	await _capture(key)
 	if key in [&"frag", &"pulse", &"knife"]:
-		view.fire(true)
+		if key == &"knife":
+			view.strike(false)
+		else:
+			view.fire(true)
 		view.animate(.155, 0., 1.)
 		_check(not view._flash.visible and view._model.visible, key + " windup")
 		await _capture(key + "-action")
 		view.animate(.031, 0., 1.)
 		_check(view._model.visible == (key == &"knife"), key + " release")
+		if key == &"knife":
+			_check((view.transform * view.tip).x < -.7, "K-9 cuts across the body")
+			view.animate(.4, 0., 1.)
+			_check(view.transform.is_equal_approx(Transform3D.IDENTITY), "cut recovery")
+			view.strike(true)
+			view.animate(.15, 0., 1.)
+			var point := view.hip + view.transform * view.tip
+			_check(absf(point.x) < .01 and absf(point.y) < .01 and point.z < -1.69, "K-9 thrust follows the reticle")
+			await _capture("knife-stab")
 		view.animate(.4, 0., 1.)
+		if key == &"knife":
+			_check(view.transform.is_equal_approx(Transform3D.IDENTITY), "thrust recovery")
 		view.equip(key)
 		_check(view._model.visible and view.transform.is_equal_approx(Transform3D.IDENTITY), key + " re-equip")
 		return

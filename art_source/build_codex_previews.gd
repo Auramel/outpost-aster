@@ -15,8 +15,11 @@ func _render_icons() -> void:
 	var model := Viewer.new()
 	model.size = Vector2(428, 292)
 	root.add_child(model)
+	var requested := OS.get_cmdline_user_args()
 	for group in GROUPS.size():
 		for key: String in GROUPS[group]:
+			if not requested.is_empty() and key not in requested:
+				continue
 			model.exhibit(group, key, [])
 			await process_frame
 			for i in 3:

@@ -59,6 +59,12 @@ func _run() -> void:
 	var reach: float = game.balance.use_range
 	for key in ["carbine","sniper","launcher","lmg","shotgun","knife","frag","pulse"]:
 		_check(rack.has_node(key), key)
+	var local_rack := rack.global_transform.affine_inverse()
+	var round_mesh := rack.get_node("launcher").find_child("Round", true, false) as MeshInstance3D
+	var shell := local_rack * round_mesh.global_transform * round_mesh.get_aabb()
+	for part: MeshInstance3D in rack.get_node("knife").find_children("*", "MeshInstance3D", true, false):
+		var bounds := local_rack * part.global_transform * part.get_aabb()
+		_check(bounds.end.y < shell.position.y and bounds.position.x > -.72, "K-9 clear of shell and side panel")
 	player.global_position = Vector3(2.44, 7.116, -8.6155)
 	player.rotation.y = PI*.5
 	player.eye.rotation.x = -.208

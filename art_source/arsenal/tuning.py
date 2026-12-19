@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'src'))
 from forge import start, group, box, lathe, panel, bolt, cyl
 from frag import sector
-from desert import apply
+from desert import coat_materials
 from packing import export
 
 DARK = 'Black oxide'
@@ -239,38 +239,27 @@ def grenade(item):
 def long_arm(item):
     # Stations are authored in the native scene, with -X forward.
     if item == 'sniper':
-        jacket(item,-6.59,.45,.406,.171,.122)
-        sight(item,2.878,1.76,.333)
-        rangefinder(item,-1.182,-.726,1.201)
-        damper(item,2.223,.489,.934)
-        bank(item,'Rate',.651,.436,.964,.257,.311,PLATE)
-        bank(item,'Penetration',-3.501,.421,.655,.336,.426,STEEL)
-        reserve(item,-.605,.568,.22,.245)
-        cassette(item,.213,.347,-1.158,1.568)
-    elif item == 'lmg':
-        jacket(item,-4.315,.356,.446,.12,.113)
-        sight(item,3.019,1.253,.154)
-        rangefinder(item,-.799,-.608,1.175)
-        damper(item,2.393,.511,.871)
-        bank(item,'Rate',.776,.423,.91,.279,.309,PLATE)
-        bank(item,'Penetration',-2.656,.37,.693,.313,.392,STEEL)
-        reserve(item,-.673,.57,.292,.217)
-        cassette(item,-.146,.623,-2.253,1.994)
-    else:
-        jacket(item,-4.606,.59,.109,.274,.022)
-        sight(item,2.196,1.252,.158)
-        rangefinder(item,-.917,-.593,1.139)
-        damper(item,2.271,.526,.931)
-        bank(item,'Rate',.669,.411,.974,.256,.269,PLATE)
-        bank(item,'Penetration',-2.857,.337,.716,.352,.373,STEEL)
-        reserve(item,-.038,.496,.002,.21)
-        for i in range(5):
-            layer(item,'Magazine',i+1)
-            x = -4.74-i*.107
-            cyl('Extension',(x,0,.034),.188,.126,IRON,b=.009,n=28)
-            band('Sleeve',x,.034,.182,.225,.077,BRASS if i%2==0 else STEEL)
-            for s in SIDES:
-                seat('Witness plate',x,s*.215,.034,.085,.044,.204,PLATE,.005)
+        import sniper_ranks
+        sniper_ranks.build()
+        return
+    if item == 'lmg':
+        import lmg_ranks
+        lmg_ranks.build()
+        return
+    jacket(item,-4.606,.59,.109,.274,.022)
+    sight(item,2.196,1.252,.158)
+    rangefinder(item,-.917,-.593,1.139)
+    damper(item,2.271,.526,.931)
+    bank(item,'Rate',.669,.411,.974,.256,.269,PLATE)
+    bank(item,'Penetration',-2.857,.337,.716,.352,.373,STEEL)
+    reserve(item,-.038,.496,.002,.21)
+    for i in range(5):
+        layer(item,'Magazine',i+1)
+        x = -4.74-i*.107
+        cyl('Extension',(x,0,.034),.188,.126,IRON,b=.009,n=28)
+        band('Sleeve',x,.034,.182,.225,.077,BRASS if i%2==0 else STEEL)
+        for s in SIDES:
+            seat('Witness plate',x,s*.215,.034,.085,.044,.204,PLATE,.005)
 
 
 def launcher():
@@ -300,18 +289,7 @@ def build():
     launcher()
     grenade('frag')
     grenade('pulse')
-    # The operator atlas shares the same dry finish as the six host GLBs.
-    mats = {m.name: [*m.diffuse_color[:3],0,0,0] for m in bpy.data.materials}
-    apply(mats)
-    for mat in bpy.data.materials:
-        r,g,b,metal,rough,_ = mats[mat.name]
-        if not metal:
-            continue
-        node=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
-        mat.diffuse_color = (r,g,b,1.)
-        node.inputs['Base Color'].default_value=mat.diffuse_color
-        node.inputs['Metallic'].default_value=metal
-        node.inputs['Roughness'].default_value=rough
+    coat_materials(bpy.data.materials)
     args=sys.argv[sys.argv.index('--')+1:]
     if len(args)>1:
         bpy.ops.wm.save_as_mainfile(filepath=str(Path(args[1]).resolve()), compress=True)

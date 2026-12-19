@@ -1,247 +1,380 @@
-"""Дальняя винтовка. The slotted pivot plate and faceted shroud echo the T-2."""
-from math import sin, cos, tau, pi
-from forge import *
+"""S-12 AP · split guide, radial breech and a two-saddle sight.
+Native assembly in Blender units, -X forward. The sight, muzzle and both grips
+use the original S-12 player anchors. See sniper_ranks.py for the eight kits.
+"""
+from math import cos, sin, pi, tau
+import bpy
+import desert
+from forge import panel, box, cyl, lathe, label, logo, group
 
-oxide, dark, rubber = 'Black oxide', 'Anodized', 'Soot'
-navy, armor, light = 'Slate', 'Storm', 'Shield'
-blue, steel, raw = 'Cold', 'Manganese', 'Bare metal'
-brass, trim, seam = 'Bronzed ceramic', 'Patina', 'Gaps'
+IRON, ARMOR, SHELL, STEEL, SAND, NICKEL = (
+    'S12.Iron', 'S12.Armor', 'S12.Shell', 'S12.Steel', 'S12.Sand', 'S12.Nickel')
+CYAN, INK, GRIP, LENS = 'S12.Cyan', 'S12.Ink', 'S12.Soot', 'S12.Glass'
+GAP = 'Gaps'
+SIDES = (-1, 1)
+BEARING = (-1.04, -.216)
+BORE = .45
+AXIS = 1.76
 
 
-def swing(points, x, z, angle):
-    cs, sn = cos(angle), sin(angle)
-    return [(x+cs*u-sn*v, z+sn*u+cs*v) for u, v in points]
+def palette():
+    # One set of linear PBR profiles for the base and all eight kits.
+    # A lighter sand finish on the ceramic plates separates them from steel.
+    for name, rgb, metal, rough, emit, wear in [
+        (IRON, desert.IRON[:3], *desert.IRON[3:], 0, .13),
+        (ARMOR, desert.ARMOR[:3], *desert.ARMOR[3:], 0, .21),
+        (SHELL, desert.SHELL[:3], *desert.SHELL[3:], 0, .22),
+        (STEEL, desert.STEEL[:3], *desert.STEEL[3:], 0, .2),
+        (SAND, desert.SAND[:3], *desert.SAND[3:], 0, .27),
+        (NICKEL, (.558, .547, .511), .87, .339, 0, .15),
+        (GRIP, (.017, .021, .027), .12, .65, 0, 0),
+        (INK, (.21, .033, .021), .18, .49, 0, 0),
+        (CYAN, (.004, .56, .61), .22, .31, 1.58, 0),
+        (LENS, (.009, .036, .064), .62, .18, 0, 0),
+    ]:
+        for edge in (False, True) if wear else (False,):
+            key = name + (' Edge' if edge else '')
+            if key in bpy.data.materials:
+                continue
+            color = [v + (alloy-v)*wear if edge else v
+                     for v, alloy in zip(rgb, (.62, .55, .46))]
+            mat = bpy.data.materials.new(key)
+            mat.use_nodes = True
+            mat.diffuse_color = (*color, 1.)
+            shader = mat.node_tree.nodes.get('Principled BSDF').inputs
+            shader['Base Color'].default_value = mat.diffuse_color
+            shader['Metallic'].default_value = metal + (.06 if edge else 0)
+            shader['Roughness'].default_value = rough - (.07 if edge else 0)
+            shader['Emission Color'].default_value = mat.diffuse_color
+            shader['Emission Strength'].default_value = emit
 
 
-def bedding():
-    reuse_set('04')
-    reuse_set('05')
-    reuse(['Panel'] + ['Panel.%03d' % i for i in [*range(1,21), *range(410,428)]])
-    reuse(['Disc'] + ['Disc.%03d' % i for i in range(1,14)])
-    panel('Trigger', [(1.52,-.04),(1.72,-.04),(1.65,-.2),(1.63,-.35),(1.67,-.45),
-          (1.74,-.49),(1.72,-.55),(1.57,-.48),(1.52,-.32)],0,.115,brass,.017)
-    # Adjustable cheek rest and a tensioning spindle over the 02 stock.
-    for x in (3.85,4.85):
-        cyl('Riser',(x,0,1.04),.127,.37,steel,'Z')
-        cyl('Boot',(x,0,.987),.17,.145,oxide,'Z')
-    panel('Riser deck',[(3.48,1.048),(3.66,1.156),(5.16,1.156),(5.39,1.048),
-          (5.23,.9),(3.72,.996)],0,.544,navy,.026)
-    panel('Cheek pad',[(3.49,1.118),(3.72,1.292),(4.85,1.292),(5.22,1.234),
-          (5.345,1.132),(5.25,1.064),(3.61,1.064)],0,.568,rubber,.051)
-    for s in (-1,1):
-        for x in (3.87,4.81):
-            bolt(x,.275*s,1.035,.035)
-        panel('Heel track',[(5.39,-.27),(5.41,-.49),(5.18,-.49),
-            (4.997,-.28),(5.058,-.208)],.308*s,.038,steel)
-    box('Comb adjuster',(5.718,0,-.013),(.116,.47,1.372),oxide,.032)
-    for k in range(12):
-        box('Heel damping',(5.774,0,-.62+k*.112),(.105,.468,.084),rubber,.022)
-    panel('Spine', [(-2.28,.6),(-1.83,.994),(2.73,.994),(3.11,.79),
-            (2.91,.735),(-2.2,.516)],0,.54,dark,.032)
-    box('Rail',(.436,0,1.021),(4.61,.376,.115),steel,.02)
-    for i in range(36):
-        box('Dovetail',(-1.784+i*.127,0,1.087),(.081,.416,.072),dark,.009)
-    for s in (-1,1):
-        panel('Bedding',[(-.64,.868),(.05,.996),(2.64,.996),(2.795,.884),
-            (2.51,.865),(1.464,.868),(1.365,.815),(-.443,.815)],s*.322,.051,navy)
-        box('Rear guide',(1.43,s*.348,.921),(2.06,.023,.028),steel,.005)
-        panel('Race',[(.25,.417),(.352,.722),(2.09,.722),(2.226,.62),
-             (2.124,.467),(.42,.467)],s*.336,.048,seam,.012)
-    group('Bolt')
-    for s in (-1,1):
-        cyl('Slide',(1.251,s*.334,.594),.109,1.656,brass,'X',.014)
+def pin(x, y, z, r=.041):
+    """Flush key and a small recessed socket, including mirrored sides."""
+    s = r if y > 0 else -r
+    for f, o, h, m, n in [(1, 0, .26, GAP, 16), (.8, .121, .18, STEEL, 16),
+                           (.375, .218, .04, GAP, 6)]:
+        cyl('Socket', (x, y+s*o, z), f*r, h*r, m, 'Y', 0, n)
+
+
+def arc(cx, cz, r, a, b, steps=12):
+    return [(cx+r*cos(t), cz+r*sin(t)) for t in
+            (a+(b-a)*i/steps for i in range(steps+1))]
+
+
+def slot(name, x, y, z, length, radius, mat, rise=0):
+    # Horizontal pill with optional stagger, for the induction rail and stock.
+    pts = arc(x-length/2+radius, z-rise/2, radius, .5*pi, 1.5*pi, 7)
+    pts += arc(x+length/2-radius, z+rise/2, radius, -.5*pi, .5*pi, 7)
+    return panel(name, pts, y, .016, mat, .003)
+
+
+def stock():
+    # A cantilevered butt pad with exposed sprung bridge and split heel.
+    panel('Shoulder frame', [(4.18,-.045),(4.92,.293),(5.527,.226),
+        (5.296,-.605),(5.132,-.685),(4.861,-.685),(4.68,-.583),
+        (3.488,-.583),(3.357,-.401)], 0, .492, IRON, .033)
+    panel('Heel shoe', [(4.71,.095),(5.573,.109),(5.366,-.625),
+        (5.026,-.668),(4.863,-.578),(4.45,-.578),(4.65,-.415)],
+        0,.673,SAND,.043)
+    panel('Shoulder pad',[(5.394,-.64),(5.546,-.64),(5.882,.669),
+        (5.764,.749),(5.529,.727),(5.254,-.51)], 0,.677,GRIP,.061)
+    for i in range(11):
+        x,z = 5.566+i*.027, -.542+i*.104
+        panel('Tread',[(x-.051,z-.031),(x+.015,z-.033),(x+.032,z+.034),
+              (x-.04,z+.033)],0,.562,IRON,.012)
+    panel('Comb floating shell',[(4.709,.748),(4.769,.844),(5.677,.844),
+        (5.803,.751),(5.69,.303),(5.557,.207),(4.819,.207),(4.761,.305)],
+        0,.774,SAND,.061)
+    cyl('Spindle', (4.456,0,.487), .216,.823,IRON)
+    for i in range(9):
+        cyl('Stock spring',(4.271+i*.057,0,.487),.25,.025,STEEL,'X',.006,28)
+    panel('Bedding rail',[(1.279,-.128),(1.474,.355),(3.429,.278),
+        (3.518,.149),(4.979,.149),(4.834,-.335),(3.356,-.469),
+        (3.099,-.371),(2.368,-.306)], 0,.489,ARMOR,.026)
+    for s in SIDES:
         for i in range(4):
-            cyl('Rings',(1.687+i*.087,s*.334,.594),.116,.038,steel)
-    rod('Stem',(1.784,-.377,.59),(2.031,-.709,.259),.075,steel)
-    lathe('Knob',[(-.88,.113),(-.843,.149),(-.685,.149),(-.647,.095),
-            (-.63,.081)],oxide,'Y',(2.031,0,.259),.012)
-    for i in range(3):
-        cyl('Grip ring',(2.031,-.809+.045*i,.259),.154,.017,steel,'Y',.004)
-    bolt(2.031,-.88,.259,.07)
+            x = 4.889+i*.183
+            panel('Milled cheek',[(x,.352),(x+.058,.352),(x+.139,.55),
+                (x+.082,.55)],s*.385,.014,STEEL,.005)
+        panel('Heel slot',[(4.739,-.069),(5.357,-.069),(5.307,-.137),
+            (4.684,-.137)],s*.338,.013,IRON,.005)
+        panel('Lower bridge',[(3.195,-.529),(4.308,-.529),(4.463,-.386),
+            (4.823,-.386),(4.775,-.543),(4.589,-.543),(4.458,-.664),
+            (3.411,-.664)],s*.254,.069,STEEL)
+        box('Lower latch',(3.971,s*.28,-.427),(.582,.103,.155),SAND,.016)
+        pin(4.541,s*.282,-.463,.054)
+        panel('Link',[(2.792,.074),(3.005,.148),(3.207,.07),(4.681,.07),
+            (4.68,-.045),(3.132,-.045),(2.877,-.152)],s*.256,.08,STEEL)
+        slot('Bridge light well',3.751,s*.296,.01,.635,.037,IRON)
+        slot('Bridge light',3.751,s*.306,.01,.509,.014,CYAN)
+    # Raised cheek weld with split black backing, visible above the silver spine.
+    panel('Cheek rest',[(1.621,.135),(1.743,.777),(1.935,.874),(2.031,1.103),
+        (2.177,1.19),(2.418,1.19),(2.502,1.094),(3.078,1.094),
+        (3.331,1.041),(3.527,.744),(3.899,.58),(3.883,.188)],
+        0,.658,IRON,.045)
+    for i in range(7):
+        box('Cheek grip',(2.608+i*.085,0,1.095),(.041,.61,.039),GRIP,.01)
+    panel('Slide housing',[(1.664,.208),(1.738,.77),(4.097,.77),
+            (4.225,.663),(4.218,.268),(3.13,.221),(2.914,.049),(2.082,.04)],
+            0,.724,SHELL,.032)
+    for s in SIDES:
+        panel('Shoulder shield',[(1.621,.556),(1.699,.72),(4.151,.72),
+            (4.217,.655),(4.217,.303),(4.165,.245),(3.169,.245),(3.143,.156),
+            (2.999,.156),(2.948,.266),(2.684,.236),(2.535,.123),(2.194,.036),
+            (2.04,.074),(1.947,.19),(1.826,.186),(1.831,.341),(1.667,.394)],
+            s*.353,.117,SAND,.022)
+        for i in range(4):
+            x = 3.777+i*.103
+            pts = arc(x,.568,.035,pi,0,6)+arc(x-.017,.369,.035,0,-pi,6)
+            panel('Vent liner',pts,s*.411,.016,STEEL,.003)
+            pts = arc(x,.562,.026,pi,0,6)+arc(x-.017,.375,.026,0,-pi,6)
+            panel('Vent',pts,s*.42,.009,IRON,.002)
+        label('S - 1 2    A P',3.056,s*.412,.482,.149,INK)
+        pin(2.121,s*.412,.398,.049)
+        pin(2.833,s*.412,.261,.027)
+        panel('Comb inlay',[(2.305,.783),(2.393,.997),(3.179,.997),
+            (3.264,.815),(2.491,.815),(2.438,.759)],s*.333,.027,ARMOR,.009)
+        panel('Telemetry recess',[(2.383,.777),(2.442,.947),(3.139,.947),
+            (3.181,.857),(2.521,.857),(2.477,.778)],s*.348,.015,GAP,.004)
+        panel('Telemetry strip',[(2.418,.796),(2.469,.923),(3.113,.923),
+            (3.137,.888),(2.502,.888),(2.461,.796)],s*.358,.011,CYAN,.003)
+        box('Notch',(2.266,s*.333,.911),(.024,.024,.193),CYAN,.004)
+
+
+def grip():
+    panel('Pistol frame',[(1.746,-.06),(1.926,-.441),(1.913,-.607),
+        (1.987,-.68),(1.992,-.786),(2.071,-.859),(2.072,-.972),
+        (2.164,-1.087),(2.16,-1.156),(2.285,-1.351),(2.733,-1.351),
+        (2.907,-1.156),(2.574,-.677),(2.531,-.538),(2.694,-.208),
+        (2.597,.052)],0,.49,GRIP,.043)
+    panel('Grip bridge',[(2.435,-.161),(2.627,.015),(2.973,-.204),
+        (3.414,-.276),(3.566,-.564),(3.298,-.628),(2.862,-1.214),
+        (2.687,-1.148),(2.741,-.972),(3.028,-.629),(2.53,-.462)],
+        0,.423,IRON,.027)
+    for s in SIDES:
+        panel('Tang',[(2.302,-.117),(2.675,-.003),(2.808,-.155),
+            (2.659,-.382),(2.582,-.526),(2.635,-.627),(2.982,-1.04),
+            (2.823,-1.264),(2.567,-1.291),(2.525,-1.119),(2.256,-.582),
+            (2.264,-.411)],s*.24,.065,SHELL,.021)
+        for x,z,r in [(2.528,-.206,.202),(2.762,-1.087,.136)]:
+            cyl('Rotary catch',(x,s*.278,z),r,.053,IRON,'Y',.007,32)
+            cyl('Rotary catch cap',(x,s*.312,z),r*.817,.026,STEEL,'Y',.005,32)
+            pin(x,s*.327,z,r*.561)
+        slot('Grip lock',3.147,s*.214,-.467,.407,.015,CYAN,-.047)
+    for i in range(4):
+        box('Rubber sole',(2.03+i*.069,0,-.78-i*.137),(.142,.513,.074),IRON,.024)
+    panel('Guard',[(1.051,-.092),(1.218,-.122),(1.329,-.465),(1.44,-.551),
+        (1.965,-.551),(2.068,-.693),(1.355,-.693),(1.204,-.576)],0,.209,ARMOR,.019)
+    panel('Trigger',[(1.577,-.095),(1.797,-.111),(1.696,-.269),
+        (1.68,-.399),(1.731,-.482),(1.701,-.51),(1.592,-.439),
+        (1.562,-.268)],0,.105,STEEL,.012)
+
+
+def breech():
+    panel('Receiver',[(-1.551,.592),(-1.094,.852),(.667,.851),
+        (.755,.729),(.92,.351),(1.574,.334),(1.718,.725),(2.41,.655),
+        (2.176,-.081),(1.909,-.225),(1.253,-.223),(1.071,-.341),
+        (-1.653,-.341)],0,.684,IRON,.027)
+    box('Bolt bed',(1.153,0,.565),(1.775,.34,.452),ARMOR,.033)
+    box('Sight dovetail',(.761,0,.954),(2.919,.502,.207),ARMOR,.019)
+    box('Slide top',(.725,0,.823),(2.829,.616,.127),IRON,.016)
+    for s in SIDES:
+        box('Dovetail channel',(.748,s*.248,.953),(2.627,.033,.052),GAP,.006)
+        box('Action track',(.817,s*.351,.15),(2.219,.083,.145),ARMOR)
+        cyl('Polished guide',(.743,s*.39,.138),.039,1.873,NICKEL,'X',.003,20)
+        panel('Extractor collar',[(1.459,.727),(1.645,.823),(1.886,.822),
+            (1.889,.442),(1.735,.307),(1.737,.121),(1.892,.046),(1.832,-.061),
+            (1.289,-.061),(1.301,.144),(1.513,.221),(1.51,.445)],
+            s*.358,.136,STEEL,.016)
+        box('Extractor relief',(1.712,s*.421,.649),(.197,.05,.058),IRON,.012)
+        pin(1.594,s*.427,.062,.047)
+    group('Bolt')
+    # 0.422 source units of travel into the shrouded rear receiver.
+    for s in SIDES:
+        cy = s*.186
+        lathe('Exposed action',[(.212,.139),(.486,.139),(.566,.171),(.812,.171),
+            (.838,.201),(1.734,.201),(1.804,.143)],NICKEL,'X',(0,cy,.542),.006,36)
+        for x,r,w,m in [(.586,.182,.047,STEEL),(.784,.183,.034,IRON),
+                       (.952,.208,.024,ARMOR),(1.403,.211,.039,STEEL)]:
+            cyl('Bolt ring',(x,cy,.542),r,w,m,'X',.003,32)
     group('Body')
-
-
-def mantlet():
-    panel('Spindle bracket',[(-2.382,.66),(-1.016,1.004),(.096,.96),(.66,.65),
-            (.61,.067),(.16,-.256),(-1.975,-.186),(-2.382,.003)],0,.704,dark,.041)
-    for s in (-1,1):
-        panel('Cheek wedge',[(-2.323,.472),(-1.402,.911),(-.612,1.015),(.205,.949),
-            (.441,.74),(.441,.166),(.095,-.182),(-2.149,-.169),(-2.335,.033)],
-             s*.359,.133,navy,.029)
-        panel('Cheek lip',[(-2.338,.436),(-1.356,.912),(-1.22,.907),(-1.409,.787),
-            (-2.322,.332)],s*.435,.034,light,.009)
-        panel('Cheek trim',[(-2.308,.284),(-1.722,.585),(-1.606,.418),
-            (-1.132,.418),(-.964,.009),(-1.112,-.121),(-2.104,-.121),(-2.308,.05)],
-            .423*s,.047,armor,.012)
-        panel('Purge trim',[(-1.626,.638),(-1.199,.638),(-1.048,.45),(-1.5,.45)],
-             .428*s,.021,oxide,.008)
-        for row in range(2):
-            for i in range(4):
-                cyl('Vent',(-1.502+.087*i+.043*row,s*.44,.587-.081*row),
-                    .031,.019,seam,'Y',.003,12)
-        for d,r,h,m in [(.436,.494,.065,dark),(.47,.455,.06,seam),
-                        (.508,.421,.064,steel),(.546,.385,.034,brass),
-                        (.565,.328,.016,armor)]:
-            cyl('T2 bearing',(-.438,s*d,.412),r,h,m,'Y',.01,56)
-        panel('Service key',swing([(-.237,-.028),(.237,-.028),(.237,.028),(-.237,.028)],
-               -.438,.412,.94),s*.571,.016,seam,.006)
-        for i in range(6):
-            a = tau*i/6
-            bolt(-.438+.351*cos(a),s*.563,.412+.351*sin(a),.024)
-        for x,z,d in [(-2.183,.125,.446),(-1.218,-.003,.446),(.267,.681,.425),(.192,.224,.425)]:
-            bolt(x,s*d,z,.039)
-        logo(-1.822,s*.447,.115,.22)
-    panel('Magazine well',[(-.536,.092),(1.117,.102),(1.183,-.09),(.98,-.293),
-           (-.517,-.316)],0,.699,oxide,.022)
-    for s in (-1,1):
-        panel('Well clamp',[(.357,.069),(.642,.31),(1.113,.282),(1.164,.147),
-          (1.04,-.233),(.351,-.226)],s*.35,.066,steel,.016)
-        label('S-12 AP',.757,s*.384,.105,.098)
-        for i in range(3):
-            box('Readout',(.682+i*.104,.384*s,-.067),(.073,.018,.047),blue,.006)
-        bolt(.485,.383*s,-.05,.05)
+    # The outer ribs use concentric tangent arcs to clear the removable drum.
+    x,z = BEARING
+    panel('Carrier',[(.657,.772),(.612,.291),(.268,.217),(.219,.062),
+          (-.409,.049),(-.861,-.641),(-1.864,-.512),(-1.864,.129),
+          (-1.622,.584),(-1.233,.789)],0,.796,ARMOR,.034)
+    for s in SIDES:
+        panel('Jaw',[(.641,.713),(.556,.801),(-.939,.801)] +
+              arc(x,z,.987,pi*.49,pi*.962) + [(-2.057,-.466),
+              (-1.786,-.509)] + arc(x,z,.729,pi*1.028,.5*pi) +
+              [(-.283,.519),(-.151,.308),(.194,.302),(.213,.179),
+               (.419,.184),(.431,.344),(.654,.429)],s*.391,.133,SAND,.022)
+        panel('Split face',[(.415,.7),(.254,.753),(-1.012,.753)] +
+              arc(x,z,.96,.536*pi,.941*pi) + [(-2.037,-.432),(-1.906,-.464)] +
+              arc(x,z,.843,.988*pi,.504*pi)+[(.301,.626)],
+              s*.469,.086,IRON,.021)
+        panel('Bearing hood',arc(x,z,.802,.428*pi,.902*pi)+[(-1.865,-.532),
+            (-1.665,-.569)]+arc(x,z,.615,.981*pi,.412*pi),
+            s*.468,.129,STEEL,.017)
+        slot('Breech light recess',.354,s*.465,.569,.417,.044,ARMOR)
+        slot('Breech ready',.354,s*.475,.57,.327,.019,CYAN)
+        for depth,r,w,m in [(.411,.631,.164,IRON),(.49,.563,.107,SAND),
+                            (.542,.484,.051,GAP),(.568,.437,.048,STEEL),
+                            (.59,.387,.019,ARMOR)]:
+            cyl('Inductor',(x,s*depth,z),r,w,m,'Y',.007,56)
+        for i in range(12):
+            a = i*tau/12
+            pin(x+.515*cos(a), s*.545,z+.515*sin(a),.019)
+        logo(x,s*.601,z,.227)
+    panel('Cassette socket',[(-.67,.073),(1.181,.094),(1.199,-.301),
+          (1.03,-.37),(-.61,-.37)],0,.703,IRON,.027)
     group('Magazine')
-    panel('AP cassette',[(-.413,-.231),(.995,-.2),(.935,-1.035),(-.516,-1.035)],
-            0,.569,dark,.03)
-    for s in (-1,1):
-        panel('Cassette shell',[(-.358,-.324),(.899,-.324),(.84,-.956),(-.425,-.956)],
-              .286*s,.047,steel,.015)
-        for i in range(5):
-            x=-.286+i*.234
-            panel('Stiffening flute',[(x,-.379),(x+.124,-.379),(x+.071,-.873),
-                    (x+.034,-.91),(x-.04,-.91),(x-.065,-.871)],.313*s,.035,oxide,.012)
-        panel('AP blue band',[(-.458,-.796),(.934,-.796),(.931,-.867),(-.469,-.867)],
-              .31*s,.066,'Ice',.006)
-        for k in range(3):
-            box('AP pixel',(-.328+.083*k,s*.345,-.832),(.057,.009,.038),blue,.002)
-    box('Follower plate',(.209,0,-1.034),(1.57,.685,.144),oxide,.027)
-    box('Bottom catch',(.32,0,-1.113),(.888,.426,.053),brass,.01)
+    panel('Flush AP cassette',[(-.591,-.232),(1.113,-.23),(1.067,-.564),
+        (.919,-.686),(-.592,-.686)],0,.624,ARMOR,.018)
+    for s in SIDES:
+        for i in range(7):
+            x = -.45 + i*.207
+            panel('Cassette tread',[(x,-.317),(x+.108,-.317),(x+.064,-.688),
+                (x-.045,-.688)],s*.319,.081,GRIP,.019)
+        panel('Feed plate',[(-.509,-.087),(-.427,.024),(1.055,.024),(1.113,-.051),
+            (1.113,-.261),(.916,-.348),(-.482,-.348)],s*.36,.116,SAND,.021)
+        slot('AP stripe',.245,s*.423,-.152,1.213,.049,ARMOR)
+        slot('AP indicator',.786,s*.433,-.152,.092,.023,CYAN)
+        cyl('Bayonet stop',(1.084,s*.391,-.207),.149,.137,IRON,'Y',.008,28)
+        pin(1.084,s*.46,-.207,.089)
     group('Body')
 
 
-def barrel():
-    def turn(name, curve, mat, b=.012):
-        lathe(name,curve,mat,'X',(0,0,.45),b,48)
-    turn('Tube',[(-10.574,.145),(-9.103,.145),(-8.88,.159),(-6.035,.16),
-        (-5.691,.213),(-1.991,.234)],'Smoked metal')
-    turn('T2 sleeve',[(-6.48,.173),(-6.358,.202),(-6.274,.202),(-6.166,.239),
-         (-5.546,.239),(-5.434,.267),(-5.211,.267)],steel)
-    for x,r,w,m in [(-9.161,.207,.335,dark),(-8.968,.182,.058,brass),
-        (-8.72,.173,.089,dark),(-6.509,.185,.073,dark),(-6.18,.249,.078,dark),
-        (-5.64,.259,.074,brass),(-5.52,.279,.113,oxide),(-5.38,.316,.134,steel)]:
-        cyl('Barrel collar',(x,0,.45),r,w,m)
-    for i in range(8):
-        a = i*tau/8
-        y,z=.15*sin(a),.45+.15*cos(a)
-        rod('Ridge',(-8.601,y,z),(-6.617,y,z),.023,dark,.006,12)
-    # Three open ports between the brake baffles.
-    for j in range(4):
-        x=-10.501+j*.404
-        panel('Brake bridge',[(x-.111,.727),(x+.035,.727),(x+.126,.206),
-                (x-.028,.206)],0,.511,armor,.034)
-    for z in (.198,.73):
-        panel('Brake shoe',[(-10.614,z+.083),(-9.307,z+.083),
-              (-9.09,z-.035),(-9.225,z-.078),(-10.547,z-.078)],
-              0,.498,dark,.026)
-    for i in range(3):
-        x=-10.328+i*.404
-        box('Upper vent',(x,0,.812),(.189,.393,.018),seam,.007)
-        box('Vent deflector',(x+.036,0,.825),(.049,.361,.027),steel,.005)
-    for s in (-1,1):
-        for i in range(3):
-            x=-10.491+i*.404
-            panel('Port edge',[(x-.089,.668),(x-.054,.668),(x+.02,.283),
-                  (x-.015,.283)],.256*s,.012,brass,.004)
-        bolt(-9.314,.256*s,.455,.057)
-    lathe('Lip',[(-10.64,.127),(-10.64,.197),(-10.541,.219),(-10.516,.121)],
-         steel,'X',(0,0,.45),.006,48,True)
-    cyl('Bore',(-10.621,0,.45),.135,.011,seam)
-    panel('Forend bed',[(-5.342,.262),(-2.05,.243),(-1.98,-.135),(-4.911,-.135),
-          (-5.342,.01)],0,.438,oxide,.027)
-    panel('Guard ridge',[(-5.318,.58),(-2.053,.56),(-1.51,.848),
-          (-4.886,.8),(-5.318,.69)],0,.484,dark,.024)
-    panel('Top channel',[(-4.84,.766),(-4.662,.841),(-2.18,.88),(-1.93,.811)],
-          0,.31,oxide,.013)
-    for i in range(8):
-        box('Deflector',(-4.486+.264*i,0,.85+.004*i),(.175,.282,.052),armor,.012)
-    for s in (-1,1):
-        panel('Fairing', [(-5.334,.654),(-4.942,.734),(-1.978,.742),(-1.752,.619),
-              (-2.289,.319),(-2.32,.051),(-5.144,.051),(-5.334,.161)],
-              .254*s,.121,navy,.019)
-        panel('Dark pocket',[(-5.144,.23),(-4.954,.551),(-2.418,.551),
-              (-2.542,.258),(-2.702,.19),(-5.08,.19)],s*.317,.037,oxide,.009)
-        for i in range(10):
-            x=-5.101+i*.253
-            panel('Cooling louver',[(x,.228),(x+.162,.534),(x+.234,.534),(x+.091,.228)],
-                  s*.335,.046,steel,.009)
-        panel('Guard trim',[(-5.101,.633),(-4.749,.711),(-2.513,.711),
-             (-2.582,.633)],s*.312,.025,light,.006)
-        for x in (-5.194,-2.433):
-            bolt(x,.317*s,.414,.046)
-        for i in range(10):
-            x=-4.716+i*.199
-            panel('Grip rib',[(x,.128),(x+.146,.128),(x+.193,-.127),(x+.042,-.127)],
-                  s*.271,.148,rubber,.024)
-    box('Underside',(-3.71,0,-.147),(2.069,.569,.09),dark,.021)
+def rail():
+    # The lower fork ends well behind the muzzle shoe. Actual open slots above
+    # and below the accelerator distinguish the two rails at long distances.
+    panel('Lower guide',[(-6.092,-.356),(-6.017,-.281),(-3.997,-.281),
+        (-3.83,-.132),(-2.014,-.132),(-1.425,.098),(-1.425,-.458),
+        (-3.345,-.458),(-3.439,-.517),(-5.985,-.517),(-6.092,-.451)],
+        0,.436,SHELL,.022)
+    panel('Undercut',[(-5.995,-.475),(-3.015,-.399),(-3.242,-.59),
+        (-3.956,-.59),(-4.037,-.671),(-4.632,-.671),(-4.808,-.565),
+        (-5.987,-.557)],0,.263,IRON,.012)
+    for i in range(2):
+        x = -5.84+i*.897
+        panel('Guide tab',[(x,-.31),(x+.049,-.151),(x+.717,-.151),
+            (x+.791,-.306)],0,.35,IRON,.019)
+    panel('Forearm',[(-4.028,-.297),(-3.764,.065),(-3.671,.149),
+        (-1.292,.216),(-1.385,-.493),(-3.562,-.497),(-3.743,-.316)],
+        0,.569,IRON,.026)
+    for s in SIDES:
+        panel('Fork trim',[(-6.057,-.404),(-3.919,-.404),(-3.72,-.209),
+            (-1.876,-.205),(-1.747,-.306),(-3.691,-.306),(-3.84,-.469),
+            (-5.985,-.469)],s*.217,.026,STEEL,.006)
+        panel('Intake',[(-4.026,-.292),(-3.796,.101),(-1.663,.133),
+            (-1.73,-.386),(-3.68,-.422),(-3.798,-.294)],s*.276,.079,ARMOR,.015)
+        slot('Underslung channel',-2.831,s*.317,-.177,1.558,.054,IRON)
+        panel('Fork shoulder',[(-4.011,-.359),(-3.789,.017),(-1.782,.064),
+            (-1.833,-.021),(-3.728,-.07),(-3.928,-.389)],s*.324,.042,SAND,.009)
+    # Full length, very narrow rectangular barrel section with a circular liner.
+    cyl('Barrel liner',(-6.042,0,BORE),.109,8.981,IRON,'X',.007,32)
+    box('Accelerator',(-5.859,0,BORE),(8.638,.239,.21),IRON,.021)
+    box('Rail crown',(-5.836,0,.548),(8.626,.233,.061),STEEL,.011)
+    box('Rail groove',(-5.663,0,.578),(3.916,.061,.009),IRON,.003)
+    panel('Shielded feed',[(-4.04,.429),(-3.92,.617),(-3.778,.774),
+        (-1.199,.825),(-1.08,.712),(-1.638,.211),(-3.861,.253)],
+        0,.411,SHELL,.029)
+    panel('Feed spine',[(-3.701,.742),(-3.503,.797),(-1.878,.827),
+        (-1.782,.801),(-1.842,.771)],0,.184,IRON,.012)
+    for i in range(5):
+        box('Feed grille',(-3.336+i*.148,0,.804+i*.003),(.067,.18,.018),STEEL,.004)
+    for s in SIDES:
+        panel('Feed edge',[(-4.006,.489),(-3.793,.76),(-1.441,.807),
+            (-1.604,.636),(-3.228,.61),(-3.299,.447),(-3.895,.426)],
+            s*.199,.079,SAND,.016)
+        panel('Status window',[(-3.911,.482),(-3.774,.684),(-3.126,.684),
+            (-3.26,.48)],s*.24,.018,IRON,.007)
+        for i in range(5):
+            x = -3.839+i*.116
+            panel('Charge level',[(x,.523),(x+.076,.523),(x+.139,.627),
+                (x+.062,.627)],s*.251,.012,CYAN,.003)
+        slot('Feed inset',-2.551,s*.21,.473,1.182,.063,IRON)
+        slot('Runner',-2.548,s*.218,.463,.955,.02,ARMOR)
+    panel('Muzzle sled',[(-10.571,.602),(-7.474,.602),(-7.356,.568),
+        (-7.36,.346),(-7.558,.253),(-10.466,.253),(-10.571,.34)],
+        0,.41,SHELL,.025)
+    panel('Sled keel',[(-10.137,.269),(-10.088,.13),(-9.221,.13),
+        (-9.207,.182),(-9.143,.218),(-8.993,.218),(-8.951,.177),(-8.927,.133),
+        (-8.191,.133),(-8.122,.218),(-7.945,.218),(-7.878,.116),(-7.541,.116),
+        (-7.407,.348)],0,.346,IRON,.018)
+    panel('Muzzle crown',[(-9.102,.555),(-9.042,.687),(-8.943,.734),
+        (-7.886,.734),(-7.822,.681),(-7.781,.555)],0,.433,SAND,.036)
+    for s in SIDES:
+        slot('Crown witness',-8.482,s*.216,.629,.749,.017,STEEL)
+    box('Muzzle guide',(-9.837,0,.607),(1.412,.306,.046),STEEL,.01)
+    for s in SIDES:
+        slot('Muzzle seam',-8.978,s*.208,.392,2.921,.041,IRON)
+        for x in (-7.658,-10.322):
+            pin(x,s*.217,.399,.034)
+    lathe('Muzzle rim',[(-10.64,.089),(-10.64,.15),(-10.548,.165),(-10.49,.129),
+        (-10.497,.089)],STEEL,'X',(0,0,BORE),.005,36,True)
+    cyl('Bore',(-10.592,0,BORE),.099,.02,GAP,'X',0,36)
 
 
 def optic():
     group('Scope')
-    z=1.76
-    def tube(profile,mat,b=.009):
-        lathe('Optic',profile,mat,'X',(0,0,z),b,52)
-    tube([(-1.992,.462),(-1.411,.462),(-1.336,.45),(-.819,.255),(.36,.255),
-          (.44,.314),(.986,.314),(1.08,.255),(1.672,.255),(2.077,.354),
-          (2.407,.354),(2.491,.335),(2.844,.335)],dark)
-    for x,w,r,m in [(-1.911,.165,.49,oxide),(-1.776,.067,.482,brass),
-            (-1.466,.076,.471,steel),(-.77,.102,.284,brass),
-            (.39,.092,.331,steel),(1.023,.074,.331,steel),
-            (1.65,.066,.288,brass),(2.135,.105,.371,steel),(2.36,.282,.388,rubber),
-            (2.549,.06,.36,brass),(2.803,.122,.368,oxide)]:
-        cyl('Throw',(x,0,z),r,w,m,'X',.009,48)
-    for x,d,r in [(-1.991,-1,.456),(2.841,1,.352)]:
-        lathe('Sunshade', [(x,.92*r),(x,1.058*r),(x+.14*d,1.049*r),(x+.16*d,.91*r)],
-              oxide,'X',(0,0,z),.01,48,True)
-        lathe('Lens',[(x+.013*d,.926*r),(x+.06*d,.9*r),(x+.078*d,.62*r),
-              (x+.086*d,.39*r),(x+.089*d,0)],'glass','X',(0,0,z),0,48)
-        lathe('Retainer',[(x+.051*d,r*.827),(x+.051*d,r*.948),
-              (x+.093*d,r*.948),(x+.093*d,r*.827)],steel,'X',(0,0,z),.006,48,True)
-    for i in range(30):
-        a=i*tau/30
-        y,h=.382*cos(a),z+.382*sin(a)
-        rod('Focus', (2.25,y,h),(2.47,y,h),.024,dark,.005,10)
-    for x in (-.194,1.397):
-        panel('Clamp foot',[(x-.276,1.052),(x+.261,1.052),(x+.225,1.262),
-                (x+.121,1.302),(x+.084,1.571),(x-.084,1.571),(x-.128,1.338),
-                (x-.248,1.252)],0,.493,navy,.016)
-        tube([(x-.112,.344),(x+.112,.344)],armor)
-        box('Ring flange',(x,0,z),(.236,.749,.127),steel,.016)
-        for s in (-1,1):
-            box('Clamp strip',(x,.251*s,1.144),(.459,.049,.107),oxide,.008)
-            for dx in (-.144,.144):
-                bolt(x+dx,.278*s,1.154,.043)
-            bolt(x,.374*s,z,.046)
-    for axis,sign in [('Z',1),('Y',-1),('Y',1)]:
-        def pos(t,a=0,r=0):
-            return (.71+cos(a)*r,sin(a)*r,z+t*sign) if axis=='Z' else (.71+cos(a)*r,t*sign,z+sin(a)*r)
-        for off,h,r,m in [(.304,.176,.26,navy),(.394,.072,.228,brass),(.484,.124,.248,oxide),
-                          (.554,.036,.201,steel),(.577,.02,.155,dark)]:
-            cyl('Adjuster',pos(off),r,h,m,axis,.008,36)
-        for i in range(20):
-            a=tau*i/20
-            rod('Knurl',pos(.447,a,.24),pos(.52,a,.24),.017,steel,.004,10)
-        if axis=='Y':
-            logo(.71,.587*sign,z,.197)
-    for s in (-1,1):
-        box('Instrument',(-1.3,s*.43,1.748),(.68,.138,.237),navy,.031)
-        box('Range counter',(-1.3,s*.501,1.748),(.536,.019,.136),seam,.009)
-        for i in range(4):
-            box('LED',(-1.463+i*.103,s*.514,1.748),(.076,.015,.045),blue,.003)
+    z = AXIS
+    lathe('Scope tube',[(-1.644,.322),(-1.219,.322),(-1.025,.265),(-.674,.265),
+        (-.607,.25),(1.937,.25),(2.153,.304),(2.771,.304)],ARMOR,'X',(0,0,z),.01,48)
+    for x,w,r,m in [(-1.544,.224,.358,IRON),(-1.367,.079,.337,STEEL),
+            (-1.189,.137,.321,IRON),(-.891,.074,.277,IRON),
+            (.347,.047,.259,IRON),(1.082,.043,.259,IRON),
+            (2.107,.046,.314,STEEL),(2.247,.15,.323,IRON),
+            (2.513,.267,.336,GRIP),(2.719,.054,.327,STEEL)]:
+        cyl('Diopter',(x,0,z),r,w,m,'X',.006,44)
+    for x,d,r in [(-1.63,-1,.346),(2.736,1,.325)]:
+        lathe('Eyeguard',[(x,.904*r),(x,1.04*r),(x+.156*d,1.04*r),
+              (x+.171*d,.931*r),(x+.171*d,.873*r)],IRON,'X',(0,0,z),.006,48,True)
+        lathe('Aspheric lens',[(x+.03*d,.931*r),(x+.075*d,.896*r),
+            (x+.093*d,.684*r),(x+.103*d,.382*r),(x+.108*d,0)],
+            LENS,'X',(0,0,z),0,56)
+        lathe('Retainer',[(x+.11*d,.78*r),(x+.105*d,.918*r),
+            (x+.131*d,.918*r),(x+.133*d,.775*r)],STEEL,'X',(0,0,z),.004,48,True)
+    # Reticle alignment marks on the rim, visible at the shoulder.
+    for i in range(4):
+        a = i*tau/4
+        cyl('Zero mark',(2.908,.305*cos(a),z+.305*sin(a)),.01,.012,SAND,'X',0,10)
+    for i in range(42):
+        a = i*tau/42
+        cyl('Focus grip',(2.512,.337*cos(a),z+.337*sin(a)),.01,.209,ARMOR,'X',0,8)
+    for x in (-.123,1.553):
+        panel('Mount',[(x-.298,1.03),(x+.297,1.03),(x+.212,1.372),
+            (x+.139,1.519),(x-.167,1.515),(x-.216,1.314)],0,.488,IRON,.022)
+        box('Foot',(x,0,1.139),(.631,.6,.243),STEEL,.03)
+        cyl('Hexagonal saddle',(x,0,z),.435,.551,SAND,'X',.023,6)
+        for s in SIDES:
+            cyl('Pivot barrel',(x,s*.427,z),.16,.098,STEEL,'Y',.007,36)
+            cyl('Recess',(x,s*.48,z),.133,.043,IRON,'Y',.005,32)
+            cyl('Pivot',(x,s*.509,z),.106,.037,NICKEL,'Y',.007,12)
+            pin(x,s*.531,z,.058)
+            for dx in (-.188,.188):
+                pin(x+dx,s*.303,1.132,.047)
+        for h,r,w,m in [(.372,.184,.078,IRON),(.414,.267,.035,STEEL),
+                (.467,.278,.088,IRON),(.521,.208,.028,ARMOR)]:
+            cyl('Zero drum',(x,0,z+h),r,w,m,'Z',.006,36)
+        for i in range(28):
+            a = i*tau/28
+            cyl('Knurled dial',(x+.279*cos(a),.279*sin(a),z+.468),.012,.072,ARMOR,'Z',0,8)
+        box('Dial index',(x+.151,0,z+.535),(.084,.022,.005),SAND,.001)
+        for i in range(1,12):
+            a = i*tau/12
+            cyl('Dial graduation',(x+.177*cos(a),.177*sin(a),z+.535),
+                .012 if i % 3 == 0 else .006,.005,STEEL,'Z',0,8)
+        cyl('Dial screw',(x,0,z+.535),.071,.009,IRON,'Z',.002,16)
+        cyl('Dial recess',(x,0,z+.539),.035,.006,GAP,'Z',0,6)
     group('Body')
 
 
 def build():
-    bedding()
-    mantlet()
-    barrel()
+    palette()
+    stock()
+    grip()
+    breech()
+    rail()
     optic()

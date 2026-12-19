@@ -90,8 +90,14 @@ def project(mesh, tile):
     return corners[order.ravel()]
 
 
-def range_batches(groups, materials):
-    load("Aster-02-Range.blend")
+def range_batches(groups, materials, field_kit=None):
+    yield from mounted_batches(groups, materials, 'Aster-02-Range.blend', r'Range_R[1-5]')
+    yield from mounted_batches(groups, materials, field_kit or 'Aster-02-Operator-Kit.blend',
+                               r'Reserve_R[1-5]|Accuracy_R[12]_Until2')
+
+
+def mounted_batches(groups, materials, scene, pattern):
+    load(scene)
     for obj in bpy.context.scene.objects:
         if obj.type == "MESH":
             triangulate = obj.modifiers.new("Export faces", "TRIANGULATE")
@@ -102,7 +108,7 @@ def range_batches(groups, materials):
         if obj.type != "MESH" or obj.hide_render:
             continue
         name = obj.users_collection[0].name
-        assert re.fullmatch("Range_R[1-5]", name)
+        assert re.fullmatch(pattern, name)
         evaluated = obj.evaluated_get(deps)
         mesh = evaluated.to_mesh()
         mesh.transform(evaluated.matrix_world)

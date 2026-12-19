@@ -113,11 +113,11 @@ func fire() -> void:
 	_player._recoil = minf(_player._recoil + .068 * kick, .14 * kick)
 	_player._set_view_kick(minf(_player._view_kick + lerpf(.022, .015, aimed) * kick, .046 * kick))
 
-func strike() -> void:
+func strike(stab: bool) -> void:
 	var tuning := tunings[Kind.KNIFE]
 	var eye: Camera3D = _player.eye
 	_player._shot_timer = 1.0 / tuning.stat(P.RATE)
-	_player.weapon_view.fire(false)
+	_player.weapon_view.strike(stab)
 	var end := eye.global_position - eye.global_basis.z * tuning.stat(P.RANGE)
 	var hit := AsterBallistics.trace(_player.get_world_3d(), eye.global_position, end, MASK)
 	if hit.is_empty():

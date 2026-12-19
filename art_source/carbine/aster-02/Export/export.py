@@ -19,7 +19,9 @@ if args.out.suffix.lower()!='.glb' or args.out.resolve()==args.source.resolve():
 with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([args.blender,'-b',str(args.source.resolve()),'-t','4','--python-exit-code','1','--python',str(ROOT/'collect.py'),'--',tmp],check=True)
     objs,mats=json.loads((Path(tmp)/'source.json').read_text(encoding='utf-8'))
-    apply(mats)
+    direct = {row[0] for row in objs} == {'Body', 'Magazine', 'Bolt', 'OpenTrim'}
+    if not direct:
+        apply(mats)
     arr=np.fromfile(Path(tmp)/'scene.bin','<f4').reshape(-1,3,7)
 # Use shared finish regions for like surfaces. This UV set is for material sampling.
 # Chart sizing uses the longest two axes of each source object.
@@ -103,7 +105,7 @@ for led in [False,True]:
     doc['materials'].append(mat)
 # Standard glTF axes; normalize the long axis to one preview unit for the host scene.
 axis=np.array([[1,0,0],[0,0,1],[0,-1,0]],'f')
-sz=float(np.ptp(arr[:,:,0]))
+sz=11.368824005126953 if direct else float(np.ptp(arr[:,:,0]))
 def add_acc(a,t,position=False):
     dt={np.dtype('<f4'):5126,np.dtype('<u2'):5123,np.dtype('<u4'):5125}
     assert np.isfinite(a).all()
@@ -144,7 +146,7 @@ for g,o,n,names in objs:
 names_g=['Spine','Fairing','Block','Contour','Tail','Trim']
 total=0
 for i,g in enumerate(sorted(set(g for g,l in batches))):
-    name=names_g[i] if i<len(names_g) else 'Group'+str(i)
+    name=g if direct else names_g[i] if i<len(names_g) else 'Group'+str(i)
     mesh={'name':name,'primitives':[]}
     for l in [0,1]:
         if (g,l) not in batches:continue

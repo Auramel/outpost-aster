@@ -80,15 +80,18 @@ func _press(action: StringName, frames := 1) -> void:
 	await _wait(1)
 
 func _key(code: Key, frames := 1) -> void:
+	# Several physics ticks can run before the next draw drains the input queue.
 	var event := InputEventKey.new()
 	event.physical_keycode = code
 	event.keycode = code
 	event.pressed = true
 	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 	await _wait(frames + 1)
 	event = event.duplicate()
 	event.pressed = false
 	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 	await _wait(2)
 
 func _loadout() -> void:
@@ -100,6 +103,8 @@ func _loadout() -> void:
 	_check(player.tool == AsterPlayer.KNIFE_SLOT and player.weapon_view.visible, "1 draws knife at spawn")
 	await _key(KEY_2)
 	_check(player.tool == 2, "2 draws repair tool")
+	game.hud._update()
+	_check(game.hud._weapon_icon.texture == load("res://assets/ui/codex/repair.png"), "RM-4 portrait")
 	await _key(KEY_G)
 	_check(player.weapons.throw_left > 0. and player.tool == 3 and player.weapons.grenades[0] == 1, "G starts throw before release")
 	await _key(KEY_G)
@@ -108,6 +113,8 @@ func _loadout() -> void:
 	_check(player.tool == 2 and player.weapons.grenades == [0, 1], "repeated G and switching blocked, repair tool restored")
 	await _key(KEY_3)
 	_check(player.tool == 1 and player.weapons.primary == Kind.RIFLE, "3 returns to primary")
+	game.hud._update()
+	_check(game.hud._weapon_icon.texture == game.hud._rack.portraits[Kind.RIFLE], "Aster-02 portrait")
 	await _key(KEY_G, 42)
 	_check(player.weapons.grenades == [0, 0] and player.tool == 1, "G falls back to pulse without repeated throw")
 	await _key(KEY_G)
@@ -277,14 +284,32 @@ func _combat() -> void:
 		await _wait(40)
 		_check(game.kills == previous + 1, "grenade inflicts damage %d" % id)
 		_check(player.tool == 1 and player.weapons.grenades[id - Kind.FRAG] == Catalog.GRENADE_LIMIT - 1 and player.magazine == 6, "throw once and return to weapon")
+	Input.action_press(&"aim")
 	await _press(&"knife")
+	_check(player._shot_timer <= 0., "switching while aiming does not stab")
+	Input.action_release(&"aim")
 	var target: AsterBug = game.assault.spawn_enemy(game.SPAWN + Vector3.FORWARD * 1.36)
 	target.set_physics_process(false)
+	target.hp = 500.
 	await _wait(5)
 	player.eye.rotation.x = asin(player.eye.global_position.direction_to(target.hit_point()).y)
 	var hp := target.hp
 	await _press(&"fire")
-	_check(player.tool == 6 and (not is_instance_valid(target) or target.hp < hp) and player.magazine == 6, "knife damage")
+	_check(player.tool == AsterPlayer.KNIFE_SLOT and target.hp < hp and not player.weapon_view._stabbing, "slash damage")
+	hp = target.hp
+	await _press(&"aim")
+	_check(target.hp == hp and not player.weapon_view._stabbing, "shared cooldown")
+	await _wait(30)
+	await _press(&"aim")
+	_check(target.hp < hp and player.weapon_view._stabbing, "stab damage")
+	_check(player.aim_amount == 0. and player.eye.fov == game.balance.hip_fov and player.magazine == 6, "stab without zoom or ammo use")
+	await _wait(30)
+	hp = target.hp
+	Input.action_press(&"aim")
+	await _press(&"fire")
+	Input.action_release(&"aim")
+	_check(target.hp < hp and hp - target.hp <= player.weapons.tunings[Kind.KNIFE].stat(P.DAMAGE) and not player.weapon_view._stabbing, "simultaneous input makes one cut")
+	target.damage(1000.)
 	await _press(&"rifle")
 
 func _launcher_hit() -> void:

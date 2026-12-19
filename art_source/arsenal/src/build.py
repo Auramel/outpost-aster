@@ -9,6 +9,7 @@ from bpy_extras.object_utils import world_to_camera_view
 here = Path(__file__).resolve().parent
 sys.path.insert(0,str(here))
 from forge import start
+from desert import coat_materials
 
 root = here.parent
 carbine = Path('art_source/carbine/aster-02/Aster-02.blend')
@@ -28,6 +29,7 @@ for c in list(bpy.data.collections):
     if not c.objects and not c.children:
         bpy.data.collections.remove(c)
 bpy.data.orphans_purge(do_recursive=True)
+coat_materials(bpy.data.materials)
 bpy.context.view_layer.update()
 scene = bpy.context.scene
 cam = scene.camera
@@ -74,7 +76,8 @@ scene.cycles.device = 'CPU'
 r.image_settings.file_format = 'PNG'
 r.image_settings.color_mode = 'RGBA'
 r.film_transparent = '--alpha' in args
-out = root/('qa' if '--preview' in args else 'export')
+out = (Path(args[args.index('--out') + 1]).resolve() if '--out' in args
+       else root/('qa' if '--preview' in args else 'export'))
 out.mkdir(exist_ok=True,parents=True)
 r.filepath = str(out/(key+('_back' if '--back' in args else '')+'.png'))
 if '--preview' not in args:

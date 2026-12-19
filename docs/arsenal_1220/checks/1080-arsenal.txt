@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+RM-4 mean wall time ms per frame (45 rendered frames) 8.14077777777778
+ASTER MODEL sniper triangles 95872 surfaces 6 AABB [P: (-0.9576, -0.12159, -0.054234), S: (1.485757, 0.32877, 0.108468)]
+ASTER MODEL launcher triangles 134318 surfaces 4 AABB [P: (-0.486045, -0.25742, -0.097569), S: (0.977445, 0.43112, 0.237449)]
+ASTER MODEL lmg triangles 102635 surfaces 7 AABB [P: (-0.6885, -0.16686, -0.07938), S: (1.24029, 0.308025, 0.164902)]
+ASTER MODEL shotgun triangles 113808 surfaces 5 AABB [P: (-0.4815, -0.140945, -0.036081), S: (0.966047, 0.267035, 0.093096)]
+ASTER MODEL knife triangles 38325 surfaces 3 AABB [P: (-0.599156, -0.074276, -0.02025), S: (0.784196, 0.149611, 0.0405)]
+ASTER MODEL frag triangles 46488 surfaces 4 AABB [P: (-0.040856, -0.04347, -0.037845), S: (0.083606, 0.10071, 0.07398)]
+ASTER MODEL pulse triangles 68444 surfaces 4 AABB [P: (-0.040091, -0.05823, -0.03087), S: (0.076676, 0.124965, 0.06174)]
+ASTER MODEL repair triangles 72446 surfaces 2 AABB [P: (-0.11837, -0.282495, -0.53018), S: (0.23674, 0.445246, 0.78483)]
+ASTER ARSENAL 279 checks, 0 failures

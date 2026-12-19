@@ -28,6 +28,9 @@ func _render() -> void:
 		light.light_color = entry[2]
 		viewport.add_child(light)
 	for item in ["rifle", "sniper", "launcher", "lmg", "shotgun", "knife", "frag", "pulse"]:
+		var requested := OS.get_cmdline_user_args()
+		if not requested.is_empty() and item not in requested:
+			continue
 		var path := "res://assets/art/models/arsenal/%s.glb" % item
 		if item == "rifle":
 			path = "res://assets/art/models/aster-02/carbine.glb"

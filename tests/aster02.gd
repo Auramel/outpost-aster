@@ -71,13 +71,11 @@ func _art() -> void:
 	var surfaces := 0
 	var materials := {}
 	var magazine := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
-	_check(magazine.mesh.get_faces().size() == (13574 + 2160) * 3, "all four screw assemblies travel with the magazine")
+	_check(magazine.mesh.get_faces().size() == (13574 + 2160 + 880) * 3, "screws and paired red rails travel with the magazine")
 	_check(player._carbine._skins[0].piece.get_aabb().end.x < 0., "barrel heat stays clear of the receiver screws")
 	var branches := player._carbine._branches
-	_check(branches.size() == Path.size() and branches[Path.RESERVE].is_empty(), "only carried reserve has no attachment")
+	_check(branches.size() == Path.size() and branches[Path.RESERVE].size() == 5, "five reserve clips on the stock")
 	for path in branches.size():
-		if path == Path.RESERVE:
-			continue
 		var seen := {}
 		for part: AsterCarbineModel.Layer in branches[path]:
 			var node := part.mesh
@@ -96,7 +94,7 @@ func _art() -> void:
 				if part.last == 5:
 					surfaces += 1
 		_check(seen.size() == 5, "five authored ranks per branch")
-	_check(total == 211091 - 32475 + 24692, "all non-text triangles plus five rangefinder assemblies")
+	_check(total == 212532, "all eight branches including the sight shields and reserve clips")
 	print("ASTER GEOMETRY ", total, " triangles, ", surfaces, " active surfaces at R5")
 	var lights := 0
 	for mat: BaseMaterial3D in materials:

@@ -20,7 +20,7 @@ const SLOTS := [
 	["carbine", Kind.RIFLE, -.586, .765, .98, .043, 1.392, .079],
 	["sniper", Kind.SNIPER, -.309, .57, .93, -.004, 1.392, .068],
 	["launcher", Kind.LAUNCHER, .015, .789, .9, -.012, 1.392, .129],
-	["lmg", Kind.LMG, .344, .625, .91, .079, 1.298, .073],
+	["lmg", Kind.LMG, .344, .625, .91, .041, 1.298, .053],
 	["shotgun", Kind.SHOTGUN, .593, .765, .9, .027, 1.392, .086],
 ]
 
@@ -67,7 +67,7 @@ func mount(map: Node3D) -> void:
 		_stow(slot[0], slot[2], slot[3], slot[4], true)
 		var stamp: String = Catalog.NAMES[slot[1]]
 		_stamp(stamp.to_upper(), slot[2], slot[3] - .051, .349, .00076, Color("#e3f2f8"))
-	_stow("knife", -.502, .337, 1.)
+	_stow("knife", -.271, .337, 1.)
 	_stow("frag", .397, .337, 1.)
 	_stow("pulse", .582, .337, 1.)
 	# Fixed task light over the shelf. Distance fade also removes its cost in the courtyard.
@@ -119,8 +119,14 @@ func _stow(key: String, x: float, heel: float, factor: float, upright := false) 
 		var box := Transform3D(pose, Vector3.ZERO) * (part.transform * part.get_aabb())
 		bounds = bounds.merge(box) if bounds.has_volume() else box
 	model.transform = Transform3D(pose, Vector3(x - bounds.get_center().x, heel - bounds.position.y, .209))
+	if key == "knife":
+		model.position.z = .314
 	if round_mesh:
-		round_mesh.transform = model.transform.affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(.042, .589, .141))
+		# A smaller display round fits between the two heel stops, above the K-9.
+		var cradle := Vector3(.016, .6, .206)
+		var scale_basis := Basis.IDENTITY.scaled(Vector3.ONE * .69)
+		var center := scale_basis * round_mesh.get_aabb().get_center()
+		round_mesh.transform = model.transform.affine_inverse() * Transform3D(scale_basis, cradle - center)
 	add_child(model)
 
 
@@ -161,8 +167,16 @@ func _build_frame() -> void:
 		_plate(x, .127, .365, .41, .166, .012, GASKET, .025)
 		for i in 6:
 			_plate(x + (i-2.5)*.056, .127, .374, .024, .096, .007, GRAPHITE)
-	for x in [-.596,-.38,-.12,.242,.397,.582]:
+	for x in [.397,.582]:
 		_plate(x, .328, .212, .051, .02, .16, GASKET, .007)
+	# Support the heel of the blade and the pommel on the front lip.
+	for x in [-.438,.087]:
+		_plate(x, .341, .311, .054, .047, .084, GRAPHITE, .006)
+		_plate(x, .368, .313, .054, .013, .081, GASKET, .004)
+	# Upper saddle for the display round, fixed to the slotted backboard.
+	for x in [-.085,.121]:
+		_plate(x, .57, .143, .036, .037, .172, STEEL, .006)
+		_plate(x, .575, .221, .04, .047, .03, GASKET, .006)
 	for slot: Array in SLOTS:
 		var x: float = slot[2]
 		var y: float = slot[3]

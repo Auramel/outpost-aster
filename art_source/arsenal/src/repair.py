@@ -1,7 +1,7 @@
 """RM-4 induction welder. Origin, emitter and attachment pads match the existing repair rig."""
 from forge import *
 
-alloy,steel,frame='Shield','Manganese','Slate'
+alloy,steel,frame='Storm','Manganese','Shield'
 dark,rubber,black='Anodized','Soot','Black oxide'
 bronze,copper='Bronzed ceramic','Patina'
 
@@ -123,9 +123,9 @@ def build():
         panel('Mantle',[(-1.758,-.254),(-1.758,.626),(-1.485,.887),(.538,.887),(.869,.644),(.869,-.042),
             (.667,-.201),(-.838,-.201),(-1.091,-.44),(-1.561,-.44)],s*.594,.148,frame,.044)
         panel('Outer case',[(-1.65,-.114),(-1.65,.59),(-1.443,.751),(.484,.751),(.74,.574),(.74,.071),
-              (.596,-.079),(-.936,-.079),(-1.158,-.293),(-1.47,-.293)],s*.674,.065,dark,.02)
+              (.596,-.079),(-.936,-.079),(-1.158,-.293),(-1.47,-.293)],s*.674,.065,alloy,.02)
         panel('Station plate',[(-.581,.169),(-.45,.627),(.409,.627),(.58,.487),(.58,.189),(.435,.081),
-              (-.432,.081)],s*.714,.067,'Storm',.024)
+              (-.432,.081)],s*.714,.067,'Slate',.024)
         logo(-.31,s*.748,.354,.269)
         label('RM-4',.164,s*.748,.356,.149)
         panel('Coolant jack',[(-1.492,.156),(-1.492,.554),(-1.337,.702),(-.653,.702),(-.806,.087),(-1.373,.087)],

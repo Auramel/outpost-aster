@@ -1,7 +1,7 @@
 """Upgrade pieces in the local frames of AsterRepairTuning.POSITIONS."""
 from forge import *
 
-metal,frame,deep,trim='Manganese','Slate','Anodized','Bronzed ceramic'
+metal,frame,deep,trim='Manganese','Shield','Anodized','Bronzed ceramic'
 
 
 def power():

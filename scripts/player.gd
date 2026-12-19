@@ -102,6 +102,7 @@ var _jolt_phase := 0.0
 var _walk_phase := 0.0
 var _firing_visual := 0.0
 var _await_fire_release := false
+var _await_stab_release := false
 var _native_mouse := false
 
 func setup(game: Node, spawn: Vector3) -> void:
@@ -343,13 +344,18 @@ func _physics_process(delta: float) -> void:
 	if not firing:
 		_await_fire_release = false
 		weapon_audio.release_trigger()
-	elif not _await_fire_release:
+	if not aiming:
+		_await_stab_release = false
+	if tool == KNIFE_SLOT:
+		var cut := firing and not _await_fire_release
+		var stab := aiming and not _await_stab_release
+		if _shot_timer <= 0.0 and (cut or stab):
+			weapons.strike(not cut)
+	elif firing and not _await_fire_release:
 		if tool == 1:
 			fire_rifle()
 		elif tool == 2:
 			repair_target(delta)
-		elif tool == KNIFE_SLOT and _shot_timer <= 0.0:
-			weapons.strike()
 		elif tool == BINOCULAR_SLOT:
 			_binocular_step = (_binocular_step + 1) % BINOCULAR_ZOOMS.size()
 			_update_binocular_fov()
@@ -364,7 +370,9 @@ func _combat_pressed(action: StringName, buttons: int) -> bool:
 	return Input.is_action_pressed(action)
 
 func suppress_held_fire() -> void:
-	_await_fire_release = _combat_pressed(&"fire", DisplayServer.mouse_get_button_state() if _native_mouse else 0)
+	var buttons := DisplayServer.mouse_get_button_state() if _native_mouse else 0
+	_await_fire_release = _combat_pressed(&"fire", buttons)
+	_await_stab_release = _combat_pressed(&"aim", buttons)
 
 func _update_stance(delta: float, axis: Vector2, using_mouse: bool) -> void:
 	var wants_crouch := Input.is_action_pressed(&"crouch")
@@ -456,7 +464,9 @@ func _update_aim(delta: float, aiming: bool) -> void:
 
 func _place_tool(pose: Vector3, rotation: Vector3, delta: float) -> void:
 	var tip := (MUZZLE if tool == 1 else REPAIR_TIP) + TOOL_TIP_MARGIN
-	if weapons.item(tool) > Kind.RIFLE:
+	if tool == KNIFE_SLOT:
+		tip = weapon_view.blade_pose(delta) * weapon_view.tip + TOOL_TIP_MARGIN
+	elif weapons.item(tool) > Kind.RIFLE:
 		tip = weapon_view.tip + TOOL_TIP_MARGIN
 	var nominal_tip := pose + Basis.from_euler(rotation) * tip
 	var overlap := 1.0 - _tool_clear_fraction(nominal_tip)

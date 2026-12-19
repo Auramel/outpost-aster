@@ -103,7 +103,7 @@ class Piece:
         return np.all(other.tri.reshape(-1, 3) @ normals < limits)
 
 
-def prepare_layers(path, output):
+def prepare_layers(path, output, field_kit=None):
     doc, data = read_glb(path)
 
     def array(i):
@@ -150,15 +150,19 @@ def prepare_layers(path, output):
             labels[part.slot][part.faces] = groups.setdefault(name, len(groups))
     assert len(doc["meshes"]) == 30 and not marks
     assert sum(np.count_nonzero(v < 0) for v in labels.values()) == skipped
-    additions = list(range_batches(groups, [m["name"] for m in doc["materials"]]))
+    additions = list(range_batches(groups, [m["name"] for m in doc["materials"]], field_kit))
     added = sum(len(item[2]) // 3 for item in additions)
-    print("Lettering excluded:", skipped, "rangefinder added:", added)
+    print("Lettering excluded:", skipped, "rangefinder, reserve and early optics added:", added)
     total = sum(map(len, labels.values())) - skipped + added
     repack(doc, data, output, list(groups), lambda name, mat, xyz: labels[name, mat], total, additions)
     for rank in range(6):
         shown = [p for branch in pieces.values() for p in branch if p.first <= rank <= p.last]
-        ranger = sum(len(ids)//3 for i, _, ids, _ in additions if int(list(groups)[i][-1]) <= rank)
-        print("Rank", rank, "triangles", sum(len(p.faces) for p in shown) + ranger)
+        extra = 0
+        for index, _, ids, _ in additions:
+            _, first, *end = list(groups)[index].split("_")
+            if int(first[1:]) <= rank <= (int(end[0][5:]) if end else 5):
+                extra += len(ids) // 3
+        print("Rank", rank, "triangles", sum(len(p.faces) for p in shown) + extra)
 
 
 if __name__ == "__main__":

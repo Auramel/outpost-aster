@@ -40,6 +40,7 @@ var _pin: Node3D
 var _flash: MeshInstance3D
 var _light: OmniLight3D
 var _age := INF
+var _stabbing := false
 var _blend := 0.0
 var _variant := 0
 var _loaded := Catalog.TUBES
@@ -192,13 +193,14 @@ func equip(id: StringName, tuning: AsterTuning = null) -> void:
 			_grip.position = Vector3(.024, -.121, -.231)
 			_support_rest = Vector3(-.067, -.145, -.459)
 		&"knife":
-			var blade := Basis.from_euler(Vector3(.67, .81, -.12)) * FORWARD
+			var blade := Basis.from_euler(Vector3(.606, .435, -.39)) * FORWARD
 			blade = blade.scaled(Vector3.ONE * 1.42)
-			_model.transform = Transform3D(blade, blade * Vector3(-.071, 0, 0))
-			hip = Vector3(.328, -.295, -.485)
+			_model.transform = Transform3D(blade, blade * Vector3(-.086, 0, 0))
+			hip = Vector3(.357, -.289, -.49)
 			ads = hip
-			tip = _model.transform * Vector3(-.201, 0, 0)
-			_grip.position = Vector3(.021, -.009, .004)
+			tip = _model.transform * Vector3(-.5994, .0756, 0)
+			_grip.position = Vector3(.011, -.008, -.029)
+			_grip.rotation = Vector3(-.44, .03, -.09)
 		&"frag", &"pulse":
 			var shell := Basis(Vector3.UP, -.48).scaled(Vector3.ONE * 1.47)
 			_model.transform = Transform3D(shell, Vector3(0, .051, -.023))
@@ -234,6 +236,10 @@ func _channel(index: int) -> Vector3:
 	var height := 1 if index < 2 else -1
 	return tip + Vector3(side, height, 0) * (.03753 * LAUNCHER_SCALE)
 
+func strike(stab: bool) -> void:
+	_stabbing = stab
+	_age = 0.0
+
 func fire(show_flash: bool, magazine := -1) -> void:
 	if _key == &"":
 		return
@@ -261,7 +267,7 @@ func animate(delta: float, blend: float, progress: float) -> void:
 	_blend = blend
 	match _key:
 		&"knife":
-			_slash()
+			transform = blade_pose(0.)
 		&"frag", &"pulse":
 			_throw()
 		_:
@@ -439,11 +445,27 @@ func _launcher(progress: float) -> void:
 	_support.position = _support_rest.lerp(pivot + offset, hold) + Vector3(.092, -.192, 0) * arc
 	_support.basis = turn * Basis.from_euler(Vector3(.23, 0, 0).lerp(Vector3(-.38, .25, -1.19), hold))
 
-func _slash() -> void:
-	var pull := smoothstep(.0, .06, _age) * (1.0 - smoothstep(.06, .14, _age))
-	var sweep := smoothstep(.045, .18, _age) * (1.0 - smoothstep(.19, .33, _age))
-	position = Vector3(.061, .07, .088) * pull + Vector3(-.377, .223, -.184) * sweep
-	rotation = Vector3(.19, -.44, -.65) * pull + Vector3(-.45, .58, .63) * sweep
+# The collision sweep samples the upcoming frame before the sleeve is fitted.
+# The idle pose and both returns share exactly the same grip and blade anchor.
+func blade_pose(advance: float) -> Transform3D:
+	var age := _age + advance
+	if age >= .36:
+		return Transform3D.IDENTITY
+	if _stabbing:
+		var draw := smoothstep(.0, .045, age) * (1.0 - smoothstep(.045, .117, age))
+		var thrust := smoothstep(.038, .146, age) * (1.0 - smoothstep(.174, .36, age))
+		var drive := Vector3(-.233, .181, -.346)
+		# Align the actual raised point with the reticle at full extension.
+		var target := Vector3(0, 0, -1.78) - hip - drive
+		var align := Quaternion(tip.normalized(), target.normalized())
+		var wrist := Basis.from_euler(Vector3(-.14, -.13, .22) * draw)
+		return Transform3D(wrist * Basis(Quaternion.IDENTITY.slerp(align, thrust)),
+				Vector3(.041, -.024, .061) * draw + drive * thrust)
+	var pull := smoothstep(.0, .06, age) * (1.0 - smoothstep(.06, .14, age))
+	var sweep := smoothstep(.045, .18, age) * (1.0 - smoothstep(.19, .33, age))
+	var offset := Vector3(.061, .07, .088) * pull + Vector3(-.377, .223, -.184) * sweep
+	var turn := Vector3(.19, -.44, -.65) * pull + Vector3(-.45, .58, .63) * sweep
+	return Transform3D(Basis.from_euler(turn), offset)
 
 func _throw() -> void:
 	if is_inf(_age):
