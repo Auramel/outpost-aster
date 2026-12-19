@@ -146,7 +146,7 @@ def partition(source_path, source_folder, destination):
     assert not ownership
 
 
-def repack(source, source_data, destination, parts, classify, expected):
+def repack(source, source_data, destination, parts, classify, expected, additions=()):
     """Regroup source triangles by visibility, keeping vertex attributes and images."""
     output = dict(source)
     output["nodes"] = [{"name": source["nodes"][0]["name"], "children": list(range(1, len(parts) + 1))}]
@@ -205,10 +205,14 @@ def repack(source, source_data, destination, parts, classify, expected):
             original_triangles = unpack_accessor(primitive["indices"]).reshape(-1, 3)
             labels = classify(mesh["name"], material, original_attributes["POSITION"][original_triangles])
             for selected_part in np.unique(labels):
+                if selected_part == -1:  # excluded from the runtime model
+                    continue
                 indices = original_triangles[labels == selected_part]
                 used, remapped = np.unique(indices, return_inverse=True)
                 attributes = {name: values[used] for name, values in original_attributes.items()}
                 batches[selected_part, material].append((remapped.reshape(-1), attributes))
+    for part, material, indices, attributes in additions:
+        batches[part, material].append((indices, attributes))
 
     total = 0
     for part, name in enumerate(parts):

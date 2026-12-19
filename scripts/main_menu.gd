@@ -8,6 +8,7 @@ var _home: VBoxContainer
 var _actions: VBoxContainer
 var _settings := AsterSettingsPanel.new()
 var _start: Button
+var _codex_button: Button
 var _map_review: Button
 var _options: Button
 var _exit: Button
@@ -58,6 +59,8 @@ func _make_home() -> void:
 	_actions.size_flags_vertical = Control.SIZE_FILL
 	_start = _button("Начать игру")
 	_start.pressed.connect(_start_game)
+	_codex_button = _button("Энциклопедия")
+	_codex_button.pressed.connect(_open_codex)
 	_map_review = _button("Разметка карты")
 	_map_review.pressed.connect(_open_map_review)
 	_options = _button("Настройки")
@@ -83,6 +86,15 @@ func _start_game() -> void:
 	var loading := (load(LOADING) as PackedScene).instantiate()
 	loading.target_scene = OUTPOST
 	get_tree().change_scene_to_node(loading)
+
+func _open_codex() -> void:
+	_home.hide()
+	var book: Control = load("res://scripts/codex.gd").new()
+	add_child(book)
+	book.back_requested.connect(func() -> void:
+		_home.show()
+		_codex_button.grab_focus())
+	book.open()
 
 func _open_map_review() -> void:
 	get_tree().change_scene_to_file(MAP_REVIEW)

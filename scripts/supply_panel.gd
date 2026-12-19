@@ -91,12 +91,13 @@ func _update_quote() -> void:
 	var quantity := int(_quantity.value)
 	var free := _warehouse.free_space(kind)
 	var cost := _warehouse.price(kind, quantity)
-	var ready: bool = not _game.daylight.storm_active()
+	var ready: bool = _warehouse.fleet_ready and not _game.daylight.storm_active()
 	_max.disabled = not ready or _warehouse.affordable(kind, _game.command_points) == 0
 	_fill.disabled = not ready or free == 0
 	_buy.disabled = not ready or quantity <= 0 or quantity > free or cost > _game.command_points
 	var timing := "Поставка недоступна · буря" if not ready else "Недостаточно места" if quantity > free else "Недостаточно КО" if cost > _game.command_points else "Последняя партия через %s" % AsterUI.timer(_warehouse.booking_delay(kind, quantity)) if quantity > 0 else "Выберите количество"
-	_quote.text = "%s ед.  ·  %s КО  ·  %s" % [AsterUI.count(quantity), AsterUI.count(cost), timing]
+	_quote.text = "%s ед.  ·  %s КО  ·  До %s ед. за рейс  ·  %s" % [
+		AsterUI.count(quantity), AsterUI.count(cost), AsterUI.count(_warehouse.transport.load_limit(kind)), timing]
 	_quote.add_theme_color_override(&"font_color", AsterUI.DANGER if not ready else AsterUI.MUTED)
 
 func _place_order() -> void:

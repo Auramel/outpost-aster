@@ -41,6 +41,8 @@ func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 	_crate = AsterModels.attach(self, &"turret_cartridge", Vector3.ZERO, Vector3(1.75, 1.42, 1.45), false)
 	_cargo_offset = Vector3.UP * (0.035 - _crate.get_aabb().position.y * _crate.scale.y)
 	_park_on_ship()
+	AsterOperatorSurface.courier(_courier)
+	AsterOperatorSurface.equipment(_crate, true)
 	# Inset display on the R5 counter, above the price-status modules.
 	_display = AsterArt.lettering(station, "", Vector3(0, 1.69, -5.502), 20, AsterUI.INK)
 	_display.pixel_size = 0.004

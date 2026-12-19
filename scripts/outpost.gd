@@ -62,6 +62,7 @@ var entry_gates: Array[AsterStructure] = []
 var command_lift := AsterCommandLift.new()
 var supply := Node3D.new()
 var depot := AsterRedCanyonDepot.new()
+var weapon_rack := preload("res://scripts/weapon_rack.gd").new()
 var tuning_terminal := Node3D.new()
 var terminals: Array[Node3D] = [tuning_terminal, Node3D.new(), Node3D.new()]
 var _command_screens: Array[AsterCommandDisplay] = []
@@ -227,6 +228,7 @@ func _build_supply() -> void:
 		var body := AsterCanyonFortress.add_r5_collision(supply, key, surface, target)
 		collisions[key] = body.get_child(0) as CollisionShape3D
 	depot.bind(warehouse, visuals, collisions)
+	weapon_rack.mount(self)
 
 func path_past_warehouse(from: Vector3, destination: Vector3) -> Vector3:
 	var middle := supply.global_position

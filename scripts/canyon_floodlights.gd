@@ -41,6 +41,8 @@ static func _install_lamp(rig: Node3D, index: int) -> void:
 		var aim := Quaternion(direction, hinge.global_position.direction_to(target))
 		hinge.global_basis = Basis(aim) * hinge.global_basis
 		beam_length = emitter.global_position.distance_to(target)
+	AsterOperatorSurface.stationary(lamp.find_child("Mount*", true, false) as MeshInstance3D)
+	AsterOperatorSurface.stationary(optic)
 	var frame := Transform3D(emitter.global_basis.orthonormalized(), emitter.global_position)
 	var light := SpotLight3D.new()
 	light.name = "CanyonFlood%02d" % (index + 1)

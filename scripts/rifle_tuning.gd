@@ -1,7 +1,7 @@
 class_name AsterRifleTuning
 extends AsterTuning
 
-enum Path { RATE, DAMAGE, ACCURACY, RECOIL, PENETRATION, MAGAZINE, RESERVE }
+enum Path { RATE, DAMAGE, ACCURACY, RECOIL, PENETRATION, MAGAZINE, RESERVE, RANGE }
 
 var _magazine_draw_extension := 0.0
 
@@ -33,4 +33,5 @@ func stat(path: int, preview_level: int = -1) -> float:
 		Path.PENETRATION: return _balance.rifle_penetration * (1.0 + factor * _balance.rifle_penetration_gain)
 		Path.MAGAZINE: return roundf(_balance.rifle_magazine * (1.0 + factor * _balance.rifle_magazine_gain))
 		Path.RESERVE: return _balance.rifle_reserve + roundi(factor * _balance.rifle_reserve_gain)
+		Path.RANGE: return _balance.rifle_range + factor * _balance.rifle_range_gain
 	return 0.0

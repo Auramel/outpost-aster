@@ -51,12 +51,14 @@ func setup(game: Node) -> void:
 	_assembly = AsterEngineer.build_model(self)
 	_assembly.position = DOCK + Vector3(0, 0.075, -1.77)
 	_assembly.hide()
+	AsterOperatorSurface.engineer(_assembly)
 	for index in range(_balance.engineer_initial_count):
 		_spawn()
 
 func _show_station_rank(path: int, level: float) -> void:
 	if not _station_modules.has(path):
 		_station_modules[path] = AsterModels.attach(_depot, STATION_MODULES[path], STATION_LOCATIONS[path], STATION_SCALES[path], false)
+		AsterOperatorSurface.equipment(_station_modules[path])
 	var rank := level / station_tuning.level_cap(path)
 	_station_modules[path].scale = STATION_SCALES[path] * lerpf(0.27, lerpf(0.76, 1.11, rank), smoothstep(0.0, 1.0, level))
 

@@ -4,9 +4,12 @@ extends AsterTuning
 signal shipment_arrived(kind: int, quantity: int)
 
 # Turret types use the same indices as their ammunition.
-enum Ammo { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT, RIFLE }
+enum Ammo { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT, RIFLE, SNIPER, LAUNCHER, LMG, SHOTGUN }
 enum Path { CAPACITY, PRICE, AUTOMATION }
-const TITLES := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут", "Автомат Астер"]
+const TITLES := [
+	"Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут",
+	"Автомат Астер", "Винтовка S-12 AP", "Гранатомёт RG-4", "Пулемёт М-75", "Дробовик ДК-12",
+]
 const MILLI_PER_POINT := 1000
 
 class Shipment:
@@ -21,7 +24,7 @@ class Shipment:
 var transport: AsterOrbitalTuning
 var fleet_ready := true
 var _stock: PackedInt32Array
-var _reserved := PackedInt32Array([0, 0, 0, 0, 0, 0])
+var _reserved := PackedInt32Array()
 var _orders: Array[Shipment] = []
 var _clock := 0.0
 var _next_takeoff := 0.0
@@ -29,7 +32,12 @@ var _returned_at := 0.0
 
 func _init(balance: AsterBalance) -> void:
 	configure(balance, Path.size())
+	assert(TITLES.size() == Ammo.size() and balance.supply_capacity.size() == Ammo.size()
+		and balance.ammo_unit_milli.size() == Ammo.size() and balance.ammo_lots.size() == Ammo.size()
+		and balance.orbital_rounds_per_unit.size() == Ammo.size(), "Incomplete ammunition catalog")
 	_stock = balance.supply_capacity.duplicate()
+	_reserved.resize(Ammo.size())
+	_reserved.fill(0)
 	transport = AsterOrbitalTuning.new(balance)
 
 func upgrade_currency(_path: int) -> Currency:

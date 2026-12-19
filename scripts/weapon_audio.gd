@@ -53,8 +53,8 @@ func _local(label: String) -> AudioStreamPlayer:
 func _physics_process(delta: float) -> void:
 	_case_left = maxf(0.0, _case_left - delta)
 
-func shot() -> void:
-	_play_local(&"shot", _shots)
+func shot(pitch := 1.0) -> void:
+	_play_local(&"shot", _shots, pitch)
 
 func release_trigger() -> void:
 	_dry_trigger = false
@@ -114,7 +114,7 @@ func stop_all() -> void:
 	for voice in _casings:
 		voice.stop()
 
-func _play_local(cue: StringName, voices: Array[AudioStreamPlayer]) -> void:
+func _play_local(cue: StringName, voices: Array[AudioStreamPlayer], pitch := 1.0) -> void:
 	metrics.count(&"events")
 	if not can_process():
 		return
@@ -127,6 +127,7 @@ func _play_local(cue: StringName, voices: Array[AudioStreamPlayer]) -> void:
 			return
 		voice.set_meta(&"cue", cue)
 		voice.volume_db = LEVEL_DB[cue]
+		voice.pitch_scale = pitch
 		voice.stream = clip
 		voice.play()
 		_started(cue)

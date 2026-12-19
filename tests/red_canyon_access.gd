@@ -1,7 +1,13 @@
 extends SceneTree
 
-# The former stair opening now has a return. The drone deck has a notch and
-# two diagonal returns. Sliding along a rail can legitimately change direction.
+# Full-height rails still stop a sprint. The lowered plates must let the
+# operator jump off, including at the former operator-only hull seams.
+const OPEN_EDGES := [
+	"Gate centre", "Gate left port", "Gate right port", "Gate seam",
+	"GalleryFront centre", "GalleryFront joint", "West right", "LeftWing port", "RightWing low",
+	"Flight front", "Flight chamfer", "Flight front corner",
+	"Clinic steps", # A second jump from the exposed stair lip clears the sloping screen.
+]
 const FLIGHT_EDGE := [
 	Vector2(25.14, 8.01), Vector2(34.20, 8.01), Vector2(36.62, 6.12),
 	Vector2(36.62, 1.71), Vector2(35.65, .68), Vector2(36.48, -.26),
@@ -312,6 +318,7 @@ func _jump(label: String, start: Vector3, end: Vector3) -> void:
 	var jumps := 0
 	var sprint := false
 	var crouch := false
+	var open := label in OPEN_EDGES
 	Input.action_press(&"forward")
 	Input.action_press(&"sprint")
 	for tick in range(175):
@@ -329,12 +336,18 @@ func _jump(label: String, start: Vector3, end: Vector3) -> void:
 		if inside and not _inside(zone, player.global_position):
 			print("Crossed ", label, " at frame ", tick, " position ", player.global_position)
 			inside = false
+		if open and not inside and player.global_position.y < start.y - .2:
+			break
 	Input.action_release(&"forward")
 	Input.action_release(&"sprint")
 	Input.action_release(&"crouch")
-	await _frames(15)
-	_expect(inside and sprint and crouch and jumps >= 2 and player.is_on_floor(),
-		"%s position %s jumps %s sprint %s crouch %s" % [label, player.global_position, jumps, sprint, crouch])
+	if open:
+		_expect(not inside and sprint and jumps >= 1 and player.global_position.y < start.y - .2,
+			"jump over %s and fall from the deck at %s" % [label, player.global_position])
+	else:
+		await _frames(15)
+		_expect(inside and sprint and crouch and jumps >= 2 and player.is_on_floor(),
+			"%s position %s jumps %s sprint %s crouch %s" % [label, player.global_position, jumps, sprint, crouch])
 
 
 func _frames(count: int) -> void:

@@ -211,8 +211,21 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 			var rank := tuning.visual_rank(path)
 			if rank > 0.0:
 				_show_upgrade(path, rank)
-	AsterTurretMeshes.attach(_wreck, tuning.type, parts[4])
+	var debris := AsterTurretMeshes.attach(_wreck, tuning.type, parts[4])
 	_wreck.hide()
+	AsterOperatorSurface.equipment(debris)
+	AsterOperatorSurface.turret_base(_base_model, tuning.type)
+	AsterOperatorSurface.turret_head(_head, tuning.type)
+	match tuning.type:
+		Type.THRESHER:
+			AsterOperatorSurface.equipment(_kit._dock)
+			for barrel in _barrels:
+				AsterOperatorSurface.equipment(barrel, true)
+		Type.STINGER:
+			AsterOperatorSurface.equipment(_elevation.get_node("fixed_elevation"), true)
+			AsterOperatorSurface.equipment(_carriage.get_node("fixed_carriage"), true)
+		Type.DRAGONFLY, Type.BULBA:
+			AsterOperatorSurface.turret_guns(_visual_carriage, tuning.type)
 	_tracking_query.collision_mask = AsterArt.SOLID | AsterArt.TURRET_FIRE_COVER
 	_muzzle_query.collision_mask = _tracking_query.collision_mask
 	_tracking_query.exclude = tracking_exclusions

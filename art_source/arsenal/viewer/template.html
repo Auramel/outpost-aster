@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Арсенал · Форпост Астер</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--cyan:#95e7ff;--muted:#a9bcc8;--hair:rgba(193,224,237,.18);--pad:clamp(20px,4.2vw,90px)}
+body{margin:0;height:100vh;height:100dvh;background:radial-gradient(ellipse at 50% 44%,#4c6070 0,#2b3a47 38%,#14202b 69%,#091118 100%);color:#eaf3f7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column}
+button{color:inherit;background:none;border:none;padding:0;cursor:pointer;font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+svg{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+header,footer{position:relative;z-index:2;pointer-events:none}
+header{margin:0 var(--pad);padding-top:clamp(22px,4.5vh,50px)}
+header button,footer button{pointer-events:auto}
+.row{display:flex;align-items:center;gap:14px}
+.brand{font-size:12px;letter-spacing:.18em;font-weight:650;text-transform:uppercase}
+.brand svg{height:31px;width:31px;fill:var(--cyan);stroke:none}
+.brand b{color:#77909e;font-weight:400}
+.brand .space{margin-left:auto}
+.brand .num{font-family:ui-monospace,Menlo,monospace;font-size:12px;letter-spacing:.09em;color:var(--muted)}
+#position{color:var(--cyan)}
+.title{margin-top:clamp(13px,3.8vh,44px);justify-content:space-between}
+h1{font-size:clamp(36px,4.6vw,78px);line-height:1;letter-spacing:-.043em;font-weight:650;margin:0;font-variant-numeric:tabular-nums}
+#kind{font-weight:450;color:#c0d0da;font-size:clamp(16px,1.42vw,24px);margin-top:.39em}
+.controls{gap:0;align-self:start;border:1px solid var(--hair);border-radius:8px;overflow:hidden;background:rgba(7,13,20,.24)}
+.controls button,.step{display:grid;place-items:center;width:45px;height:43px;transition:background .18s,color .18s;color:#d9e8ef}
+.controls button+button{border-left:1px solid var(--hair)}
+.controls button:focus-visible{outline-offset:-3px}
+.controls button:hover,.step:hover{color:var(--cyan);background:#abd7f817}
+#level{font:12px ui-monospace,Menlo,monospace;width:60px;text-align:center;color:#cbdae2;border-left:1px solid var(--hair);line-height:43px}
+main{flex:1;min-height:0;margin:0 var(--pad);position:relative;pointer-events:none}
+#surface{position:absolute;inset:0;touch-action:none;width:100%;height:100%;cursor:grab;outline:none}
+#surface:active{cursor:grabbing}
+#static{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}
+#message{position:absolute;bottom:2%;left:0;right:0;text-align:center;color:#d9e9ef;font-size:14px}
+footer{padding:0 var(--pad) clamp(20px,4.4vh,58px);align-self:center;width:min(100%,1600px)}
+nav{display:flex;justify-content:center;align-items:center;gap:16px}
+.step{width:37px;flex-shrink:0;border-radius:6px}
+.step svg{width:27px;height:27px}
+#tiles{display:grid;flex:1;grid-template-columns:repeat(8,minmax(0,1fr));gap:clamp(5px,.67vw,12px)}
+.tile{text-align:left;position:relative;height:clamp(83px,8.5vw,143px);max-height:17vh;border:1px solid var(--hair);background:linear-gradient(150deg,#abc2d526,#7799ad09);color:#bfd1dd;border-radius:6px;overflow:hidden;transition:border-color .15s,background .15s}
+.tile img{position:absolute;left:6%;top:7%;width:88%;height:68%;object-fit:contain;filter:brightness(1.33) drop-shadow(0 3px 4px #06141b75);transition:transform .18s}
+.tile .key{position:absolute;top:7px;left:10px;font:10px ui-monospace,Menlo,monospace;color:#93abb8}
+.tile .name{display:block;position:absolute;bottom:8%;width:100%;line-height:1;text-align:center;font-size:clamp(11px,.94vw,15px);font-weight:600;letter-spacing:.035em}
+.tile[aria-pressed=true]{color:var(--cyan);border-color:#87ddf4;background:linear-gradient(130deg,#95dffc3b,#53cafa14);box-shadow:inset 0 -2px var(--cyan)}
+.tile:hover{border-color:#97c6d9;background-color:#89cde414}
+.tile:hover img{transform:scale(1.065)}
+.hint{font-size:13px;font-weight:450;color:#9eb3c1;justify-content:center;margin-top:clamp(14px,2.4vh,35px);gap:20px}
+.hint i{display:block;height:3px;width:3px;border-radius:50%;background:#608095}
+#mobile{display:none}
+@media(max-width:860px){.brand{font-size:10px;gap:9px}.step{width:25px}nav{gap:8px}.tile .key{display:none}.controls button{width:38px;height:37px}.controls svg{height:18px}#level{font-size:11px;width:50px;line-height:37px}.hint{font-size:12px;gap:12px}}
+@media(max-width:690px) and (orientation:portrait){
+  header{padding-top:24px}.title{margin-top:25px}h1{font-size:39px}.controls{margin-top:1px}.controls button{width:34px;height:35px}
+  #kind{font-size:15px;position:absolute;white-space:nowrap}main{margin:24px 12px 0}
+  #level{display:none}#tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .tile{height:clamp(55px,9vh,89px)}.tile .name{font-size:11px}
+  .hint{display:none}#mobile{display:flex;margin-top:14px;font-size:12px}
+  .step{width:19px}.step svg{width:21px}.brand{letter-spacing:.1em}footer{padding:0 12px 18px}
+}
+@media(max-width:380px){.brand .num{font-size:10px}.brand svg{width:22px}.controls button{width:29px;height:30px}h1{font-size:32px}.tile .name{font-size:10px}}
+@media(max-width:360px){:root{--pad:14px}.brand{gap:6px;letter-spacing:.04em;white-space:nowrap;font-size:9px}.brand .num{letter-spacing:0}h1{font-size:28px;white-space:nowrap}}
+@media(max-height:560px) and (orientation:landscape){
+  header{padding-top:10px}.brand{font-size:10px}.brand svg{width:20px;height:20px}.title{margin-top:9px}
+  h1{font-size:27px}#kind{font-size:13px}.controls button,#level{height:33px;line-height:33px}
+  .hint{display:none}footer{padding-bottom:10px}.tile{height:16vh}.tile .name{font-size:10px}.tile .key{display:none}main{margin-top:-15px}
+}
+</style>
+<body>
+<canvas id="surface" aria-label="Трёхмерная модель. Потяните для вращения"></canvas>
+<header>
+ <div class="brand row">
+  <svg viewBox="-20 -20 40 40"><path id="blade" d="M0 -19L4 -6L0 -2L-4 -6Z"/><use href="#blade" transform="rotate(120)"/><use href="#blade" transform="rotate(-120)"/></svg>
+  Форпост Астер <b>/</b> Арсенал
+  <div class="space"></div><span class="num"><span id="position">01</span> &nbsp;/&nbsp; <span id="total">08</span></span>
+ </div>
+ <div class="row title">
+  <div aria-live="polite"><h1 id="name"></h1><div id="kind"></div></div>
+  <div class="controls row">
+   <button id="minus" aria-label="Отдалить" title="Отдалить (−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+   <span id="level">100%</span>
+   <button id="plus" aria-label="Приблизить" title="Приблизить (+)"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7 -7v14"/></svg></button>
+   <button id="side" aria-label="Вид сбоку" title="Вид сбоку"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1"/><path d="M7 10v4m3-4v4m3-4v4"/></svg></button>
+   <button id="reset" aria-label="Сбросить вид" title="Сбросить вид (R)"><svg viewBox="0 0 24 24"><path d="M4 10A8.3 8.3 0 1 1 5.9 18M4 4v6h6"/></svg></button>
+  </div>
+ </div>
+</header>
+<main id="stage"><img id="static" alt="" hidden><div id="message" role="status"></div></main>
+<footer>
+ <nav aria-label="Снаряжение">
+  <button class="step" id="prev" title="Предыдущая модель (←)" aria-label="Предыдущая модель"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div id="tiles"></div>
+  <button class="step" id="next" title="Следующая модель (→)" aria-label="Следующая модель"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+ </nav>
+ <div class="hint row">Тяните для вращения<i></i>Колесо меняет масштаб<i></i>Shift и перетаскивание смещают модель</div>
+ <div class="hint row" id="mobile">Вращайте пальцем<i></i>Приближайте двумя</div>
+</footer>
+<script>
+'use strict'
+const items=/*MODELS*/;
+const $=id=>document.getElementById(id)
+const canvas=$('surface'), stage=$('stage')
+const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:true})
+const vertex=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 point;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec3 color;
+layout(location=3) in vec3 finish;
+uniform vec4 rotation;
+uniform vec2 scale;
+uniform vec2 center;
+out vec3 localPos;
+out vec3 viewPos;
+out vec3 norm;
+out vec3 albedo;
+out vec3 props;
+vec3 turn(vec3 p){
+  p.xz=mat2(rotation.x,-rotation.y,rotation.y,rotation.x)*p.xz;
+  p.yz=mat2(rotation.z,rotation.w,-rotation.w,rotation.z)*p.yz;
+  return p;
+}
+void main(){
+  localPos=point;
+  viewPos=turn(point);
+  norm=turn(normal);
+  albedo=pow(color,vec3(2.2));
+  props=finish;
+  float w=1.0-viewPos.z*.16;
+  gl_Position=vec4(viewPos.xy*scale+center*w,-viewPos.z*.50,w);
+}`;
+const fragment=`#version 300 es
+precision highp float;
+in vec3 norm;
+in vec3 viewPos;
+in vec3 localPos;
+in vec3 albedo;
+in vec3 props;
+uniform sampler2D depthMap;
+uniform vec2 scale;
+uniform vec2 center;
+out vec4 outColor;
+float grain(vec3 p){
+  p=fract(p*.1031);p+=dot(p,p.zyx+33.33);
+  return fract((p.x+p.y)*p.z);
+}
+float lobe(vec3 d,vec3 c,float spread){
+  float t=max(dot(d,normalize(c)),.0);
+  return pow(t,spread);
+}
+float cavity(vec3 n){
+  vec2 size=vec2(textureSize(depthMap,0));
+  vec2 uv=gl_FragCoord.xy/size;
+  float radius=clamp(.042*size.x*scale.x*.5,8.,80.);
+  float distanceScale=radius*2./(size.x*scale.x);
+  vec2 offset=vec2(.73,.68);
+  float occ=0.;
+  for(int i=0;i<16;++i){
+    offset=mat2(-.73737,.67549,-.67549,-.73737)*offset;
+    float reach=(float(i)+1.)*.0625;
+    vec2 sampleUV=uv+offset*(1.4+radius*reach*reach)/size;
+    float d=texture(depthMap,sampleUV).x;
+    float z=(2.-4.*d)/(1.32-.64*d);
+    vec3 dp=vec3((sampleUV*2.-1.-center)*(1.-.16*z)/scale,z)-viewPos;
+    float dist=length(dp);
+    occ+=max(0.,dot(n,dp)/max(dist,.00001)-.075)*(1.-smoothstep(.0,1.55,dist/distanceScale));
+  }
+  return clamp(1.-occ*.136,.27,1.);
+}
+void main(){
+  vec3 n=normalize(norm);
+  vec3 v=normalize(vec3(0.,0.,6.25)-viewPos);
+  if(dot(n,v)<0.)n=-n;
+  float nv=max(dot(n,v),.001);
+  vec3 r=reflect(-v,n);
+  float micro=grain(floor(localPos*3300.))-.5;
+  float rough=clamp(props.r+micro*.066,.20,.97);
+  float metal=props.g;
+  vec3 warm=vec3(1.,.51,.255);
+  vec3 sky=vec3(.69,.85,1.);
+  vec3 key=normalize(vec3(-.44,.73,.60));
+  vec3 back=normalize(vec3(.35,.47,-.82));
+  float gloss=1.-rough;
+  float tightness=12.+gloss*gloss*126.;
+  vec3 base=albedo*(1.+micro*.095);
+  vec3 diffuse=vec3(.38)+sky*(.36+.32*n.y)
+              +vec3(1.06,1.04,1.)*max(dot(n,key),0.)
+              +sky*max(dot(n,back),0.)*1.1
+              +warm*max(dot(n,normalize(vec3(-.1,-.75,-.98))),0.)*.64;
+  vec3 env=vec3(.071,.083,.101)+sky*(.16+.19*n.y)
+            +sky*(.65+.78*gloss)*lobe(r,vec3(-.1,.38,1.),6.)
+            +vec3(1.,.97,.94)*(3.+3.3*gloss)*lobe(r,key,tightness*.51)
+            +sky*(3.+gloss*3.)*lobe(r,back,tightness*.72)
+            +vec3(.7,.82,.98)*(1.7+gloss*1.5)*lobe(r,vec3(-1.,.17,.23),tightness*.28)
+            +warm*(3.+3.*gloss)*lobe(r,vec3(-.18,-.9,-.35),tightness*.36);
+  // Two long soft boxes and the low copper reflection from the studio floor.
+  float wash=exp(-pow(abs((viewPos.x-.05)*1.76),2.));
+  env+=vec3(.72,.86,1.)*(1.65+2.2*wash)*lobe(r,vec3(.18,.48,.86),15.);
+  env+=sky*(1.6+wash)*exp(-abs(r.y-.86)*16.)*(.65+.35*r.z);
+  env+=vec3(1.,.33,.115)*2.1*exp(-abs(r.y+.74)*16.)*(.65+.35*r.z);
+  vec3 f0=mix(vec3(.028),base,metal);
+  vec3 F=f0+(max(vec3(gloss),f0)-f0)*pow(1.-nv,4.);
+  vec3 result=base*diffuse*(1.-metal*.65)+env*F*(1.-rough*.47);
+  result*=cavity(n);
+  result+=albedo*props.b*3.4;
+  result*=1.33;
+  result=result/(.991+result*.68);
+  result=pow(max(result,vec3(0.)),vec3(.48));
+  outColor=vec4(result,1.);
+}`;
+function program(frag){
+  const p=gl.createProgram()
+  for(const [type,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,frag]]){
+    const sh=gl.createShader(type)
+    gl.shaderSource(sh,src);gl.compileShader(sh)
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh))
+    gl.attachShader(p,sh)
+  }
+  gl.linkProgram(p)
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
+  const uniform=name=>gl.getUniformLocation(p,name)
+  return {p,rot:uniform('rotation'),center:uniform('center'),scale:uniform('scale')}
+}
+function initialize(){
+  if(!gl || !('DecompressionStream' in window))return null
+  const color=program(fragment),depth=program(`#version 300 es
+precision highp float;
+void main(){}`)
+  const fbo=gl.createFramebuffer(),map=gl.createTexture()
+  gl.bindTexture(gl.TEXTURE_2D,map)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,map,0)
+  gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE)
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+  gl.enable(gl.DEPTH_TEST)
+  gl.clearColor(0,0,0,0)
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+  for(const [a,t,offset] of [[0,gl.SHORT,0],[1,gl.BYTE,6],[2,gl.UNSIGNED_BYTE,9],[3,gl.UNSIGNED_BYTE,12]]){
+    gl.enableVertexAttribArray(a)
+    gl.vertexAttribPointer(a,3,t,true,16,offset)
+  }
+  return {depth,color,fbo,map}
+}
+let gpu=null
+try{gpu=initialize()}catch(err){console.error(err)}
+async function unpack(item){
+  const packed=Uint8Array.from(atob(item.data),c=>c.charCodeAt(0))
+  const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const lanes=new Uint8Array(await new Response(stream).arrayBuffer())
+  const n=item.verts,m=item.indices
+  if(lanes.length!==n*16+m*4)throw Error('Размер модели не совпадает')
+  const points=new Uint8Array(n*16)
+  const indices=new Uint8Array(m*4)
+  for(let c=0;c<16;c++)for(let i=0;i<n;i++)points[16*i+c]=lanes[n*c+i]
+  for(let c=0;c<4;c++)for(let i=0;i<m;i++)indices[4*i+c]=lanes[16*n+m*c+i]
+  const triangles=new Uint32Array(indices.buffer)
+  for(let i=1;i<triangles.length;i++)triangles[i]+=triangles[i-1]
+  return {points,triangles}
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
+let index=-1,ready=false,serial=0,request=0,view=null
+let yaw=0,pitch=0,zoom=1,tx=0,ty=0,cx=0,cy=0,px=0
+function redraw(){if(!request)request=requestAnimationFrame(draw)}
+function draw(){
+  request=0
+  $('level').textContent=Math.round(100*zoom)+'%'
+  if(!gpu || !ready)return
+  const area=stage.getBoundingClientRect()
+  const w=innerWidth,h=innerHeight
+  const scale=px*zoom
+  gl.viewport(0,0,canvas.width,canvas.height)
+  for(const pass of [gpu.depth,gpu.color]){
+    const lighting=pass===gpu.color
+    gl.useProgram(pass.p)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,lighting?null:gpu.fbo)
+    gl.bindTexture(gl.TEXTURE_2D,lighting?gpu.map:null)
+    gl.uniform4f(pass.rot,Math.cos(yaw),Math.sin(yaw),Math.cos(pitch),Math.sin(pitch))
+    gl.uniform2f(pass.scale,2*scale/w,2*scale/h)
+    gl.uniform2f(pass.center,2*(area.left+area.width*.5+tx-cx*px)/w-1,
+                 1-2*(area.top+area.height*.5+ty+cy*px)/h)
+    gl.clear((lighting?gl.COLOR_BUFFER_BIT:0)|gl.DEPTH_BUFFER_BIT)
+    gl.drawElements(gl.TRIANGLES,view.triangles.length,gl.UNSIGNED_INT,0)
+  }
+}
+function fit(){
+  if(!view)return
+  // Project the whole silhouette so even the long barrels fit at narrow widths.
+  let loX=Infinity,hiX=-Infinity,loY=Infinity,hiY=-Infinity
+  const c=Math.cos(yaw),s=Math.sin(yaw),d=Math.cos(pitch),t=Math.sin(pitch)
+  const points=new Int16Array(view.points.buffer)
+  for(let i=0;i<points.length;i+=8){
+    const x=points[i],y=points[i+1],z=points[i+2]
+    const vz=c*z-s*x,w=32767-(t*y+d*vz)*.16
+    const sx=(x*c+s*z)/w,sy=(d*y-t*vz)/w
+    loX=Math.min(loX,sx);hiX=Math.max(hiX,sx)
+    loY=Math.min(loY,sy);hiY=Math.max(hiY,sy)
+  }
+  cx=(loX+hiX)*.5;cy=(loY+hiY)*.5
+  px=Math.min(.966*stage.clientWidth/(hiX-loX),.93*stage.clientHeight/(hiY-loY))
+}
+function reset(side=false){
+  const small=['frag','pulse'].includes(items[index].key)
+  yaw=side?0:small?.43:.37
+  pitch=side?0:small?.32:.235
+  zoom=1;tx=0;ty=0
+  fit();redraw()
+}
+function resize(){
+  const density=Math.min(2.5,Math.max(1.6,devicePixelRatio||1),3840/Math.max(1,innerWidth,innerHeight))
+  canvas.width=Math.round(innerWidth*density);canvas.height=Math.round(innerHeight*density)
+  if(gpu){
+    gl.bindTexture(gl.TEXTURE_2D,gpu.map)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,canvas.width,canvas.height,
+                  0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null)
+  }
+  fit();redraw()
+}
+function magnify(multiplier,x,y){
+  const old=zoom
+  zoom=clamp(zoom*multiplier,.42,7)
+  const rect=stage.getBoundingClientRect()
+  const pointX=(x??innerWidth/2)-(rect.left+rect.width/2)
+  const pointY=(y??(rect.top+rect.height/2))-(rect.top+rect.height/2)
+  tx=pointX+(tx-pointX-cx*px)*(zoom/old)+cx*px
+  ty=pointY+(ty-pointY+cy*px)*(zoom/old)-cy*px
+  redraw()
+}
+const number=v=>String(v).padStart(2,'0')
+const tiles=items.map((item,k)=>{
+  const button=document.createElement('button')
+  button.className='tile';button.title=item.type+' '+item.title+' ('+(k+1)+')'
+  button.setAttribute('aria-label',button.title)
+  const img=new Image()
+  if(item.thumb)img.src=item.thumb
+  img.alt='';img.draggable=false
+  const key=document.createElement('span')
+  key.className='key';key.textContent=k+1
+  const title=document.createElement('span')
+  title.className='name';title.textContent=item.title
+  button.append(img,key,title)
+  button.onclick=()=>select(k)
+  $('tiles').append(button)
+  return button
+})
+async function select(k){
+  index=(k+items.length)%items.length
+  const item=items[index],version=++serial
+  $('position').textContent=number(index+1)
+  $('total').textContent=number(items.length)
+  $('name').textContent=item.title
+  $('kind').textContent=item.type
+  for(const [i,tile] of tiles.entries())tile.setAttribute('aria-pressed',i===index?'true':'false')
+  $('static').hidden=true
+  $('message').textContent=''
+  ready=false
+  if(gpu){
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+    try{
+      const data=await(item.decoded??=unpack(item))
+      if(serial!==version)return
+      view=data
+      gl.bufferData(gl.ARRAY_BUFFER,view.points,gl.STATIC_DRAW)
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,view.triangles,gl.STATIC_DRAW)
+      ready=true;reset()
+      return
+    }catch(err){console.error(err)}
+  }
+  $('static').src=item.thumb;$('static').hidden=false
+  $('message').textContent='Для 3D нужен современный браузер с WebGL 2'
+  document.querySelector('.controls').style.visibility='hidden'
+  document.querySelectorAll('.hint').forEach(el=>el.style.visibility='hidden')
+}
+const touches=new Map()
+const xy=e=>({x:e.clientX,y:e.clientY})
+const pair=()=>{
+  const [a,b]=touches.values()
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
+}
+canvas.onpointerdown=e=>{
+  canvas.setPointerCapture(e.pointerId)
+  touches.set(e.pointerId,xy(e))
+}
+canvas.onpointermove=e=>{
+  if(!touches.has(e.pointerId))return
+  const prev=touches.get(e.pointerId)
+  const multi=touches.size>=2?pair():null
+  touches.set(e.pointerId,xy(e))
+  if(multi){
+    const curr=pair()
+    magnify(curr.d/multi.d,multi.x,multi.y)
+    tx+=curr.x-multi.x;ty+=curr.y-multi.y
+  }else if(e.shiftKey || e.buttons&6){
+    tx+=e.clientX-prev.x;ty+=e.clientY-prev.y
+  }else{
+    yaw+=(e.clientX-prev.x)*.008
+    pitch+=(e.clientY-prev.y)*.008
+  }
+  redraw()
+}
+canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>touches.delete(e.pointerId)
+canvas.oncontextmenu=e=>e.preventDefault()
+canvas.ondblclick=()=>reset()
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault()
+  const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)
+  magnify(Math.exp(-clamp(dy,-300,300)*(e.ctrlKey?.009:.0018)),e.clientX,e.clientY)
+},{passive:false})
+$('prev').onclick=()=>select(index-1)
+$('next').onclick=()=>select(index+1)
+$('minus').onclick=()=>magnify(.8)
+$('plus').onclick=()=>magnify(1.25)
+$('reset').onclick=()=>reset()
+$('side').onclick=()=>reset(true)
+window.addEventListener('resize',resize)
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey)return
+  if(e.key==='ArrowRight')select(index+1)
+  else if(e.key==='ArrowLeft')select(index-1)
+  else if(e.key==='+'||e.key==='=')magnify(1.25)
+  else if(e.key==='-')magnify(.8)
+  else if(e.code==='KeyR'||e.key==='0'||e.key==='Home')reset()
+  else if(e.key>='1'&&e.key<='8')select(Number(e.key)-1)
+  else return
+  e.preventDefault()
+})
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false})
+canvas.addEventListener('webglcontextrestored',()=>{gpu=initialize();resize();select(index)})
+resize()
+select(0)
+</script>
+</body></html>

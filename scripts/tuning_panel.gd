@@ -1,12 +1,14 @@
 class_name AsterTuningPanel
 extends ColorRect
 
-enum Page { ARMORY, BASE, COMMANDER, MAP }
+enum Page { ARMORY, BASE, COMMANDER, MAP, RACK }
+const Catalog = preload("res://scripts/weapon_tuning.gd")
+const Kind = Catalog.Kind
 enum BaseTab { BUILD, ECONOMY, DRONES, FORTIFICATIONS, STOCK }
 enum DroneTab { RELOAD, TECHNICAL, ORBITAL }
 
 const Station = AsterEngineeringTuning.Station
-const ARMORY_TABS := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут", "Автомат", "Экипировка"]
+const ARMORY_TABS := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут", "Оружие", "Экипировка"]
 const BASE_TABS := ["Строительство", "Экономика", "Дроны", "Укрепления", "Склад"]
 const DRONE_TABS := ["Заряжающие", "Технические", "Орбитальный"]
 const ROLES := ["Сначала стрелки и наземные цели", "Приоритет · броня на земле", "ПВО · камикадзе и десант",
@@ -16,16 +18,54 @@ const AMMO_EFFECTS := ["Поджигают жука после пробития"
 	"Задевают соседние воздушные цели", "Увеличивают радиус поражения ракеты", "Увеличивают урон и радиус взрыва"]
 const TURRET_FIELDS := ["Скорострельность", "Дальность обнаружения", "Боезапас", "Стабилизация"]
 const TURRET_UNITS := ["выстр./с", "м", "шт.", "%"]
-const RIFLE_FIELDS := ["Скорострельность", "Урон", "Точность", "Компенсация отдачи", "Бронепробитие", "Ёмкость магазина", "Переносимый боезапас"]
-const RIFLE_UNITS := ["выстр./с", "ед.", "%", "%", "ед.", "патр.", "патр."]
+const RIFLE_FIELDS := ["Скорострельность", "Урон", "Точность", "Компенсация отдачи", "Бронепробитие", "Ёмкость магазина", "Переносимый боезапас", "Дальность стрельбы"]
+const RIFLE_UNITS := ["выстр./с", "ед.", "%", "%", "ед.", "патр.", "патр.", "м"]
+
+# The grid defines the scope, including groups that span more than one tuning
+# resource (equipment) or use only part of one resource (fortifications).
+class UpgradeGroup:
+	var grid: GridContainer
+	var button: Button
+	var available: Array[AsterUpgradeCard] = []
+	var price := 0
+
+	func refresh(game: Node) -> void:
+		var currency: AsterTuning.Currency = game.terminal_currency()
+		var unit := "КО" if currency == AsterTuning.Currency.COMMAND else "БО"
+		var soonest := INF
+		price = 0
+		available.clear()
+		for card: AsterUpgradeCard in grid.get_children():
+			var left := card.tuning.remaining(card.index)
+			if left > 0.0:
+				soonest = minf(soonest, left)
+				continue
+			var cost := card.tuning.upgrade_price(card.index)
+			if cost > 0 and card.tuning.upgrade_currency(card.index) == currency:
+				price += cost
+				available.append(card)
+		var funds: int = game.funds(currency)
+		button.disabled = available.is_empty() or price > funds
+		if available.is_empty():
+			button.text = "Установка · %s" % AsterUI.timer(soonest) if is_finite(soonest) else "Все улучшения установлены"
+			button.tooltip_text = ""
+			return
+		button.text = "Улучшить все · %s %s" % [AsterUI.count(price), unit]
+		button.tooltip_text = "По одному уровню каждой свободной ветки группы. Улучшений в заказе — %d." % available.size()
+		if price > funds:
+			button.tooltip_text += "\nНе хватает %s %s." % [AsterUI.count(price - funds), unit]
 
 var base_tab := BaseTab.BUILD
 var drone_tab := DroneTab.RELOAD
 var armory_tab := 0
+var weapon_tab := 0
+var _weapon_tabs: Array[Button]
 var _game: Node
 var _title: Label
 var _funds: Label
+var _status_row: HBoxContainer
 var _status: Label
+var codex_button: Button
 var _close: Button
 var _armory_tabs: Array[Button]
 var _base_tabs: Array[Button]
@@ -35,6 +75,7 @@ var _page_body: VBoxContainer
 var _grid: GridContainer
 var _fleet_footer: VBoxContainer
 var _cards: Array[AsterUpgradeCard] = []
+var _groups: Array[UpgradeGroup] = []
 var _engineering_panel: AsterEngineeringPanel
 var _fleet_summary: Label
 var _fleet_buy: Button
@@ -61,9 +102,14 @@ func setup(game: Node) -> void:
 	_funds.custom_minimum_size.x = 204
 	_funds.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_armory_tabs = AsterUI.tabs(body, ARMORY_TABS, select_armory)
+	_weapon_tabs = AsterUI.tabs(body, Catalog.NAMES, select_weapon)
 	_base_tabs = AsterUI.tabs(body, BASE_TABS, select_base)
 	_drone_tabs = AsterUI.tabs(body, DRONE_TABS, select_drone)
-	_status = AsterUI.label(body, "", 19, AsterUI.MUTED)
+	_status_row = HBoxContainer.new()
+	body.add_child(_status_row)
+	_status = AsterUI.label(_status_row, "", 19, AsterUI.MUTED)
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_status.custom_minimum_size.y = 31
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_scroll = AsterUI.scroll(body)
@@ -73,6 +119,8 @@ func setup(game: Node) -> void:
 	body.add_child(footer)
 	var hint := AsterUI.label(footer, "Esc · Закрыть терминал", 17, AsterUI.MUTED)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	codex_button = AsterUI.button(footer, "Энциклопедия")
+	codex_button.custom_minimum_size.x = 202
 	_close = AsterUI.button(footer, "Закрыть")
 	_close.custom_minimum_size.x = 151
 	_close.pressed.connect(func() -> void: _game.set_tuning(false))
@@ -82,6 +130,7 @@ func show_menu() -> void:
 	show()
 	var armory: bool = _game.terminal_page == Page.ARMORY
 	_title.text = AsterOutpost.TERMINAL_TITLES[_game.terminal_page]
+	codex_button.visible = armory
 	_armory_tabs[0].get_parent().visible = armory
 	_base_tabs[0].get_parent().visible = not armory
 	if armory:
@@ -95,11 +144,42 @@ func select_armory(tab: int) -> void:
 	armory_tab = tab
 	for index in range(_armory_tabs.size()):
 		_armory_tabs[index].set_pressed_no_signal(index == tab)
+	if tab == 5:
+		select_weapon(_game.player.weapons.primary)
+		return
 	_start_page(false)
 	match tab:
 		0, 1, 2, 3, 4: _add_turret(_game.turret_tunings[tab])
-		5: _add_rifle()
 		6: _add_equipment()
+	refresh()
+
+func select_weapon(id: int) -> void:
+	weapon_tab = id
+	_start_page(false)
+	_weapon_tabs[0].get_parent().show()
+	for index in _weapon_tabs.size():
+		_weapon_tabs[index].set_pressed_no_signal(index == id)
+	if id == Kind.RIFLE:
+		_add_rifle()
+	else:
+		var tuning: AsterTuning = _game.player.weapons.tunings[id]
+		for path: int in Catalog.STATS[id]:
+			if path == Catalog.RADIUS:
+				_add_stat(tuning, path, "Радиус взрыва", "м")
+				continue
+			var title: String = RIFLE_FIELDS[path]
+			var unit: String = RIFLE_UNITS[path]
+			if id == Kind.SHOTGUN and path == Catalog.P.DAMAGE:
+				title = "Урон дробины"
+			if id == Kind.KNIFE:
+				if path == Catalog.P.RATE:
+					title = "Темп ударов"
+					unit = "уд./с"
+				elif path == Catalog.P.RANGE:
+					title = "Дальность удара"
+			if id == Kind.LAUNCHER and path == Catalog.P.RESERVE:
+				unit = "ракет"
+			_add_stat(tuning, path, title, unit, 100.0 if unit == "%" else 1.0, 0.0, "Снижение разброса" if path == Catalog.P.ACCURACY else "")
 	refresh()
 
 func select_base(tab: int) -> void:
@@ -123,8 +203,7 @@ func select_base(tab: int) -> void:
 					_economy_value.bind(path), null, "%")
 		BaseTab.FORTIFICATIONS:
 			for kind in AsterFortificationTuning.Kind.values():
-				AsterUI.label(_page_body, AsterFortificationTuning.GROUPS[kind], 23, AsterUI.INK, &"UIHeading")
-				_new_grid()
+				_new_grid(AsterFortificationTuning.GROUPS[kind])
 				for field in AsterFortificationTuning.Path.values():
 					var health: bool = field == AsterFortificationTuning.Path.HP
 					var shared_health: bool = kind == AsterFortificationTuning.Kind.TURRET and health
@@ -154,7 +233,14 @@ func select_drone(tab: int) -> void:
 	refresh()
 
 func _start_page(drones: bool) -> void:
+	_weapon_tabs[0].get_parent().hide()
 	_drone_tabs[0].get_parent().visible = drones
+	_status_row.visible = not drones or drone_tab == DroneTab.ORBITAL
+	for group in _groups:
+		if group.button.get_parent() == _status_row:
+			_status_row.remove_child(group.button)
+			group.button.queue_free()
+	_groups.clear()
 	if is_instance_valid(_page_body):
 		_scroll.remove_child(_page_body)
 		_page_body.queue_free()
@@ -169,13 +255,39 @@ func _start_page(drones: bool) -> void:
 	_page_body = AsterUI.column(_scroll, 10)
 	_scroll.set_deferred(&"scroll_vertical", 0)
 
-func _new_grid() -> void:
+func _new_grid(title := "") -> void:
+	var heading := _status_row
+	if not title.is_empty():
+		heading = HBoxContainer.new()
+		_page_body.add_child(heading)
+		var label := AsterUI.label(heading, title, 23, AsterUI.INK, &"UIHeading")
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_grid = GridContainer.new()
 	_grid.columns = 2
 	_grid.add_theme_constant_override(&"h_separation", 12)
 	_grid.add_theme_constant_override(&"v_separation", 12)
 	_page_body.add_child(_grid)
 	_grid.sort_children.connect(_match_card_sizes.bind(_grid), CONNECT_DEFERRED)
+	var group := UpgradeGroup.new()
+	group.grid = _grid
+	group.button = AsterUI.button(heading, "", 31)
+	group.button.add_theme_font_size_override(&"font_size", 19)
+	group.button.custom_minimum_size.x = 308
+	group.button.pressed.connect(_purchase_group.bind(group))
+	_groups.append(group)
+
+func _purchase_group(group: UpgradeGroup) -> void:
+	if not is_visible_in_tree() or not _groups.has(group) or group.button.disabled:
+		return
+	# A timer may have finished, or another system spent funds since the last
+	# refresh. Never charge for a newly available rank at an unadvertised price.
+	var shown_price := group.price
+	group.refresh(_game)
+	if not group.button.disabled and shown_price == group.price:
+		for card in group.available:
+			_game.purchase_tuning(card.tuning, card.index)
+	refresh()
 
 func _match_card_sizes(grid: GridContainer) -> void:
 	if not is_instance_valid(grid) or not grid.is_inside_tree():
@@ -204,6 +316,7 @@ func _add(target: AsterTuning, path: int, title: String, description := "", valu
 	parent.add_child(card)
 	var heading := title if unit.is_empty() else "%s (%s)" % [title, unit]
 	card.setup(_game, target, path, heading, description, values, parameter_title)
+	card.button.pressed.connect(refresh)
 	_cards.append(card)
 	return card
 
@@ -271,6 +384,7 @@ func _add_fleet(reloading: bool) -> void:
 		else:
 			_game.purchase_engineer()
 		refresh())
+	_new_grid("Заряжающие дроны" if reloading else "Технические дроны")
 	if reloading:
 		var tuning: AsterDroneTuning = _game.drone_tuning
 		_add(tuning, AsterDroneTuning.Path.PAYLOAD, "Грузоподъёмность", "", _payload.bind(tuning), null, "шт.", "Калибр")
@@ -282,8 +396,7 @@ func _add_fleet(reloading: bool) -> void:
 		for path in range(_game.engineering.robot_tuning.path_count()):
 			_add_stat(_game.engineering.robot_tuning, path, ["Скорость полёта", "Скорость ремонта", "Прочность", "Броня"][path],
 				["м/с", "HP/с", "HP", "ед."][path])
-	AsterUI.label(_page_body, "Станция обслуживания", 23, AsterUI.INK, &"UIHeading")
-	_new_grid()
+	_new_grid("Станция обслуживания")
 	var station: AsterEngineeringTuning = _game.ammo_fleet.station_tuning if reloading else _game.engineering.station_tuning
 	_add_stat(station, Station.HEAL, "Восстановление на станции", "HP/с")
 	_add_stat(station, Station.PRODUCTION, "Время производства", "с")
@@ -325,8 +438,15 @@ func refresh() -> void:
 				levels += Vector2i(tuning.upgrade_level(path), tuning.level_cap(path))
 			_status.text = "%s  ·  Модернизация семейства %d/%d  ·  Действует на все установки, включая будущие" % [ROLES[armory_tab], levels.x, levels.y]
 		elif armory_tab == 5:
-			_status.text = "Автомат «Астер»   ·   Магазин %d/%d   ·   Резерв %d/%d" % [
-				_game.player.magazine, _game.player.magazine_capacity(), _game.player.reserve, _game.player.reserve_capacity()]
+			var player: AsterPlayer = _game.player
+			_status.text = "%s %s" % [Catalog.TITLES[weapon_tab], Catalog.NAMES[weapon_tab]]
+			if weapon_tab == player.weapons.primary:
+				_status.text += "   ·   Магазин %d/%d   ·   Резерв %d/%d" % [
+					player.magazine, player.magazine_capacity(), player.reserve, player.reserve_capacity()]
+			elif weapon_tab < Kind.KNIFE:
+				_status.text += "   ·   Смена оружия на складе"
+			elif weapon_tab >= Kind.FRAG:
+				_status.text += "   ·   В подсумке %d/%d" % [player.weapons.grenades[weapon_tab - Kind.FRAG], Catalog.GRENADE_LIMIT]
 		else:
 			_status.text = "Оператор и ремкомплект"
 	else:
@@ -339,6 +459,8 @@ func refresh() -> void:
 		_refresh_fleet()
 	for card in _cards:
 		card.refresh()
+	for group in _groups:
+		group.refresh(_game)
 
 func _refresh_fleet() -> void:
 	var reloading := drone_tab == DroneTab.RELOAD

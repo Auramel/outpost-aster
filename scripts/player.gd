@@ -23,6 +23,9 @@ const TOOL_TIP_MARGIN := Vector3.FORWARD * .065
 const AIM_TRANSITION := 0.16
 const WALK_PHASE_PER_METRE := 1.25
 const BINOCULAR_SLOT := 5
+const KNIFE_SLOT := 6
+const Catalog = preload("res://scripts/weapon_tuning.gd")
+const Kind = Catalog.Kind
 const BINOCULAR_ZOOMS := [1, 2, 4, 8, 16]
 const BINOCULAR_POSITION := Vector3(0, -.177, -.326)
 const STAND_HEIGHT := 1.69
@@ -55,11 +58,14 @@ var hit_armored := false
 var input_enabled := true
 var interaction: AsterInteraction
 var rifle_tuning := AsterRifleTuning.new()
+var weapons := preload("res://scripts/operator_weapons.gd").new()
+var weapon_view := preload("res://scripts/weapon_view.gd").new()
 var operator_tuning := AsterPlayerTuning.new()
 var repair_tuning := AsterRepairTuning.new()
 var _game: Node
 var _balance: AsterBalance
 var _body_collision := CollisionShape3D.new()
+var _rider := AsterOperatorSurface.Rider.new()
 var _stand_shape := CapsuleShape3D.new()
 var _crouch_shape := CapsuleShape3D.new()
 var _head_clearance := CapsuleShape3D.new()
@@ -110,6 +116,8 @@ func setup(game: Node, spawn: Vector3) -> void:
 	_weapon_sweep.collision_mask = WEAPON_COVER
 	_weapon_sweep.margin = .012
 	floor_snap_length = 0.45
+	# Ride moving platforms without inheriting a departing cargo drone's launch speed.
+	platform_on_leave = PLATFORM_ON_LEAVE_DO_NOTHING
 	_stand_shape.radius = BODY_RADIUS
 	_stand_shape.height = STAND_HEIGHT
 	_crouch_shape.radius = BODY_RADIUS
@@ -161,11 +169,15 @@ func _build_tools() -> void:
 	_rifle_magazine.position = MAGAZINE_SEAT
 	_rifle_visual.add_child(_rifle_magazine)
 	rifle_tuning.setup(_balance)
+	weapons.setup(self, _game)
+	_weapon_slot.add_child(weapon_view)
+	weapon_view.hide()
 	_carbine.attach(_rifle_visual, _rifle_magazine, _bolt, rifle_tuning)
 	_support_hand = AsterModels.attach(_rifle_visual, &"carbine_support", SUPPORT_GRIP, Vector3.ONE, false)
 	_support_hand.layers = AsterModels.VIEWMODEL_LAYER
 	AsterModels.attach(_rifle_visual, &"carbine_grip", FIRING_GRIP, Vector3.ONE, false).layers = AsterModels.VIEWMODEL_LAYER
 	AsterModels.attach(_repair_tool, &"repair", Vector3.ZERO, Vector3.ONE, false).layers = AsterModels.VIEWMODEL_LAYER
+	AsterModels.attach(_repair_tool, &"carbine_grip", FIRING_GRIP, Vector3.ONE, false).layers = AsterModels.VIEWMODEL_LAYER
 	operator_tuning.setup(_balance, _support_hand, _repair_tool)
 	operator_tuning.upgraded.connect(_operator_upgraded)
 	repair_tuning.setup(_balance, _repair_tool)
@@ -196,6 +208,8 @@ func look(relative: Vector2) -> void:
 	var scale := sensitivity * lerpf(1.0, _balance.aim_sensitivity_factor, aim_amount)
 	if tool == BINOCULAR_SLOT:
 		scale /= binocular_magnification()
+	elif tool == 1 and weapons.primary == Kind.SNIPER:
+		scale *= lerpf(1.0, Catalog.SCOPE_FOV / _balance.aim_fov, aim_amount)
 	rotate_y(-relative.x * scale)
 	eye.rotation.x = clampf(eye.rotation.x - relative.y * scale, -1.51, 1.51)
 
@@ -204,7 +218,7 @@ func move_speed() -> float:
 	return _balance.player_speed * stance_factor * lerpf(1.0, _balance.aim_speed_factor, aim_amount)
 
 func magazine_capacity() -> int:
-	return roundi(rifle_tuning.stat(RiflePath.MAGAZINE))
+	return roundi(weapons.active().stat(RiflePath.MAGAZINE))
 
 func _operator_upgraded(path: int, _level: int) -> void:
 	if path != OperatorPath.HEALTH:
@@ -220,7 +234,7 @@ func _visual_heat() -> float:
 
 func set_fire_fx_visible(active: bool) -> void:
 	_fire_fx_visible = active
-	_carbine.update_heat(_visual_heat(), active and tool == 1 and alive)
+	_carbine.update_heat(_visual_heat(), active and _rifle.visible and alive)
 	_gun_flash.visible = active and _firing_visual > 0.0
 	_flash_light.visible = _gun_flash.visible
 
@@ -230,15 +244,17 @@ func _muzzle_visible() -> bool:
 func _physics_process(delta: float) -> void:
 	if _barrel.heat > 0.0:
 		var tail := _barrel.tick(delta)
-		var allowed: bool = alive and input_enabled and not _game.lost and tool == 1 and _fire_fx_visible
+		var allowed: bool = alive and input_enabled and not _game.lost and _rifle.visible and _fire_fx_visible
 		_carbine.update_heat(_visual_heat(), allowed)
 		if tail and allowed and reload_left <= 0.0 and _muzzle_visible():
 			_game.effects.rifle_gas(_barrel, _gun_flash.global_position, -_rifle_visual.global_basis.z, aim_amount > .5, true)
 	if not alive or not input_enabled or _game.lost:
+		_rider.reset()
 		movement_audio.reset()
 		return
 	var using_terminal: bool = _game.tuning_open
 	var continuous_motion := not using_terminal and movement_audio.continuous_from(global_position)
+	_rider.carry(self)
 	var buttons := _combat_mouse_buttons()
 	var firing := (buttons & MOUSE_BUTTON_MASK_LEFT) != 0
 	var aiming := (buttons & MOUSE_BUTTON_MASK_RIGHT) != 0
@@ -264,6 +280,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 18.0 * delta
 	var fall_speed := maxf(-velocity.y, 0.0)
 	move_and_slide()
+	_rider.track(self)
 	if not using_terminal:
 		var phase_travel := AsterArt.horizontal(get_position_delta() - platform_motion).length() * WALK_PHASE_PER_METRE
 		var gait := &"sneak" if crouching else &"run" if sprinting else &"walk"
@@ -288,10 +305,12 @@ func _physics_process(delta: float) -> void:
 	eye.h_offset = _jolt * cos(_jolt_phase * 1.53) * 0.63
 	eye.v_offset = _jolt * sin(_jolt_phase)
 	_walk_phase += delta * AsterArt.horizontal(velocity).length() * WALK_PHASE_PER_METRE
-	reserve = AsterRedCanyonDepot.refill(global_position, _game as Node3D, _game.warehouse, reserve, reserve_capacity())
+	reserve = AsterRedCanyonDepot.refill(global_position, _game as Node3D, _game.warehouse, reserve, reserve_capacity(), weapons.ammo_kind())
 	if reload_left > 0.0:
 		_advance_reload(delta)
 	_update_bolt()
+	if weapons.throw_left > 0.0:
+		weapons.advance_throw(delta)
 	if using_terminal:
 		return
 	if Input.is_action_just_pressed(&"thermal"):
@@ -307,6 +326,12 @@ func _physics_process(delta: float) -> void:
 		set_tool(1)
 	if Input.is_action_just_pressed(&"repair"):
 		set_tool(2)
+	if Input.is_action_just_pressed(&"frag"):
+		set_tool(3)
+	if Input.is_action_just_pressed(&"pulse"):
+		set_tool(4)
+	if Input.is_action_just_pressed(&"knife"):
+		set_tool(KNIFE_SLOT)
 	if Input.is_action_just_pressed(&"binoculars"):
 		set_tool(BINOCULAR_SLOT if tool != BINOCULAR_SLOT else 1)
 	interaction.tick(delta)
@@ -323,6 +348,10 @@ func _physics_process(delta: float) -> void:
 			fire_rifle()
 		elif tool == 2:
 			repair_target(delta)
+		elif tool == KNIFE_SLOT and _shot_timer <= 0.0:
+			weapons.strike()
+		elif tool == 3 or tool == 4:
+			weapons.begin_throw()
 		elif tool == BINOCULAR_SLOT:
 			_binocular_step = (_binocular_step + 1) % BINOCULAR_ZOOMS.size()
 			_update_binocular_fov()
@@ -367,7 +396,7 @@ func _can_stand() -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 func has_window() -> bool:
-	return tool == 1 and rifle_tuning.upgrade_level(RiflePath.ACCURACY) >= AsterCarbineModel.WINDOW_RANK
+	return tool == 1 and weapons.primary == Kind.RIFLE and rifle_tuning.upgrade_level(RiflePath.ACCURACY) >= AsterCarbineModel.WINDOW_RANK
 
 func window_mark_alpha() -> float:
 	if aim_amount <= .92 or not has_window() or reload_left > 0.0 or _weapon_retract > 0.0:
@@ -379,6 +408,9 @@ func window_mark_alpha() -> float:
 
 func window_lower_edge() -> float:
 	return _carbine.lower_edge(eye, rifle_tuning.upgrade_level(RiflePath.RATE) >= 4)
+
+func scoped() -> bool:
+	return tool == 1 and weapons.primary == Kind.SNIPER and smoothstep(0.0, 1.0, aim_amount) > .85
 
 func _update_aim(delta: float, aiming: bool) -> void:
 	if tool == BINOCULAR_SLOT:
@@ -392,30 +424,36 @@ func _update_aim(delta: float, aiming: bool) -> void:
 	var blend := smoothstep(0.0, 1.0, aim_amount)
 	var sway := lerpf(1.0, 0.07, blend)
 	var hip_position := HIP_POSITION if tool == 1 else REPAIR_POSITION
-	var pose := hip_position.lerp(AIM_POSITION, blend)
+	var custom := weapons.item(tool) > Kind.RIFLE
+	var pose := weapon_view.hip.lerp(weapon_view.ads, blend) if custom else hip_position.lerp(AIM_POSITION, blend)
 	pose.y += (sin(_walk_phase) * 0.021 + _recoil * 0.22) * sway - _sprint_blend * 0.117
 	pose.z += _recoil * lerpf(1.0, 0.52, blend)
 	var progress := 1.0 - clampf(reload_left / _reload_duration, 0.0, 1.0)
-	var inspection := _pose_reload(progress)
+	var inspection := _pose_reload(progress) if not custom else _reload_tilt(progress)
 	pose += inspection * Vector3(-0.032, 0.057, -0.19)
 	var rotation := inspection * Vector3(0.12, 0.36, 0.52) + Vector3(_recoil * 0.41, 0, _recoil * 0.12)
 	_place_tool(pose, rotation, delta)
+	if custom:
+		weapon_view.visible = not scoped()
+		weapon_view.animate(delta, blend, progress)
 	# Offset only the presentation rig. The camera and gameplay coordinates stay put.
 	var lift := CARBINE_SIGHT_LIFT
 	var rank := rifle_tuning.upgrade_level(RiflePath.ACCURACY)
-	match rank:
-		2: lift = .036
-		3: lift = .050
-		4, 5: lift = .040
-	if rank >= AsterCarbineModel.WINDOW_RANK:
+	if rank == 2:
+		lift = .036
+	elif rank >= AsterCarbineModel.WINDOW_RANK:
+		lift = _carbine.optic_lift(SIGHT_HEIGHT)
 		lift -= .12 * smoothstep(.08, .45, _weapon_retract)
 	_rifle_visual.position.y = lift * blend if tool == 1 else 0.0
-	var fov := lerpf(_balance.hip_fov + _sprint_blend * 5.0, _balance.aim_fov, blend)
+	var aimed_fov := Catalog.SCOPE_FOV if weapons.primary == Kind.SNIPER else _balance.aim_fov
+	var fov := lerpf(_balance.hip_fov + _sprint_blend * 5.0, aimed_fov, blend)
 	if eye.fov != fov:
 		eye.fov = fov
 
 func _place_tool(pose: Vector3, rotation: Vector3, delta: float) -> void:
 	var tip := (MUZZLE if tool == 1 else REPAIR_TIP) + TOOL_TIP_MARGIN
+	if weapons.item(tool) > Kind.RIFLE:
+		tip = weapon_view.tip + TOOL_TIP_MARGIN
 	var nominal_tip := pose + Basis.from_euler(rotation) * tip
 	var overlap := 1.0 - _tool_clear_fraction(nominal_tip)
 	# Tuck the weapon immediately on contact and ease it back when there is room.
@@ -436,8 +474,11 @@ func _tool_clear_fraction(local_tip: Vector3) -> float:
 	var fractions := get_world_3d().direct_space_state.cast_motion(_weapon_sweep)
 	return fractions[0] if not fractions.is_empty() else 1.0
 
+func _reload_tilt(progress: float) -> float:
+	return smoothstep(0.0, 0.21, progress) * (1.0 - smoothstep(0.73, 1.0, progress))
+
 func _pose_reload(progress: float) -> float:
-	var tilt := smoothstep(0.0, 0.21, progress) * (1.0 - smoothstep(0.73, 1.0, progress))
+	var tilt := _reload_tilt(progress)
 	var grip := smoothstep(0.08, 0.26, progress) * (1.0 - smoothstep(0.78, 0.99, progress))
 	var draw := smoothstep(0.24, 0.49, progress) * (1.0 - smoothstep(0.56, 0.83, progress))
 	var offset := draw * Vector3(-0.073, -0.243 - rifle_tuning.magazine_draw_extension(), 0.025)
@@ -476,6 +517,9 @@ func clear_aim() -> void:
 	_weapon_retract = 0.0
 	eye.fov = _balance.hip_fov
 	_weapon_slot.position = HIP_POSITION if tool == 1 else REPAIR_POSITION
+	if weapons.item(tool) > Kind.RIFLE:
+		_weapon_slot.position = weapon_view.hip
+		weapon_view.show()
 	if tool == BINOCULAR_SLOT:
 		_weapon_slot.position = BINOCULAR_POSITION
 		_update_binocular_fov()
@@ -507,11 +551,16 @@ func _update_binocular_fov() -> void:
 		return
 	eye.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_balance.hip_fov * 0.5)) / binocular_magnification()))
 
-func set_tool(slot: int) -> void:
-	if slot != tool:
+func set_tool(slot: int, exchange := false) -> void:
+	if weapons.throw_left > 0.0 or slot < 1 or slot > KNIFE_SLOT:
+		return
+	if slot in [3, 4] and weapons.grenades[slot - 3] <= 0:
+		_game.notify("%s · Купите гранату у стойки на складе" % Catalog.NAMES[weapons.item(slot)])
+		return
+	if slot != tool or exchange:
 		reload_left = 0.0
 		weapon_audio.cancel_reload()
-		if tool == BINOCULAR_SLOT or slot == BINOCULAR_SLOT:
+		if tool >= 3 or slot >= 3 or exchange:
 			suppress_held_fire()
 		if slot == BINOCULAR_SLOT:
 			if _binoculars == null:
@@ -520,20 +569,21 @@ func set_tool(slot: int) -> void:
 		elif _binoculars != null:
 			_binoculars.hide()
 		tool = slot
+		weapon_view.equip(weapons.view_item(slot))
 		_firing_visual = 0.0
 		set_fire_fx_visible(_fire_fx_visible)
 		clear_aim()
-	_rifle.visible = slot == 1
+	_rifle.visible = slot == 1 and weapons.primary == Kind.RIFLE
 	_repair_tool.visible = slot == 2
 
 func reserve_capacity() -> int:
-	return roundi(rifle_tuning.stat(RiflePath.RESERVE))
+	return roundi(weapons.active().stat(RiflePath.RESERVE))
 
 func reload_rifle() -> void:
 	var capacity := magazine_capacity()
 	if reload_left <= 0.0 and magazine < capacity and reserve > 0:
 		_reload_capacity = capacity
-		_reload_duration = _balance.rifle_reload
+		_reload_duration = _balance.rifle_reload if weapons.primary == Kind.RIFLE else Catalog.RELOAD[weapons.primary]
 		reload_left = _reload_duration
 		weapon_audio.release_trigger()
 
@@ -556,6 +606,9 @@ func fire_rifle() -> void:
 			weapon_audio.empty()
 		return
 	magazine -= 1
+	if weapons.primary != Kind.RIFLE:
+		weapons.fire()
+		return
 	_barrel.fired()
 	_carbine.update_heat(_visual_heat(), _fire_fx_visible)
 	weapon_audio.shot()
@@ -585,7 +638,8 @@ func fire_rifle() -> void:
 	var spread := lerpf(0.0085, 0.0031, aim_amount) * (1.0 - rifle_tuning.stat(AsterRifleTuning.Path.ACCURACY))
 	var disk := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * spread
 	var view_direction := (-eye.global_basis.z + eye.global_basis.x * disk.x + eye.global_basis.y * disk.y).normalized()
-	var end := from + view_direction * _balance.rifle_range
+	var reach := rifle_tuning.stat(RiflePath.RANGE)
+	var end := from + view_direction * reach
 	var hit := AsterBallistics.trace(get_world_3d(), from, end, WEAPON_COVER | AsterArt.ENEMY)
 	if not hit.is_empty():
 		end = hit.position
@@ -594,7 +648,7 @@ func fire_rifle() -> void:
 		origin = from
 		direction = view_direction
 	var port := _rifle_visual.to_global(EJECTION_PORT)
-	_game.fire_round(origin, direction, _balance.rifle_range, rifle_tuning.stat(AsterRifleTuning.Path.DAMAGE), false, port, _rifle.global_basis.x, AsterTurretTuning.Type.THRESHER, self)
+	_game.fire_round(origin, direction, reach, rifle_tuning.stat(RiflePath.DAMAGE), false, port, _rifle.global_basis.x, AsterTurretTuning.Type.THRESHER, self)
 	var kick_scale := 1.0 - rifle_tuning.stat(AsterRifleTuning.Path.RECOIL)
 	_recoil = minf(_recoil + 0.068 * kick_scale, 0.14 * kick_scale)
 	_set_view_kick(minf(_view_kick + lerpf(0.022, 0.015, aim_amount) * kick_scale, 0.046 * kick_scale))
@@ -629,7 +683,7 @@ func reticle_gap() -> float:
 		return 9.0
 	var motion := clampf(AsterArt.horizontal(velocity).length() / move_speed(), 0.0, 1.0)
 	var settled := 10.5 if crouching else 13.0
-	settled *= 1.0 - 0.34 * rifle_tuning.stat(RiflePath.ACCURACY)
+	settled *= 1.0 - 0.34 * weapons.active().stat(RiflePath.ACCURACY)
 	return settled + 7.0 * motion + 5.0 * _sprint_blend + 75.0 * _recoil
 
 func damage(amount: float, penetration := 0.0) -> void:
@@ -641,6 +695,7 @@ func damage(amount: float, penetration := 0.0) -> void:
 	damage_flash = maxf(damage_flash, lerpf(0.64, 1.0, clampf(received / 30.0, 0.0, 1.0)))
 	if hp <= 0.0:
 		alive = false
+		weapons.throw_left = 0.0
 		movement_audio.reset()
 		weapon_audio.stop_all()
 		clear_aim()
@@ -654,6 +709,7 @@ func damage(amount: float, penetration := 0.0) -> void:
 		_game.player_died()
 
 func respawn(spawn: Vector3, initial := false) -> void:
+	_rider.reset()
 	movement_audio.reset()
 	weapon_audio.stop_all()
 	_set_stance(false)
@@ -669,8 +725,8 @@ func respawn(spawn: Vector3, initial := false) -> void:
 		magazine = magazine_capacity()
 		reserve = reserve_capacity()
 	else:
-		magazine = _game.warehouse.take(AsterSupply.Ammo.RIFLE, magazine_capacity())
-		reserve = _game.warehouse.take(AsterSupply.Ammo.RIFLE, reserve_capacity())
+		magazine = _game.warehouse.take(weapons.ammo_kind(), magazine_capacity())
+		reserve = _game.warehouse.take(weapons.ammo_kind(), reserve_capacity())
 	alive = true
 	reload_left = 0.0
 	_shot_timer = 0.0

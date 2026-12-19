@@ -7,6 +7,7 @@ const MAX_GROUND_CAP := 140
 const MAX_HORDE_CAP := 500
 const MARCH_SLOW := 1.80
 const MARCH_FAST := 2.06
+const MARCH_COMBAT_RADIUS := 65.0
 
 @export_group("Игрок")
 @export var player_hp: float = 100.0
@@ -19,7 +20,7 @@ const MARCH_FAST := 2.06
 @export var rifle_reserve_gain: int = 500
 @export var rifle_damage: float = 24.0
 @export var rifle_rate: float = 9.0
-@export var rifle_range: float = 65.0
+@export var rifle_range: float = 90.0
 @export var rifle_reload: float = 1.25
 @export_range(40.0, 105.0, 1.0) var hip_fov: float = 79.0
 @export_range(30.0, 79.0, 1.0) var aim_fov: float = 55.0
@@ -56,7 +57,8 @@ const MARCH_FAST := 2.06
 @export var tuning_effects: Array[float] = [0.10, 0.25, 0.45, 0.70, 1.0]
 @export var tuning_times: Array[float] = [2.0, 3.0, 5.0, 7.0, 10.0]
 @export var turret_price_factors: Array[float] = [1.0, 1.5, 1.5, 2.0, 3.0]
-@export var rifle_price_factors: Array[float] = [1.0, 1.15, 0.9, 0.95, 1.15, 1.0, 1.0]
+@export var rifle_price_factors: Array[float] = [1.0, 1.15, 0.9, 0.95, 1.15, 1.0, 1.0, 1.0]
+@export var rifle_range_gain: float = 60.0
 @export var rifle_rate_gain: float = 5.0
 @export var rifle_damage_gain: float = 22.0
 @export var rifle_accuracy_gain: float = 0.70
@@ -263,14 +265,17 @@ const MARCH_FAST := 2.06
 @export_range(0.0, 1.0) var claw_damage_factor := 0.48
 
 @export_group("Logistics")
-## T-1, T-2, T-3, T-4, T-5, rifle.
-@export var supply_capacity := PackedInt32Array([100000, 5000, 100000, 1000, 360, 10000])
+## AsterSupply.Ammo order: T-1–T-5, rifle, sniper, launcher, LMG, shotgun.
+## Each personal caliber starts with twenty standard reserves in the depot.
+@export var supply_capacity := PackedInt32Array([100000, 5000, 100000, 1000, 360, 10000, 720, 160, 6000, 960])
 ## Milli-command-points per round. The price of an order rounds up once.
-@export var ammo_unit_milli := PackedInt32Array([15, 140, 19, 950, 4000, 45])
+@export var ammo_unit_milli := PackedInt32Array([15, 140, 19, 950, 4000, 45, 600, 3000, 70, 450])
 @export var ammo_lots: Array[Vector4i] = [
 	Vector4i(1000, 5000, 10000, 50000), Vector4i(50, 250, 500, 2500),
 	Vector4i(1000, 5000, 10000, 50000), Vector4i(10, 50, 100, 500),
 	Vector4i(36, 72, 144, 360), Vector4i(100, 500, 1000, 5000),
+	Vector4i(6, 30, 60, 300), Vector4i(4, 8, 16, 80),
+	Vector4i(100, 500, 1000, 5000), Vector4i(8, 40, 80, 400),
 ]
 @export_range(0.0, 1.0) var low_supply_fraction := 0.10
 @export var supply_tuning_prices := PackedInt32Array([100, 250, 500, 1000, 2000])
@@ -283,8 +288,8 @@ const MARCH_FAST := 2.06
 @export var orbital_return_time := 4.25
 @export var orbital_load_units := 500
 @export var orbital_load_gain := 500
-## Rounds per unit of cargo for T-1 through rifle.
-@export var orbital_rounds_per_unit := PackedInt32Array([100, 5, 100, 1, 1, 10])
+## Rounds per unit of orbital cargo in AsterSupply.Ammo order.
+@export var orbital_rounds_per_unit := PackedInt32Array([100, 5, 100, 1, 1, 10, 1, 1, 10, 1])
 @export var drone_loading_time := 0.65
 @export var drone_loading_min := 0.22
 @export var auto_supply_price := 2000

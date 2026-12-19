@@ -2,6 +2,7 @@ class_name AsterAssault
 extends Node
 
 signal bug_defeated(position: Vector3, kind: AsterBug.Kind, source: Node3D)
+signal intrusion_changed(active: bool)
 
 const MEETING_Z := 60.0
 const MIN_SPAWN_DISTANCE := 13.0
@@ -9,6 +10,9 @@ const SPACING := 1.68
 const TANK_SPACING := 3.0
 const AIR_SPACING := 2.6
 const PLAYER_DIVE_LIMIT := 3
+# The rear gallery ends at Z -24.33 and the east flight deck at X 36.62.
+const BASE_REAR_Z := -24.5
+const BASE_EAST_X := 36.7
 const CELL_SIZE := 2.0
 const NEIGHBORS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(-1, 1),
@@ -46,6 +50,7 @@ var _cells: Dictionary[Vector2i, Array] = {}
 var _neighborhoods: Dictionary[Vector2i, Array] = {}
 var _airborne: Array[AsterFlyingBug] = []
 var _grid_has_tank := false
+var _intrusion := false
 var _cluster_frame := -1
 var _cluster_radius_squared := 0.0
 var _ground_clusters: Dictionary[AsterBug, int] = {}
@@ -608,14 +613,34 @@ func ground_clusters(candidates: Array, radius_squared: float) -> Dictionary[Ast
 		_ground_clusters = result
 	return result
 
+static func _in_base(bug: AsterBug, at: Vector3) -> bool:
+	if bug.hp <= 0.0 or bug.state == &"carried" or bug.state == &"transport_fall":
+		return false
+	if at.z < BASE_REAR_Z or at.x < -AsterTerrain.FRONT_HALF_WIDTH or at.x > BASE_EAST_X:
+		return false
+	# The curved side sections are ahead of the centre gate. A ground bug
+	# chasing the operator back out can still have the old "inside" state.
+	if not AsterCanyonFortress.behind_inner_wall(at):
+		return false
+	# Enemies pursuing the player and passengers landing in the yard need not
+	# have switched to the bunker route. Ignore high overflights and the airlock.
+	if bug.is_airborne():
+		return at.y < AsterCommandLift.FLOOR_Y or bug.state == &"dive"
+	var deck := 10.184 * AsterRedCanyon.SOURCE_SCALE if at.x > 4.68 else AsterTerrain.BUNKER_GATE.y
+	return bug.state == &"inside" or bug.state == &"ramp" or at.y >= deck - 0.5 \
+		or (absf(at.x) <= 1.4 and at.z < AsterTerrain.FRONT_Z - 0.5)
+
 func _rebuild_grid() -> void:
 	_cells.clear()
 	_neighborhoods.clear()
 	_airborne.clear()
 	_grid_has_tank = false
 	var flight_positions := PackedVector3Array()
+	var intruder := false
 	for bug in enemies:
 		var at := bug.global_position
+		if not intruder and at.z < AsterTerrain.FLANK_PASS_Z:
+			intruder = _in_base(bug, at)
 		if not _grid_has_tank and bug.is_tank():
 			_grid_has_tank = true
 		if bug is AsterFlyingBug and bug.state != &"launch":
@@ -626,6 +651,9 @@ func _rebuild_grid() -> void:
 		if not _cells.has(cell):
 			_cells[cell] = []
 		_cells[cell].append(bug)
+	if intruder != _intrusion:
+		_intrusion = intruder
+		intrusion_changed.emit(intruder)
 	for index in range(_airborne.size()):
 		var first := _airborne[index]
 		var at := flight_positions[index]

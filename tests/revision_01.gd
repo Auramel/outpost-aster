@@ -54,8 +54,8 @@ func _settings() -> void:
 	game.set_paused(true)
 	hud._options.pressed.emit()
 	var settings := hud._settings
-	_check(hud._pause_card.get_child(0).find_children("*", "Button", true, false).size() == 4,
-		"pause has exactly four action buttons")
+	_check(hud._pause_card.get_child(0).find_children("*", "Button", true, false).size() == 5 and hud._codex_button.text == "Энциклопедия",
+		"pause includes the encyclopedia alongside the four session actions")
 	_check(settings.is_visible_in_tree() and settings._pages[0].visible and settings._tabs[0].button_pressed, "pause opens shared graphics tab")
 	await process_frame
 	var bounds := settings.get_global_rect()

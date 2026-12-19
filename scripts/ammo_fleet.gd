@@ -17,6 +17,7 @@ func setup(game: Node) -> void:
 	station_tuning = AsterEngineeringTuning.new(game.balance, true, true)
 	_assembly = AsterModels.attach(self, &"drone", AsterTerrain.DRONE_STRIP + Vector3(0, .13, -2.45), Vector3.ONE, false)
 	_assembly.hide()
+	AsterOperatorSurface.equipment(_assembly)
 	for index in range(game.balance.drone_initial_count):
 		add_drone()
 

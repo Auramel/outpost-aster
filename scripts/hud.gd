@@ -8,6 +8,8 @@ const FRAME := AsterUI.FRAME
 const ACTIVE := AsterUI.INK
 const AMBER := AsterUI.WARNING
 const DANGER := AsterUI.DANGER
+const Catalog = preload("res://scripts/weapon_tuning.gd")
+const Kind = Catalog.Kind
 const TOOLS := {
 	1: preload("res://assets/ui/icons/rifle.png"),
 	2: preload("res://assets/ui/icons/repair.png"),
@@ -16,6 +18,7 @@ const TOOLS := {
 const NOTICE_TIME := 3.8
 const NOTICE_FADE := 0.45
 const KILL_FEED_LIMIT := 5
+const WOUND_THRESHOLD := 0.40
 const BUG_NAMES := ["Обычный жук", "Летун", "Танк", "Катапульта", "Камикадзе",
 	"Транспортировщик", "Таран", "Стреляющий жук", "Сверхтанк"]
 
@@ -31,6 +34,8 @@ class KillRow extends Label:
 
 var game: Node
 var _damage_vignette: TextureRect
+var _wound_phase := 0.0
+var _wound_strength := 0.0
 var _thermal_view := ColorRect.new()
 var _thermal_target := ShaderMaterial.new()
 var _binocular_mask: ColorRect
@@ -39,6 +44,8 @@ var _score: Label
 var _command_score: Label
 var _tuning: AsterTuningPanel
 var _command_panel: AsterCommandPanel
+var _rack := preload("res://scripts/rack_panel.gd").new()
+var _pouches: Label
 var _health: Label
 var _health_bar: ProgressBar
 var _health_fill: StyleBoxFlat
@@ -67,6 +74,8 @@ var _context: Label
 var _overlay: ColorRect
 var _menu_title: Label
 var _menu_detail: Label
+var _codex: Control
+var _codex_button: Button
 var _pause_card: PanelContainer
 var _settings: AsterSettingsPanel
 var _confirm: ConfirmationDialog
@@ -100,6 +109,7 @@ func _ready() -> void:
 	add_child(_binocular_mask)
 	_binocular_mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_binocular_mask.visibility_changed.connect(_sync_eyepiece)
+	_build_damage_vignette()
 	_fps = _label(self, "", 17, ACTIVE)
 	_fps.position = Vector2(40, 210)
 	_fps.z_index = 1
@@ -123,10 +133,12 @@ func _ready() -> void:
 	_tuning = AsterTuningPanel.new()
 	add_child(_tuning)
 	_tuning.setup(game)
+	_tuning.codex_button.pressed.connect(_open_codex.bind(true))
 	_command_panel = AsterCommandPanel.new()
 	add_child(_command_panel)
 	_command_panel.setup(game)
-	_build_damage_vignette()
+	add_child(_rack)
+	_rack.setup(game)
 	_update()
 
 func _build_kill_feed() -> void:
@@ -171,6 +183,8 @@ func _build_operator_status() -> void:
 	_weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_rifle = _label(panel, "", 32, INK)
 	_rifle.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pouches = _label(panel, "", 16, INK)
+	_pouches.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var health_row := HBoxContainer.new()
 	health_row.add_theme_constant_override(&"separation", 9)
 	panel.add_child(health_row)
@@ -320,6 +334,36 @@ func _build_damage_vignette() -> void:
 	_damage_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_damage_vignette.hide()
 
+# Share the impact vignette so hits and the heartbeat never stack two full-screen washes.
+func _update_damage(delta: float) -> void:
+	var player: AsterPlayer = game.player
+	if game.lost or not player.alive:
+		_wound_strength = 0.0
+		_wound_phase = 0.0
+		_damage_vignette.hide()
+		return
+	if game.paused:
+		_damage_vignette.hide()
+		return
+	var fraction := player.hp / maxf(player.max_hp, 1.0)
+	var wound := clampf(1.0 - fraction / WOUND_THRESHOLD, 0.0, 1.0)
+	_wound_strength = move_toward(_wound_strength, wound, delta * 3.5)
+	var strength := player.damage_flash
+	if _wound_strength > 0.0:
+		var rate := lerpf(0.82, 1.62, _wound_strength)
+		_wound_phase = fposmod(_wound_phase + rate * delta, 1.0)
+		# A strong contraction and a much softer afterbeat, both smooth across phase zero.
+		var beat := pow(0.5 + 0.5 * cos(TAU * _wound_phase), 5.0)
+		beat += 0.35 * pow(0.5 + 0.5 * cos(TAU * (_wound_phase - 0.30)), 9.0)
+		var pulse := _wound_strength * (0.25 + 0.70 * beat)
+		strength += (1.0 - strength) * pulse
+	else:
+		_wound_phase = 0.0
+	_damage_vignette.visible = strength > 0.0
+	# Keep health and ammo legible. A fresh hit still warns an operator shopping at a terminal.
+	_damage_vignette.z_index = 1 if game.tuning_open and player.damage_flash > 0.0 else 0
+	_damage_vignette.modulate.a = strength
+
 func _card(anchor: Vector2, offset: Vector2, min_width: float) -> VBoxContainer:
 	var box := PanelContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -383,6 +427,8 @@ func _make_overlay() -> void:
 	_menu_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_resume = AsterUI.button(body, "Продолжить", 53)
 	_resume.pressed.connect(func() -> void: game.set_paused(false))
+	_codex_button = AsterUI.button(body, "Энциклопедия", 53)
+	_codex_button.pressed.connect(_open_codex.bind(false))
 	_options = AsterUI.button(body, "Настройки", 53)
 	_options.pressed.connect(func() -> void:
 		_pause_card.hide()
@@ -423,16 +469,50 @@ func _confirm_exit(restarting: bool) -> void:
 	_confirm.dialog_text = "Начать новую партию?" if restarting else "Выйти из партии?"
 	_confirm.popup_centered(Vector2i(462, 141))
 
+func _open_codex(station: bool) -> void:
+	if _codex or game.lost:
+		return
+	if station:
+		if not game.tuning_open or game.terminal_page != AsterTuningPanel.Page.ARMORY:
+			return
+		# Keep the real terminal's cards active for its normal transaction checks.
+		_tuning.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	elif game.paused:
+		_pause_card.hide()
+	else:
+		return
+	_codex = load("res://scripts/codex.gd").new()
+	add_child(_codex)
+	_codex.back_requested.connect(_return_from_codex.bind(station))
+	_codex.open(game, station)
+
+func _return_from_codex(station: bool) -> void:
+	_codex = null
+	if station:
+		_tuning.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+		_tuning.refresh()
+		_tuning.codex_button.grab_focus()
+	else:
+		_pause_card.show()
+		_codex_button.grab_focus()
+
 func show_tuning(value: bool) -> void:
 	if not value:
+		if _codex:
+			_codex.close()
 		_tuning.hide()
 		_command_panel.hide()
+		_rack.hide()
+	elif game.terminal_page == AsterTuningPanel.Page.RACK:
+		_rack.show_menu()
 	elif game.terminal_page in [AsterTuningPanel.Page.COMMANDER, AsterTuningPanel.Page.MAP]:
 		_command_panel.show_menu()
 	else:
 		_tuning.show_menu()
 
 func show_pause(value: bool) -> void:
+	if not value and _codex:
+		_codex.close()
 	_overlay.visible = value
 	_settings.hide()
 	_pause_card.show()
@@ -440,6 +520,7 @@ func show_pause(value: bool) -> void:
 		_menu_title.text = "Пауза"
 		_menu_detail.text = "Esc · Продолжить"
 		_resume.show()
+		_codex_button.show()
 		_options.show()
 		_resume.grab_focus()
 
@@ -450,6 +531,7 @@ func show_loss() -> void:
 	_menu_title.text = "Форпост потерян"
 	_menu_detail.text = "%s\nОборона %s  ·  Уничтожено %d" % [game.loss_reason, _time_label(game.assault.elapsed), game.kills]
 	_resume.hide()
+	_codex_button.hide()
 	_options.hide()
 	_restart.grab_focus()
 
@@ -488,9 +570,7 @@ func _process(delta: float) -> void:
 	else:
 		_last_frame_usec = 0
 	_update_feed(delta)
-	var strength: float = game.player.damage_flash
-	_damage_vignette.visible = strength > 0.0 and not game.lost and not game.paused
-	_damage_vignette.modulate.a = strength
+	_update_damage(delta)
 	_refresh -= delta
 	if _refresh <= 0.0:
 		_refresh = 0.06
@@ -540,10 +620,17 @@ func _update() -> void:
 	_health.add_theme_color_override(&"font_color", DANGER if low_health else INK)
 	_health_fill.bg_color = DANGER if low_health else ACTIVE
 	_respawns.text = "ВОЗРОЖДЕНИЯ  ×%d" % game.points
-	if _weapon_icon.texture != TOOLS.get(player.tool):
-		_weapon_icon.texture = TOOLS.get(player.tool)
+	var item := player.weapons.item(player.tool)
+	var icon: Texture2D = _rack.portraits[item] if item > Kind.RIFLE else TOOLS.get(player.tool)
+	if _weapon_icon.texture != icon:
+		_weapon_icon.texture = icon
+	var grenades := player.weapons.grenades
+	_pouches.visible = grenades[0] + grenades[1] > 0
+	_pouches.text = "3   F-3 ×%d      4   P-8 ×%d" % grenades
 	match player.tool:
-		1: _weapon.text = "01  /  АВТОМАТ"
+		1: _weapon.text = "01  /  АВТОМАТ" if item == Kind.RIFLE else "01  /  %s" % Catalog.NAMES[item]
+		3, 4: _weapon.text = "0%d  /  %s   ×%d" % [player.tool, Catalog.NAMES[item], grenades[player.tool - 3]]
+		AsterPlayer.KNIFE_SLOT: _weapon.text = "06  /  НОЖ К-9"
 		2: _weapon.text = "02  /  РЕМКОМПЛЕКТ"
 		AsterPlayer.BINOCULAR_SLOT:
 			_weapon.text = "05  /  БИНОКЛЬ  ×%d" % player.binocular_magnification() if player.binoculars_raised() else "05  /  БИНОКЛЬ"
@@ -553,7 +640,7 @@ func _update() -> void:
 		_weapon.text = "ПЕРЕЗАРЯДКА   ·   %.1f С" % player.reload_left
 	if _thermal_view.visible:
 		_weapon.text += "  ·  ИК"
-	_rifle.add_theme_color_override(&"font_color", AMBER if player.magazine <= 6 else INK)
+	_rifle.add_theme_color_override(&"font_color", AMBER if player.magazine <= mini(6, ceili(player.magazine_capacity() * .2)) else INK)
 	_context.text = _local_context(player)
 	_context.get_parent().get_parent().visible = not _context.text.is_empty()
 
@@ -589,11 +676,13 @@ func _draw() -> void:
 		if player.binoculars_raised():
 			_draw_binocular_reticle(middle)
 		return
+	if player.scoped():
+		_draw_scope(middle)
 	var tone := ACTIVE if player.tool == 2 else INK
 	if player.hit_flash > 0.0:
 		for direction: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
 			draw_line(middle + direction * 6, middle + direction * 12, MUTED if player.hit_armored else AMBER, 2.1, true)
-	elif player.aim_amount < 0.92:
+	elif player.aim_amount < 0.92 and not player.scoped():
 		var fade := 0.93 * (1.0 - smoothstep(0.1, 0.92, player.aim_amount))
 		var gap := lerpf(_reticle_gap, 4.0, player.aim_amount)
 		for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -608,9 +697,24 @@ func _draw() -> void:
 	elif player.tool == 2 or player.aim_amount > 0.85:
 		draw_circle(middle, 1.45, AMBER if player.aim_amount > 0.85 else tone)
 
+func _draw_scope(center: Vector2) -> void:
+	var radius := size.y * .46
+	var edge := Color(.015, .02, .026, .96)
+	var width := size.length() * .5
+	draw_arc(center, radius + width * .5, 0, TAU, 192, edge, width, true)
+	draw_arc(center, radius - 4, 0, TAU, 192, Color("#435154"), 2, true)
+	for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		draw_line(center + direction * 7., center + direction * radius, edge, 1.8, true)
+		draw_line(center + direction * radius * .59, center + direction * radius, edge, 5., true)
+		for index in range(1, 8):
+			var tick := center + direction * radius * index * .07
+			var offset := direction.orthogonal() * (9. if index % 2 == 0 else 4.)
+			draw_line(tick - offset, tick + offset, edge, 1.8, true)
+	draw_circle(center, 2.8, AMBER)
+
 func _draw_window_mark(middle: Vector2, alpha: float, compact: bool, bottom: float) -> void:
 	# ADS-Mark.svg in logical canvas units, including its four 14/36 rad gaps.
-	var radius := (9.5 if compact else 14.0) * size.y / 1080.0
+	var radius := (13.0 if compact else 19.0) * size.y / 1080.0
 	var unit := radius / 36.0
 	if bottom < 5.0 * unit:
 		return

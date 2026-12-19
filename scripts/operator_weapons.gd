@@ -1,0 +1,194 @@
+extends RefCounted
+
+const Catalog = preload("res://scripts/weapon_tuning.gd")
+const Kind = Catalog.Kind
+const P = Catalog.P
+const MASK := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.ENEMY
+
+var primary := Kind.RIFLE
+var tunings: Array[AsterTuning] = []
+var grenades: Array[int] = [0, 0]
+var _stored := PackedInt32Array()
+var _player: CharacterBody3D
+var _game: Node
+var throw_left := 0.0
+
+func setup(player: CharacterBody3D, game: Node) -> void:
+	_game = game
+	_player = player
+	_stored.resize(Kind.KNIFE)
+	tunings.append(player.rifle_tuning)
+	for id in range(1, Kind.size()):
+		tunings.append(Catalog.new(game.balance, id))
+
+func active() -> AsterTuning:
+	return tunings[primary]
+
+func ammo_kind() -> int:
+	return Catalog.caliber(primary)
+
+func available(id: int) -> int:
+	var on_hand: int = _player.magazine + _player.reserve if id == primary else _stored[id]
+	return on_hand + _game.warehouse.stock(Catalog.caliber(id))
+
+func unavailable(id: int) -> String:
+	if id < 0 or id >= Kind.size():
+		return "Нет такого оружия"
+	if id == primary:
+		return "На вооружении"
+	if id >= Kind.FRAG and grenades[id - Kind.FRAG] >= Catalog.GRENADE_LIMIT:
+		return "Подсумок полон"
+	if id > Kind.RIFLE and id < Kind.KNIFE and available(id) <= 0:
+		return "Нет боеприпасов"
+	var missing: int = Catalog.PRICES[id] - _game.combat_points
+	return "Не хватает %d БО" % missing if missing > 0 else ""
+
+# Called only by the live, in-range rack transaction in game.gd.
+func issue(id: int) -> void:
+	if id >= Kind.FRAG:
+		grenades[id - Kind.FRAG] += 1
+		return
+	if id == Kind.KNIFE:
+		_player.set_tool(_player.KNIFE_SLOT)
+		return
+	# Stowed ammunition stays with its weapon, outside warehouse capacity and
+	# inbound reservations. Draw only the difference on the next exchange.
+	_stored[primary] = _player.magazine + _player.reserve
+	primary = id as Kind
+	var cap: int = _player.magazine_capacity()
+	var need: int = cap + _player.reserve_capacity() - _stored[id]
+	var total := _stored[id] + int(_game.warehouse.take(ammo_kind(), need))
+	_stored[id] = 0
+	_player.magazine = mini(total, cap)
+	_player.reserve = total - _player.magazine
+	_player.set_tool(1, true)
+
+func item(slot: int) -> int:
+	match slot:
+		1: return primary
+		3, 4: return Kind.FRAG + slot - 3
+		6: return Kind.KNIFE
+	return -1
+
+func view_item(slot: int) -> StringName:
+	var id := item(slot)
+	return Catalog.IDS[id] if id > Kind.RIFLE else &""
+
+func fire() -> void:
+	var eye: Camera3D = _player.eye
+	var origin: Vector3 = _player._weapon_slot.to_global(_player.weapon_view.tip)
+	var clear := AsterArt.ray(_player.get_world_3d(), eye.global_position, origin, _player.WEAPON_COVER).is_empty()
+	var tuning := active()
+	var aimed: float = _player.aim_amount
+	var spread: Vector2 = Catalog.SPREAD[primary]
+	var cone := lerpf(spread.x, spread.y, aimed) * (1.0 - tuning.stat(P.ACCURACY))
+	var reach := tuning.stat(P.RANGE)
+	var pellet_count := Catalog.PELLETS if primary == Kind.SHOTGUN else 1
+	var port := eye.to_global(Vector3(.19, -.11, -.46))
+	var sniper := primary == Kind.SNIPER
+	var payload := AsterTurretTuning.Payload.PIERCING if sniper else AsterTurretTuning.Payload.STANDARD
+	_player.weapon_view.fire(clear and _player._fire_fx_visible)
+	_player.weapon_audio.shot(Catalog.PITCH[primary])
+	_player._shot_timer += 1.0 / tuning.stat(P.RATE)
+	var phase := randf() * TAU
+	for index in pellet_count:
+		# Distribute a shell over the cone, rotating the pattern on each shot.
+		var radius := sqrt((index + randf()) / pellet_count) * cone
+		var disk := Vector2.from_angle(phase + index * 2.4) * radius
+		var direction := (eye.global_basis * Vector3(disk.x, disk.y, -1)).normalized()
+		var end := eye.global_position + direction * reach
+		var hit := AsterBallistics.trace(_player.get_world_3d(), eye.global_position, end, MASK)
+		if not hit.is_empty():
+			end = hit.position
+		var start := origin
+		if not clear or eye.global_position.distance_squared_to(end) <= eye.global_position.distance_squared_to(origin):
+			start = eye.global_position
+		else:
+			direction = origin.direction_to(end)
+		_game.ballistics.fire(start, direction, reach, tuning.stat(P.DAMAGE), false, port, eye.global_basis.x,
+			tuning.stat(Catalog.RADIUS), sniper, tuning.stat(P.PENETRATION), payload, _player, index == 0)
+	var kick: float = Catalog.KICK[primary] * (1.0 - tuning.stat(P.RECOIL))
+	_player._recoil = minf(_player._recoil + .068 * kick, .14 * kick)
+	_player._set_view_kick(minf(_player._view_kick + lerpf(.022, .015, aimed) * kick, .046 * kick))
+
+func strike() -> void:
+	var tuning := tunings[Kind.KNIFE]
+	var eye: Camera3D = _player.eye
+	_player._shot_timer = 1.0 / tuning.stat(P.RATE)
+	_player.weapon_view.fire(false)
+	var end := eye.global_position - eye.global_basis.z * tuning.stat(P.RANGE)
+	var hit := AsterBallistics.trace(_player.get_world_3d(), eye.global_position, end, MASK)
+	if hit.is_empty():
+		return
+	var bug := hit.collider as AsterBug if hit.collider is AsterBug else AsterArt.hit_target(hit.collider) as AsterBug
+	if bug == null:
+		return
+	_player.hit_armored = bug.damage(tuning.stat(P.DAMAGE), hit.position, hit.normal, tuning.stat(P.PENETRATION),
+		int(hit.get("organ", -1)), false, _player, hit.get("surface"))
+	_player.hit_flash = .16
+
+func begin_throw() -> void:
+	if throw_left > 0.0 or grenades[_player.tool - 3] <= 0:
+		return
+	throw_left = Catalog.THROW_TIME
+	_player.weapon_view.fire(false)
+	_player.suppress_held_fire()
+
+func advance_throw(delta: float) -> void:
+	var before := throw_left
+	throw_left = maxf(0.0, throw_left - delta)
+	var release := Catalog.THROW_TIME - Catalog.RELEASE_TIME
+	if before > release and throw_left <= release:
+		var id := item(_player.tool)
+		grenades[id - Kind.FRAG] -= 1
+		var grenade := Grenade.new()
+		_game.add_child(grenade)
+		grenade.launch(_game, _player.eye, id, tunings[id])
+	if throw_left <= 0.0:
+		_player.set_tool(1)
+
+class Grenade extends Node3D:
+	var game: Node
+	var velocity: Vector3
+	var lifetime := Catalog.GRENADE_LIFE
+	var power: float
+	var radius: float
+	var penetration: float
+	var pulse: bool
+	var model: Node3D
+
+	func launch(owner_game: Node, eye: Camera3D, id: int, tuning: AsterTuning) -> void:
+		game = owner_game
+		power = tuning.stat(P.DAMAGE)
+		radius = tuning.stat(Catalog.RADIUS)
+		penetration = tuning.stat(P.PENETRATION)
+		pulse = id == Kind.PULSE
+		global_position = eye.global_position
+		velocity = -eye.global_basis.z * Catalog.THROW_SPEED + Vector3.UP * Catalog.THROW_LIFT
+		model = (load("res://assets/art/models/arsenal/%s.glb" % Catalog.IDS[id]) as PackedScene).instantiate()
+		add_child(model)
+		model.find_child("Pin", true, false).hide()
+		model.find_child("Lever", true, false).hide()
+		model.hide()
+
+	func _physics_process(delta: float) -> void:
+		if game.lost:
+			queue_free()
+			return
+		lifetime -= delta
+		var end := global_position + velocity * delta - Vector3.UP * (.5 * Catalog.THROW_GRAVITY * delta * delta)
+		var hit := AsterBallistics.trace(get_world_3d(), global_position, end, MASK, false)
+		if not hit.is_empty() or lifetime <= 0.0:
+			var point: Vector3 = hit.get("position", end)
+			var normal: Vector3 = hit.get("normal", -velocity.normalized())
+			game.artillery_impact(point, normal, power, radius, true, penetration, AsterTurretTuning.Payload.STANDARD, game.player)
+			if pulse:
+				game.effects.piercing_impact(point, normal)
+			else:
+				game.effects.fragmentation_impact(point, normal)
+			queue_free()
+			return
+		global_position = end
+		velocity.y -= Catalog.THROW_GRAVITY * delta
+		model.show()
+		model.rotate_x(delta * 12.0)

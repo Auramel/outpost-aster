@@ -663,7 +663,7 @@ func _march_factor() -> float:
 	var at := global_position
 	var weight := AsterBalance.march_weight(at.z, _march_exit_z)
 	if weight > 0.0 and _game.player.alive:
-		var reach := _balance.rifle_range
+		var reach := AsterBalance.MARCH_COMBAT_RADIUS
 		weight *= smoothstep(reach, reach + 30.0, at.distance_to(_game.player.global_position))
 	return lerpf(1.0, march_scale, weight)
 

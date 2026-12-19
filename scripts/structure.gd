@@ -41,7 +41,6 @@ var authored_section := ""
 var authored_bounds := AABB()
 var _balance: AsterBalance
 var _solid: CollisionObject3D
-var _operator_lip: StaticBody3D
 var _repair_volumes: Array[PhysicsShapeQueryParameters3D] = []
 var _body_visual := Node3D.new()
 var _damage_visual := Node3D.new()
@@ -152,9 +151,6 @@ func _build_authored_section() -> void:
 	var bounds := shell.global_transform * shell.get_aabb()
 	authored_bounds = AABB(to_local(bounds.position), bounds.size)
 	_solid = AsterCanyonFortress.add_collision(self, authored_section, &"concrete", self)
-	if authored_section.begins_with("MainWall"):
-		_operator_lip = AsterCanyonFortress.add_collision(self, authored_section + "Lip", &"metal")
-		_operator_lip.collision_layer = AsterArt.OPERATOR_BARRIER
 	var contact_size := Vector3(authored_bounds.size.x, .46, .52)
 	AsterArt.collider(self, contact_size, Vector3(authored_bounds.get_center().x, .34, -.22), AsterArt.TARGET, self, true)
 	if not is_core:
@@ -410,8 +406,6 @@ func _set_blocking(value: bool) -> void:
 		# Publish the wall in the same physics tick as the occupancy check,
 		# before later actors can step back into the opening.
 		_solid.collision_layer = layer
-		if _operator_lip != null:
-			_operator_lip.collision_layer = AsterArt.OPERATOR_BARRIER if value else 0
 	else:
 		_solid.set_deferred(&"collision_layer", layer)
 	for cover in _cover_bodies:

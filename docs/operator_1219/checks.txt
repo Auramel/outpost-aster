@@ -1,0 +1,110 @@
+433f3b0e5b85028ec0627a4119ee5c9706f5141be0f8760d00ead6313ac1acb9  dist/Outpost Aster.app/Contents/Resources/Форпост Астер.pck
+Godot 4.7.2 macOS, 92fb741 (working tree)
+
+aster02-headless-pack
+ASTER RANKS 575 checks 0 failures
+
+jump_surfaces-headless-pack
+JUMP SURFACES checks=36 failures=0
+
+bulk_upgrades-headless-pack
+ASTER BULK UPGRADES checks=60 failures=0
+
+base_alerts-headless-pack
+ASTER ALERTS 23/23
+
+smoke-headless-pack
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ERROR: Parameter "material" is null.
+ASTER CHECKS 626/626
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+
+horde-headless-pack
+ASTER HORDE checks=41 failures=0
+
+base_alerts-audio-pack
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+PASS CoreAudio
+PASS intruder triggers only breach
+PASS capture starts before the recording's loop point
+BREACH frames=249344 RMS=-34.2283358201885 peak=-18.7208837772536
+PASS saved stereo bus capture BREACH
+PASS breach audible across loop at lift landing without clipping
+BREACH pulses=[0.02, 0.68, 1.32, 1.98, 2.62, 3.28, 3.92, 4.58]
+PASS pulse rhythm survives the loop
+BOTH frames=124928 RMS=-31.1351572912187 peak=-17.5119861269503
+PASS saved stereo bus capture BOTH
+PASS both recordings audible with stable horde attenuation and no clipping or discarded frames
+PASS clear yard restores full horde level
+HORDE frames=144384 RMS=-32.2889020036294 peak=-20.9094894742892
+PASS saved stereo bus capture HORDE
+PASS horde continues after breach ends
+ASTER ALERTS 11/11
+
+horde-audio-pack
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+PASS normal first contact scheduled 10–15 minutes from match start
+HORDE audio driver=CoreAudio mix_rate=48000
+HORDE gate ear=(0.0, 1.70356, 12.6192) metres=26.2869167327881
+PASS capture starts before the recording's loop point
+PASS complete gate capture
+PASS no silent gaps of 10 ms or longer across the loop boundary
+HORDE gate frames=295424 RMS dBFS=-35.3667165133403 peak dBFS=-19.438383065538
+PASS audible gate signal across the loop point, no clipping
+PASS complete pause capture
+HORDE pause frames=14848 RMS dBFS=-inf peak dBFS=-inf
+PASS silent while paused
+PASS complete resume capture
+HORDE resume frames=14848 RMS dBFS=-30.0274872897994 peak dBFS=-22.311257970035
+PASS audible again on resume
+PASS complete end capture
+HORDE end frames=14848 RMS dBFS=-inf peak dBFS=-inf
+PASS silent after the horde, capture intact
+ASTER HORDE checks=11 failures=0
+
+aster02-hd
+ASTER RANKS 652 checks 0 failures
+
+aster02-wide
+ASTER RANKS 652 checks 0 failures
+
+bulk_upgrades-hd
+ASTER BULK UPGRADES checks=67 failures=0
+
+bulk_upgrades-wide
+ASTER BULK UPGRADES checks=67 failures=0
+
+red_canyon_access-headless
+R4 GUARDS checks=135 failures=0
+
+red_canyon_defenses-headless
+R5 defenses checks=369 failures=0
+
+wall_rebuild-headless
+ASTER REBUILD baseline=false checks=55 failures=0
+
+turret_art-headless
+TURRET ART 442 checks, 0 failures
+
+fx_pools-headless
+FX POOLS 71 checks, 0 failures
+
+wall_sockets-headless
+Wall mounts checked=14 failures=0
+
+siege_groups-headless
+PASS all route checks finish before tick 39
+ASTER SIEGE GROUPS failures=0
+
+performance_contract-headless
+ASTER POSE CHECKS OK
+
+bulk_upgrades-hd-pack
+ASTER BULK UPGRADES checks=67 failures=0
+
+bulk_upgrades-wide-pack
+ASTER BULK UPGRADES checks=67 failures=0

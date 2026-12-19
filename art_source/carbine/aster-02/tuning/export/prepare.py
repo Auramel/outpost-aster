@@ -1,4 +1,4 @@
-"""Prepare the supplied glTF assets. No resampling, decimation or vertex welding."""
+"""Prepare the authored assets, omit lettering and fit the rangefinder."""
 from collections import defaultdict
 from functools import cached_property
 from pathlib import Path
@@ -7,7 +7,9 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Export"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from partition import GLTF_TYPES, PARTS, read_glb, repack
+from runtime_parts import lettering, range_batches
 
 
 def components(xyz):
@@ -36,11 +38,20 @@ def split_base(path, output):
             # Two complete trim pieces disappear behind the interchangeable window.
             local = (triangles[:, :, 0] > .1615) & (triangles[:, :, 0] < .1718)
             local &= (triangles[:, :, 1] > .1046) & (abs(triangles[:, :, 2]) < .0162)
+            # Disc.140–151 belong to the stock magazine, despite being in
+            # the static trim collection. Keep all three concentric shells
+            # of the four corner screws on the moving magazine during reload.
+            x, y, z = triangles.transpose(2, 0, 1)
+            screws = (abs(x - .00875) < .0028) | (abs(x - .09939) < .0028)
+            screws &= (abs(y + .05255) < .0028) & (abs(abs(z) - .0494) < .0012)
             for group in components(triangles):
                 if local[group].all():
                     result[group] = names.index("OpenTrim")
+                elif screws[group].all():
+                    result[group] = names.index("Magazine")
             expected = 0 if any(m["name"] == "OpenTrim" for m in doc["meshes"]) else 824
-            assert np.count_nonzero(result) == expected, "Review base trim"
+            assert np.count_nonzero(result == names.index("OpenTrim")) == expected, "Review base trim"
+            assert np.count_nonzero(result == names.index("Magazine")) in (0, 2160), "Review magazine screws"
         return result
 
     repack(doc, data, output, names, classify, 176488)
@@ -105,12 +116,24 @@ def prepare_layers(path, output):
 
     pieces = defaultdict(list)
     labels = {}
+    marks = lettering()
+    skipped = 0
     for mesh in doc["meshes"]:
         for p in mesh["primitives"]:
             slot = mesh["name"], p["material"]
             xyz = array(p["attributes"]["POSITION"]).reshape(-1, 3)[array(p["indices"]).reshape(-1, 3)]
             labels[slot] = np.full(len(xyz), -1)
+            printed = np.zeros(len(xyz), dtype=bool)
+            if p["material"] == 0:
+                for low, high in marks.pop(mesh["name"], []):
+                    mask = ((xyz >= low - 2e-6) & (xyz <= high + 2e-6)).all(axis=(1, 2))
+                    assert mask.any(), (mesh["name"], low, high)
+                    printed |= mask
+                skipped += printed.sum()
             for faces in components(xyz):
+                if printed[faces].any():
+                    assert printed[faces].all(), "A printed mark overlaps adjacent geometry"
+                    continue
                 part = Piece(slot, xyz, faces)
                 pieces[part.branch].append(part)
 
@@ -125,12 +148,17 @@ def prepare_layers(path, output):
             if part.last < 5:
                 name += f"_Until{part.last}"
             labels[part.slot][part.faces] = groups.setdefault(name, len(groups))
-    assert len(doc["meshes"]) == 30 and all(np.all(v >= 0) for v in labels.values())
-    total = sum(map(len, labels.values()))
-    repack(doc, data, output, list(groups), lambda name, mat, xyz: labels[name, mat], total)
+    assert len(doc["meshes"]) == 30 and not marks
+    assert sum(np.count_nonzero(v < 0) for v in labels.values()) == skipped
+    additions = list(range_batches(groups, [m["name"] for m in doc["materials"]]))
+    added = sum(len(item[2]) // 3 for item in additions)
+    print("Lettering excluded:", skipped, "rangefinder added:", added)
+    total = sum(map(len, labels.values())) - skipped + added
+    repack(doc, data, output, list(groups), lambda name, mat, xyz: labels[name, mat], total, additions)
     for rank in range(6):
         shown = [p for branch in pieces.values() for p in branch if p.first <= rank <= p.last]
-        print("Rank", rank, "triangles", sum(len(p.faces) for p in shown))
+        ranger = sum(len(ids)//3 for i, _, ids, _ in additions if int(list(groups)[i][-1]) <= rank)
+        print("Rank", rank, "triangles", sum(len(p.faces) for p in shown) + ranger)
 
 
 if __name__ == "__main__":

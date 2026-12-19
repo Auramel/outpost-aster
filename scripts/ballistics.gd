@@ -106,13 +106,13 @@ func _batch(mesh: Mesh, limit: int, colored := false) -> MultiMesh:
 	add_child(renderer)
 	return batch
 
-func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3, ejection: Vector3, blast_radius := 0.0, gauss := false, penetration := 0.0, payload := Payload.STANDARD, source: Node3D = null) -> void:
+func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3, ejection: Vector3, blast_radius := 0.0, gauss := false, penetration := 0.0, payload := Payload.STANDARD, source: Node3D = null, eject_case := true) -> void:
 	var bullet := _new_round(origin, direction, distance, damage, heavy, blast_radius, penetration)
 	bullet.velocity = Vector3.ZERO
 	bullet.gauss = gauss
 	bullet.payload = payload
 	bullet.source = source
-	if blast_radius <= 0.0 and not gauss:
+	if eject_case and blast_radius <= 0.0 and not gauss:
 		var kind := CaseKind.LEGACY
 		if not heavy and source is AsterPlayer:
 			kind = CaseKind.OPERATOR

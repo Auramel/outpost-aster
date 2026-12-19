@@ -37,6 +37,9 @@ func refresh() -> void:
 		aimed = hit.collider.get_meta(&"target")
 		aimed_point = hit.position
 	usable = null
+	if game.weapon_rack.can_use(player.eye, game.balance.use_range):
+		usable = game.weapon_rack
+		return
 	var candidates: Array[Node3D] = [game.command_lift.lower_door, game.command_lift.upper_door]
 	candidates.append_array(game.entry_gates)
 	candidates.append_array(game.terminals)
@@ -57,6 +60,8 @@ func refresh() -> void:
 			usable = candidate
 
 func anchor(node: Node3D) -> Vector3:
+	if node == game.weapon_rack:
+		return game.weapon_rack.anchor()
 	if node is AsterTurret:
 		return node.service_position()
 	if node == game.command_lift.lower_door or node == game.command_lift.upper_door:
@@ -73,6 +78,8 @@ func _is_entry(node: Node3D) -> bool:
 func can_reach(node: Node3D) -> bool:
 	if not is_instance_valid(node):
 		return false
+	if node == game.weapon_rack:
+		return game.weapon_rack.can_use(player.eye, game.balance.use_range)
 	var from := player.eye.global_position
 	var point := anchor(node)
 	if point.distance_to(from) > game.balance.use_range:
@@ -96,7 +103,9 @@ func cancel() -> void:
 func _finish() -> void:
 	var target := _pending
 	cancel()
-	if target == game.command_lift.room.table:
+	if target == game.weapon_rack:
+		game.set_tuning(true, AsterTuningPanel.Page.RACK)
+	elif target == game.command_lift.room.table:
 		game.set_tuning(true, AsterTuningPanel.Page.MAP)
 	elif target in game.terminals:
 		game.set_tuning(true, game.terminals.find(target))
@@ -106,6 +115,8 @@ func _finish() -> void:
 		game.command_lift.travel(player, target == game.command_lift.lower_door)
 
 func action_hint() -> String:
+	if usable == game.weapon_rack:
+		return "E · Арсенал   /   Сменить оружие и купить гранаты"
 	if aimed is AsterTurretSite:
 		if is_instance_valid(aimed.turret):
 			return "%s  ·  2 · Ремкомплект" % aimed.title
@@ -118,8 +129,8 @@ func action_hint() -> String:
 	if aimed is AsterEngineer or aimed is AsterAmmoDrone:
 		return "%s  ·  Прочность %d/%d" % [aimed.title, ceili(aimed.hp), ceili(aimed.max_hp)]
 	if aimed == game.supply:
-		var stock: int = game.warehouse.stock(AsterSupply.Ammo.RIFLE)
-		return "Склад · Патроны автомата: %d" % stock if stock > 0 else "Склад · Патроны автомата закончились"
+		var kind := player.weapons.ammo_kind()
+		return "Склад · %s · %d шт." % [AsterSupply.TITLES[kind], game.warehouse.stock(kind)]
 	if usable == game.command_lift.room.table:
 		return "E · Тактическая карта"
 	if usable in game.terminals:

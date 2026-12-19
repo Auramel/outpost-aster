@@ -1,7 +1,7 @@
 class_name AsterCanyonGuardrails
 extends RefCounted
 
-# Ramps, edge barriers, clinic and control-room furniture come from the map.
+# Ramps, rails, clinic and control-room furniture come from the map.
 # Wall sockets and the lift shell are installed by their gameplay owners.
 const CONCRETE := [
 	"CentralCourt", "BridgeConsoles", "TowersWest", "TowersEast",
@@ -46,5 +46,12 @@ static func build(world: Node3D) -> void:
 	world.add_child(guards)
 	for key in RAILS:
 		AsterCanyonFortress.add_collision(guards, key, &"metal")
-	var barrier := AsterCanyonFortress.add_collision(guards, "OperatorOnlyGuardrails", &"metal")
-	barrier.collision_layer = AsterArt.OPERATOR_BARRIER
+	# OperatorOnlyGuardrails was a 1.82 m safety screen even at the low
+	# parapets. Keep the actual plates and rails, including the thin bars.
+	var fortress := world.get_node("RedCanyonFortress")
+	AsterOperatorSurface.stationary(fortress.get_node("Junction_StoneSpur"), &"concrete")
+	for key in ["FreightStructures", "FlightPads", "GateDetails", "R2Guard_TerraceRails",
+			"Junction_EastPlenum", "CanyonJoint_East_DrainDeck",
+			"CanyonJoint_West_DrainDeck", "OpsRoom_PlotterSkirting", "OpsRoom_CanyonRelief",
+			"R5/R2Guard_FlightRails", "R5/R5WestGuard", "R5/R5WestWayfinding"]:
+		AsterOperatorSurface.stationary(fortress.get_node(key) as MeshInstance3D)

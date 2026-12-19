@@ -97,10 +97,11 @@ func _ready() -> void:
 	environment_audio.name = "EnvironmentAudio"
 	add_child(environment_audio)
 	environment_audio.setup(daylight, player)
+	assault.intrusion_changed.connect(environment_audio.set_breach_alert)
 	economy_tuning = AsterEconomyTuning.new(balance)
 	fleet_tuning = AsterFleetTuning.new(balance)
 	_tunings.assign(turret_tunings)
-	_tunings.append(player.rifle_tuning)
+	_tunings.append_array(player.weapons.tunings)
 	_tunings.append(player.operator_tuning)
 	_tunings.append(player.repair_tuning)
 	_tunings.append(economy_tuning)
@@ -145,6 +146,7 @@ func _configure_input() -> void:
 	var bindings := {
 		&"forward": KEY_W, &"left": KEY_A, &"back": KEY_S, &"right": KEY_D,
 		&"jump": KEY_SPACE, &"crouch": KEY_CTRL, &"sprint": KEY_SHIFT, &"reload": KEY_R, &"rifle": KEY_1, &"repair": KEY_2, &"binoculars": KEY_5, &"interact": KEY_E,
+		&"frag": KEY_3, &"pulse": KEY_4, &"knife": KEY_6,
 		&"flashlight": KEY_L, &"thermal": KEY_N,
 	}
 	for action: StringName in bindings:
@@ -232,7 +234,13 @@ func set_tuning(opening: bool, page := TerminalPage.ARMORY) -> void:
 	if opening == tuning_open:
 		return
 	if opening:
-		var station: Node3D = command_lift.room.table if page == TerminalPage.MAP else terminals[page]
+		if player.weapons.throw_left > 0.0:
+			return
+		var station: Node3D
+		match page:
+			TerminalPage.RACK: station = weapon_rack
+			TerminalPage.MAP: station = command_lift.room.table
+			_: station = terminals[page]
 		if lost or paused or not player.alive or not player.interaction.can_reach(station):
 			return
 	tuning_open = opening
@@ -255,7 +263,20 @@ func funds(currency: AsterTuning.Currency) -> int:
 	return command_points if currency == AsterTuning.Currency.COMMAND else combat_points
 
 func terminal_currency() -> AsterTuning.Currency:
-	return AsterTuning.Currency.COMBAT if terminal_page == TerminalPage.ARMORY else AsterTuning.Currency.COMMAND
+	return AsterTuning.Currency.COMBAT if terminal_page in [TerminalPage.ARMORY, TerminalPage.RACK] else AsterTuning.Currency.COMMAND
+
+func purchase_weapon(id: int) -> bool:
+	if not tuning_open or terminal_page != TerminalPage.RACK or lost or paused or not player.alive:
+		return false
+	if not player.interaction.can_reach(weapon_rack) or not player.weapons.unavailable(id).is_empty():
+		return false
+	var price: int = AsterPlayer.Catalog.PRICES[id]
+	combat_points -= price
+	player.weapons.issue(id)
+	if id < AsterPlayer.Kind.FRAG:
+		set_tuning(false)
+		notify("Выбрано · %s" % AsterPlayer.Catalog.NAMES[id])
+	return true
 
 func purchase_tuning(target: Variant, path: int) -> bool:
 	if not tuning_open or lost or not player.alive or not target is AsterTuning or not hud._tuning.accepts(target, path):

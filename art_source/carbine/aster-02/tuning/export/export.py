@@ -1,12 +1,14 @@
-"""Export only the cosmetic rank groups of Aster-02-Ranks as glTF 2.0. Requires Blender 4.3+, NumPy and Pillow.
+"""Export only the cosmetic rank groups of Aster-02-Ranks as glTF 2.0. Requires Blender 4.3+ and NumPy.
 Run: python3 export.py --blender /path/to/Blender --out Aster-02-Layers.glb
 The input is read only. This exporter is specific to the included static material palette.
 """
 from pathlib import Path
 import numpy as np
-from PIL import Image
-import argparse, io, json, math, struct, subprocess, tempfile
+import argparse, json, struct, subprocess, sys, tempfile
 ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT.parents[3]/'arsenal'/'src'))
+from desert import apply, png
+
 parser=argparse.ArgumentParser()
 parser.add_argument('--blender',default='blender')
 parser.add_argument('--source',type=Path,default=ROOT.parent/'art'/'Aster-02-Ranks.blend')
@@ -17,6 +19,7 @@ if args.out.suffix.lower()!='.glb' or args.out.resolve()==args.source.resolve():
 with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([args.blender,'-b',str(args.source.resolve()),'-t','4','--python-exit-code','1','--python',str(ROOT/'collect.py'),'--',tmp],check=True)
     objs,mats=json.loads((Path(tmp)/'source.json').read_text(encoding='utf-8'))
+    apply(mats)
     arr=np.fromfile(Path(tmp)/'scene.bin','<f4').reshape(-1,3,7)
 # Use shared finish regions for like surfaces. This UV set is for material sampling.
 # Chart sizing uses the longest two axes of each source object.
@@ -93,8 +96,7 @@ def add(data,target=None):
     buf.extend(data);buf.extend(bytes((-len(buf))%4))
     return idx
 for i,(k,img) in enumerate([('Color',base),('Normal',normal),('ORM',orm)]):
-    dst=io.BytesIO();Image.fromarray(img).save(dst,format='PNG',compress_level=4)
-    doc['images'].append({'bufferView':add(dst.getvalue()),'mimeType':'image/png','name':'Aster02Layers_'+k})
+    doc['images'].append({'bufferView':add(png(img)),'mimeType':'image/png','name':'Aster02Layers_'+k})
     doc['textures'].append({'sampler':0,'source':i})
 emit=[None]+sorted(k for k in mats if mats[k][-1]>0)
 for led in emit:

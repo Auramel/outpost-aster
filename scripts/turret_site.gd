@@ -61,6 +61,8 @@ func setup(balance: AsterBalance, kind: AsterTurretTuning.Type, number: int, ind
 		_assembly_final_height = AsterTurret.HEAD_HEIGHTS[type]
 		_assembly = AsterTurretMeshes.attach(_frame, type, parts[1], Vector3.UP * 0.75, Vector3.ONE, false)
 	_frame.hide()
+	AsterOperatorSurface.turret_base(_frame, type)
+	AsterOperatorSurface.equipment(_assembly)
 	_target_box = AsterArt.collider(self, Vector3(1.76, 1.30, 1.60), Vector3.UP * 0.65, 0, self, true)
 	if not service.is_finite():
 		return

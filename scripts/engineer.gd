@@ -67,6 +67,7 @@ func setup(game: Node, tuning: AsterEngineeringTuning, id: int) -> void:
 	body.position.y = 0.32
 	add_child(body)
 	_operator = build_model(self)
+	AsterOperatorSurface.engineer(_operator)
 	for part in _operator.get_children():
 		if String(part.name).begins_with("Rotor"):
 			_rotors.append(part)

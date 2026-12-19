@@ -60,6 +60,8 @@ func setup(game: Node, index: int, number: int) -> void:
 	_crate.hide()
 	global_position = _dock()
 	rotation.y = PI
+	AsterOperatorSurface.charger(self)
+	AsterOperatorSurface.equipment(_crate, true)
 	_armor_panels = Node3D.new()
 	add_child(_armor_panels)
 	for side in [-1.0, 1.0]:

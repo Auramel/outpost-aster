@@ -56,6 +56,7 @@ func _run() -> void:
 	_states()
 	await _terminal()
 	await _play()
+	_flight_ranges()
 	current_scene = null
 	game.free()
 	# As in smoke.gd, allow the audio thread to release the last voices.
@@ -69,9 +70,14 @@ func _art() -> void:
 	var total := 0
 	var surfaces := 0
 	var materials := {}
+	var magazine := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
+	_check(magazine.mesh.get_faces().size() == (13574 + 2160) * 3, "all four screw assemblies travel with the magazine")
+	_check(player._carbine._skins[0].piece.get_aabb().end.x < 0., "barrel heat stays clear of the receiver screws")
 	var branches := player._carbine._branches
-	_check(branches.size() == 6, "six visible paths")
+	_check(branches.size() == Path.size() and branches[Path.RESERVE].is_empty(), "only carried reserve has no attachment")
 	for path in branches.size():
+		if path == Path.RESERVE:
+			continue
 		var seen := {}
 		for part: AsterCarbineModel.Layer in branches[path]:
 			var node := part.mesh
@@ -90,7 +96,7 @@ func _art() -> void:
 				if part.last == 5:
 					surfaces += 1
 		_check(seen.size() == 5, "five authored ranks per branch")
-	_check(total == 211091, "all supplied triangles accounted for")
+	_check(total == 211091 - 32475 + 24692, "all non-text triangles plus five rangefinder assemblies")
 	print("ASTER GEOMETRY ", total, " triangles, ", surfaces, " active surfaces at R5")
 	var lights := 0
 	for mat: BaseMaterial3D in materials:
@@ -120,20 +126,66 @@ func _state(levels: Array) -> void:
 	player._update_aim(.4, true)
 	_check((player.window_mark_alpha() > 0.0) == active, "mark " + str(levels))
 	_check(player.eye.fov == game.balance.aim_fov and player._weapon_slot.position.is_equal_approx(AsterPlayer.AIM_POSITION), "presentation only")
+	_optic(levels[Path.ACCURACY])
 	player.clear_aim()
+
+func _optic(rank: int) -> void:
+	var model := player._carbine
+	var frame := model._open_trim.transform
+	var seat := frame * AsterCarbineModel.OPTIC_ANCHOR
+	var fitted := rank >= AsterCarbineModel.WINDOW_RANK
+	var scale := AsterCarbineModel.SCALE * (1.35 if fitted else 1.0)
+	var aligned := true
+	for part: AsterCarbineModel.Layer in model._branches[Path.ACCURACY]:
+		var pose := part.mesh.transform
+		aligned = aligned and pose.basis.get_scale().is_equal_approx(Vector3.ONE * scale)
+		aligned = aligned and (pose * AsterCarbineModel.OPTIC_ANCHOR).is_equal_approx(seat)
+	_check(aligned, "common rail seat and uniform optic scale R%d" % rank)
+	if not fitted:
+		return
+	var size := (model._glass.mesh as QuadMesh).size
+	var original := Vector2(.034, .024) if rank == 3 else Vector2(.042, .023)
+	_check(size.is_equal_approx(original * scale), "larger transparent window R%d" % rank)
+	var centre := player.eye.to_local(model._glass.global_position)
+	_check(absf(centre.x) < .0001 and absf(centre.y) < .0016, "ADS centre including idle sway R%d" % rank)
+	var radius := 13.0 if rank == 3 else 19.0
+	_check(player.window_lower_edge() * 1080.0 > radius + 1.0, "ring clears the front trim R%d" % rank)
 
 func _states() -> void:
 	player.global_position = Vector3(0, AsterTerrain.surface_height(0,26) + .065, 26)
 	player._walk_phase = 0.
 	for rank in range(6):
-		_state([rank,rank,rank,rank,rank,rank,rank])
+		_state([rank,rank,rank,rank,rank,rank,rank,rank])
 	for path in Path.size():
 		for rank in range(1,6):
-			var levels := [0,0,0,0,0,0,0]
+			var levels := [0,0,0,0,0,0,0,0]
 			levels[path] = rank
 			_state(levels)
-	for levels in [[2,4,0,3,5,1,1],[5,2,3,1,0,4,2],[5,5,3,5,5,5,5],[5,5,2,5,5,5,5]]:
+	for levels in [[2,4,0,3,5,1,1,4],[5,2,3,1,0,4,2,5],[5,5,3,5,5,5,5,0],[5,5,2,5,5,5,5,2]]:
 		_state(levels)
+
+func _flight_ranges() -> void:
+	# Fire into open air above the scene. The sight, muzzle and projectile are
+	# those of the active player. Check the last 10 cm and actual expiry.
+	player.global_position = Vector3(0, 400, 0)
+	player.eye.rotation = Vector3.ZERO
+	tuning._levels[Path.RANGE] = 0
+	player._carbine.sync(tuning)
+	var shots: AsterBallistics = game.ballistics
+	for distance: float in [90., 96., 105., 117., 132., 150.]:
+		_check(is_equal_approx(tuning.stat(Path.RANGE), distance), "range stat %s" % distance)
+		player._shot_timer = 0.
+		player.fire_rifle()
+		var bullet: AsterBallistics.Round = shots._rounds.back()
+		var launch := bullet.position
+		_check(bullet.source == player and is_equal_approx(bullet.remaining, distance), "range at launch %s" % distance)
+		shots.tick((distance - .1) / AsterBallistics.RIFLE_SPEED)
+		_check(bullet in shots._rounds and absf(bullet.remaining - .1) < .001, "in flight %s" % distance)
+		shots.tick(1. / 60.)
+		_check(not bullet in shots._rounds and absf(launch.distance_to(bullet.position) - distance) < .001,
+			"range at expiry %s" % distance)
+		if distance < 150.:
+			_check(tuning.apply_upgrade(Path.RANGE), "next range rank")
 
 func _terminal() -> void:
 	var station: Node3D = game.terminals[AsterTuningPanel.Page.ARMORY]
@@ -150,20 +202,23 @@ func _terminal() -> void:
 	_check(game.tuning_open, "reached armory")
 	game.set_test_funds()
 	var panel: AsterTuningPanel = game.hud._tuning
-	# Install the third rank alongside a second actual purchase.
+	# Install three third ranks from the live armory.
 	tuning._levels[Path.MAGAZINE] = 2
 	tuning.visual_rank_changed.emit(Path.MAGAZINE, 2.)
 	player._carbine.sync(tuning)
 	panel.select_armory(5)
 	await _frames(5)
-	for path in [Path.ACCURACY, Path.MAGAZINE]:
+	for path in [Path.ACCURACY, Path.MAGAZINE, Path.RANGE]:
 		panel.card_for(tuning, path).button.pressed.emit()
 	_check(tuning.remaining(Path.ACCURACY) > 0. and tuning.remaining(Path.MAGAZINE) > 0., "parallel installation")
+	_check(tuning.remaining(Path.RANGE) > 0. and tuning.stat(Path.RANGE) == 105.0 and
+		not player._rifle_visual.get_node("Range_R3").visible, "rangefinder pending")
 	await _frames(15)
 	await _shot("install")
 	_check(not player._carbine._glass.visible and not player.has_window(), "no preview of installed glass")
 	await _frames(ceili(tuning.remaining(Path.ACCURACY) * Engine.physics_ticks_per_second) + 3)
 	_check(tuning.upgrade_level(Path.ACCURACY) == 3 and tuning.upgrade_level(Path.MAGAZINE) == 3, "both timers complete")
+	_check(tuning.stat(Path.RANGE) == 117.0 and player._rifle_visual.get_node("Range_R3").visible, "rangefinder installed")
 	_check(player._carbine._glass.visible and player.window_mark_alpha() == 0., "no mark on terminal")
 	await _shot("installed")
 	game.set_tuning(false)
@@ -176,7 +231,19 @@ func _play() -> void:
 	_check(player.alive and player.has_window() and player._carbine._glass.visible, "restored appearance")
 	player.rotation = Vector3.ZERO
 	player.eye.rotation = Vector3.ZERO
-	_state([5,5,5,5,5,5,5])
+	if not directory.is_empty():
+		for rank in range(6):
+			_state([rank,rank,rank,rank,rank,rank,rank,rank])
+			await _frames(3)
+			await _shot("rank_%d" % rank)
+			if rank in [3, 4]:
+				Input.action_press(&"aim")
+				await _frames(16)
+				_check(player.window_mark_alpha() > .99, "settled ADS R%d" % rank)
+				await _shot("ads_%d" % rank)
+				Input.action_release(&"aim")
+				await _frames(16)
+	_state([5,5,5,5,5,5,5,5])
 	await _frames(4)
 	Input.action_press(&"forward")
 	await _frames(8)

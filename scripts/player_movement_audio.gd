@@ -147,4 +147,7 @@ static func _surface_at(collider: Object, contact: Vector3) -> StringName:
 		var join: Plane = collider.get_meta(AsterArt.FOOTSTEP_METAL_FROM)
 		if join.distance_to(contact) >= 0.0:
 			return &"metal"
-	return collider.get_meta(AsterArt.FOOTSTEP_SURFACE, &"concrete")
+	# Cliff landings use the same hard footfall as concrete. The terrain
+	# retains its own stone tag for collision and navigation.
+	var surface: StringName = collider.get_meta(AsterArt.FOOTSTEP_SURFACE, &"concrete")
+	return surface if AsterMovementBank.PLAYER.has(surface) else &"concrete"

@@ -1954,8 +1954,9 @@ func _rifle_tuning_tab() -> void:
 	await _reach_tuning()
 	var panel: AsterTuningPanel = game.hud._tuning
 	panel.select_armory(5)
-	_expect(game.tuning_open and panel.armory_tab == 5 and not paused and panel.card_for(tuning, Path.RESERVE).visible,
-		"the rifle tab shows seven upgrades including reserve capacity")
+	_expect(game.tuning_open and panel.armory_tab == 5 and not paused and panel.card_for(tuning, Path.RESERVE).visible
+		and panel.card_for(tuning, Path.RANGE).visible and is_equal_approx(tuning.stat(Path.RANGE), 90.0),
+		"the rifle tab shows eight upgrades including reserve capacity and range")
 	_expect(not game.purchase_tuning(tuning, Path.RATE), "rifle tuning respects available funds")
 	_expect(tuning.upgrade_price(Path.RATE) == 100 and panel.card_for(tuning, Path.RATE)._time.text.ends_with("2 с"),
 		"rifle upgrades use the same duration and price tiers")
@@ -1977,6 +1978,7 @@ func _rifle_tuning_tab() -> void:
 			_buy_and_finish(tuning, path)
 		_expect(tuning.upgrade_level(path) == 5 and (path == Path.RESERVE or _rank_visible(path, 5))
 			and not game.purchase_tuning(tuning, path), "rifle path %d reaches the fifth rank and caps spending" % path)
+	_expect(is_equal_approx(tuning.stat(Path.RANGE), 150.0), "fully tuned rifle reaches 150 metres")
 	_expect(player.reserve == game.balance.rifle_reserve and player.reserve_capacity() == 1000, "a larger reserve does not hand out ammunition")
 	game.set_tuning(false)
 	_expect(player.magazine_capacity() == 200 and player.magazine == 99 and player.reload_left == starting_duration and tuning.magazine_draw_extension() > 0.0

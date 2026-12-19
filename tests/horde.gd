@@ -179,8 +179,12 @@ func _siren() -> void:
 	assault.elapsed = CONTACT - game.balance.horde_warning
 	await create_timer(.6).timeout
 	print("HORDE gate ear=", ear, " metres=", ear.distance_to(audio._siren.global_position))
+	audio._siren.seek(41.0)
+	await create_timer(.1).timeout
+	_expect(audio._siren.get_playback_position() > 40.0, "capture starts before the recording's loop point")
 	var loop := await _signal(tap, 6.15, "gate")
-	_expect(loop.x > -60. and loop.y < 0., "audible gate signal throughout a loop, no clipping")
+	_expect(loop.x > -60. and loop.y < 0. and audio._siren.get_playback_position() < 7.0,
+		"audible gate signal across the loop point, no clipping")
 	game.set_paused(true)
 	await create_timer(.2).timeout
 	var silence := await _signal(tap, .3, "pause")
@@ -270,12 +274,11 @@ func _lifecycle() -> void:
 	var siren := audio._siren
 	var clip := siren.stream as AudioStreamWAV
 	var pcm := clip.data
-	var seam := pcm.decode_s16(0) - pcm.decode_s16(pcm.size() - 2)
-	var adjacent := (pcm.decode_s16(2) - pcm.decode_s16(pcm.size() - 4)) / 3.0
 	_expect(siren.bus == &"Environment" and siren.global_position == AsterCommandLift.CENTER + Vector3.UP * 4.0 \
 		and clip.loop_mode == AudioStreamWAV.LOOP_FORWARD and clip.mix_rate == 48000 and not clip.stereo \
-		and clip.loop_begin == 0 and clip.loop_end == 288000 and pcm.size() == clip.loop_end * 2 \
-		and absf(seam - adjacent) < 10., "base siren uses a continuous six-second PCM loop")
+		and clip.loop_begin == 76800 and clip.loop_end == 2121600 and pcm.size() == clip.loop_end * 2 \
+		and pcm.decode_s16(pcm.size() - 2) == pcm.decode_s16(clip.loop_begin * 2 - 2),
+		"horde recording loops into its original rising tone")
 	_expect(not siren.playing and not audio._alert, "no alarm during hidden departures")
 	assault.elapsed = CONTACT - 30.05
 	await _frames(24)

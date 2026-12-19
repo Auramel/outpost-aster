@@ -27,6 +27,9 @@ const OUTWORK_OUTLINE := [
 	Vector2(-8, 13.80), Vector2(-1.92, 30.65), Vector2(19, 33.5), Vector2(44, 31.85), Vector2(83, 6.8),
 ]
 const MAIN_BAY_HEADINGS := {1: -.63, 2: -.055, 3: -.24, 5: -.30, 6: .23, 7: .65}
+# East edge of each main bay in the source plan (canyon_segments.py).
+# The middle gap between the wings contains the two-stage gate.
+const MAIN_BAY_EDGES := [-53.0, -30.0, -17.0, 1.0, 21.0, 49.0, 70.0]
 
 static var _mesh_cache: Dictionary[PackedScene, Dictionary] = {}
 static var _physical_cache: Dictionary[String, ConcavePolygonShape3D] = {}
@@ -46,6 +49,19 @@ static func build(world: Node3D) -> void:
 
 static func west_crown_source_height(height: float) -> float:
 	return 23.70 + (height - 23.70) * 0.50
+
+
+static func behind_inner_wall(at: Vector3) -> bool:
+	var local := (at - AsterRedCanyon.SOURCE_ORIGIN) / AsterRedCanyon.SOURCE_SCALE
+	for index in MAIN_BAY_EDGES.size():
+		if local.x > MAIN_BAY_EDGES[index]:
+			continue
+		var bay := index + 1
+		if bay == 4:
+			return at.z < AsterTerrain.FRONT_Z
+		var centre: Vector3 = MAIN_BAY_CONTACTS[bay]
+		return local.z < centre.z - (local.x - centre.x) * tan(MAIN_BAY_HEADINGS[bay])
+	return false
 
 
 static func perimeter_depth(world_x: float) -> float:

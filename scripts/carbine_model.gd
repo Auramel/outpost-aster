@@ -9,8 +9,13 @@ const GLASS := preload("res://assets/art/models/aster-02/window.gdshader")
 const SCALE := 1.54
 const ORIGIN := Vector3(0, -0.03398, -0.22775)
 const Path = AsterRifleTuning.Path
-const PREFIXES := ["Rate", "Damage", "Accuracy", "Recoil", "Penetration", "Magazine"]
+# Indexed by Path. Increasing carried reserve has no weapon attachment.
+const PREFIXES := ["Rate", "Damage", "Accuracy", "Recoil", "Penetration", "Magazine", "", "Range"]
 const WINDOW_RANK := 3
+# Scale the complete optic around its forward rail seat, in glTF coordinates.
+# Keep the exposed forward end behind the rangefinder's rear lens.
+const OPTIC_ANCHOR := Vector3(.110, .088, 0)
+const OPTIC_SCALE := 1.35
 
 class Layer:
 	var mesh: MeshInstance3D
@@ -84,8 +89,6 @@ func sync(tuning: AsterRifleTuning) -> void:
 		_show_rank(path, tuning.upgrade_level(path))
 
 func _show_rank(path: int, installed: int) -> void:
-	if path == Path.RESERVE:
-		return
 	for layer: Layer in _branches[path]:
 		layer.mesh.visible = layer.first <= installed and installed <= layer.last
 	if path == Path.DAMAGE:
@@ -98,12 +101,23 @@ func _show_rank(path: int, installed: int) -> void:
 	if path == Path.ACCURACY:
 		_open_trim.visible = installed < WINDOW_RANK
 		_glass.visible = installed >= WINDOW_RANK
+		# The R1 foot and R2 cheeks remain installed under the larger window.
+		# Transform them together with the hood, using the unscaled seat on
+		# every sync so upgrades and respawns never compound the magnification.
+		var frame := _open_trim.transform
+		if _glass.visible:
+			frame *= Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * OPTIC_SCALE), OPTIC_ANCHOR * (1.0 - OPTIC_SCALE))
+		for layer: Layer in _branches[path]:
+			layer.mesh.transform = frame
 		if _glass.visible:
 			var compact := installed == WINDOW_RANK
 			# Dimensions and centre in the unscaled glTF frame, X along the model.
 			var pane := _glass.mesh as QuadMesh
-			pane.size = Vector2(.034, .024) * SCALE if compact else Vector2(.042, .023) * SCALE
-			_glass.position = ORIGIN + Vector3(0, .1195 if compact else .1305, .173) * SCALE
+			pane.size = (Vector2(.034, .024) if compact else Vector2(.042, .023)) * SCALE * OPTIC_SCALE
+			_glass.position = frame * Vector3(.173, .1195 if compact else .1305, 0)
+
+func optic_lift(sight_height: float) -> float:
+	return sight_height - _glass.position.y
 
 func window_clear(eye: Camera3D, rank: int) -> bool:
 	var local := _glass.global_transform.affine_inverse() * eye.get_camera_transform()
@@ -112,7 +126,7 @@ func window_clear(eye: Camera3D, rank: int) -> bool:
 		return false
 	var centre := local.origin - axis * (local.origin.z / axis.z)
 	var compact := rank == WINDOW_RANK
-	var margin := .006 if compact else .009
+	var margin := (.006 if compact else .009) * OPTIC_SCALE
 	var half := (_glass.mesh as QuadMesh).size * .5
 	return absf(centre.x) + margin < half.x and absf(centre.y) + margin < half.y
 

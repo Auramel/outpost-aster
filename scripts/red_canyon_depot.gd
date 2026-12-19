@@ -36,12 +36,12 @@ func _on_upgraded(_path: int, _level: int) -> void:
 
 
 static func refill(feet_global: Vector3, map_root: Node3D, warehouse: AsterSupply,
-		reserve: int, capacity: int) -> int:
+		reserve: int, capacity: int, kind := AsterSupply.Ammo.RIFLE) -> int:
 	if reserve >= capacity or not is_instance_valid(warehouse) or not is_instance_valid(map_root):
 		return reserve
 	if not ISSUE_ZONE.has_point(map_root.to_local(feet_global)):
 		return reserve
-	return reserve + warehouse.take(AsterSupply.Ammo.RIFLE, capacity - reserve)
+	return reserve + warehouse.take(kind, capacity - reserve)
 
 
 # Keys use the authored GLB names, including the names of the source collision meshes.
