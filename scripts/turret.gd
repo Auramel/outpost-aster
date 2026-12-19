@@ -4,7 +4,6 @@ extends Node3D
 const MUZZLE := Vector3(0.410, 0.014, -1.617)
 const THRESHER_VISUAL_PIVOT := Vector3(0.0, 0.0, -0.3575)
 const THRESHER_VISUAL_MUZZLE := Vector3(0.14465, 0.0, -1.2529)
-const CASE_PORT := Vector3(0.552, 0.077, -0.223)
 const STINGER_MUZZLE := Vector3(0, 0.015, -2.61)
 const DRAGONFLY_VISUAL_PIVOT := Vector3(0, -0.16484, 0.06996)
 const DRAGONFLY_VISUAL_SLIDE := 0.34
@@ -12,6 +11,7 @@ const BULBA_MUZZLE := Vector3(0.61, 0.37, -0.79)
 const BULBA_VISUAL_RECOIL := 0.076
 const Burst = preload("res://assets/fx01/kit/burst.gd")
 const Heat = preload("res://assets/fx01/kit/heat.gd")
+const Salvo = preload("res://assets/fx02/kit/salvo.gd")
 const BARREL_SKINS := [
 	preload("res://assets/fx01/masks/thresher_left.res"),
 	preload("res://assets/fx01/masks/thresher_right.res"),
@@ -95,6 +95,7 @@ var _kick := 0.0
 var _barrels: Array[MeshInstance3D] = []
 var _barrel_states: Array[Burst.Barrel] = []
 var _barrel_heat: Array[Heat] = []
+var _salvo: Salvo
 var _fire_fx_visible := true
 var _complete := Node3D.new()
 var _wreck := Node3D.new()
@@ -176,11 +177,15 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 		_carriage.add_child(_stinger_muzzle)
 		_stinger_kit = AsterStingerKit.new()
 		_stinger_kit.setup(_base_model, _head, _elevation, _carriage, _stinger_magazine)
+		_salvo = Salvo.new(true, Burst, site.ordinal * 2 + 103)
+		_salvo.mount(Heat, _stinger_kit.fixed_carriage)
 	elif tuning.type == Type.DRAGONFLY:
 		_base_model.rotation.y = _head.rotation.y
 		_setup_visual_pivots(DRAGONFLY_VISUAL_PIVOT)
 		_dragonfly_kit = AsterDragonflyKit.new()
 		_dragonfly_kit.setup(_base_model, _head, _visual_carriage)
+		_salvo = Salvo.new(false, Burst, site.ordinal * 2 + 103)
+		_salvo.mount(Heat, _dragonfly_kit.fixed_left, _dragonfly_kit.fixed_right)
 	elif tuning.type == Type.BULBA:
 		_base_model.rotation.y = _head.rotation.y
 		_setup_visual_pivots(AsterTurretMeshes.bulba_marker(&"pitch_pivot"))
@@ -223,7 +228,7 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 				AsterOperatorSurface.equipment(barrel, true)
 		Type.STINGER:
 			AsterOperatorSurface.equipment(_elevation.get_node("fixed_elevation"), true)
-			AsterOperatorSurface.equipment(_carriage.get_node("fixed_carriage"), true)
+			AsterOperatorSurface.equipment(_stinger_kit.fixed_carriage, true)
 		Type.DRAGONFLY, Type.BULBA:
 			AsterOperatorSurface.turret_guns(_visual_carriage, tuning.type)
 	_tracking_query.collision_mask = AsterArt.SOLID | AsterArt.TURRET_FIRE_COVER
@@ -328,6 +333,8 @@ func destroy() -> void:
 	_salvo_left = 0
 	_salvo_started = false
 	_complete.hide()
+	if _salvo != null:
+		_salvo.reset()
 	if _kit != null:
 		_kit.set_loaded(false, 0.0)
 		for index in _barrels.size():
@@ -361,6 +368,10 @@ func _refresh_visual() -> void:
 
 func set_fire_fx_visible(active: bool) -> void:
 	_fire_fx_visible = active
+	if _salvo != null:
+		_salvo.set_view(active, _game.daylight.moonlight)
+	if _dragonfly_kit != null:
+		_dragonfly_kit.set_fire_fx_visible(active)
 	if _kit != null:
 		_kit.set_fire_fx_visible(active)
 		for index in _barrels.size():
@@ -371,6 +382,9 @@ func _update_barrel_heat(index: int) -> void:
 	_barrel_heat[index].update(_barrel_states[index].heat * gain, _fire_fx_visible)
 
 func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
+	if _salvo != null:
+		_salvo.set_view(_fire_fx_visible, _game.daylight.moonlight)
+		_salvo.tick(delta)
 	_shot_timer = maxf(-delta, _shot_timer - delta)
 	if _kick > 0.0:
 		_kick = maxf(0.0, _kick - delta * 2.6)
@@ -457,13 +471,21 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 	var spread: float = _game.balance.stinger_spread if stinger else [0.008, 0.0, 0.013][tuning.type] * steadiness
 	var aim := (intercept - tip).normalized()
 	aim = (aim + _head.global_basis.x * randf_range(-spread, spread) + Vector3.UP * randf_range(-spread, spread)).normalized()
-	var port := Vector3(side * CASE_PORT.x, CASE_PORT.y, CASE_PORT.z)
-	if tuning.type == Type.DRAGONFLY:
-		port = Vector3(side * 0.98, 0.22, -0.03)
 	_shot_timer += 1.0 / tuning.firing_rate()
 	var recoil := 0.058 if stinger else 0.13
 	var barrel: Burst.Barrel
-	var exit_point := _carriage.to_global(port)
+	var exit_point := Vector3.ZERO
+	var case_axis := Vector3.ZERO
+	var ejection := _carriage.global_basis.x * side
+	if _salvo != null:
+		# Clearance has selected the actual bore. Sample the moving cheek
+		# and the muzzle before _record_shot advances recoil and the row.
+		_salvo.fired(side, shots_fired)
+		if _dragonfly_kit != null:
+			var port := _dragonfly_kit.case_port(side)
+			exit_point = port.origin
+			case_axis = port.basis.z.normalized()
+			ejection = port.basis.x.normalized() * side
 	if tuning.type == Type.THRESHER:
 		# Clearance may have forced the other bore. Use that same tube for
 		# heat, recoil, flash and the corresponding port on the fixed cheek.
@@ -476,8 +498,9 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 		exit_point = _head.to_global(_kit.case_port(side))
 	# Air defence can lose its lock in flight. The shell still follows its original ray.
 	var travel_range: float = _balance.dragonfly_round_range if tuning.type == Type.DRAGONFLY else detection + 3.0
+	var visual := _carriage.to_global(_visual_muzzle(side))
 	_game.fire_round(tip, aim, travel_range, tuning.damage(), true, exit_point,
-		_carriage.global_basis.x * side, tuning.type, self, _carriage.to_global(_visual_muzzle(side)), barrel)
+		ejection, tuning.type, self, visual, barrel, _salvo, case_axis)
 	_record_shot(steadiness, recoil)
 	if _kit != null:
 		_kit.set_loaded(has_box, float(rounds) / capacity())

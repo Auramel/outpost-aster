@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Форпост Астер · FX‑02</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111419;color:#f5eede;font:16px/1.5 system-ui,sans-serif}
+main{width:min(97vw,1830px);margin:2vh auto}
+h1{font-size:clamp(20px,3vw,34px);font-weight:550;margin:0}
+header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}
+header b,footer a{color:#eeaf6a}
+nav{margin:18px 0}
+button,select{font:inherit;background:#232933;color:inherit;padding:.45em .9em;border-radius:4px;border:1px solid #49515d}
+button{cursor:pointer}
+button:hover,select:hover{border-color:#eeaf6a}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:13px}
+figure{margin:0}
+figcaption{color:#c9cfd9;margin-bottom:8px}
+img{display:block;width:100%;height:auto;background:black}
+footer{margin-top:16px;color:#aab1bb;font-size:14px}
+a{color:inherit}
+</style>
+<main>
+<header><h1>Форпост Астер · <b>FX‑02</b></h1><span>Красный каньон &nbsp; / &nbsp; 20 декабря 2026</span></header>
+<nav>
+<button id="prev" aria-label="Предыдущий кадр">←</button>
+<select id="scene" aria-label="Сцена"></select>
+<button id="next" aria-label="Следующий кадр">→</button>
+<select id="size" aria-label="Разрешение"><option value="3440">3440 × 1440</option><option value="1920">1920 × 1080</option></select>
+<select id="mode" aria-label="Версия"><option value="AB">Рядом</option><option value="A">До</option><option value="B">После</option></select>
+</nav>
+<section></section>
+<footer>Клик по снимку открывает оригинал. Стрелки переключают сцены. Godot 4.7.2 · Linux · Forward+ / Vulkan · High 100% <a href="../FX_02.md">Отчёт</a></footer>
+</main>
+<script>
+const shots=[
+["01-t2-right","Т‑2 · Штатный выстрел справа"],
+["02-t2-left-ap","Т‑2 · Бронебойный выстрел слева"],
+["03-t2-wall-storm","Т‑2 · Вид со стены в бурю"],
+["04-t3-right","Т‑3 · Правый борт"],
+["05-t3-left","Т‑3 · Левый борт"],
+["06-t3-frag","Т‑3 · Осколочная очередь в тёмную ночь"],
+["07-t3-brass","Т‑3 · Выброс гильз"],
+["08-t3-binoculars","Т‑3 · Бинокль ×8"],
+["09-t3-hot","Т‑3 · Нагрев после очереди"],
+["10-t3-cold-refilled","Т‑3 · Остывание и подвоз патронов"],
+["11-t3-wreck","Т‑3 · Разрушение"],
+["12-t3-restored","Т‑3 · Восстановление"]]
+const element=id=>document.getElementById(id)
+const scene=element('scene'), mode=element('mode'), size=element('size')
+shots.forEach(([file,label],i)=>scene.add(new Option(String(i+1).padStart(2,'0')+' · '+label,file)))
+function render(){
+ const row=document.querySelector('section')
+ row.replaceChildren()
+ for(const series of mode.value){
+  const figure=document.createElement('figure'),caption=document.createElement('figcaption')
+  const link=document.createElement('a'),img=new Image()
+  caption.textContent=series==='A'?'До · 4749c12':'После · FX‑02'
+  img.alt=caption.textContent+' · '+shots[scene.selectedIndex][1]
+  img.src=link.href='frames/'+series+'-'+size.value+'/'+scene.value+'.jpg'
+  link.target='_blank'
+  link.append(img)
+  figure.append(caption,link)
+  row.append(figure)
+ }
+}
+function step(n){scene.selectedIndex=(scene.selectedIndex+shots.length+n)%shots.length;render()}
+element('prev').onclick=()=>step(-1)
+element('next').onclick=()=>step(1)
+document.querySelector('nav').onchange=render
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT')return
+ if(e.key==='ArrowRight')step(1)
+ if(e.key==='ArrowLeft')step(-1)
+}
+scene.value='02-t2-left-ap'
+render()
+</script>
+</html>

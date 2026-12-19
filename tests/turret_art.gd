@@ -629,14 +629,19 @@ func _check_dragonfly_fire(mount: AsterTurret) -> void:
 		return
 	flyer.set_physics_process(false)
 	flyer.hp = 10000.0
+	for organ in flyer._organs:
+		organ.max_hp = flyer.hp
+		organ.hp = flyer.hp
 	for turret: AsterTurret in _game.turrets:
 		turret.rounds = 0
-	mount.rounds = 6
+	mount.rounds = 12
 	_game.assault.set_physics_process(false)
 	_game.ammo_fleet.process_mode = Node.PROCESS_MODE_DISABLED
 	_game.process_mode = Node.PROCESS_MODE_INHERIT
 	var effects: AsterEffects = _game.effects
 	var ballistics: AsterBallistics = _game.ballistics
+	# A slow render frame must not recycle a 43 ms jet before inspection.
+	effects.set_process(false)
 	var shots := 0
 	var flash_error := 0.0
 	var ballistic_error := 0.0
@@ -651,26 +656,36 @@ func _check_dragonfly_fire(mount: AsterTurret) -> void:
 		var marker := mount._dragonfly_kit.muzzle(shot_side, upper)
 		mount._pose_recoil(mount._carriage, pre_kick)
 		mount._pose_recoil(mount._visual_carriage, pre_kick)
-		var round_origin := marker.global_position
 		var flash_origin := marker.global_position
+		var count := mount.shots_fired
+		mount.shots_fired = shots
+		var round_origin := mount._carriage.to_global(mount._muzzle(shot_side))
+		mount.shots_fired = count
 		mount._pose_recoil(mount._carriage, mount._kick)
 		mount._pose_recoil(mount._visual_carriage, mount._kick)
 		var bullet: AsterBallistics.Round = ballistics._rounds.back()
-		var flash := effects._muzzles[posmod(effects._next - 1, AsterEffects.COUNT)]
-		flash_error = maxf(flash_error, flash.global_position.distance_to(flash_origin + bullet.direction * .16))
+		var slot := posmod(effects._next - 1, AsterEffects.COUNT)
+		var flash := effects._gun_jets[slot]
+		flash_error = maxf(flash_error, flash.global_position.distance_to(flash_origin))
 		ballistic_error = maxf(ballistic_error, bullet.position.distance_to(round_origin))
+		_check(mount._salvo.last_bore == [2, 0, 3, 1][shots % 4] and flash.visible and not effects._muzzles[slot].visible
+			and -flash.global_basis.z.normalized().dot(bullet.direction) > .9999, "Dragonfly selects one jet for shot %d" % shots)
+		var colors: PackedColorArray = flash.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 		valid_payload = (valid_payload and bullet.source == mount and bullet.payload == AsterTurretTuning.Payload.FRAGMENTATION
-			and is_equal_approx(bullet.damage, 7.0)
-			and flash.modulate.is_equal_approx(AsterTurretTuning.PAYLOAD_COLORS[bullet.payload]))
+			and is_equal_approx(bullet.damage, 7.0) and not colors.is_empty()
+			and colors[0].to_html(false) == AsterTurretTuning.PAYLOAD_COLORS[bullet.payload].to_html(false))
 		shots = mount.shots_fired
-		if shots == 6:
+		if shots == 12:
 			break
 	_game.process_mode = Node.PROCESS_MODE_DISABLED
+	effects._process(3.0)
+	effects.set_process(true)
 	daylight.storm_strength = storm
 	_check(absf(angle_difference(start_yaw, mount._head.rotation.y)) > .1 and absf(start_pitch - mount._elevation.rotation.x) > .1,
 		"Dragonfly yaws and elevates while tracking a flying beetle in the game scene")
-	_check(shots == 6 and mount.rounds == 0 and valid_payload, "Dragonfly fires four FRAG rounds and repeats the lower pair")
-	_check(flash_error < .004 and ballistic_error < .004, "live flashes and ballistic origins follow the same four bores")
+	_check(shots == 12 and mount.rounds == 0 and valid_payload, "Dragonfly fires three full cycles with its FRAG tint and payload")
+	_check(flash_error < .004, "Dragonfly jets originate on the visible muzzle markers")
+	_check(ballistic_error < .004, "Dragonfly rounds originate at the pre-shot ballistic positions")
 	print("DRAGONFLY FIRE | %d rounds | flash error %.4f m | ballistic origin error %.4f m" % [shots, flash_error, ballistic_error])
 
 func _exercise_bulba(mount: AsterTurret) -> void:

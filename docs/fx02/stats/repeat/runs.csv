@@ -1,0 +1,3 @@
+id,scenario,variant,steps,wall_mean_ms,wall_median_ms,wall_p95_ms,wall_p99_ms,wall_max_ms,over50,over100,process_cpu_mean_ms,rss_peak_mib,T1,T2,T3,T4,T5,kills,peak,dummy_diagnostics
+N_A,natural,A,12000,8.763017166666666,6.803,17.528,45.518,314.038,110,49,7.937527097333333,1514.9375,564,0,154,0,0,35,48,0
+N_B,natural,B,12000,8.58576075,6.7875,15.425,43.198,385.383,98,47,7.857000505666667,1515.62109375,541,0,157,0,0,35,48,0

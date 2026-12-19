@@ -1,0 +1,670 @@
+{
+  "fixed": {
+    "kind_order": [
+      "GROUND",
+      "FLYER",
+      "TANK",
+      "CATAPULT",
+      "KAMIKAZE",
+      "TRANSPORTER",
+      "RAM",
+      "SHOOTER",
+      "SUPER_TANK"
+    ],
+    "fixture": {
+      "air": 40,
+      "arch": "x86_64",
+      "audio": "Dummy",
+      "cap": [
+        125,
+        40
+      ],
+      "driver": "vulkan",
+      "drones": 8,
+      "engineers": 5,
+      "gpu": "",
+      "ground": 125,
+      "hz": 60,
+      "mounts": [
+        10,
+        4,
+        4,
+        4
+      ],
+      "quality": 2,
+      "renderer": "forward_plus",
+      "t5": 2,
+      "time_scale": 1.0,
+      "units": [
+        62,
+        24,
+        10,
+        10,
+        8,
+        8,
+        11,
+        31,
+        1
+      ],
+      "version": "4.7.2-stable (official)"
+    },
+    "groups": {
+      "A": {
+        "runs": 3,
+        "sha256": "4b54ded904836deb9d8c2cddf80d7decff9488918382d5573404d722aa9f4bdf",
+        "probe": "4769dcf6315c44add9b95d7e7a51b000bc6182940e8bf5696fee350b5f9112a2",
+        "medians": {
+          "steps": 960,
+          "wall_mean_ms": 44.680869791666666,
+          "wall_median_ms": 40.8295,
+          "wall_p95_ms": 73.084,
+          "wall_p99_ms": 106.14,
+          "wall_max_ms": 211.369,
+          "over50": 222,
+          "over100": 10,
+          "process_cpu_mean_ms": 42.426095333333336,
+          "rss_peak_mib": 1627.69921875,
+          "T1": 1744,
+          "T2": 35,
+          "T3": 734,
+          "T4": 38,
+          "T5": 2,
+          "kills": 27,
+          "peak": 165,
+          "dummy_diagnostics": 0
+        },
+        "ranges": {
+          "wall_mean_ms": [
+            43.49917083333333,
+            45.039728125
+          ],
+          "wall_median_ms": [
+            40.242000000000004,
+            41.420500000000004
+          ],
+          "process_cpu_mean_ms": [
+            42.399065192708335,
+            42.542379516666664
+          ]
+        },
+        "start": {
+          "clock": 45.1,
+          "core": 30000.0,
+          "eye": "(-14.63691, 3.978656, 17.60417)",
+          "kills": 0,
+          "position": "(-14.63691, 2.428656, 17.60417)",
+          "shots": [
+            3,
+            1,
+            0,
+            1,
+            0
+          ],
+          "storm": 0.0,
+          "supply": [
+            100000,
+            5000,
+            100000,
+            1000,
+            348,
+            10000,
+            720,
+            160,
+            6000,
+            960
+          ],
+          "time": 510.1,
+          "units": [
+            62,
+            24,
+            10,
+            10,
+            8,
+            8,
+            11,
+            31,
+            1
+          ]
+        },
+        "end": {
+          "clock": 61.0999999999991,
+          "core": 30000.0,
+          "eye": "(-14.63691, 3.978656, 17.60417)",
+          "kills": 27,
+          "position": "(-14.63691, 2.428656, 17.60417)",
+          "shots": [
+            1747,
+            36,
+            734,
+            39,
+            2
+          ],
+          "storm": 0.0,
+          "supply": [
+            99500,
+            5000,
+            100000,
+            995,
+            348,
+            10000,
+            720,
+            160,
+            6000,
+            960
+          ],
+          "time": 526.099999999985,
+          "units": [
+            62,
+            40,
+            10,
+            10,
+            0,
+            0,
+            11,
+            31,
+            1
+          ]
+        },
+        "peak_mix": [
+          62,
+          24,
+          10,
+          10,
+          8,
+          8,
+          11,
+          31,
+          1
+        ],
+        "storm_transitions": [],
+        "first_shot_tick": 1
+      },
+      "B": {
+        "runs": 3,
+        "sha256": "d31642fdd225781970f802d52e9c315d33a0b5361fb6c4ffc925cc3b340141f9",
+        "probe": "4769dcf6315c44add9b95d7e7a51b000bc6182940e8bf5696fee350b5f9112a2",
+        "medians": {
+          "steps": 960,
+          "wall_mean_ms": 45.22813229166667,
+          "wall_median_ms": 41.448,
+          "wall_p95_ms": 70.931,
+          "wall_p99_ms": 109.163,
+          "wall_max_ms": 201.68,
+          "over50": 226,
+          "over100": 15,
+          "process_cpu_mean_ms": 42.944122569791666,
+          "rss_peak_mib": 1628.87109375,
+          "T1": 1744,
+          "T2": 35,
+          "T3": 734,
+          "T4": 38,
+          "T5": 2,
+          "kills": 27,
+          "peak": 165,
+          "dummy_diagnostics": 0
+        },
+        "ranges": {
+          "wall_mean_ms": [
+            44.15003854166667,
+            45.231679166666666
+          ],
+          "wall_median_ms": [
+            40.9195,
+            41.4695
+          ],
+          "process_cpu_mean_ms": [
+            42.62272030208333,
+            43.112121064583334
+          ]
+        },
+        "start": {
+          "clock": 45.1,
+          "core": 30000.0,
+          "eye": "(-14.63691, 3.978656, 17.60417)",
+          "kills": 0,
+          "position": "(-14.63691, 2.428656, 17.60417)",
+          "shots": [
+            3,
+            1,
+            0,
+            1,
+            0
+          ],
+          "storm": 0.0,
+          "supply": [
+            100000,
+            5000,
+            100000,
+            1000,
+            348,
+            10000,
+            720,
+            160,
+            6000,
+            960
+          ],
+          "time": 510.1,
+          "units": [
+            62,
+            24,
+            10,
+            10,
+            8,
+            8,
+            11,
+            31,
+            1
+          ]
+        },
+        "end": {
+          "clock": 61.0999999999991,
+          "core": 30000.0,
+          "eye": "(-14.63691, 3.978656, 17.60417)",
+          "kills": 27,
+          "position": "(-14.63691, 2.428656, 17.60417)",
+          "shots": [
+            1747,
+            36,
+            734,
+            39,
+            2
+          ],
+          "storm": 0.0,
+          "supply": [
+            99500,
+            5000,
+            100000,
+            995,
+            348,
+            10000,
+            720,
+            160,
+            6000,
+            960
+          ],
+          "time": 526.099999999985,
+          "units": [
+            62,
+            40,
+            10,
+            10,
+            0,
+            0,
+            11,
+            31,
+            1
+          ]
+        },
+        "peak_mix": [
+          62,
+          24,
+          10,
+          10,
+          8,
+          8,
+          11,
+          31,
+          1
+        ],
+        "storm_transitions": [],
+        "first_shot_tick": 1
+      }
+    },
+    "delta_B_minus_A": {
+      "steps": 0,
+      "wall_mean_ms": 0.5472625000000022,
+      "wall_median_ms": 0.6184999999999974,
+      "wall_p95_ms": -2.153000000000006,
+      "wall_p99_ms": 3.022999999999996,
+      "wall_max_ms": -9.688999999999993,
+      "over50": 4,
+      "over100": 5,
+      "process_cpu_mean_ms": 0.5180272364583303,
+      "rss_peak_mib": 1.171875,
+      "T1": 0,
+      "T2": 0,
+      "T3": 0,
+      "T4": 0,
+      "T5": 0,
+      "kills": 0,
+      "peak": 0,
+      "dummy_diagnostics": 0
+    },
+    "equal_across_runs": {
+      "probe": true,
+      "fixture": true,
+      "start": true,
+      "end": true,
+      "samples": true,
+      "per_mount": true,
+      "shots": true,
+      "storm_transitions": true,
+      "peak_mix": true
+    }
+  },
+  "natural": {
+    "kind_order": [
+      "GROUND",
+      "FLYER",
+      "TANK",
+      "CATAPULT",
+      "KAMIKAZE",
+      "TRANSPORTER",
+      "RAM",
+      "SHOOTER",
+      "SUPER_TANK"
+    ],
+    "fixture": {
+      "cap": [
+        125,
+        40
+      ],
+      "drones": 2,
+      "engineers": 1,
+      "mounts": [
+        6,
+        0,
+        1,
+        0
+      ],
+      "t5": 0
+    },
+    "groups": {
+      "A": {
+        "runs": 1,
+        "sha256": "4b54ded904836deb9d8c2cddf80d7decff9488918382d5573404d722aa9f4bdf",
+        "probe": "aac27a95b973ef8af1535775ae0e2f5ec0330dfb7102c05f4a32ad2f683acaaf",
+        "medians": {
+          "steps": 12000,
+          "wall_mean_ms": 6.841132083333333,
+          "wall_median_ms": 6.3335,
+          "wall_p95_ms": 11.066,
+          "wall_p99_ms": 17.934,
+          "wall_max_ms": 187.836,
+          "over50": 65,
+          "over100": 24,
+          "process_cpu_mean_ms": 6.772075598333333,
+          "rss_peak_mib": 1506.8203125,
+          "T1": 550,
+          "T2": 0,
+          "T3": 154,
+          "T4": 0,
+          "T5": 0,
+          "kills": 35,
+          "peak": 48,
+          "dummy_diagnostics": 0
+        },
+        "ranges": {
+          "wall_mean_ms": [
+            6.841132083333333,
+            6.841132083333333
+          ],
+          "wall_median_ms": [
+            6.3335,
+            6.3335
+          ],
+          "process_cpu_mean_ms": [
+            6.772075598333333,
+            6.772075598333333
+          ]
+        },
+        "start": {
+          "clock": 0.0,
+          "core": 680.0,
+          "eye": "(0.0, 8.63, 0.196)",
+          "kills": 0,
+          "position": "(0.0, 7.08, 0.196)",
+          "shots": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "storm": 0.0,
+          "supply": [
+            100000,
+            5000,
+            100000,
+            1000,
+            360,
+            10000,
+            720,
+            160,
+            6000,
+            960
+          ],
+          "time": 0.0,
+          "units": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "end": {
+          "clock": 200.000000000051,
+          "core": 680.0,
+          "eye": "(0.0, 8.554999, 0.196)",
+          "kills": 35,
+          "position": "(0.0, 7.005, 0.196)",
+          "shots": [
+            550,
+            0,
+            154,
+            0,
+            0
+          ],
+          "storm": 0.996065259259248,
+          "supply": [
+            99800,
+            5000,
+            100000,
+            1000,
+            360,
+            10000,
+            720,
+            160,
+            6000,
+            960
+          ],
+          "time": 200.000000000051,
+          "units": [
+            20,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            16,
+            0
+          ]
+        },
+        "peak_mix": [
+          20,
+          11,
+          0,
+          0,
+          1,
+          0,
+          0,
+          16,
+          0
+        ],
+        "storm_transitions": [
+          11711
+        ],
+        "first_shot_tick": 4654
+      },
+      "B": {
+        "runs": 1,
+        "sha256": "d31642fdd225781970f802d52e9c315d33a0b5361fb6c4ffc925cc3b340141f9",
+        "probe": "aac27a95b973ef8af1535775ae0e2f5ec0330dfb7102c05f4a32ad2f683acaaf",
+        "medians": {
+          "steps": 12000,
+          "wall_mean_ms": 7.11571525,
+          "wall_median_ms": 6.6705000000000005,
+          "wall_p95_ms": 11.251,
+          "wall_p99_ms": 19.681,
+          "wall_max_ms": 259.438,
+          "over50": 68,
+          "over100": 24,
+          "process_cpu_mean_ms": 7.015333134583333,
+          "rss_peak_mib": 1505.5703125,
+          "T1": 546,
+          "T2": 0,
+          "T3": 156,
+          "T4": 0,
+          "T5": 0,
+          "kills": 35,
+          "peak": 48,
+          "dummy_diagnostics": 0
+        },
+        "ranges": {
+          "wall_mean_ms": [
+            7.11571525,
+            7.11571525
+          ],
+          "wall_median_ms": [
+            6.6705000000000005,
+            6.6705000000000005
+          ],
+          "process_cpu_mean_ms": [
+            7.015333134583333,
+            7.015333134583333
+          ]
+        },
+        "start": {
+          "clock": 0.0,
+          "core": 680.0,
+          "eye": "(0.0, 8.63, 0.196)",
+          "kills": 0,
+          "position": "(0.0, 7.08, 0.196)",
+          "shots": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "storm": 0.0,
+          "supply": [
+            100000,
+            5000,
+            100000,
+            1000,
+            360,
+            10000,
+            720,
+            160,
+            6000,
+            960
+          ],
+          "time": 0.0,
+          "units": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "end": {
+          "clock": 200.000000000051,
+          "core": 680.0,
+          "eye": "(0.0, 8.554999, 0.196)",
+          "kills": 35,
+          "position": "(0.0, 7.005, 0.196)",
+          "shots": [
+            546,
+            0,
+            156,
+            0,
+            0
+          ],
+          "storm": 0.996065259259248,
+          "supply": [
+            99800,
+            5000,
+            100000,
+            1000,
+            360,
+            10000,
+            720,
+            160,
+            6000,
+            960
+          ],
+          "time": 200.000000000051,
+          "units": [
+            20,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            16,
+            0
+          ]
+        },
+        "peak_mix": [
+          20,
+          11,
+          0,
+          0,
+          1,
+          0,
+          0,
+          16,
+          0
+        ],
+        "storm_transitions": [
+          11711
+        ],
+        "first_shot_tick": 4654
+      }
+    },
+    "delta_B_minus_A": {
+      "steps": 0,
+      "wall_mean_ms": 0.27458316666666693,
+      "wall_median_ms": 0.33700000000000063,
+      "wall_p95_ms": 0.18499999999999872,
+      "wall_p99_ms": 1.7469999999999999,
+      "wall_max_ms": 71.60199999999998,
+      "over50": 3,
+      "over100": 0,
+      "process_cpu_mean_ms": 0.2432575362499998,
+      "rss_peak_mib": -1.25,
+      "T1": -4,
+      "T2": 0,
+      "T3": 2,
+      "T4": 0,
+      "T5": 0,
+      "kills": 0,
+      "peak": 0,
+      "dummy_diagnostics": 0
+    },
+    "equal_across_runs": {
+      "probe": true,
+      "fixture": true,
+      "start": true,
+      "end": false,
+      "samples": false,
+      "per_mount": false,
+      "shots": false,
+      "storm_transitions": true,
+      "peak_mix": true
+    }
+  }
+}

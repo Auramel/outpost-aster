@@ -2,6 +2,7 @@ class_name AsterDragonflyKit
 extends RefCounted
 
 const KIND := AsterTurretTuning.Type.DRAGONFLY
+const Ports = preload("res://assets/fx02/kit/ports.gd")
 const Path = AsterTurretTuning.Path
 const BRANCHES := {
 	"rate": Path.RATE,
@@ -10,6 +11,9 @@ const BRANCHES := {
 	"stability": Path.STABILITY,
 }
 
+var fixed_left: MeshInstance3D
+var fixed_right: MeshInstance3D
+var _ports: Array[MeshInstance3D] = []
 var _upgrades: Dictionary[int, Dictionary] = {}
 var _cassettes: Array[MeshInstance3D] = []
 var _muzzles: Array[Marker3D] = []
@@ -34,7 +38,11 @@ func setup(base: Node3D, head: Node3D, carriage: Node3D) -> void:
 		var tokens := String(part).split("_")
 		match tokens[0]:
 			"fixed":
-				AsterTurretMeshes.attach(parents[tokens[1]], KIND, part)
+				var piece := AsterTurretMeshes.attach(parents[tokens[1]], KIND, part)
+				if part == &"fixed_left":
+					fixed_left = piece
+				elif part == &"fixed_right":
+					fixed_right = piece
 			"up":
 				if not BRANCHES.has(tokens[1]):
 					continue
@@ -43,6 +51,8 @@ func setup(base: Node3D, head: Node3D, carriage: Node3D) -> void:
 				_upgrades[path][piece] = tokens[2].to_int()
 			"rank":
 				_cassettes[tokens[2].to_int()] = AsterTurretMeshes.attach(magazine, KIND, part)
+	_ports.append(Ports.mount(fixed_left, -1.0))
+	_ports.append(Ports.mount(fixed_right, 1.0))
 	for side: String in ["left", "right"]:
 		for row: String in ["lower", "upper"]:
 			var marker := Marker3D.new()
@@ -50,6 +60,14 @@ func setup(base: Node3D, head: Node3D, carriage: Node3D) -> void:
 			marker.position = AsterTurretMeshes.dragonfly_muzzle(marker.name)
 			parents[side].add_child(marker)
 			_muzzles.append(marker)
+
+func set_fire_fx_visible(active: bool) -> void:
+	for panel in _ports:
+		panel.visible = active
+
+func case_port(side: float) -> Transform3D:
+	var piece := fixed_left if side < 0.0 else fixed_right
+	return piece.global_transform.translated_local(Ports.exit_position(side))
 
 func muzzle(side: float, upper: bool) -> Marker3D:
 	var first := 0 if side < 0.0 else 2

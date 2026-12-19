@@ -242,9 +242,11 @@ func _sustained_fire(mix: bool) -> void:
 	var ticks := 180 if mix else 600
 	var frames := Engine.get_process_frames()
 	var rifle: int = game.player.magazine
+	var ballistics: AsterBallistics = game.ballistics
 	for tick in ticks:
 		await physics_frame
-		tracers = maxi(tracers, game.ballistics._round_mesh.visible_instance_count)
+		tracers = maxi(tracers, ballistics._tapered_mesh.visible_instance_count
+			+ ballistics._ammo._tips[1].visible_instance_count)
 		if mix and tick % 7 == 0:
 			game.player.fire_rifle()
 	var counts := PackedInt32Array()

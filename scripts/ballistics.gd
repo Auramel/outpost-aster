@@ -6,6 +6,8 @@ const TURRET_SPEED := 162.0
 const GAUSS_SPEED := 365.0
 # Four fully tuned AA mounts alone can have 384 rounds in flight.
 const MAX_ROUNDS := 640
+# Limit the draw batches independently of the rounds still resolving hits.
+const MAX_TRACERS := 256
 const TRACER_LENGTH := 0.86
 const GAUSS_TRACER_LENGTH := 2.8
 const ROCKET_GRAVITY := 42.0
@@ -14,7 +16,8 @@ const CASE_LIFE := 2.9
 const CASE_MASK := AsterArt.SOLID | AsterArt.ACCESS
 const Brass = preload("res://assets/fx01/kit/brass.gd")
 const Tracer = preload("res://assets/fx01/kit/tracer.gd")
-enum CaseKind { LEGACY, OPERATOR, THRESHER }
+const Ammo = preload("res://assets/fx02/kit/ammo.gd")
+enum CaseKind { LEGACY, OPERATOR, THRESHER, DRAGONFLY }
 const Payload = AsterTurretTuning.Payload
 const TRACER_COLORS := [Color("#ffe49b"), Color("#ff9250"), Color("#f8edbc"), Color("#fff3db"), Color("#ffbb77"), Color("#ff6439")]
 
@@ -30,6 +33,8 @@ class Round:
 	var trail_left := 0.0
 	var traveled := 0.0
 	var gauss := false
+	var dragonfly := false
+	var muzzle_delta := Vector3.ZERO
 	var tapered := false
 	var payload := Payload.STANDARD
 	var source: Node3D
@@ -54,9 +59,11 @@ var _free_cases: Array[Casing] = []
 var _round_mesh: MultiMesh
 var _tapered_mesh: MultiMesh
 var _brass := Brass.new()
+var _ammo := Ammo.new()
 var _case_time := 0.0
 var _case_mesh: MultiMesh
 var _gauss_mesh: MultiMesh
+var _sniper_mesh: MultiMesh
 var _game: Node
 
 func setup(game: Node) -> void:
@@ -64,12 +71,14 @@ func setup(game: Node) -> void:
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.022, 0.022, TRACER_LENGTH)
 	streak.material = _tracer_material()
-	_round_mesh = _batch(streak, MAX_ROUNDS, true)
-	_tapered_mesh = _batch(Tracer.build(TRACER_LENGTH, 0.022), MAX_ROUNDS, true)
+	_round_mesh = _batch(streak, MAX_TRACERS, true)
+	_tapered_mesh = _batch(Tracer.build(TRACER_LENGTH, 0.022), MAX_TRACERS, true)
+	_gauss_mesh = _batch(Tracer.build(GAUSS_TRACER_LENGTH, .030), MAX_TRACERS, true)
+	# The operator's sniper rifle shares the Gauss speed, but keeps its needle.
 	var needle := BoxMesh.new()
 	needle.size = Vector3(0.030, 0.030, GAUSS_TRACER_LENGTH)
 	needle.material = _tracer_material()
-	_gauss_mesh = _batch(needle, MAX_ROUNDS, true)
+	_sniper_mesh = _batch(needle, MAX_TRACERS, true)
 	var brass := CylinderMesh.new()
 	brass.height = 0.11
 	brass.top_radius = 0.022
@@ -83,6 +92,7 @@ func setup(game: Node) -> void:
 	brass.material = alloy
 	_case_mesh = _batch(brass, MAX_CASES)
 	_brass.setup(self, MAX_CASES)
+	_ammo.setup(self, Tracer, MAX_CASES, Brass.MAX_NEAR, GAUSS_TRACER_LENGTH, TRACER_LENGTH)
 
 func _exit_tree() -> void:
 	_brass.clear_rest()
@@ -106,20 +116,32 @@ func _batch(mesh: Mesh, limit: int, colored := false) -> MultiMesh:
 	add_child(renderer)
 	return batch
 
-func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3, ejection: Vector3, blast_radius := 0.0, gauss := false, penetration := 0.0, payload := Payload.STANDARD, source: Node3D = null, eject_case := true) -> void:
+func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3,
+		ejection: Vector3, blast_radius := 0.0, gauss := false, penetration := 0.0, payload := Payload.STANDARD,
+		source: Node3D = null, eject_case := true, dragonfly := false, visual_origin := Vector3.INF,
+		case_axis := Vector3.ZERO) -> void:
 	var bullet := _new_round(origin, direction, distance, damage, heavy, blast_radius, penetration)
 	bullet.velocity = Vector3.ZERO
 	bullet.gauss = gauss
 	bullet.payload = payload
 	bullet.source = source
+	# Snapshot the final bore before recoil. Flight and impact never read its pose again.
+	bullet.dragonfly = heavy and not gauss and blast_radius <= 0.0 and (dragonfly
+		or (source is AsterTurret and source.tuning.type == AsterTurretTuning.Type.DRAGONFLY))
+	if bullet.dragonfly:
+		bullet.tapered = true
+		if visual_origin.is_finite():
+			bullet.muzzle_delta = visual_origin - origin
 	if eject_case and blast_radius <= 0.0 and not gauss:
 		var kind := CaseKind.LEGACY
-		if not heavy and source is AsterPlayer:
+		if bullet.dragonfly:
+			kind = CaseKind.DRAGONFLY
+		elif not heavy and source is AsterPlayer:
 			kind = CaseKind.OPERATOR
 		elif heavy and source is AsterTurret and source.tuning.type == AsterTurretTuning.Type.THRESHER:
 			kind = CaseKind.THRESHER
 		bullet.tapered = kind != CaseKind.LEGACY
-		_eject(port, ejection, heavy, kind)
+		_eject(port, ejection, heavy, kind, case_axis)
 
 static func rocket_duration(origin: Vector3, target: Vector3) -> float:
 	var distance := AsterArt.horizontal(target - origin).length()
@@ -157,6 +179,8 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 		bullet = _free_rounds.pop_back()
 	bullet.position = origin
 	bullet.traveled = 0.0
+	bullet.dragonfly = false
+	bullet.muzzle_delta = Vector3.ZERO
 	bullet.tapered = false
 	bullet.direction = direction.normalized()
 	bullet.remaining = remaining
@@ -187,7 +211,11 @@ func _recycle_case() -> Casing:
 	_cases.remove_at(recycle)
 	return casing
 
-func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind) -> void:
+func _camera_position() -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	return camera.global_position if camera != null else _game.player.eye.global_position
+
+func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind, case_axis: Vector3) -> void:
 	var casing: Casing
 	if _cases.size() == MAX_CASES:
 		casing = _recycle_case()
@@ -209,15 +237,19 @@ func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind) -> vo
 		casing.floor_height = float(floor_hit.position.y) + 0.045 if not floor_hit.is_empty() else -3.0
 	else:
 		# The GLB's +Y mouth starts lengthwise in the slot on either cheek.
-		var side := AsterArt.horizontal(ejection).normalized()
+		var flak := kind == CaseKind.DRAGONFLY
+		var side := ejection.normalized() if flak else AsterArt.horizontal(ejection).normalized()
 		if side.is_zero_approx():
 			side = Vector3.RIGHT
-		casing.orientation = Basis(side, side.cross(Vector3.UP), Vector3.DOWN)
+		var axis := case_axis.slide(side).normalized() if flak else Vector3.ZERO
+		if axis.is_zero_approx():
+			axis = side.cross(Vector3.UP).normalized()
+		casing.orientation = Basis(side, axis, side.cross(axis))
 		casing.spin_axis = (side * cos(casing.angle) + Vector3.UP * sin(casing.angle)).normalized()
 		casing.floor_height = port.y
 		# Shorten lateral travel at adjacent armour while retaining the upward kick.
 		var reach := AsterArt.horizontal(casing.velocity).length() * 0.90
-		if reach > 0.001:
+		if reach > 0.001 and (not flak or port.distance_squared_to(_camera_position()) <= Ammo.CASE_END_SQ):
 			var barrier := AsterArt.ray(get_world_3d(), port, port + side * reach, CASE_MASK)
 			if not barrier.is_empty():
 				var clearance := maxf(0.0, port.distance_to(barrier.position) - 0.055 * casing.size)
@@ -335,8 +367,11 @@ func _advance_brass(casing: Casing, previous_y: float, delta: float) -> bool:
 	# A predicted height schedules a probe only. Recheck under the moving
 	# centre at each impact, including bounces that carry it off the deck.
 	var at := casing.position
+	var flak := casing.kind == CaseKind.DRAGONFLY
+	if flak and at.distance_squared_to(_camera_position()) > Ammo.CASE_END_SQ:
+		return true
 	var heavy := casing.kind == CaseKind.THRESHER
-	var radius := Brass.rest_height(heavy)
+	var radius := Ammo.CASE_RADIUS if flak else Brass.rest_height(heavy)
 	var from := Vector3(at.x, previous_y + radius + .08, at.z)
 	var hit := AsterArt.ray(get_world_3d(), from, at - Vector3.UP * 12.0, CASE_MASK)
 	if hit.is_empty() or hit.normal.y < .64:
@@ -352,6 +387,8 @@ func _advance_brass(casing: Casing, previous_y: float, delta: float) -> bool:
 	casing.spin *= .42
 	if casing.velocity.y >= .41:
 		return false
+	if flak:
+		return true
 	var support := hit.collider as StaticBody3D
 	var normal: Vector3 = hit.normal
 	if support != null and not support is AnimatableBody3D and normal.y >= .98 \
@@ -373,29 +410,65 @@ func _casing_contact(casing: Casing, hit: Dictionary) -> void:
 		_game.player.weapon_audio.case_hit(hit.position, hard)
 
 func _process(_delta: float) -> void:
+	var eye := _camera_position()
+	_draw_rounds(eye)
+	_draw_cases(eye)
+
+func _draw_rounds(eye: Vector3) -> void:
 	var regular := 0
 	var tapered := 0
 	var gauss := 0
+	var sniper := 0
+	var drawn := 0
+	# At full AA saturation shed the longest-flying Dragonfly trails first.
+	# Keep the operator's rounds, slower artillery and rockets in the same budget.
+	var skip_flak := _rounds.size() - MAX_TRACERS
+	if skip_flak > 0:
+		for bullet in _rounds:
+			if bullet.traveled <= .001:
+				skip_flak -= 1
+	_ammo.begin_projectiles()
 	for bullet in _rounds:
-		var up := Vector3.UP if absf(bullet.direction.y) < 0.98 else Vector3.RIGHT
-		var basis := Basis.looking_at(bullet.direction, up)
+		if drawn >= MAX_TRACERS:
+			break
 		if bullet.traveled <= 0.001:
 			continue
+		if skip_flak > 0 and bullet.dragonfly:
+			skip_flak -= 1
+			continue
+		drawn += 1
+		var up := Vector3.UP if absf(bullet.direction.y) < 0.98 else Vector3.RIGHT
+		var basis := Basis.looking_at(bullet.direction, up)
+		var color: Color = TRACER_COLORS[bullet.payload]
 		if bullet.gauss:
 			var gauss_size := Vector3.ONE if bullet.payload == Payload.STANDARD else Vector3(1.8, 1.8, 1.3)
-			_gauss_mesh.set_instance_transform(gauss, _tracer_pose(bullet, basis, gauss_size, GAUSS_TRACER_LENGTH))
-			_gauss_mesh.set_instance_color(gauss, Color("#ffe3b7") if bullet.payload == Payload.STANDARD else TRACER_COLORS[bullet.payload])
-			gauss += 1
+			var gauss_pose := _tracer_pose(bullet, basis, gauss_size, GAUSS_TRACER_LENGTH)
+			if bullet.heavy:
+				# Continue the Stinger's cold muzzle tint on both levels of detail.
+				color = Color("#c6e7ff") if bullet.payload == Payload.STANDARD else AsterTurretTuning.PAYLOAD_COLORS[bullet.payload]
+			elif bullet.payload == Payload.STANDARD:
+				color = Color("#ffe3b7")
+			if not bullet.heavy:
+				_sniper_mesh.set_instance_transform(sniper, gauss_pose)
+				_sniper_mesh.set_instance_color(sniper, color)
+				sniper += 1
+			elif not _ammo.push_projectile(true, gauss_pose, color, bullet.position.distance_squared_to(eye)):
+				_gauss_mesh.set_instance_transform(gauss, gauss_pose)
+				_gauss_mesh.set_instance_color(gauss, color)
+				gauss += 1
 			continue
 		var size := Vector3(4.2, 4.2, 2.5) if bullet.blast_radius > 0.0 else Vector3.ONE if bullet.heavy else Vector3(0.70, 0.70, 0.78)
 		if bullet.velocity != Vector3.ZERO:
 			size = Vector3(2.9, 2.9, 1.6)
 		if bullet.payload != Payload.STANDARD:
 			size *= Vector3(1.66, 1.66, 1.36)
+		var pose := _tracer_pose(bullet, basis, size, TRACER_LENGTH)
+		if bullet.dragonfly and _ammo.push_projectile(false, pose, color, bullet.position.distance_squared_to(eye)):
+			continue
 		var batch := _tapered_mesh if bullet.tapered else _round_mesh
 		var slot := tapered if bullet.tapered else regular
-		batch.set_instance_transform(slot, _tracer_pose(bullet, basis, size, TRACER_LENGTH))
-		batch.set_instance_color(slot, TRACER_COLORS[bullet.payload])
+		batch.set_instance_transform(slot, pose)
+		batch.set_instance_color(slot, color)
 		if bullet.tapered:
 			tapered += 1
 		else:
@@ -403,17 +476,27 @@ func _process(_delta: float) -> void:
 	_round_mesh.visible_instance_count = regular
 	_tapered_mesh.visible_instance_count = tapered
 	_gauss_mesh.visible_instance_count = gauss
+	_sniper_mesh.visible_instance_count = sniper
+	_ammo.finish_projectiles()
+
+func _draw_cases(eye: Vector3) -> void:
 	var legacy := 0
+	var reserved := 0
 	for casing in _cases:
+		if casing.kind == CaseKind.DRAGONFLY and casing.position.distance_squared_to(eye) <= Ammo.CASE_END_SQ:
+			reserved += 1
 		if casing.kind != CaseKind.LEGACY:
 			continue
 		var size := casing.size * minf(1.0, casing.life / 0.36)
 		_case_mesh.set_instance_transform(legacy, Transform3D(Basis(Vector3.FORWARD, casing.angle).scaled(Vector3.ONE * size), casing.position))
 		legacy += 1
 	_case_mesh.visible_instance_count = legacy
-	var eye: Vector3 = _game.player.eye.global_position
-	_brass.begin(legacy)
-	for kind in [CaseKind.OPERATOR, CaseKind.THRESHER]:
+	_brass.begin(legacy + reserved)
+	for kind in [CaseKind.OPERATOR, CaseKind.THRESHER, CaseKind.DRAGONFLY]:
+		if kind == CaseKind.DRAGONFLY:
+			_ammo.begin_cases(reserved, Brass.MAX_NEAR - _brass._near)
+			if reserved == 0:
+				break
 		for casing in _cases:
 			if casing.kind != kind:
 				continue
@@ -422,11 +505,18 @@ func _process(_delta: float) -> void:
 				continue
 			var size := casing.size * minf(1.0, casing.life / .36)
 			var pose := Transform3D(casing.orientation.scaled(Vector3.ONE * size), casing.position)
-			_brass.push(pose, kind == CaseKind.THRESHER, distance)
+			if kind == CaseKind.DRAGONFLY:
+				_ammo.push_case(pose, distance)
+			else:
+				_brass.push(pose, kind == CaseKind.THRESHER, distance)
+	_ammo.finish_cases()
 	_brass.submit_rest(eye, _case_time)
 	_brass.finish()
 
 static func _tracer_pose(bullet: Round, basis: Basis, size: Vector3, mesh_length: float) -> Transform3D:
 	var length := minf(bullet.traveled, mesh_length * size.z)
 	size.z = length / mesh_length
-	return Transform3D(basis.scaled_local(size), bullet.position - bullet.direction * (length * 0.5))
+	var pose := Transform3D(basis.scaled_local(size), bullet.position - bullet.direction * (length * 0.5))
+	if bullet.dragonfly:
+		return Ammo.align_t3(pose, bullet.muzzle_delta, bullet.traveled, mesh_length)
+	return pose

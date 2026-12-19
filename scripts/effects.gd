@@ -4,6 +4,9 @@ extends Node3D
 const Burst = preload("res://assets/fx01/kit/burst.gd")
 const Gas = preload("res://assets/fx01/kit/gas.gd")
 const Heat = preload("res://assets/fx01/kit/heat.gd")
+const Flash = preload("res://assets/fx02/kit/flash.gd")
+const Salvo = preload("res://assets/fx02/kit/salvo.gd")
+const Ports = preload("res://assets/fx02/kit/ports.gd")
 const COUNT := 32
 const FLASH_SIZE := 64
 const GUN_LIGHT_COUNT := 4
@@ -67,6 +70,8 @@ var _next := 0
 static func prepare_fire() -> void:
 	Burst.prepare()
 	Heat.prepare()
+	Flash.prepare(Burst.ATLAS)
+	Ports.prepare()
 
 func _physics_process(delta: float) -> void:
 	_gas_budget.tick(delta)
@@ -224,34 +229,35 @@ func thresher_flash(origin: Vector3, direction: Vector3, light_surfaces: bool,
 			Gas.write(_claim_fume(false), Gas.Kind.TURRET, origin, direction, barrel.variant, false, _gas_wind())
 	if not light_surfaces or distance_sq > 34.0 ** 2:
 		return
+	_gun_light(origin + direction * .20, Color("#ffc18a"), 4.0, .056)
+
+func _gun_light(point: Vector3, color: Color, energy: float, duration: float) -> void:
 	var index := _next_gun_light
 	_next_gun_light = (index + 1) % GUN_LIGHT_COUNT
 	var flare := _gun_lights[index]
-	flare.global_position = origin + direction * .20
-	flare.light_energy = 4.0
+	flare.global_position = point
+	flare.light_color = color
+	flare.light_energy = energy
 	flare.show()
-	_gun_light_left[index] = .056
+	_gun_light_left[index] = duration
 
-func stinger_flash(origin: Vector3, direction: Vector3, piercing := false) -> void:
-	var slot := _claim(0.064)
-	var jet := _gun_jets[slot]
-	jet.global_position = origin + direction * 0.09
-	jet.look_at(origin + direction * 2.0, _up_for(direction))
-	jet.scale = Vector3(2.08, 2.08, 3.55)
-	jet.show()
-	var tint := Color("#fff0c8") if piercing else Color("#ffe2ac")
-	_spark(slot, origin + direction * 0.22, tint, 0.32)
-	_fume(origin + direction * 0.28, direction * 5.5 + Vector3.UP * 0.43, 0.83, 0.70, Color("#a59d90"))
-	_fume(origin, direction * 1.8 + Vector3.UP * 0.55, 0.56, 1.05, Color("#857d74"))
+func salvo_flash(origin: Vector3, direction: Vector3, state: Salvo, special: bool, permitted := true) -> void:
+	# Dragonfly's size roll follows the four ejection draws even with FX hidden.
+	var roll := 1.0 if state.gauss else randf_range(.79, 1.14)
+	if not permitted or not is_visible_in_tree():
+		state.request_gas(_gas_budget, INF, false)
+		return
 	var camera := get_viewport().get_camera_3d()
-	if camera != null and camera.global_position.distance_squared_to(origin) <= 42.0 ** 2:
-		var index := _next_gun_light
-		_next_gun_light = (index + 1) % GUN_LIGHT_COUNT
-		var flare := _gun_lights[index]
-		flare.global_position = origin + direction * 0.32
-		flare.light_energy = 5.8
-		flare.show()
-		_gun_light_left[index] = 0.063
+	var distance_sq := camera.global_position.distance_squared_to(origin) if camera != null else INF
+	var slot := _claim(Flash.lifetime(state.gauss))
+	Flash.write_jet(_gun_jets[slot], state, special, origin, direction, distance_sq, roll)
+	var clear := distance_sq <= Salvo.GAS_RANGE_SQ and camera.is_position_in_frustum(origin) \
+		and AsterArt.ray(get_world_3d(), camera.global_position, origin, AsterArt.SOLID | AsterArt.ACCESS).is_empty()
+	if state.request_gas(_gas_budget, distance_sq, clear):
+		Flash.write_gas(_claim_fume(false), state, origin, direction, _gas_wind())
+	if state.gauss and distance_sq <= 42.0 ** 2:
+		var tint := Color("#67d7ff") if special else Color("#c6e7ff")
+		_gun_light(origin + direction * .32, tint, 5.8, .063)
 
 func rocket_flash(origin: Vector3, direction: Vector3, cluster := false) -> void:
 	flash(origin, direction, 2.06 if cluster else 1.85, Color("#ffbb91") if cluster else Color.WHITE)
@@ -649,6 +655,7 @@ func _up_for(direction: Vector3) -> Vector3:
 	return Vector3.UP if absf(direction.y) < 0.98 else Vector3.RIGHT
 
 func _hide(slot: int) -> void:
+	_time[slot] = 0.0
 	_beams[slot].hide()
 	_sparks[slot].hide()
 	_muzzles[slot].hide()
@@ -658,6 +665,7 @@ func _hide(slot: int) -> void:
 		jet.mesh = _rifle_flash_mesh
 	jet.scale = Vector3.ONE
 	jet.material_override = null
+	_muzzles[slot].scale = Vector3.ONE
 	_muzzles[slot].modulate = Color.WHITE
 
 func _process(delta: float) -> void:

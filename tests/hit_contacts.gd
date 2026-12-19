@@ -405,13 +405,13 @@ func _cases() -> void:
 	await _player_shot("cover", Kind.GROUND, Vector3(0, .78, 0))
 	await _player_shot("front", Kind.TANK, Vector3(0, 1.4, 0), 14)
 	await _player_shot("moving", Kind.GROUND, Vector3(0, .78, 0), 10, false, true)
-	await _player_shot("edge", Kind.TRANSPORTER, Vector3(0, .72, 0), 63.6)
-	await _player_shot("outside", Kind.TRANSPORTER, Vector3(0, .72, 0), 70)
+	await _player_shot("edge", Kind.TRANSPORTER, Vector3(0, .72, 0), game.balance.rifle_range - 1.4)
+	await _player_shot("outside", Kind.TRANSPORTER, Vector3(0, .72, 0), game.balance.rifle_range + 5.0)
 	await _player_shot("parapet", Kind.GROUND, Vector3(0, .8, 0), 11, true)
 	await _player_shot("wall", Kind.GROUND, Vector3(0, .8, 0), 16, true, false, true)
 	await _player_shot("armor", Kind.SUPER_TANK, Vector3(0, 2.45, 0), 21, true, false, true)
 	await _player_shot("wall-moving", Kind.GROUND, Vector3(0, .8, 0), 17, true, true)
-	await _player_shot("wall-edge", Kind.TRANSPORTER, Vector3(0, .72, 0), 64.5, true, false, true)
+	await _player_shot("wall-edge", Kind.TRANSPORTER, Vector3(0, .72, 0), game.balance.rifle_range - .5, true, false, true)
 	for model in range(Type.DREADNOUGHT + 1):
 		await _turret_shot(model)
 		if model == Type.STINGER and not baseline:

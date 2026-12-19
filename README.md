@@ -31,11 +31,24 @@ GODOT="$GODOT" bash scripts/export_macos.sh
 
 Скрипт заменяет `dist/Outpost Aster.app` после успешного экспорта и проверки подписи. Атрибуция открывается через «Показать содержимое пакета» в файлах `Aster-Turret-Audio-CREDITS.txt`, `Aster-Movement-CREDITS.txt` и `Aster-Audio-03-CREDITS.txt` в папке `Contents/Resources`. [Турели](assets/audio/turrets/CREDITS.txt) · [Движение](assets/audio/movement/CREDITS.txt) · [Aster-Audio-03](assets/audio/audio-03/CREDITS.txt).
 
+Для Windows 10 x64 распакуйте всю папку из архива и запустите `Outpost Aster.exe`. Оставьте `Outpost Aster.pck` рядом с программой. Устанавливать Godot для игры не требуется.
+
+Чтобы собрать эту версию из исходников, установите шаблон Windows x86_64 Release и выполните из корня проекта в Bash
+
+```sh
+mkdir -p Windows
+"$GODOT" --headless --path . --import
+"$GODOT" --headless --path . --export-release Windows "Windows/Outpost Aster.exe"
+```
+
+Для распространения упакуйте содержимое каталога `Windows` вместе с лицензиями Godot, шрифта, иконок и атрибуцией звуков. Номер версии в свойствах EXE — 0.1.3.28.
+
 ## Документация
 
 - [Текущее состояние](docs/CURRENT_STATE.md) — вход в проект, ход партии и сводка всех игровых систем.
 - [Механики и прогрессия](docs/PROGRESSION.md) — экономика, турели, бестиарий, игрок, крепость, логистика, поддержка и осада. Здесь находятся рабочие характеристики и формулы.
 - [Графика](docs/GRAPHICS.md) — художественный стандарт, текущий визуал и производство ассетов.
+- [FX‑02](docs/FX_02.md) — стрельба «Жала» и «Стрекозы», проверка боя и сравнение кадров.
 - [Интерфейс](docs/UI.md) — все экраны, терминалы, навигация, HUD и стандарт элементов.
 - [Звуковое оформление](docs/AUDIO.md) — текущее состояние, каталог будущих событий и история приёмки.
 - [Производительность](docs/PERFORMANCE.md) — настройки, оптимизации, условия и результаты замеров.

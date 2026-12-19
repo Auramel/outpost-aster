@@ -1,0 +1,6 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER T3 distance=170.0 max=171.0 shots=14 damage=5.0
+ASTER T5 flights=3 stock=338 magazines=[6, 6]
+ASTER T5 capacities=[6, 7, 9, 11, 13, 16] stock=0 magazines=[12, 16]
+ASTER RESUPPLY checks=44 failures=0

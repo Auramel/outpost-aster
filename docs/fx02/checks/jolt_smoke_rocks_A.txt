@@ -1,0 +1,16 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS six authored wind-cut screens participate in the terrain
+PASS Rock • Wind-cut screen 01 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 02 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 03 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 04 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 05 obstructs its direct approach with authored collision
+PASS Rock • Wind-cut screen 06 obstructs its direct approach with authored collision
+PASS ordinary beetle physically detours Rock • Wind-cut screen 01
+PASS ordinary beetle physically detours Rock • Wind-cut screen 02
+PASS ordinary beetle physically detours Rock • Wind-cut screen 03
+PASS ordinary beetle physically detours Rock • Wind-cut screen 04
+PASS ordinary beetle physically detours Rock • Wind-cut screen 05
+PASS ordinary beetle physically detours Rock • Wind-cut screen 06
+ASTER CHECKS 13/13

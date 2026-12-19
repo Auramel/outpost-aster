@@ -2,6 +2,8 @@ extends SceneTree
 
 const GAME := preload("res://scenes/outpost.tscn")
 const Burst = preload("res://assets/fx01/kit/burst.gd")
+const Flash = AsterEffects.Flash
+const Salvo = AsterEffects.Salvo
 var checks := 0
 var failures := 0
 
@@ -46,23 +48,7 @@ func _run() -> void:
 		and not first.operator_gas, "ordinary dust restored")
 	fx._physics_process(.3)
 	_check(not limiter.request(true, 400, true) and not limiter.request(true, 1, false), "far and hidden excluded")
-	var state := Burst.Barrel.new(true)
-	state.fired()
-	var slot := fx._next
-	var jet := fx._gun_jets[slot]
-	var stock := jet.mesh
-	fx.thresher_flash(tip, axis, true, state, true)
-	_check(jet.mesh == Burst.select(state.variant, true, false, false, true), "incendiary jet")
-	fx._next = slot
-	fx.stinger_flash(tip, axis)
-	_check(jet.mesh == stock and jet.scale.is_equal_approx(Vector3(2.08, 2.08, 3.55))
-		and jet.material_override == null, "stinger restores mesh and scale")
-	fx._next = slot
-	fx.thresher_flash(tip + axis * 26, axis, true, state)
-	_check(jet.mesh == Burst.select(state.variant, true, false, true), "distant standard")
-	fx._next = slot
-	fx.repair_beam(tip, tip + axis)
-	_check(not jet.visible and jet.mesh == stock and jet.scale == Vector3.ONE, "beam after heavy jet")
+	_check_salvo_slots(fx, tip, axis)
 	for rank in 6:
 		if rank > 0:
 			player.rifle_tuning.apply_upgrade(AsterRifleTuning.Path.DAMAGE)
@@ -90,3 +76,52 @@ func _run() -> void:
 		OS.delay_msec(20)
 	print("FX POOLS %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
+
+func _check_salvo_slots(fx: AsterEffects, tip: Vector3, axis: Vector3) -> void:
+	var state := Burst.Barrel.new(true)
+	var gauss := Salvo.new(true, Burst)
+	var flak := Salvo.new(false, Burst)
+	var slot := fx._next
+	var jet := fx._gun_jets[slot]
+	var stock := jet.mesh
+	state.fired()
+	fx.thresher_flash(tip, axis, true, state, true)
+	_check(jet.mesh == Burst.select(state.variant, true, false, false, true), "incendiary jet")
+	var light := fx._next_gun_light
+	fx._next = slot
+	gauss.fired(1, 0)
+	fx.salvo_flash(tip, Vector3.UP, gauss, true)
+	_check(jet.mesh == Flash.select(true, true, false, gauss.variant) and jet.scale.is_equal_approx(Vector3.ONE)
+		and jet.global_basis.is_finite() and jet.material_override == null and fx._time[slot] == .064
+		and fx._gun_lights[light].light_color == Color("#67d7ff"), "T-2 restores unit scale and cool AP light")
+	_check(fx._gas_budget._wall == 1.0, "T-1 and T-2 consume the same three-token wall reserve")
+	fx._physics_process(.3)
+	var fume_slot := fx._next_fume
+	var fume := fx._fumes[fume_slot]
+	for shot in 4:
+		fx._next = slot
+		flak.fired(1 if shot % 2 == 0 else -1, shot)
+		fx.salvo_flash(tip, axis, flak, false)
+		flak.tick(.05)
+	_check(jet.mesh == Flash.select(false, false, false, flak.variant) and fx._time[slot] == .043
+		and jet.scale.x >= .79 and jet.scale.x <= 1.14 and not fx._muzzles[slot].visible, "T-3 replaces the AP jet")
+	_check(fx._next_fume == fume_slot + 1 and fume.sprite.texture == Burst.ATLAS
+		and fume.duration == .185 and fume.peak == .33, "one T-3 gas interval for all four bores")
+	fx._next_fume = fume_slot
+	fx.rocket_trail(tip)
+	_check(fume.sprite.texture == AsterBattleDust.puff_texture() and fume.sprite.hframes == 1
+		and fume.peak == .62 and fume.duration == 1.25 and fume.age == 0.0, "rocket restores dust after T-3")
+	fx._next = slot
+	fx._next_gun_light = light
+	fx.thresher_flash(tip + axis * 26, axis, true, state)
+	_check(jet.mesh == Burst.select(state.variant, true, false, true)
+		and fx._gun_lights[light].light_color == Color("#ffc18a"), "distant T-1 restores warm light")
+	fx._next = slot
+	fx.repair_beam(tip, tip + axis)
+	_check(not jet.visible and jet.mesh == stock and jet.scale == Vector3.ONE, "beam after heavy jet")
+	for i in 3:
+		gauss.fired(1, i)
+		fx.salvo_flash(tip, axis, gauss, false)
+	_check(fx._next_fume == fume_slot + 3 and fx._gas_budget._wall == 0.0, "two remaining wall tokens")
+	fx._physics_process(.3)
+	_check(not gauss.request_gas(fx._gas_budget, 1, true), "denied gas is never replayed")

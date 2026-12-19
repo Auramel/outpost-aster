@@ -8,6 +8,9 @@ const ROCKET_LAUNCH_GAP := 0.27
 var player := AsterPlayer.new()
 var assault := AsterAssault.new()
 var effects := AsterEffects.new()
+# Scripted shots without a mount have no heat, ejection history or gas to inherit.
+var _stinger_flash := AsterEffects.Salvo.new(true, AsterEffects.Burst)
+var _dragonfly_flash := AsterEffects.Salvo.new(false, AsterEffects.Burst)
 var bug_fx := AsterBugFX.new()
 var ballistics := AsterBallistics.new()
 var turret_audio := AsterTurretAudio.new()
@@ -454,27 +457,31 @@ func repair_beams(from: Vector3, hits: PackedVector3Array) -> void:
 		effects.repair_beam(from, hits[index], index > 0)
 
 func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3, ejection: Vector3, type := AsterTurretTuning.Type.THRESHER, source: Node3D = null, flash_origin := Vector3.INF,
-		barrel: AsterEffects.Burst.Barrel = null) -> void:
+		barrel: AsterEffects.Burst.Barrel = null, salvo: AsterEffects.Salvo = null, case_axis := Vector3.ZERO) -> void:
 	var gauss := type == AsterTurretTuning.Type.STINGER
+	var dragonfly := heavy and type == AsterTurretTuning.Type.DRAGONFLY
 	const Payload = AsterTurretTuning.Payload
 	var payload := turret_tunings[type].payload() if heavy else Payload.STANDARD
 	var penetration := turret_tunings[type].penetration() if heavy else player.rifle_tuning.stat(AsterRifleTuning.Path.PENETRATION)
-	ballistics.fire(origin, direction, distance, damage, heavy, port, ejection, 0.0, gauss, penetration, payload, source)
 	var visual := flash_origin if flash_origin.is_finite() else origin
+	ballistics.fire(origin, direction, distance, damage, heavy, port, ejection, 0.0, gauss, penetration, payload, source,
+		true, dragonfly, visual, case_axis)
 	if source is AsterTurret and source.tuning.type == type \
 			and type in [AsterTurretTuning.Type.THRESHER, AsterTurretTuning.Type.STINGER, AsterTurretTuning.Type.DRAGONFLY]:
 		turret_audio.play_shot(type, source, visual)
-	if gauss:
-		effects.stinger_flash(visual, direction, payload == Payload.PIERCING)
+	if gauss or dragonfly:
+		if salvo == null:
+			salvo = _stinger_flash if gauss else _dragonfly_flash
+		var permitted: bool = not (source is AsterTurret) or source._fire_fx_visible
+		effects.salvo_flash(visual, direction, salvo, payload != Payload.STANDARD, permitted)
 		return
-	var dragonfly := type == AsterTurretTuning.Type.DRAGONFLY
 	if heavy:
 		var tint: Color = AsterTurretTuning.PAYLOAD_COLORS[payload]
 		if type == AsterTurretTuning.Type.THRESHER and (barrel != null or payload == Payload.STANDARD):
 			effects.thresher_flash(visual, direction, daylight.dark or daylight.storm_strength > .35,
 				barrel, payload != Payload.STANDARD)
 		else:
-			effects.flash(visual, direction, 0.70 if dragonfly else 1.0, tint)
+			effects.flash(visual, direction, 1.0, tint)
 
 func fire_artillery(origin: Vector3, direction: Vector3, damage: float, radius: float, distance: float,
 		source: AsterDreadnought, flash_origin: Vector3) -> void:
