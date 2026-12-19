@@ -99,7 +99,7 @@ def release_pack(copy, probe):
 
 def release_run(pack, out=None, script=None, args=None):
     """One template process, same serialization and RSS sampling as run_probe.py."""
-    tmp = ROOT/".tools/tmp"
+    tmp = out.parent if out else ROOT/".tools/tmp"
     tmp.mkdir(exist_ok=True, parents=True)
     with open(Path(tempfile.gettempdir())/"outpost-aster-probe.lock", "a") as lock, \
             tempfile.TemporaryDirectory(dir=tmp, prefix="swarm-measure-") as directory:
@@ -118,7 +118,7 @@ def release_run(pack, out=None, script=None, args=None):
             require(not p.returncode and "ASTER RELEASE " in p.stdout and "ASTER CHECK res://scenes/outpost.tscn 9" in p.stdout,
                     "release bootstrap failed")
             return
-        cmd = [str(exe), "--disable-vsync", "--", *args]
+        cmd = [str(exe), "--log-file", str(out.resolve().with_suffix(".engine.log")), "--disable-vsync", "--", *args]
         log = out.with_suffix(".log")
         rss = []
         with log.open("x") as handle:

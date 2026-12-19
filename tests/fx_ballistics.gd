@@ -9,6 +9,7 @@ const DT := 1.0 / 60.0
 const Payload = AsterTurretTuning.Payload
 const Brass = AsterBallistics.Brass
 const Ammo = AsterBallistics.Ammo
+const Flight = AsterBallistics.Flight
 
 var ammo: AsterBallistics
 var player: AsterPlayer
@@ -54,6 +55,10 @@ func _run() -> void:
 	_flight()
 	_budget()
 	_projectile_budget()
+	var site := game.get_node("DREADNOUGHT_01") as AsterTurretSite
+	_check(site.begin() and site.repair(game.balance.construction_work[site.type]), "install T-5 for live shell tests")
+	_heavy_flight(site.dreadnought)
+	_heavy_budget(site.dreadnought)
 	floor_body.collision_layer = 0
 	ammo._process(0.0)
 	_check(_brass_count() == 0, "destroyed decks leave no suspended cases")
@@ -191,13 +196,16 @@ func _budget() -> void:
 	var old := ammo._free_rounds.back() as AsterBallistics.Round
 	ammo.fire_rocket(PORT, PORT + Vector3.FORWARD * 12.0, 0.0, 2.0, 0.0)
 	_check(ammo._rounds[0] == old and not old.dragonfly and old.muzzle_delta == Vector3.ZERO
-		and not old.tapered, "a recycled FRAG round loses the muzzle offset and T-3 identity on rocket launch")
+		and old.tapered and old.fx03 and old.marker_point == PORT and old.marker_axis == old.direction
+		and old.trail_left == Flight.TRAIL_STEP and old.flight_age == 0.0,
+		"a recycled FRAG round loses its offset and T-3 identity even on a launch without a turret")
 	ammo.fire(PORT, Vector3.FORWARD, 4.0, 0.0, true, PORT, Vector3.ZERO, 0.0, true)
 	ammo.tick(.001)
 	ammo._process(0.0)
-	_check(ammo._tapered_mesh.visible_instance_count == 0 and ammo._round_mesh.visible_instance_count == 1
+	_check(ammo._tapered_mesh.visible_instance_count == 0 and ammo._round_mesh.visible_instance_count == 0
 		and ammo._gauss_mesh.visible_instance_count == 0 and ammo._ammo._tips[0].visible_instance_count == 1
-		and ammo._cases.is_empty(), "rocket keeps its regular mesh, near T-2 draws one dart, neither ejects brass")
+		and ammo._flight._batches[0].visible_instance_count == 1 and ammo._cases.is_empty(),
+		"near rocket and T-2 dart each draw one body without a separate taper or ejected brass")
 	_fire(player)
 	var first := ammo._cases[0]
 	for index in AsterBallistics.MAX_CASES + 2:
@@ -253,3 +261,84 @@ func _projectile_budget() -> void:
 	_check(ammo._cases.is_empty() and ammo._rounds.is_empty() and ammo._ammo._cases[1].visible_instance_count == 0
 		and tips[0].visible_instance_count == 0 and tips[1].visible_instance_count == 0,
 		"empty frames release the detail and brass batches")
+
+func _shell(gun: AsterDreadnought, payload: AsterTurretTuning.Payload) -> void:
+	ammo.fire(PORT, Vector3.DOWN, 10.0, 0.0, true, PORT, Vector3.ZERO, 2.0, false, 30.0, payload, gun)
+
+func _heavy_flight(gun: AsterDreadnought) -> void:
+	var marker := PORT + Vector3(.20, -.24, -.35)
+	var axis := Vector3(0, .30, -1).normalized()
+	var target := PORT + Vector3.FORWARD * 42.0
+	var velocity := ammo.fire_rocket(PORT, target, 0.0, 2.0, 10.0, Payload.CLUSTER, null, marker, axis)
+	var rocket := ammo._rounds[0]
+	_shell(gun, Payload.STANDARD)
+	_shell(gun, Payload.HIGH_EXPLOSIVE)
+	var shell := ammo._rounds[2]
+	var batches := ammo._flight._batches
+	ammo._draw_rounds(PORT)
+	_check(ammo._flight._drawn == 0 and ammo._cases.is_empty() and rocket.position == PORT
+		and rocket.flight_pose().origin == marker and shell.fx03 and shell.marker_point == PORT
+		and shell.marker_axis == Vector3.DOWN, "launch snapshots precede any drawing or motion")
+	ammo.tick(.004)
+	ammo._draw_rounds(PORT)
+	var pose := rocket.flight_pose()
+	var physical := PORT + velocity * .004 - Vector3.UP * (.5 * AsterBallistics.ROCKET_GRAVITY * .004 ** 2)
+	_check(rocket.position.distance_to(physical) < .001 and rocket.traveled < Flight.ROCKET_LENGTH
+		and pose.origin.distance_to(marker + axis * rocket.traveled) < .001
+		and (-pose.basis.z).dot(axis) > .9999 and shell.flight_pose().origin == shell.position,
+		"only the T-4 model follows the launch tube, T-5 uses the exact simulated nose")
+	_check(ammo._flight._counts == PackedInt32Array([0, 1, 1, 1, 0, 2])
+		and ammo._tapered_mesh.visible_instance_count == 0 and ammo._round_mesh.visible_instance_count == 0,
+		"CLST motor stays inside the tube while each T-5 body has just its own tail")
+	ammo._draw_rounds(PORT + Vector3.RIGHT * 40.0)
+	_check(ammo._flight._drawn == 0 and ammo._tapered_mesh.visible_instance_count == 3,
+		"beyond 30 m each heavy round uses only one taper")
+	ammo.tick(.004)
+	ammo._draw_rounds(PORT)
+	_check(ammo._rounds.size() == 1 and batches[2].visible_instance_count == 0
+		and batches[3].visible_instance_count == 0 and batches[Flight.TRACER].visible_instance_count == 0
+		and ammo._tapered_mesh.visible_instance_count == 0, "deck contacts immediately release both T-5 bodies and tails")
+	ammo._game.effects.hide()
+	ammo.tick(.14)
+	ammo._game.effects.show()
+	ammo._draw_rounds(PORT)
+	_check(is_equal_approx(rocket.flight_age, .148) and is_equal_approx(rocket.trail_left, .132)
+		and batches[Flight.ENGINE].visible_instance_count == 1, "hidden T-4 sample is consumed and the live motor resumes")
+	ammo.tick(.10)
+	pose = rocket.flight_pose()
+	_check(rocket.traveled >= Flight.JOIN and pose.origin == rocket.position
+		and (-pose.basis.z).dot(rocket.direction) > .9999 and ammo.rocket_impacts()[0].distance_to(target) < .001,
+		"visible path rejoins the physical arc without changing the predicted impact")
+	ammo.tick(3.0)
+	ammo._draw_rounds(PORT)
+	var empty := true
+	for batch in batches:
+		empty = empty and batch.visible_instance_count == 0
+	_check(empty and ammo._rounds.is_empty(), "all six heavy batches clear when the last rocket hits")
+
+func _heavy_budget(gun: AsterDreadnought) -> void:
+	ammo.fire_rocket(PORT, PORT + Vector3.FORWARD * 42.0, 0.0, 2.0, 10.0, Payload.CLUSTER)
+	var oldest := ammo._rounds[0]
+	ammo.tick(.01)
+	for index in AsterBallistics.MAX_ROUNDS - Flight.LIMIT - 3:
+		ammo.fire(PORT, Vector3.FORWARD, 4.0, 0.0, true, PORT, Vector3.RIGHT, 0.0, false, 0.0,
+			Payload.STANDARD, dragonfly, false)
+	for index in Flight.LIMIT + 2:
+		_shell(gun, Payload.HIGH_EXPLOSIVE)
+	ammo.fire(PORT, Vector3.FORWARD, 4.0, 0.0, false, PORT, Vector3.ZERO, 0.0, true, 0.0, Payload.PIERCING, player)
+	_check(ammo._rounds.size() == AsterBallistics.MAX_ROUNDS and ammo._rounds.back() == oldest
+		and not oldest.fx03 and oldest.marker_point == Vector3.ZERO and oldest.marker_axis == Vector3.ZERO
+		and oldest.flight_age == 0.0 and oldest.trail_left == 0.0 and oldest.velocity == Vector3.ZERO,
+		"at 640 rounds eviction clears rocket state before the next S-12 round")
+	ammo.tick(.004)
+	ammo._draw_rounds(PORT)
+	var drawn := ammo._ammo._tips[1].visible_instance_count + ammo._tapered_mesh.visible_instance_count \
+		+ ammo._flight._drawn + ammo._sniper_mesh.visible_instance_count
+	_check(drawn == AsterBallistics.MAX_TRACERS and ammo._flight._batches[3].visible_instance_count == Flight.LIMIT
+		and ammo._flight._batches[Flight.TRACER].visible_instance_count == Flight.LIMIT
+		and ammo._sniper_mesh.visible_instance_count == 1 and ammo._round_mesh.visible_instance_count == 0,
+		"T-3 yields to 16 detailed shells, two fallback tapers and the S-12 inside the 256-shot budget")
+	ammo.tick(.1)
+	ammo._draw_rounds(PORT)
+	_check(ammo._rounds.is_empty() and ammo._flight._drawn == 0 and ammo._tapered_mesh.visible_instance_count == 0,
+		"all 640 rounds still resolve under draw saturation")

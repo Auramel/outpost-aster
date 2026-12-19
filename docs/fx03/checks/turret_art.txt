@@ -1,0 +1,18 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+TURRET T-1 | 13 stock meshes | 29 upgraded meshes
+STINGER MOTION | 592 poses | bore error 0.0000 m | sleeve engagement 0.054 m
+STINGER MOTION | 592 poses | bore error 0.0000 m | sleeve engagement 0.054 m
+TURRET T-2 | 5 stock meshes | 25 upgraded meshes
+DRAGONFLY MOTION | 384 muzzle poses | bore error 0.0000 m
+DRAGONFLY MOTION | 384 muzzle poses | bore error 0.0000 m
+DRAGONFLY FIRE | 12 rounds | flash error 0.0000 m | ballistic origin error 0.0000 m
+TURRET T-3 | 7 stock meshes | 27 upgraded meshes | 21 rank transitions
+BULBA MOTION | 1008 muzzle poses | rim error 0.0000 m
+BULBA MOTION | 1008 muzzle poses | rim error 0.0000 m
+BULBA FIRE | 7 rounds | yaw 12.4° | pitch 3.2° | visual pitch 0.7° | flash error 0.0000 m | ballistic origin error 0.0000 m
+TURRET T-4 | 4 stock meshes | 26 upgraded meshes | 23 rank transitions
+DREADNOUGHT FIRE | stock | flash error 0.0010 m | ballistic origin error 0.0000 m | guide overlap 0.097 m
+DREADNOUGHT FIRE | max | flash error 0.0010 m | ballistic origin error 0.0000 m | guide overlap 0.097 m
+TURRET T-5 | 5 stock meshes | 27 upgraded meshes | 15 rank transitions on 2 mounts
+TURRET ART 476 checks, 0 failures

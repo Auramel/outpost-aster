@@ -130,7 +130,7 @@ func _browse() -> void:
 			_check(book._max_button.button_pressed and book._maximum != entry.tuning, "detached maximum " + entry.title)
 			for path in book._maximum.path_count():
 				_check(book._maximum.upgrade_level(path) == book._maximum.level_cap(path), "rank cap " + entry.title)
-			if group == Group.WEAPONS or entry.key == &"bulba":
+			if group == Group.WEAPONS or entry.key in [&"bulba", &"dreadnought"]:
 				await _capture(entry.key)
 			_click(book._sheets[1])
 			await _settle()

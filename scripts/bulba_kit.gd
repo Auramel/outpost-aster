@@ -12,6 +12,7 @@ const BRANCHES := {
 	"salvo": Path.SALVO_SIZE,
 }
 
+var fixed_carriage: MeshInstance3D
 var _upgrades: Dictionary[int, Dictionary] = {}
 var _cassettes: Array[MeshInstance3D] = []
 var _muzzles: Array[Marker3D] = []
@@ -30,7 +31,9 @@ func setup(base: Node3D, head: Node3D, carriage: Node3D) -> void:
 		var tokens := String(part).split("_")
 		match tokens[0]:
 			"fixed":
-				AsterTurretMeshes.attach(parents[tokens[1]], KIND, part)
+				var piece := AsterTurretMeshes.attach(parents[tokens[1]], KIND, part)
+				if part == &"fixed_carriage":
+					fixed_carriage = piece
 			"up":
 				if not BRANCHES.has(tokens[1]):
 					continue

@@ -1,4 +1,4 @@
-"""Paired FX-01 runs. One foreground macOS Release at a time."""
+"""Paired FX runs. One foreground macOS Release at a time."""
 import argparse
 import csv
 import gzip
@@ -10,9 +10,13 @@ from swarm_perf import release_run, expected_units, require, NATIVE, SIZE
 from profile_r5 import cases
 
 
-def run(folder, variant, case):
+def run(folder, variant, case, diagnostic=False):
     mode = "effects" if case == "effects" else "fixed"
     args = ["--automated", *cases[mode], "--placement", "--stress-count", "125", "--swarm", "--seed", "723"]
+    if case == "siege":
+        # Natural spawns and starting garrison. Keep the front platform viewpoint.
+        args = ["--automated", *cases["march"], "--fx-siege", "--seed", "723"]
+        args[args.index("--seconds") + 1] = "120"
     if case == "operator":
         args += ["--fx-fire"]
     for attempt in range(1, 4):
@@ -32,7 +36,7 @@ def run(folder, variant, case):
             print(out.name, "layers", len(rows[0]), flush=True)
             return
         r, = data["runs"]
-        if not r["focused"]:
+        if not diagnostic and not r["focused"]:
             print(out.name, "excluded (focus)", flush=True)
             continue
         f = r["fixture"]
@@ -41,25 +45,30 @@ def run(folder, variant, case):
                 and f["driver"] == "metal" and "M4" in f["gpu"] and f["quality"] == 2 and
                 f["audio"].lower() in ("coreaudio","core audio") and f["hz"] == 60 and
                 f["time_scale"] == 1 and r["seconds"] >= 16 and r["seed"] == 723, "conditions")
-        require(f["ground"] == 125 and f["air"] == 40 and f["units"] == expected_units(125) and
-                len(r["per_mount"]) == 24 and min(r["per_mount"].values()) > 0 and
-                f["drones"] == 8 and f["engineers"] == 5, "unexpected fixture or missing gun")
+        if case == "siege":
+            require(f["mounts"] == [6, 0, 1, 0] and f["t5"] == 0 and r["seconds"] >= 120
+                    and sum(r["shots"]) > 0, "unexpected starting garrison or no contact")
+        else:
+            require(f["ground"] == 125 and f["air"] == 40 and f["units"] == expected_units(125) and
+                    len(r["per_mount"]) == 24 and min(r["per_mount"].values()) > 0 and
+                    f["drones"] == 8 and f["engineers"] == 5, "unexpected fixture or missing gun")
         if case == "operator":
             require(r["operator_rounds"] > 70 and min(s["fov"] for s in r["samples"]) < 79, "no ADS or burst")
         else:
             require(all(s["kick"] == 0 and s["fov"] == 79 for s in r["samples"]), "unexpected input")
-        out.with_suffix(".ok").touch()
+        # Diagnostic windows are kept separate and cannot enter a foreground report.
+        out.with_suffix(".diagnostic" if diagnostic else ".ok").touch()
         print(out.name, round(r["fps"],2), round(r["ms"],3), "ms",r.get("operator_rounds",0),flush=True)
         return
     raise ValueError("no focused window")
 
 
-def report(folder, dest):
+def report(folder, dest, diagnostic=False):
     dest.mkdir(parents=True, exist_ok=True)
     records, guns, layers, samples = [], [], [], []
     with gzip.open(dest / "frames.csv.gz", "wt") as stream:
         stream.write("id,frame,ms,physics_ticks\n")
-        for path in sorted(folder.glob("*.ok")):
+        for path in sorted(folder.glob("*.diagnostic" if diagnostic else "*.ok")):
             data = json.loads(path.with_suffix(".json").read_text())
             r, = data["runs"]
             dt = r["frame_ms"]
@@ -69,7 +78,9 @@ def report(folder, dest):
             low = 1000/statistics.mean(ranked[-math.ceil(len(dt)/100):])
             guns.append(dict(id=path.stem, **r["per_mount"]))
             samples.extend(dict(id=path.stem, **s) for s in r["samples"])
-            rec = dict(id=path.stem,probe=data["probe_sha256"],operator=r.get("operator_rounds",0),
+            rec = dict(id=path.stem, focused=r["focused"], seconds=r["seconds"], warmup=r["warmup"],
+                       **{f"t{i+1}": n for i, n in enumerate(r["shots"])},
+                       probe=data["probe_sha256"],operator=r.get("operator_rounds",0),
                        shots=sum(r["per_mount"].values()), fps=r["fps"],ms=statistics.mean(dt),low=low,
                        p95=ranked[math.ceil(.95*len(dt))-1],p99=ranked[math.ceil(.99*len(dt))-1],
                        over50=sum(m>50 for m in dt),over100=sum(m>100 for m in dt),
@@ -84,7 +95,7 @@ def report(folder, dest):
         if not rows:
             continue
         with (dest/(label+".csv")).open("w") as stream:
-            writer=csv.DictWriter(stream,fieldnames=rows[0].keys(),lineterminator="\n")
+            writer=csv.DictWriter(stream,fieldnames=list(dict.fromkeys(k for row in rows for k in row)),lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
     for r in records:
@@ -94,12 +105,13 @@ def report(folder, dest):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
-    cli.add_argument("sequence", nargs="*", help="A1-fixed B1-operator B1-effects ...")
+    cli.add_argument("sequence", nargs="*", help="A1-fixed A1-siege B1-operator B1-effects ...")
     cli.add_argument("--out",type=Path)
+    cli.add_argument("--diagnostic", action="store_true", help="Separate series allowing inactive windows")
     opts=cli.parse_args()
     folder=opts.folder.resolve()
     folder.mkdir(parents=True,exist_ok=True)
     for item in opts.sequence:
-        run(folder,*item.split("-"))
+        run(folder,*item.split("-"), diagnostic=opts.diagnostic)
     if opts.out:
-        report(folder,opts.out)
+        report(folder,opts.out,opts.diagnostic)

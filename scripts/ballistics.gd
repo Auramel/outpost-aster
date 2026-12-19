@@ -17,6 +17,8 @@ const CASE_MASK := AsterArt.SOLID | AsterArt.ACCESS
 const Brass = preload("res://assets/fx01/kit/brass.gd")
 const Tracer = preload("res://assets/fx01/kit/tracer.gd")
 const Ammo = preload("res://assets/fx02/kit/ammo.gd")
+const Burst = preload("res://assets/fx01/kit/burst.gd")
+const Flight = preload("res://assets/fx03/kit/flight.gd")
 enum CaseKind { LEGACY, OPERATOR, THRESHER, DRAGONFLY }
 const Payload = AsterTurretTuning.Payload
 const TRACER_COLORS := [Color("#ffe49b"), Color("#ff9250"), Color("#f8edbc"), Color("#fff3db"), Color("#ffbb77"), Color("#ff6439")]
@@ -38,6 +40,14 @@ class Round:
 	var tapered := false
 	var payload := Payload.STANDARD
 	var source: Node3D
+	var fx03 := false
+	var marker_point := Vector3.ZERO
+	var marker_axis := Vector3.ZERO
+	var flight_age := 0.0
+
+	# The visible T-4 tube and the simulated launch point are deliberately distinct.
+	func flight_pose() -> Transform3D:
+		return Flight.pose(velocity != Vector3.ZERO, position, direction, traveled, marker_point, marker_axis)
 
 class Casing:
 	var position: Vector3
@@ -60,6 +70,7 @@ var _round_mesh: MultiMesh
 var _tapered_mesh: MultiMesh
 var _brass := Brass.new()
 var _ammo := Ammo.new()
+var _flight := Flight.new()
 var _case_time := 0.0
 var _case_mesh: MultiMesh
 var _gauss_mesh: MultiMesh
@@ -93,6 +104,8 @@ func setup(game: Node) -> void:
 	_case_mesh = _batch(brass, MAX_CASES)
 	_brass.setup(self, MAX_CASES)
 	_ammo.setup(self, Tracer, MAX_CASES, Brass.MAX_NEAR, GAUSS_TRACER_LENGTH, TRACER_LENGTH)
+	Flight.Flash.prepare(Burst.ATLAS)
+	_flight.setup(self, Tracer)
 
 func _exit_tree() -> void:
 	_brass.clear_rest()
@@ -125,6 +138,11 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 	bullet.gauss = gauss
 	bullet.payload = payload
 	bullet.source = source
+	if source is AsterDreadnought and blast_radius > 0.0:
+		bullet.fx03 = true
+		bullet.tapered = true
+		bullet.marker_point = origin
+		bullet.marker_axis = bullet.direction
 	# Snapshot the final bore before recoil. Flight and impact never read its pose again.
 	bullet.dragonfly = heavy and not gauss and blast_radius <= 0.0 and (dragonfly
 		or (source is AsterTurret and source.tuning.type == AsterTurretTuning.Type.DRAGONFLY))
@@ -151,14 +169,20 @@ static func rocket_velocity(origin: Vector3, target: Vector3) -> Vector3:
 	var duration := rocket_duration(origin, target)
 	return (target - origin) / duration + Vector3.UP * (ROCKET_GRAVITY * duration * 0.5)
 
-func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float, penetration: float, payload := Payload.STANDARD, source: Node3D = null) -> Vector3:
+func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float, penetration: float,
+		payload := Payload.STANDARD, source: Node3D = null, marker_point := Vector3.INF,
+		marker_axis := Vector3.ZERO) -> Vector3:
 	var velocity := rocket_velocity(origin, target)
 	var rocket := _new_round(origin, velocity, rocket_duration(origin, target), damage, true, radius, penetration)
 	rocket.velocity = velocity
 	rocket.gauss = false
 	rocket.payload = payload
 	rocket.source = source
-	rocket.trail_left = 0.0
+	rocket.fx03 = true
+	rocket.tapered = true
+	rocket.marker_point = marker_point if marker_point.is_finite() else origin
+	rocket.marker_axis = marker_axis.normalized() if not marker_axis.is_zero_approx() else rocket.direction
+	rocket.trail_left = Flight.TRAIL_STEP
 	return velocity
 
 func rocket_impacts() -> PackedVector3Array:
@@ -179,6 +203,11 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 		bullet = _free_rounds.pop_back()
 	bullet.position = origin
 	bullet.traveled = 0.0
+	bullet.fx03 = false
+	bullet.marker_point = Vector3.ZERO
+	bullet.marker_axis = Vector3.ZERO
+	bullet.flight_age = 0.0
+	bullet.trail_left = 0.0
 	bullet.dragonfly = false
 	bullet.muzzle_delta = Vector3.ZERO
 	bullet.tapered = false
@@ -295,10 +324,6 @@ func tick(delta: float) -> void:
 			endpoint = bullet.position + bullet.velocity * step - Vector3.UP * (0.5 * ROCKET_GRAVITY * step * step)
 			bullet.velocity.y -= ROCKET_GRAVITY * step
 			bullet.direction = bullet.velocity.normalized()
-			bullet.trail_left -= delta
-			if bullet.trail_left <= 0.0:
-				_game.effects.rocket_trail(bullet.position)
-				bullet.trail_left = 0.075
 		var mask := AsterArt.SOLID | AsterArt.ENEMY
 		if not bullet.heavy:
 			mask |= AsterArt.ACCESS
@@ -330,6 +355,9 @@ func tick(delta: float) -> void:
 					_game.artillery_impact(endpoint, -bullet.direction, bullet.damage, bullet.blast_radius, rocket, bullet.penetration, bullet.payload, bullet.source)
 				_free_rounds.append(bullet)
 				_rounds.remove_at(index)
+			elif rocket:
+				bullet.flight_age += step
+				_game.effects.rocket_trail(bullet, step)
 
 	_case_time += delta
 	for index in range(_cases.size() - 1, -1, -1):
@@ -428,6 +456,7 @@ func _draw_rounds(eye: Vector3) -> void:
 			if bullet.traveled <= .001:
 				skip_flak -= 1
 	_ammo.begin_projectiles()
+	_flight.begin()
 	for bullet in _rounds:
 		if drawn >= MAX_TRACERS:
 			break
@@ -437,9 +466,22 @@ func _draw_rounds(eye: Vector3) -> void:
 			skip_flak -= 1
 			continue
 		drawn += 1
-		var up := Vector3.UP if absf(bullet.direction.y) < 0.98 else Vector3.RIGHT
-		var basis := Basis.looking_at(bullet.direction, up)
 		var color: Color = TRACER_COLORS[bullet.payload]
+		var basis: Basis
+		var tip := bullet.position
+		if bullet.fx03:
+			var rocket := bullet.velocity != Vector3.ZERO
+			var special := bullet.payload == (Payload.CLUSTER if rocket else Payload.HIGH_EXPLOSIVE)
+			var shot := bullet.flight_pose()
+			if _flight.push(rocket, special, shot, bullet.traveled, bullet.flight_age, color,
+					shot.origin.distance_squared_to(eye)):
+				continue
+			# Keep the distant taper on the same visible path when changing detail.
+			basis = shot.basis
+			tip = shot.origin
+		else:
+			var up := Vector3.UP if absf(bullet.direction.y) < 0.98 else Vector3.RIGHT
+			basis = Basis.looking_at(bullet.direction, up)
 		if bullet.gauss:
 			var gauss_size := Vector3.ONE if bullet.payload == Payload.STANDARD else Vector3(1.8, 1.8, 1.3)
 			var gauss_pose := _tracer_pose(bullet, basis, gauss_size, GAUSS_TRACER_LENGTH)
@@ -462,7 +504,7 @@ func _draw_rounds(eye: Vector3) -> void:
 			size = Vector3(2.9, 2.9, 1.6)
 		if bullet.payload != Payload.STANDARD:
 			size *= Vector3(1.66, 1.66, 1.36)
-		var pose := _tracer_pose(bullet, basis, size, TRACER_LENGTH)
+		var pose := _tracer_pose(bullet, basis, size, TRACER_LENGTH, tip)
 		if bullet.dragonfly and _ammo.push_projectile(false, pose, color, bullet.position.distance_squared_to(eye)):
 			continue
 		var batch := _tapered_mesh if bullet.tapered else _round_mesh
@@ -478,6 +520,7 @@ func _draw_rounds(eye: Vector3) -> void:
 	_gauss_mesh.visible_instance_count = gauss
 	_sniper_mesh.visible_instance_count = sniper
 	_ammo.finish_projectiles()
+	_flight.finish()
 
 func _draw_cases(eye: Vector3) -> void:
 	var legacy := 0
@@ -513,10 +556,13 @@ func _draw_cases(eye: Vector3) -> void:
 	_brass.submit_rest(eye, _case_time)
 	_brass.finish()
 
-static func _tracer_pose(bullet: Round, basis: Basis, size: Vector3, mesh_length: float) -> Transform3D:
+static func _tracer_pose(bullet: Round, basis: Basis, size: Vector3, mesh_length: float,
+		tip := Vector3.INF) -> Transform3D:
 	var length := minf(bullet.traveled, mesh_length * size.z)
 	size.z = length / mesh_length
-	var pose := Transform3D(basis.scaled_local(size), bullet.position - bullet.direction * (length * 0.5))
+	if not tip.is_finite():
+		tip = bullet.position
+	var pose := Transform3D(basis.scaled_local(size), tip + basis.z * (length * 0.5))
 	if bullet.dragonfly:
 		return Ammo.align_t3(pose, bullet.muzzle_delta, bullet.traveled, mesh_length)
 	return pose

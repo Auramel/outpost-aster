@@ -11,6 +11,7 @@ const BULBA_MUZZLE := Vector3(0.61, 0.37, -0.79)
 const BULBA_VISUAL_RECOIL := 0.076
 const Burst = preload("res://assets/fx01/kit/burst.gd")
 const Heat = preload("res://assets/fx01/kit/heat.gd")
+const Charge = preload("res://assets/fx03/kit/charge.gd")
 const Salvo = preload("res://assets/fx02/kit/salvo.gd")
 const BARREL_SKINS := [
 	preload("res://assets/fx01/masks/thresher_left.res"),
@@ -95,6 +96,7 @@ var _kick := 0.0
 var _barrels: Array[MeshInstance3D] = []
 var _barrel_states: Array[Burst.Barrel] = []
 var _barrel_heat: Array[Heat] = []
+var charge: Charge
 var _salvo: Salvo
 var _fire_fx_visible := true
 var _complete := Node3D.new()
@@ -191,6 +193,8 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 		_setup_visual_pivots(AsterTurretMeshes.bulba_marker(&"pitch_pivot"))
 		_bulba_kit = AsterBulbaKit.new()
 		_bulba_kit.setup(_base_model, _head, _visual_carriage)
+		charge = Charge.new(true)
+		charge.mount(Heat, _bulba_kit.fixed_carriage)
 		_set_elevation(_elevation.rotation.x)
 	if tuning.type != Type.THRESHER:
 		_target_box = AsterArt.collider(self, Vector3(1.86, 1.71, 1.72), Vector3(0, 0.85, 0), AsterArt.TARGET, self, true)
@@ -335,6 +339,8 @@ func destroy() -> void:
 	_complete.hide()
 	if _salvo != null:
 		_salvo.reset()
+	if charge != null:
+		charge.reset()
 	if _kit != null:
 		_kit.set_loaded(false, 0.0)
 		for index in _barrels.size():
@@ -370,6 +376,8 @@ func set_fire_fx_visible(active: bool) -> void:
 	_fire_fx_visible = active
 	if _salvo != null:
 		_salvo.set_view(active, _game.daylight.moonlight)
+	if charge != null:
+		charge.set_view(active, _game.daylight.moonlight)
 	if _dragonfly_kit != null:
 		_dragonfly_kit.set_fire_fx_visible(active)
 	if _kit != null:
@@ -385,6 +393,9 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 	if _salvo != null:
 		_salvo.set_view(_fire_fx_visible, _game.daylight.moonlight)
 		_salvo.tick(delta)
+	if charge != null:
+		charge.set_view(_fire_fx_visible, _game.daylight.moonlight)
+		charge.tick(delta)
 	_shot_timer = maxf(-delta, _shot_timer - delta)
 	if _kick > 0.0:
 		_kick = maxf(0.0, _kick - delta * 2.6)
@@ -545,7 +556,9 @@ func _launch_bulba(detection: float) -> void:
 	if _game.daylight.storm_strength > 0.0 and _head.global_position.distance_squared_to(aim) > detection * detection:
 		_finish_bulba_salvo()
 		return
-	if not _game.fire_rocket(tip, aim, tuning.damage(), self, _carriage.to_global(_visual_muzzle(side))):
+	# Snapshot the visible port before recoil. The simulated launch still starts at tip.
+	var marker := _bulba_kit.muzzle(side, (shots_fired / 2) % AsterBulbaKit.PORTS_PER_POD)
+	if not _game.fire_rocket(tip, aim, tuning.damage(), self, marker.global_position, -marker.global_basis.z.normalized()):
 		return
 	_salvo_started = true
 	_salvo_left -= 1

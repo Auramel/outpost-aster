@@ -1,0 +1,10 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+R5 start [10, 4, 4, 4, 2] installed 7
+R5 built 24 pending 0
+R5 resupplied 24
+STINGER_01_Installed after repair 270.0/270.0 ammo 54/54
+STINGER_04_Installed after repair 270.0/270.0 ammo 54/54
+R5 restored both wall tiers
+R5 start [10, 4, 4, 4, 2] installed 7
+R5 defenses checks=369 failures=0

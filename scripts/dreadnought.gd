@@ -1,6 +1,8 @@
 class_name AsterDreadnought
 extends Node3D
 
+const Charge = preload("res://assets/fx03/kit/charge.gd")
+const Heat = preload("res://assets/fx01/kit/heat.gd")
 const MUZZLE := Vector3(0.73, 0.0, -4.70)
 const BARRELS := 2
 const Support = AsterTurretTuning.SupportPath
@@ -22,6 +24,8 @@ var _barrels := Node3D.new()
 var _kit := AsterDreadnoughtKit.new()
 var _red_glow: OmniLight3D
 var _kick := 0.0
+var charge := Charge.new(false)
+var _fire_fx_visible := true
 
 var ordinal: int
 
@@ -41,6 +45,7 @@ func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 	AsterOperatorSurface.turret_head(_head, KIND)
 	AsterOperatorSurface.equipment(_elevation.get_node("FixedElevation"), true)
 	AsterOperatorSurface.turret_guns(_barrels, KIND)
+	charge.mount(Heat, _kit.fixed_recoil)
 	AsterTerrain.headlight(_elevation, Vector3(0, 0.19, -1.34), Vector3(0, -0.2, -10), 2.7, 12.5, 24.0, 0.44, false)
 	_red_glow = OmniLight3D.new()
 	_red_glow.light_color = Color("#ff3a21")
@@ -81,7 +86,13 @@ func can_track() -> bool:
 func ready_to_fire() -> bool:
 	return cooldown <= 0.0 and reload_left <= 0.0 and rounds > 0
 
+func set_fire_fx_visible(active: bool) -> void:
+	_fire_fx_visible = active
+	charge.set_view(active, _game.daylight.moonlight)
+
 func tick(delta: float, alert: float) -> void:
+	charge.set_view(_fire_fx_visible, _game.daylight.moonlight)
+	charge.tick(delta)
 	cooldown = maxf(0.0, cooldown - delta)
 	if reload_left > 0.0:
 		reload_left = maxf(0.0, reload_left - delta)

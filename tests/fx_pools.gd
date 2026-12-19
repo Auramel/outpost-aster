@@ -4,6 +4,9 @@ const GAME := preload("res://scenes/outpost.tscn")
 const Burst = preload("res://assets/fx01/kit/burst.gd")
 const Flash = AsterEffects.Flash
 const Salvo = AsterEffects.Salvo
+const Charge = AsterEffects.Charge
+const Fx03Flash = AsterEffects.Fx03Flash
+const Flight = AsterEffects.Flight
 var checks := 0
 var failures := 0
 
@@ -38,17 +41,19 @@ func _run() -> void:
 	fx.rifle_gas(barrel, tip, axis, true)
 	_check(fx._next_fume == 1, "one allocation per eligible shot")
 	for i in AsterEffects.FUME_COUNT:
-		fx.rocket_trail(tip)
+		fx.piercing_impact(tip, axis)
 	_check(first.sprite.texture == Burst.ATLAS and fx._next_fume == 2, "wrap keeps live operator gas")
 	fx._process(.18)
 	fx._next_fume = 0
-	fx.rocket_trail(tip)
+	fx.piercing_impact(tip, axis)
 	_check(first.sprite.texture == AsterBattleDust.puff_texture() and first.sprite.frame == 0
 		and first.sprite.hframes == 1 and first.sprite.vframes == 1 and first.peak == .62
 		and not first.operator_gas, "ordinary dust restored")
 	fx._physics_process(.3)
 	_check(not limiter.request(true, 400, true) and not limiter.request(true, 1, false), "far and hidden excluded")
 	_check_salvo_slots(fx, tip, axis)
+	_check_heavy_slots(fx, tip, axis)
+	await _check_cover(fx, tip, axis)
 	for rank in 6:
 		if rank > 0:
 			player.rifle_tuning.apply_upgrade(AsterRifleTuning.Path.DAMAGE)
@@ -108,9 +113,9 @@ func _check_salvo_slots(fx: AsterEffects, tip: Vector3, axis: Vector3) -> void:
 	_check(fx._next_fume == fume_slot + 1 and fume.sprite.texture == Burst.ATLAS
 		and fume.duration == .185 and fume.peak == .33, "one T-3 gas interval for all four bores")
 	fx._next_fume = fume_slot
-	fx.rocket_trail(tip)
+	fx.piercing_impact(tip, axis)
 	_check(fume.sprite.texture == AsterBattleDust.puff_texture() and fume.sprite.hframes == 1
-		and fume.peak == .62 and fume.duration == 1.25 and fume.age == 0.0, "rocket restores dust after T-3")
+		and fume.peak == .62 and fume.duration == .28 and fume.age == 0.0, "impact restores dust after T-3")
 	fx._next = slot
 	fx._next_gun_light = light
 	fx.thresher_flash(tip + axis * 26, axis, true, state)
@@ -125,3 +130,116 @@ func _check_salvo_slots(fx: AsterEffects, tip: Vector3, axis: Vector3) -> void:
 	_check(fx._next_fume == fume_slot + 3 and fx._gas_budget._wall == 0.0, "two remaining wall tokens")
 	fx._physics_process(.3)
 	_check(not gauss.request_gas(fx._gas_budget, 1, true), "denied gas is never replayed")
+
+func _check_heavy_slots(fx: AsterEffects, tip: Vector3, axis: Vector3) -> void:
+	var launcher := Charge.new(true)
+	var artillery := Charge.new(false)
+	var slot := fx._next
+	var jet := fx._gun_jets[slot]
+	var light_slot := fx._next_gun_light
+	var light := fx._gun_lights[light_slot]
+	var gas_slot := fx._next_fume
+	var fume := fx._fumes[gas_slot]
+	var children := fx.get_child_count()
+	seed(3045)
+	var roll := randf_range(.79, 1.14)
+	randf_range(.79, 1.14)
+	var expected := randi()
+	seed(3045)
+	launcher.fired(0)
+	fx.rocket_flash(tip, axis, true, launcher)
+	_check(jet.mesh == Fx03Flash.select(true, true, false, launcher.variant)
+		and jet.scale.is_equal_approx(Vector3.ONE * roll) and fx._time[slot] == .095
+		and not fx._muzzles[slot].visible and jet.material_override == null, "T-4 CLST jet and size roll")
+	_check(fume.sprite.texture == Burst.ATLAS and fume.duration == .32 and fume.peak == .32
+		and light.visible and light.light_color == Color("#ffb77d"), "T-4 gas and launch light")
+	fx._next = slot
+	fx._next_gun_light = light_slot
+	fx._next_fume = gas_slot
+	artillery.fired(1)
+	fx.artillery_flash(tip, Vector3.UP, true, artillery)
+	_check(jet.mesh == Fx03Flash.select(false, true, false, artillery.variant)
+		and jet.scale.is_equal_approx(Vector3.ONE) and fx._time[slot] == .13
+		and jet.global_basis.is_finite() and not fx._muzzles[slot].visible, "T-5 HE replaces T-4 jet")
+	_check(fume.sprite.texture == Burst.ATLAS and fume.duration == .43 and fume.peak == .38
+		and light.light_color == Color("#ff7244") and light.light_energy == 9.0, "T-5 gas and heavy light")
+	var next := fx._next
+	launcher.fired(1)
+	fx.rocket_flash(tip, axis, false, launcher, false)
+	fx.hide()
+	artillery.fired(2)
+	fx.artillery_flash(tip, axis, false, artillery)
+	fx.show()
+	_check(fx._next == next and not launcher.request_gas(fx._gas_budget, 1, true)
+		and not artillery.request_gas(fx._gas_budget, 1, true), "hidden shots consume pending gas")
+	_check(randi() == expected, "one T-4 roll even when hidden, none for T-5")
+	var bullet := AsterBallistics.Round.new()
+	bullet.fx03 = true
+	bullet.position = tip
+	bullet.velocity = axis * 50.0
+	bullet.direction = axis
+	bullet.traveled = 7.0
+	bullet.flight_age = Flight.TRAIL_STEP
+	bullet.trail_left = Flight.TRAIL_STEP
+	fx._next_fume = gas_slot
+	fx.rocket_trail(bullet, Flight.TRAIL_STEP)
+	_check(fume.sprite.texture == Burst.ATLAS and fume.duration == .38 and fume.peak == .25
+		and fume.sprite.global_position.distance_to(tip - axis * .78) < .001
+		and fx._gas_budget._wall == 0.0, "rocket nozzle trail consumes final wall token")
+	fx._next_fume = gas_slot
+	fx.piercing_impact(tip, axis)
+	_check(fume.sprite.texture == AsterBattleDust.puff_texture() and fume.sprite.frame == 0
+		and fume.sprite.hframes == 1 and fume.sprite.vframes == 1
+		and fume.peak == .62 and fume.duration == .28, "impact restores dust after FX-03")
+	gas_slot = fx._next_fume
+	next = fx._next
+	fx.artillery_flash(tip, axis)
+	_check(fx._next_fume == gas_slot and fx._gun_jets[next].visible, "empty budget skips gas only")
+	fx._physics_process(.3)
+	fx.hide()
+	bullet.flight_age += Flight.TRAIL_STEP
+	fx.rocket_trail(bullet, Flight.TRAIL_STEP)
+	fx.show()
+	_check(fx._next_fume == gas_slot and fx._gas_budget._wall == 3.0, "hidden trail keeps wall reserve")
+	bullet.position = tip - axis * 2.0
+	bullet.flight_age += Flight.TRAIL_STEP
+	fx.rocket_trail(bullet, Flight.TRAIL_STEP)
+	bullet.position = tip
+	bullet.flight_age += .01
+	fx.rocket_trail(bullet, .01)
+	_check(fx._next_fume == gas_slot and is_equal_approx(bullet.trail_left, Flight.TRAIL_STEP - .01),
+		"offscreen trail is never replayed")
+	fx._next_gun_light = light_slot
+	fx.thresher_flash(tip, axis, true)
+	_check(light.light_color == Color("#ffc18a") and light.light_energy == 4.0
+		and is_equal_approx(fx._gun_light_left[light_slot], .056), "T-1 restores light after HE")
+	fx._process(.14)
+	_check(not jet.visible and jet.mesh == AsterEffects._rifle_flash_mesh
+		and jet.material_override == null and jet.scale == Vector3.ONE and not light.visible,
+		"FX-03 slots expire and restore mesh")
+	slot = fx._next
+	for i in AsterEffects.COUNT + 1:
+		artillery.fired(i)
+		fx.artillery_flash(tip + axis * 32, axis, false, artillery)
+	_check(fx.get_child_count() == children and fx._next_fume == gas_slot
+		and fx._gun_jets[slot].mesh == Fx03Flash.select(false, false, true, artillery.variant),
+		"distant flashes reuse the ring without gas or new nodes")
+
+func _check_cover(fx: AsterEffects, tip: Vector3, axis: Vector3) -> void:
+	var cover := Node3D.new()
+	root.add_child(cover)
+	AsterArt.collider(cover, Vector3.ONE * .25, tip - axis * .5, AsterArt.SOLID)
+	await physics_frame
+	await physics_frame
+	var gas := fx._next_fume
+	var light := fx._next_gun_light
+	var slot := fx._next
+	fx.rocket_flash(tip, axis)
+	fx.artillery_flash(tip, axis)
+	_check(fx._next_fume == gas and fx._next_gun_light == light and fx._gas_budget._wall == 3.0,
+		"solid cover blocks gas and unshadowed light for both heavy guns")
+	for i in 2:
+		var jet := fx._gun_jets[(slot + i) % AsterEffects.COUNT]
+		var material := jet.mesh.surface_get_material(0) as StandardMaterial3D
+		_check(jet.visible and not material.no_depth_test, "covered muzzle keeps depth testing")
+	cover.free()

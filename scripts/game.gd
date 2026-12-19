@@ -485,10 +485,15 @@ func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: fl
 
 func fire_artillery(origin: Vector3, direction: Vector3, damage: float, radius: float, distance: float,
 		source: AsterDreadnought, flash_origin: Vector3) -> void:
-	ballistics.fire(origin, direction, distance, damage, true, Vector3.ZERO, Vector3.ZERO, radius, false, source.tuning.penetration(), source.tuning.payload(), source)
-	effects.artillery_flash(flash_origin, direction)
+	var payload := source.tuning.payload()
+	ballistics.fire(origin, direction, distance, damage, true, Vector3.ZERO, Vector3.ZERO, radius, false,
+		source.tuning.penetration(), payload, source)
+	source.charge.fired(source.shots_fired)
+	effects.artillery_flash(flash_origin, direction, payload == AsterTurretTuning.Payload.HIGH_EXPLOSIVE,
+		source.charge, source._fire_fx_visible)
 
-func fire_rocket(origin: Vector3, target: Vector3, damage: float, source: AsterTurret = null, flash_origin := Vector3.INF) -> bool:
+func fire_rocket(origin: Vector3, target: Vector3, damage: float,
+		source: AsterTurret = null, flash_origin := Vector3.INF, marker_axis := Vector3.ZERO) -> bool:
 	if _rocket_launch_wait > 0.0:
 		return false
 	_rocket_launch_wait = ROCKET_LAUNCH_GAP
@@ -496,11 +501,16 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, source: AsterT
 	var tuning := turret_tunings[type]
 	var payload := tuning.payload()
 	var cluster := payload == AsterTurretTuning.Payload.CLUSTER
-	var launch := ballistics.fire_rocket(origin, target, damage, tuning.rocket_radius(), balance.turret_penetration[type], payload, source)
 	var visual := flash_origin if flash_origin.is_finite() else origin
-	effects.rocket_flash(visual, launch.normalized(), cluster)
+	var launch := ballistics.fire_rocket(origin, target, damage, tuning.rocket_radius(),
+		balance.turret_penetration[type], payload, source, visual, marker_axis)
+	var axis := launch.normalized() if marker_axis.is_zero_approx() else marker_axis
 	if source != null and source.tuning.type == type:
+		source.charge.fired(source.shots_fired)
+		effects.rocket_flash(visual, axis, cluster, source.charge, source._fire_fx_visible)
 		turret_audio.play_shot(type, source, visual)
+	else:
+		effects.rocket_flash(visual, axis, cluster)
 	return true
 
 func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: float, rocket := false, penetration := 0.0, payload := AsterTurretTuning.Payload.STANDARD, source: Node3D = null) -> void:

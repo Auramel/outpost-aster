@@ -7,6 +7,9 @@ const Heat = preload("res://assets/fx01/kit/heat.gd")
 const Flash = preload("res://assets/fx02/kit/flash.gd")
 const Salvo = preload("res://assets/fx02/kit/salvo.gd")
 const Ports = preload("res://assets/fx02/kit/ports.gd")
+const Charge = preload("res://assets/fx03/kit/charge.gd")
+const Fx03Flash = preload("res://assets/fx03/kit/flash.gd")
+const Flight = preload("res://assets/fx03/kit/flight.gd")
 const COUNT := 32
 const FLASH_SIZE := 64
 const GUN_LIGHT_COUNT := 4
@@ -52,6 +55,9 @@ var _next_blast := 0
 var _fumes: Array[Fume] = []
 var _next_fume := 0
 var _gas_budget := Burst.GasBudget.new()
+# Unmounted charges for scripted shots without a turret.
+var _rocket_flash := Charge.new(true)
+var _artillery_flash := Charge.new(false)
 var _residue := ShaderMaterial.new()
 var _behind_eyepiece := false
 static var _flash_texture: ImageTexture
@@ -71,6 +77,7 @@ static func prepare_fire() -> void:
 	Burst.prepare()
 	Heat.prepare()
 	Flash.prepare(Burst.ATLAS)
+	Fx03Flash.prepare(Burst.ATLAS)
 	Ports.prepare()
 
 func _physics_process(delta: float) -> void:
@@ -259,23 +266,53 @@ func salvo_flash(origin: Vector3, direction: Vector3, state: Salvo, special: boo
 		var tint := Color("#67d7ff") if special else Color("#c6e7ff")
 		_gun_light(origin + direction * .32, tint, 5.8, .063)
 
-func rocket_flash(origin: Vector3, direction: Vector3, cluster := false) -> void:
-	flash(origin, direction, 2.06 if cluster else 1.85, Color("#ffbb91") if cluster else Color.WHITE)
-	_fume(origin, -direction * 1.6 + Vector3.UP * 0.70, 1.35, 1.2, Color("#a39889"))
+func rocket_flash(origin: Vector3, direction: Vector3, cluster := false,
+		state: Charge = null, permitted := true) -> void:
+	if state == null:
+		state = _rocket_flash
+		state.fired(0)
+	_heavy_flash(state, cluster, origin, direction, permitted)
 
-func rocket_trail(origin: Vector3) -> void:
-	_fume(origin, Vector3(0.26, 0.68, 0.15), 0.58, 1.25, Color("#bab4a9"))
+func artillery_flash(origin: Vector3, direction: Vector3, special := false,
+		state: Charge = null, permitted := true) -> void:
+	if state == null:
+		state = _artillery_flash
+		state.fired(0)
+	_heavy_flash(state, special, origin, direction, permitted)
 
-func artillery_flash(origin: Vector3, direction: Vector3) -> void:
-	var slot := _claim(0.13)
-	var muzzle := _muzzles[slot]
-	muzzle.global_position = origin + direction * 0.44
-	muzzle.scale = Vector3.ONE * 4.3
-	muzzle.modulate = Color.WHITE
-	muzzle.show()
-	for index in range(4):
-		_fume(origin + direction * (0.6 + index * 0.45), direction * (7.3 - index * 0.8) + Vector3.UP * 0.86,
-			1.9 + index * 0.31, 1.35 + index * 0.30, Color("#72665d"))
+func _heavy_flash(state: Charge, special: bool, point: Vector3, axis: Vector3, permitted: bool) -> void:
+	# Keep the original rocket's single size draw even with graphics suppressed.
+	var roll := randf_range(.79, 1.14) if state.rocket else 1.0
+	if not permitted or not is_visible_in_tree():
+		state.request_gas(_gas_budget, INF, false)
+		return
+	var camera := get_viewport().get_camera_3d()
+	var distance_sq := camera.global_position.distance_squared_to(point) if camera != null else INF
+	var slot := _claim(Fx03Flash.lifetime(state.rocket))
+	Fx03Flash.write_jet(_gun_jets[slot], state, special, point, axis, distance_sq, roll)
+	# Geometry uses the depth buffer. The unshadowed light and gas also need a clear view.
+	var clear := distance_sq <= Fx03Flash.FAR_SQ and camera.is_position_in_frustum(point) \
+		and AsterArt.ray(get_world_3d(), camera.global_position, point, AsterArt.SOLID | AsterArt.ACCESS).is_empty()
+	if state.request_gas(_gas_budget, distance_sq, clear):
+		Fx03Flash.write_gas(_claim_fume(false), state, point, axis, _gas_wind())
+	if clear:
+		if state.rocket:
+			_gun_light(point + axis * .20, Color("#ffb77d"), 4.0, .056)
+		else:
+			var tint := Color("#ff7244") if special else Color("#ffc18a")
+			_gun_light(point + axis * .46, tint, 9.0, .084)
+
+func rocket_trail(bullet: AsterBallistics.Round, step: float) -> void:
+	var allowed := is_visible_in_tree() and bullet.flight_age <= Flight.TRAIL_STOP
+	if allowed and is_instance_valid(bullet.source) and bullet.source is AsterTurret:
+		allowed = bullet.source._fire_fx_visible
+	var camera := get_viewport().get_camera_3d() if allowed else null
+	var distance_sq := camera.global_position.distance_squared_to(bullet.position) if camera != null else INF
+	var seen := distance_sq <= Charge.GAS_RANGE_SQ and camera.is_position_in_frustum(bullet.position)
+	# Always advance the sampling clock, even if a wisp is outside the frustum or over budget.
+	if Flight.offer_trail(bullet, step, _gas_budget, distance_sq, seen):
+		Fx03Flash.write_trail(_claim_fume(false), bullet.flight_pose(),
+			int(bullet.flight_age / Flight.TRAIL_STEP), _gas_wind())
 
 func muzzle_gas(origin: Vector3, direction: Vector3, heavy: bool) -> void:
 	var size := 0.63 if heavy else 0.50

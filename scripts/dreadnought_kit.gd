@@ -5,6 +5,7 @@ const MODEL := preload("res://assets/art/models/turrets/dreadnought_t5.glb")
 const Path = AsterTurretTuning.SupportPath
 const BRANCHES := {"Salvos": Path.RELOAD, "Range": Path.RANGE, "Radius": Path.BLAST_RADIUS}
 
+var fixed_recoil: MeshInstance3D
 var _upgrades: Dictionary[int, Dictionary] = {}
 var _warning: MeshInstance3D
 
@@ -22,7 +23,9 @@ func setup(ring: Node3D, head: Node3D, elevation: Node3D, recoil: Node3D) -> voi
 			if part.ends_with(mount):
 				piece.owner = null
 				piece.reparent(parents[mount], false)
-				if mount == "Warning":
+				if part == "FixedRecoil":
+					fixed_recoil = piece
+				elif mount == "Warning":
 					_warning = piece
 				break
 		for branch: String in BRANCHES:

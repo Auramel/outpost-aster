@@ -300,11 +300,13 @@ func _check_dreadnought_fire(mount: AsterDreadnought, upgraded: bool) -> void:
 			_check(ballistics._rounds.size() == before + 1 and mount.cooldown > 0.0, "one projectile from the selected bore")
 			var shell: AsterBallistics.Round = ballistics._rounds.back()
 			fixed_damage = fixed_damage and is_equal_approx(shell.damage, 440.0)
-			var flash := effects._muzzles[(flash_start + index) % AsterEffects.COUNT]
+			var flash := effects._gun_jets[(flash_start + index) % AsterEffects.COUNT]
 			var rim := mount._barrels.to_global(rims[index])
 			var muzzle := AsterDreadnought.MUZZLE
 			muzzle.x = signf(rims[index].x) * muzzle.x
-			flash_error = maxf(flash_error, flash.global_position.distance_to(rim + rim.direction_to(target) * .44))
+			_check(flash.visible and mount.charge.last_bore == index and shell.fx03
+				and -flash.global_basis.z.normalized().dot(shell.direction) > .9999, "Dreadnought jet and heat follow the firing bore")
+			flash_error = maxf(flash_error, flash.global_position.distance_to(rim))
 			ballistic_error = maxf(ballistic_error, shell.position.distance_to(mount._barrels.to_global(muzzle)))
 		mount.tick(0.0, 0.0)
 		recoil_returns = recoil_returns and is_equal_approx(mount._barrels.position.z, 1.05)
@@ -737,12 +739,17 @@ func _exercise_bulba(mount: AsterTurret) -> void:
 	await _capture(mount, Type.BULBA, "max")
 	_check(is_equal_approx(tuning.damage(), 67.0), "Bulba upgrades preserve fixed shot damage")
 	await _check_bulba_fire(mount)
-
+	_check(mount.charge._skins[0].piece.is_visible_in_tree(), "last launched port is still hot")
+	# The heat overlay is transient. Compare hardware independently of its temperature.
+	mount.set_fire_fx_visible(false)
 	var upgraded := _geometry(mount)
 	mount.damage(mount.max_hp * .25, mount.max_hp)
 	_check(is_equal_approx(mount.hp, mount.max_hp * .75) and upgraded == _geometry(mount),
 		"damage leaves Bulba's intact assembly and installed parts visible")
+	mount.set_fire_fx_visible(true)
 	mount.damage(mount.max_hp * 2.0, mount.max_hp)
+	_check(mount.charge.last_bore == -1 and not mount.charge._skins[0].piece.visible
+		and not mount.charge._skins[1].piece.visible, "destroyed Bulba cools both blocks")
 	_check(mount._wreck.is_visible_in_tree() and not mount._head.is_visible_in_tree()
 		and not mount._base_model.is_visible_in_tree(), "Bulba wreck replaces the moving assembly and base")
 	_check(mount.site.repair(mount.max_hp) and mount._base_model.is_visible_in_tree()
@@ -896,8 +903,11 @@ func _check_bulba_fire(mount: AsterTurret) -> void:
 		mount._pose_recoil(mount._visual_carriage, mount._kick)
 		var rocket: AsterBallistics.Round = _game.ballistics._rounds.back()
 		var effects: AsterEffects = _game.effects
-		var flash := effects._muzzles[posmod(effects._next - 1, AsterEffects.COUNT)]
-		flash_error = maxf(flash_error, flash.global_position.distance_to(visual_origin + rocket.direction * .16))
+		var flash := effects._gun_jets[posmod(effects._next - 1, AsterEffects.COUNT)]
+		_check(flash.visible and mount.charge.last_bore == shots % 12 and rocket.fx03
+			and flash.global_basis.z.normalized().dot(marker.global_basis.z.normalized()) > .9999
+			and rocket.marker_point.distance_to(visual_origin) < .004, "Bulba snapshots the selected port and heats it")
+		flash_error = maxf(flash_error, flash.global_position.distance_to(visual_origin))
 		ballistic_error = maxf(ballistic_error, rocket.position.distance_to(origin))
 		valid_payload = valid_payload and rocket.source == mount and rocket.payload == AsterTurretTuning.Payload.CLUSTER \
 			and is_equal_approx(rocket.blast_radius, mount.tuning.rocket_radius())

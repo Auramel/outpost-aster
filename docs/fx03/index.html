@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Форпост Астер · FX‑03 · Сравнение выстрелов</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--amber:#fac086;--line:#353c43;--text:#ebeef0;--muted:#a9b5bd}
+body{margin:0;background:#101316;color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{width:min(96vw,2160px);margin:clamp(16px,4vh,58px) auto}
+header,nav,footer,.group{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+header,footer,figcaption{color:var(--muted)}
+h1{font-size:clamp(22px,3vw,34px);line-height:1.2;font-weight:600;letter-spacing:-.03em;color:var(--text);margin:0}
+b,a,#number{color:var(--amber)}
+nav{margin:1.5em 0;justify-content:space-between;border-block:1px solid var(--line);padding:16px 0}
+button,select{font:inherit;background:#1a2026;color:inherit;padding:.45em .85em;border-radius:4px;border:1px solid #49515d;max-width:100%}
+button,select,input{cursor:pointer}
+button:hover,select:hover,:focus-visible{border-color:var(--amber);outline-color:var(--amber)}
+#number{font-variant-numeric:tabular-nums;min-width:4em;text-align:center}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:16px}
+figure{margin:0;min-width:0}
+figcaption{margin-bottom:8px;font-size:14px}
+img{display:block;width:100%;height:auto;background:black}
+a{ text-underline-offset:.25em }
+#note{margin:1.2em 0;max-width:85ch}
+footer{padding-top:12px;border-top:1px solid var(--line);font-size:14px}
+@media(max-width:720px){.group:first-child{width:100%}#scene{width:100%}}
+</style>
+<main>
+<header><h1>Форпост Астер &nbsp;·&nbsp; <b>FX‑03</b></h1><span>Красный каньон &nbsp; / &nbsp; 20 декабря 2026</span></header>
+<nav aria-label="Сравнение кадров">
+<div class="group"><button id="prev" aria-label="Предыдущий кадр">←</button><span id="number"></span><button id="next" aria-label="Следующий кадр">→</button>
+<select id="scene" aria-label="Сцена"></select></div>
+<div class="group"><select id="size" aria-label="Разрешение"><option value="3440">3440 × 1440</option><option value="1920">1920 × 1080</option></select>
+<select id="mode" aria-label="Версия"><option value="AB">Рядом</option><option value="A">До</option><option value="B">После</option></select></div>
+</nav>
+<section></section>
+<p id="note" aria-live="polite"></p>
+<footer><span>Нажмите на кадр для просмотра в полном размере. Стрелки переключают сцены.</span><span>Godot 4.7.2 · M4 · Metal · High 100% &nbsp; <a href="../FX_03.md">Отчёт</a></span></footer>
+</main>
+<script>
+const shots=[
+["01-t4-launch","Т‑4 · Первый пуск","Штатная ракета выходит из нижнего ряда правой кассеты. Вспышка привязана к кольцу шахты."],
+["02-t4-cluster","Т‑4 · Кассетная ракета","Кадр через 26 мс после пуска. Видны корпус, полосы на боеприпасе и начало струи двигателя."],
+["03-t4-rims","Т‑4 · Нагрев двух кассет","Тёмная ночь. Кольцо последней шахты ещё светится сквозь газ, предыдущее уже остывает."],
+["04-t4-storm","Т‑4 · Со стены в бурю","Вид с оружием оператора. Пуск в песчаную бурю при силе 0,88."],
+["05-t4-optics","Т‑4 · Бинокль ×4","Ракета поднимается на расчётную дугу. Отдельно видны факел у кассеты и струя двигателя."],
+["06-t5-left","Т‑5 · Первый выстрел","Левый ствол со стороны наводчика виден справа при взгляде спереди. Снимок через 36 мс после выстрела."],
+["07-t5-right","Т‑5 · Второй выстрел","Та же камера и та же фаза. После перезарядки стреляет правый ствол. Откат у обоих стволов общий."],
+["08-t5-recoil","Т‑5 · Возврат каретки","Через 426 мс после второго выстрела на срезе виден нагретый металл."],
+["09-t5-he","Т‑5 · Усиленный ОФ","Через 20 мс после выстрела. Корпус снаряда, сужающийся хвост и вспышка видны по одной оси."],
+["10-t5-optics","Т‑5 · Бинокль ×4","Вид с крыши командного пункта вдоль края площадки."],
+["11-t5-roof","Т‑5 · Тёмная ночь","Оператор у орудия. Виден выстрел за ограждением крыши."],
+["12-crossfire","Батарея · Огонь с двух позиций","Две Т‑5 стреляют одновременно с пуском Т‑4. Камера между орудиями направлена на долину."],
+["13-crossfire-clear","Батарея · После выстрела","Та же точка на 330 мс позже. Между орудиями открыт обзор долины."],
+["14-field","Долина · Цели в бинокле","Неподвижная группа на подходе к форпосту. Камера переведена на цели после вспышек."]]
+const element=id=>document.getElementById(id)
+const scene=element('scene'), mode=element('mode'), size=element('size')
+shots.forEach(([file,label])=>scene.add(new Option(label,file)))
+function render(){
+ const row=document.querySelector('section'), i=scene.selectedIndex
+ element('number').textContent=String(i+1).padStart(2,'0')+' / '+shots.length
+ element('note').textContent=shots[i][2]
+ row.replaceChildren()
+ for(const series of mode.value){
+  const figure=document.createElement('figure'),caption=document.createElement('figcaption')
+  const link=document.createElement('a'),img=new Image()
+  caption.textContent=series==='A'?'До · 11f81fc':'После · FX‑03'
+  img.alt=caption.textContent+' · '+shots[i][1]
+  img.src=link.href='frames/'+series+'-'+size.value+'/'+scene.value+'.jpg'
+  link.target='_blank'
+  link.append(img)
+  figure.append(caption,link)
+  row.append(figure)
+ }
+}
+function step(n){scene.selectedIndex=(scene.selectedIndex+shots.length+n)%shots.length;render()}
+element('prev').onclick=()=>step(-1)
+element('next').onclick=()=>step(1)
+document.querySelector('nav').onchange=render
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT')return
+ if(e.key==='ArrowRight')step(1)
+ if(e.key==='ArrowLeft')step(-1)
+}
+scene.value='02-t4-cluster'
+render()
+</script>
+</html>

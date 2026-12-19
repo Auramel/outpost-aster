@@ -1,0 +1,4 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+FX-03 T4+T5 | shots=[0, 0, 0, 0, 60, 4] gas=[0, 0, 0, 0, 60, 2, 131] wall=193 peak_gas=6 overwritten=0 peak_models=16 fallback=0 pass=true
+FX-03 mixed | shots=[560, 5600, 63, 7680, 60, 4] gas=[187, 127, 19, 171, 20, 2, 63] wall=402 peak_gas=6 overwritten=0 peak_models=16 fallback=0 pass=true

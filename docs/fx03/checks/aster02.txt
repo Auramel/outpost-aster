@@ -1,0 +1,4 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER GEOMETRY 203308 triangles, 43 active surfaces at R5
+ASTER RANKS 575 checks 0 failures

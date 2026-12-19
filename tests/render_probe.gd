@@ -43,6 +43,7 @@ func _measure() -> void:
 	spawn_ms = []
 	var arguments := args
 	var natural := "--natural" in args
+	var siege := natural and "--fx-siege" in args
 	var march := "--march" in args and natural
 	var empty := "--empty" in args
 	var key := int(option("--seed","723"))
@@ -94,7 +95,7 @@ func _measure() -> void:
 	root.add_child(game)
 	# Isolate the observer from keyboard and mouse events in this test process.
 	# Keep player physics, weapons, damage, HUD and focus notifications live.
-	if "--swarm" in args:
+	if "--swarm" in args or siege:
 		for action in [&"forward", &"left", &"back", &"right", &"crouch", &"jump", &"sprint", &"fire", &"aim"]:
 			InputMap.action_erase_events(action)
 		game.set_process_unhandled_input(false)
@@ -152,7 +153,7 @@ func _measure() -> void:
 			quit(1)
 			return
 		print("ASTER GPU BUFFERS ", buffers)
-	if "--swarm" in args and not root.has_focus():
+	if ("--swarm" in args or siege) and not root.has_focus():
 		# Never refocus a measured window. Allow activation before building the formation.
 		root.grab_focus()
 		for attempt in 30:
@@ -255,7 +256,7 @@ func _measure() -> void:
 		bug.hp = maxf(100000.0, bug.hp) if mixed else 10000.0
 		count_by_kind[bug.kind] += 1
 	var fixture := {}
-	if "--swarm" in args:
+	if "--swarm" in args or siege:
 		var actual := PackedInt32Array()
 		actual.resize(Kind.size())
 		var airborne := 0
@@ -276,7 +277,7 @@ func _measure() -> void:
 			"gpu":RenderingServer.get_video_adapter_name(), "quality":AsterSettings.graphics_quality,
 			"audio":AudioServer.call("get_driver_name") if AudioServer.has_method("get_driver_name") else "",
 			"time_scale":Engine.time_scale, "hz":Engine.physics_ticks_per_second}
-		if not mixed or actual != count_by_kind or 0 in actual or ground != requested or airborne != 40 or assault.flyer_count != airborne or assault.flyer_cap() != airborne:
+		if not siege and (not mixed or actual != count_by_kind or 0 in actual or ground != requested or airborne != 40 or assault.flyer_count != airborne or assault.flyer_cap() != airborne):
 			printerr("FAIL swarm composition ",fixture)
 			return
 	if mixed:
@@ -888,7 +889,7 @@ func _isolate(names: String, seconds: float, zoom := 0) -> void:
 		elif label in ["effects", "flashes", "fumes", "tracers", "blasts", "particles", "dust"]:
 			active_layer[0] = label
 			if label == "effects":
-				for actor in game.turrets + [game.player]:
+				for actor in groups.mounts + [game.player]:
 					if actor.has_method("set_fire_fx_visible"):
 						actor.set_fire_fx_visible(false)
 		elif groups.has(label):
@@ -921,7 +922,7 @@ func _isolate(names: String, seconds: float, zoom := 0) -> void:
 			trial.restore()
 		active_layer[0] = ""
 		if label == "effects":
-			for actor in game.turrets + [game.player]:
+			for actor in groups.mounts + [game.player]:
 				if actor.has_method("set_fire_fx_visible"):
 					actor.set_fire_fx_visible(true)
 		for change in restore:

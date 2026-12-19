@@ -1,0 +1,7 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+ASTER MIXED [62, 24, 10, 10, 8, 8, 11, 31, 1]
+ASTER CAPACITY starting_enemies=165 | turrets=22 | artillery=2 | drone_slots=8 | engineer_slots=5 | vsync=0
+ASTER FOCUS false
+ASTER ISOLATE [["base",0,31.4777,2534.0,7067292.8,4138.0],["effects",0,31.6083,2401.0,7051568.8,4017.0],["base",0,32.2166,2515.4,7067179.2,4080.4]]
