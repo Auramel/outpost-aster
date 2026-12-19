@@ -115,15 +115,17 @@ func _finish() -> void:
 		game.command_lift.travel(player, target == game.command_lift.lower_door)
 
 func action_hint() -> String:
+	var use := AsterSettings.binding_name(&"interact")
+	var repair := AsterSettings.binding_name(&"repair")
 	if usable == game.weapon_rack:
-		return "E · Арсенал   /   Сменить оружие и купить гранаты"
+		return "%s · Арсенал   /   Сменить оружие и купить гранаты" % use
 	if aimed is AsterTurretSite:
 		if is_instance_valid(aimed.turret):
-			return "%s  ·  2 · Ремкомплект" % aimed.title
+			return "%s  ·  %s · Ремкомплект" % [aimed.title, repair]
 		if aimed.building:
 			var action := "Ожидает восстановления опоры"
 			if aimed.can_build():
-				action = "ЛКМ · Строить" if player.tool == 2 else "2 · Ремкомплект"
+				action = "%s · Строить" % AsterSettings.binding_name(&"fire") if player.tool == 2 else "%s · Ремкомплект" % repair
 			return "%s  ·  %d%%  ·  %s" % [aimed.title, floori(aimed.progress * 100.0), action]
 		return "%s  ·  База → Строительство" % aimed.title
 	if aimed is AsterEngineer or aimed is AsterAmmoDrone:
@@ -132,21 +134,21 @@ func action_hint() -> String:
 		var kind := player.weapons.ammo_kind()
 		return "Склад · %s · %d шт." % [AsterSupply.TITLES[kind], game.warehouse.stock(kind)]
 	if usable == game.command_lift.room.table:
-		return "E · Тактическая карта"
+		return "%s · Тактическая карта" % use
 	if usable in game.terminals:
-		return "E · %s" % game.TERMINAL_TITLES[game.terminals.find(usable)]
+		return "%s · %s" % [use, game.TERMINAL_TITLES[game.terminals.find(usable)]]
 	if _is_entry(usable):
-		return "E · %s" % (usable as AsterStructure).title
+		return "%s · %s" % [use, (usable as AsterStructure).title]
 	if usable == game.command_lift.lower_door:
-		return "E · Лифт в командный пункт"
+		return "%s · Лифт в командный пункт" % use
 	if usable == game.command_lift.upper_door:
-		return "E · Лифт во двор"
+		return "%s · Лифт во двор" % use
 	if aimed is AsterTurret:
 		var condition := ""
 		if aimed.reload_left > 0.0:
 			condition = "  ·  Перезарядка %.1f с" % aimed.reload_left
 		elif aimed.hp < aimed.max_hp and player.tool != 2:
-			condition = "  ·  2 · Ремкомплект"
+			condition = "  ·  %s · Ремкомплект" % repair
 		elif game.warehouse.stock(aimed.tuning.type) == 0:
 			condition = "  ·  Склад пуст"
 		return "%s  ·  Боезапас %d/%d%s" % [aimed.title, aimed.rounds, aimed.capacity(), condition]

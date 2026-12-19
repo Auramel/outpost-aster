@@ -119,13 +119,18 @@ func _browse() -> void:
 				if index in [0, 7]:
 					await _capture(entry.key)
 				continue
+			if entry.key == &"knife":
+				_check(not book._sheets[1].is_visible_in_tree() and not book._max_button.is_visible_in_tree(), "knife has fixed stats")
+				_check(entry.tuning.stat(AsterRifleTuning.Path.DAMAGE) == 72.0 and entry.tab == -1, "standard issue knife")
+				await _capture("knife")
+				continue
 			var start := Book.Catalog.levels(entry.tuning)
 			_click(book._max_button)
 			await _settle()
 			_check(book._max_button.button_pressed and book._maximum != entry.tuning, "detached maximum " + entry.title)
 			for path in book._maximum.path_count():
 				_check(book._maximum.upgrade_level(path) == book._maximum.level_cap(path), "rank cap " + entry.title)
-			if entry.key in [&"rifle", &"bulba", &"shotgun", &"repair"]:
+			if group == Group.WEAPONS or entry.key == &"bulba":
 				await _capture(entry.key)
 			_click(book._sheets[1])
 			await _settle()
@@ -180,6 +185,7 @@ func _inspect_bug() -> void:
 		book._projectile.select(i)
 		book._projectile.item_selected.emit(i)
 		_check(book._shot == entry.tuning, "direct hit " + entry.title)
+		_check(book._max_shot.disabled == (entry.key == &"knife"), "direct hit upgrade availability " + entry.title)
 	book._projectile.select(0)
 	book._projectile.item_selected.emit(0)
 
@@ -255,6 +261,9 @@ func _match() -> void:
 			book.select_entry(index)
 			book._select_sheet(1)
 			await _settle()
+			if book._entry.key == &"knife":
+				_check(not book._workshop.visible and not book._purchase, "knife has no purchase path")
+				continue
 			var live := book._tuning
 			_check(live in game._tunings and live == book._entry.tuning and book._purchase, "live binding " + book._entry.title)
 			for path: int in book._branches:

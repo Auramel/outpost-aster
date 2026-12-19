@@ -9,6 +9,8 @@ var funds: Label
 var buttons: Array[Button] = []
 var details: Array[Label] = []
 var portraits: Array[Texture2D] = []
+var _keys: Array[Label] = []
+var _hint: Label
 var _delay := 0.0
 
 func setup(session: Node) -> void:
@@ -37,9 +39,9 @@ func setup(session: Node) -> void:
 		_add_item(grid, id)
 	var footer := HBoxContainer.new()
 	body.add_child(footer)
-	var hint := AsterUI.label(footer, "1  Основное оружие      3 / 4  Гранаты      6  Нож          ·          Тюнинг в боевом терминале → Оружие", 18, AsterUI.MUTED)
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hint = AsterUI.label(footer, "", 18, AsterUI.MUTED)
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var close := AsterUI.button(footer, "Esc   Закрыть")
 	close.custom_minimum_size.x = 168
 	close.pressed.connect(game.set_tuning.bind(false))
@@ -55,8 +57,8 @@ func _add_item(grid: GridContainer, id: int) -> void:
 	card.add_child(header)
 	var code := AsterUI.label(header, Catalog.NAMES[id], 25, AsterUI.INK, &"UIHeading")
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var key := 1 if id < Kind.KNIFE else 6 if id == Kind.KNIFE else 3 + id - Kind.FRAG
-	var slot := AsterUI.label(header, "0%d" % key, 18, AsterUI.MUTED, &"UIValue")
+	var slot := AsterUI.label(header, "", 18, AsterUI.MUTED, &"UIValue")
+	_keys.append(slot)
 	slot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	AsterUI.label(card, Catalog.TITLES[id], 19, AsterUI.MUTED)
 	var portrait := load("res://assets/ui/armory/%s.png" % Catalog.IDS[id]) as Texture2D
@@ -74,6 +76,15 @@ func _add_item(grid: GridContainer, id: int) -> void:
 	buttons.append(button)
 
 func show_menu() -> void:
+	for id in _keys.size():
+		var action := &"rifle"
+		match id:
+			Kind.KNIFE: action = &"knife"
+			Kind.FRAG: action = &"frag"
+			Kind.PULSE: action = &"pulse"
+		_keys[id].text = AsterSettings.binding_name(action)
+	_hint.text = "%s  Быстрый бросок F-3, затем P-8      %s  Только P-8          ·          Тюнинг в боевом терминале → Оружие" % [
+		_keys[Kind.FRAG].text, _keys[Kind.PULSE].text]
 	show()
 	refresh()
 
@@ -118,13 +129,13 @@ func refresh() -> void:
 		var button := buttons[id]
 		var reason: String = game.player.weapons.unavailable(id)
 		var price: int = Catalog.PRICES[id]
-		var action := "Купить" if id >= Kind.FRAG else "Взять" if id == Kind.KNIFE else "Сменить"
+		var action := "Купить" if id >= Kind.FRAG else "Сменить"
 		button.text = "%s  ·  %s" % [action, "%d БО" % price if price else "Бесплатно"]
 		button.disabled = not reason.is_empty()
 		button.tooltip_text = reason
 		if button.disabled and not reason.begins_with("Не хватает"):
 			button.text = reason
-		if id == game.player.weapons.primary:
+		if id == game.player.weapons.primary or id == Kind.KNIFE:
 			button.add_theme_color_override(&"font_disabled_color", AsterUI.READY)
 		else:
 			button.remove_theme_color_override(&"font_disabled_color")

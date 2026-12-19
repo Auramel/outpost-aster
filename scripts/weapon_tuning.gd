@@ -8,6 +8,7 @@ const IDS := [&"rifle", &"sniper", &"launcher", &"lmg", &"shotgun", &"knife", &"
 const NAMES := ["Астер-02", "S-12 AP", "RG-4", "М-75", "ДК-12", "К-9", "F-3", "P-8"]
 const TITLES := ["Автомат", "Снайперская винтовка", "Гранатомёт", "Ручной пулемёт", "Помповый дробовик", "Боевой нож", "Осколочная граната", "Импульсная граната"]
 const PRICES := [0, 350, 450, 300, 180, 0, 45, 70]
+const STARTING_GRENADES := 1  # per type, once at match start
 const GRENADE_LIMIT := 3
 const THROW_SPEED := 24.0
 const THROW_LIFT := 2.5
@@ -39,7 +40,7 @@ const STATS := {
 		P.PENETRATION: Vector2(4, 6), P.MAGAZINE: Vector2(8, 8), P.RESERVE: Vector2(48, 48),
 		P.RANGE: Vector2(32, 24), P.RECOIL: Vector2(0, .65)},
 	Kind.KNIFE: {
-		P.DAMAGE: Vector2(72, 78), P.PENETRATION: Vector2(8, 15), P.RATE: Vector2(2, 1), P.RANGE: Vector2(2.15, .65)},
+		P.DAMAGE: Vector2(72, 0), P.PENETRATION: Vector2(8, 0), P.RATE: Vector2(2, 0), P.RANGE: Vector2(2.15, 0)},
 	Kind.FRAG: {P.DAMAGE: Vector2(115, 100), RADIUS: Vector2(5.5, 2.5), P.PENETRATION: Vector2(5, 10)},
 	Kind.PULSE: {P.PENETRATION: Vector2(50, 45), P.DAMAGE: Vector2(95, 100), RADIUS: Vector2(4, 2)},
 }
@@ -56,7 +57,7 @@ static func caliber(weapon: int) -> int:
 	return AsterSupply.Ammo.RIFLE + weapon
 
 func level_cap(path: int) -> int:
-	return MAX_LEVEL if STATS[kind].has(path) else 0
+	return MAX_LEVEL if kind != Kind.KNIFE and STATS[kind].has(path) else 0
 
 func stat(path: int, preview_level := -1) -> float:
 	if path == P.MAGAZINE and kind == Kind.LAUNCHER:

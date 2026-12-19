@@ -188,7 +188,7 @@ func _probe(cursor: Vector2) -> void:
 
 func exhibit(group: int, key: StringName, ranks: Array) -> void:
 	var changed := group != _group or key != _key
-	if not changed and (ranks == _ranks or group == 1 and key not in [&"rifle", &"repair"]):
+	if not changed and ranks == _ranks:
 		return
 	_report("")
 	if _specimen:
@@ -326,6 +326,9 @@ func _weapon(key: StringName) -> Node3D:
 		var assembly := scene.instantiate() as Node3D
 		assembly.rotation.y = -PI * .5
 		holder.add_child(assembly)
+		var tuning := preload("res://scripts/codex_weapons.gd").make_tuning(key, balance)
+		_install(tuning)
+		preload("res://scripts/weapon_modules.gd").sync(assembly, key, tuning)
 	return holder
 
 func _turret(kind: AsterTurretTuning.Type) -> Node3D:

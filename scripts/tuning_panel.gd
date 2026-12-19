@@ -103,6 +103,8 @@ func setup(game: Node) -> void:
 	_funds.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_armory_tabs = AsterUI.tabs(body, ARMORY_TABS, select_armory)
 	_weapon_tabs = AsterUI.tabs(body, Catalog.NAMES, select_weapon)
+	# Keep the button indices aligned with the armory catalog.
+	_weapon_tabs[Kind.KNIFE].hide()
 	_base_tabs = AsterUI.tabs(body, BASE_TABS, select_base)
 	_drone_tabs = AsterUI.tabs(body, DRONE_TABS, select_drone)
 	_status_row = HBoxContainer.new()
@@ -154,6 +156,8 @@ func select_armory(tab: int) -> void:
 	refresh()
 
 func select_weapon(id: int) -> void:
+	if id == Kind.KNIFE:
+		return
 	weapon_tab = id
 	_start_page(false)
 	_weapon_tabs[0].get_parent().show()
@@ -171,12 +175,6 @@ func select_weapon(id: int) -> void:
 			var unit: String = RIFLE_UNITS[path]
 			if id == Kind.SHOTGUN and path == Catalog.P.DAMAGE:
 				title = "Урон дробины"
-			if id == Kind.KNIFE:
-				if path == Catalog.P.RATE:
-					title = "Темп ударов"
-					unit = "уд./с"
-				elif path == Catalog.P.RANGE:
-					title = "Дальность удара"
 			if id == Kind.LAUNCHER and path == Catalog.P.RESERVE:
 				unit = "ракет"
 			_add_stat(tuning, path, title, unit, 100.0 if unit == "%" else 1.0, 0.0, "Снижение разброса" if path == Catalog.P.ACCURACY else "")
@@ -368,8 +366,8 @@ func _add_equipment() -> void:
 	_add_stat(_game.player.operator_tuning, AsterPlayerTuning.Path.ARMOR, "Броня", "ед.")
 	_add_stat(_game.player.repair_tuning, AsterRepairTuning.Path.RATE, "Скорость ремонта", "HP/с")
 	_add_stat(_game.player.repair_tuning, AsterRepairTuning.Path.RANGE, "Дальность ремонта", "м")
-	_add(_game.player.repair_tuning, AsterRepairTuning.Path.AREA, "Площадной ремонт", "С удержанием ЛКМ ремонтирует выбранный объект и соседние видимые сооружения.")
-	_add(_game.player.operator_tuning, AsterPlayerTuning.Path.THERMAL, "Тепловизор", "Выделяет живых жуков в темноте. Клавиша N включает и выключает тепловизор.")
+	_add(_game.player.repair_tuning, AsterRepairTuning.Path.AREA, "Площадной ремонт", "Удерживайте %s для ремонта выбранного объекта и соседних видимых сооружений." % AsterSettings.binding_name(&"fire"))
+	_add(_game.player.operator_tuning, AsterPlayerTuning.Path.THERMAL, "Тепловизор", "Выделяет живых жуков в темноте. Переключение — %s." % AsterSettings.binding_name(&"thermal"))
 
 func _add_fleet(reloading: bool) -> void:
 	var heading := HBoxContainer.new()

@@ -7,7 +7,8 @@ const MASK := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.ENEMY
 
 var primary := Kind.RIFLE
 var tunings: Array[AsterTuning] = []
-var grenades: Array[int] = [0, 0]
+var grenades: Array[int] = [Catalog.STARTING_GRENADES, Catalog.STARTING_GRENADES]
+var _return_slot := 1
 var _stored := PackedInt32Array()
 var _player: CharacterBody3D
 var _game: Node
@@ -34,6 +35,8 @@ func available(id: int) -> int:
 func unavailable(id: int) -> String:
 	if id < 0 or id >= Kind.size():
 		return "Нет такого оружия"
+	if id == Kind.KNIFE:
+		return "Всегда с собой"
 	if id == primary:
 		return "На вооружении"
 	if id >= Kind.FRAG and grenades[id - Kind.FRAG] >= Catalog.GRENADE_LIMIT:
@@ -49,7 +52,6 @@ func issue(id: int) -> void:
 		grenades[id - Kind.FRAG] += 1
 		return
 	if id == Kind.KNIFE:
-		_player.set_tool(_player.KNIFE_SLOT)
 		return
 	# Stowed ammunition stays with its weapon, outside warehouse capacity and
 	# inbound reservations. Draw only the difference on the next exchange.
@@ -76,7 +78,7 @@ func view_item(slot: int) -> StringName:
 
 func fire() -> void:
 	var eye: Camera3D = _player.eye
-	var origin: Vector3 = _player._weapon_slot.to_global(_player.weapon_view.tip)
+	var origin: Vector3 = _player._weapon_slot.to_global(_player.weapon_view.muzzle())
 	var clear := AsterArt.ray(_player.get_world_3d(), eye.global_position, origin, _player.WEAPON_COVER).is_empty()
 	var tuning := active()
 	var aimed: float = _player.aim_amount
@@ -87,7 +89,7 @@ func fire() -> void:
 	var port := eye.to_global(Vector3(.19, -.11, -.46))
 	var sniper := primary == Kind.SNIPER
 	var payload := AsterTurretTuning.Payload.PIERCING if sniper else AsterTurretTuning.Payload.STANDARD
-	_player.weapon_view.fire(clear and _player._fire_fx_visible)
+	_player.weapon_view.fire(clear and _player._fire_fx_visible, _player.magazine)
 	_player.weapon_audio.shot(Catalog.PITCH[primary])
 	_player._shot_timer += 1.0 / tuning.stat(P.RATE)
 	var phase := randf() * TAU
@@ -127,12 +129,18 @@ func strike() -> void:
 		int(hit.get("organ", -1)), false, _player, hit.get("surface"))
 	_player.hit_flash = .16
 
-func begin_throw() -> void:
-	if throw_left > 0.0 or grenades[_player.tool - 3] <= 0:
+func quick_throw(pulse_only: bool) -> void:
+	if throw_left > 0.0:
 		return
+	var pouch := 1 if pulse_only or grenades[0] == 0 else 0
+	if grenades[pouch] <= 0:
+		var empty := "Нет P-8" if pulse_only else "Нет гранат"
+		_game.notify("%s · Пополните запас у стойки на складе" % empty)
+		return
+	_return_slot = _player.tool
+	_player.set_tool(3 + pouch)
 	throw_left = Catalog.THROW_TIME
 	_player.weapon_view.fire(false)
-	_player.suppress_held_fire()
 
 func advance_throw(delta: float) -> void:
 	var before := throw_left
@@ -145,7 +153,7 @@ func advance_throw(delta: float) -> void:
 		_game.add_child(grenade)
 		grenade.launch(_game, _player.eye, id, tunings[id])
 	if throw_left <= 0.0:
-		_player.set_tool(1)
+		_player.set_tool(_return_slot)
 
 class Grenade extends Node3D:
 	var game: Node
@@ -167,6 +175,7 @@ class Grenade extends Node3D:
 		velocity = -eye.global_basis.z * Catalog.THROW_SPEED + Vector3.UP * Catalog.THROW_LIFT
 		model = (load("res://assets/art/models/arsenal/%s.glb" % Catalog.IDS[id]) as PackedScene).instantiate()
 		add_child(model)
+		preload("res://scripts/weapon_modules.gd").sync(model, Catalog.IDS[id], tuning)
 		model.find_child("Pin", true, false).hide()
 		model.find_child("Lever", true, false).hide()
 		model.hide()

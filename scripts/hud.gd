@@ -172,6 +172,7 @@ func _build_operator_status() -> void:
 
 	var panel := _card(Vector2.ONE, Vector2(-284, -36), 248)
 	var frame := panel.get_parent() as Control
+	frame.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	frame.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var finish := frame.get_theme_stylebox(&"panel") as StyleBoxFlat
 	finish.bg_color = Color("#171717c4")
@@ -536,6 +537,8 @@ func show_loss() -> void:
 	_restart.grab_focus()
 
 func _input(event: InputEvent) -> void:
+	if AsterSettings.capturing_binding():
+		return
 	if not event is InputEventKey or not event.pressed or event.echo or AsterSettings.display_pending(get_window()):
 		return
 	match event.keycode:
@@ -625,15 +628,21 @@ func _update() -> void:
 	if _weapon_icon.texture != icon:
 		_weapon_icon.texture = icon
 	var grenades := player.weapons.grenades
-	_pouches.visible = grenades[0] + grenades[1] > 0
-	_pouches.text = "3   F-3 ×%d      4   P-8 ×%d" % grenades
+	var quick := AsterSettings.binding_name(&"frag")
+	var pulse := AsterSettings.binding_name(&"pulse")
+	if grenades[0] == 0 and grenades[1] > 0:
+		_pouches.text = "F-3 ×0      %s / %s   P-8 ×%d" % [quick, pulse, grenades[1]]
+	else:
+		_pouches.text = "%s   F-3 ×%d      %s   P-8 ×%d" % [quick, grenades[0], pulse, grenades[1]]
 	match player.tool:
-		1: _weapon.text = "01  /  АВТОМАТ" if item == Kind.RIFLE else "01  /  %s" % Catalog.NAMES[item]
-		3, 4: _weapon.text = "0%d  /  %s   ×%d" % [player.tool, Catalog.NAMES[item], grenades[player.tool - 3]]
-		AsterPlayer.KNIFE_SLOT: _weapon.text = "06  /  НОЖ К-9"
-		2: _weapon.text = "02  /  РЕМКОМПЛЕКТ"
+		1: _weapon.text = "%s  /  %s" % [AsterSettings.binding_name(&"rifle"), "АВТОМАТ" if item == Kind.RIFLE else Catalog.NAMES[item]]
+		3, 4: _weapon.text = "БРОСОК  /  %s" % Catalog.NAMES[item]
+		AsterPlayer.KNIFE_SLOT: _weapon.text = "%s  /  НОЖ К-9" % AsterSettings.binding_name(&"knife")
+		2: _weapon.text = "%s  /  РЕМКОМПЛЕКТ" % AsterSettings.binding_name(&"repair")
 		AsterPlayer.BINOCULAR_SLOT:
-			_weapon.text = "05  /  БИНОКЛЬ  ×%d" % player.binocular_magnification() if player.binoculars_raised() else "05  /  БИНОКЛЬ"
+			_weapon.text = "%s  /  БИНОКЛЬ" % AsterSettings.binding_name(&"binoculars")
+			if player.binoculars_raised():
+				_weapon.text += "  ×%d" % player.binocular_magnification()
 	_rifle.visible = player.tool == 1
 	_rifle.text = "%02d   /   %03d" % [player.magazine, player.reserve]
 	if player.reload_left > 0.0:
@@ -660,9 +669,9 @@ func _local_context(player: AsterPlayer) -> String:
 		return "Подключение к системе"
 	var target := interaction.aimed
 	if player.tool == 2 and player.repair_tuning.upgrade_level(AsterRepairTuning.Path.AREA) > 0 and AsterEngineering.area_anchor(target) != null:
-		return "ЛКМ · Площадной ремонт"
+		return "%s · Площадной ремонт" % AsterSettings.binding_name(&"fire")
 	if player.tool == 2 and (target is AsterStructure or target is AsterTurret or target is AsterEngineer or target is AsterAmmoDrone):
-		return "ЛКМ · Ремонт"
+		return "%s · Ремонт" % AsterSettings.binding_name(&"fire")
 	return interaction.action_hint()
 
 func _draw() -> void:
@@ -681,7 +690,9 @@ func _draw() -> void:
 	var tone := ACTIVE if player.tool == 2 else INK
 	if player.hit_flash > 0.0:
 		for direction: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
-			draw_line(middle + direction * 6, middle + direction * 12, MUTED if player.hit_armored else AMBER, 2.1, true)
+			# Keep the hit visible against the centre of an explosion.
+			draw_line(middle + direction * 5, middle + direction * 14, Color("#101419e6"), 5.2, true)
+			draw_line(middle + direction * 6, middle + direction * 13, MUTED if player.hit_armored else AMBER, 2.6, true)
 	elif player.aim_amount < 0.92 and not player.scoped():
 		var fade := 0.93 * (1.0 - smoothstep(0.1, 0.92, player.aim_amount))
 		var gap := lerpf(_reticle_gap, 4.0, player.aim_amount)

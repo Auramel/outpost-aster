@@ -8,12 +8,12 @@ const Repair = AsterRepairTuning.Path
 const TACTICS := {
 	Kind.RIFLE: "Снимайте летунов короткими очередями по крыльям. Против наземных жуков цельтесь в суставы и открытые органы.",
 	Kind.SNIPER: "Бейте по бронированным целям издалека. Через оптику проще отсечь хвост Катапульты, пока она готовится бросить камень.",
-	Kind.LAUNCHER: "Бейте в центр наступающей группы. Если жуки растянулись вдоль стены, разнесите попадания по фронту.",
+	Kind.LAUNCHER: "Стреляйте с плеча в центр группы. Крест в прицеле подтверждает урон от взрыва. При перезарядке меняется вся кассета.",
 	Kind.LMG: "Держите под огнём узкие проходы. Следите за остатком в коробе и перезаряжайтесь в перерыве между волнами.",
 	Kind.SHOTGUN: "Встречайте прорвавшихся жуков вблизи. Чем ближе цель, тем больше дробин попадает в неё за один выстрел.",
-	Kind.KNIFE: "Добивайте одиночных жуков, когда магазин пуст. Отходите после удара, чтобы уйти из зоны атаки.",
-	Kind.FRAG: "Бросайте в плотную группу лёгких жуков у ворот. Широкая зона взрыва позволяет задеть сразу несколько целей.",
-	Kind.PULSE: "Используйте против бронированных жуков. Зона взрыва меньше, чем у F-3, поэтому старайтесь попасть ближе к цели.",
+	Kind.KNIFE: "К-9 всегда под рукой. Добивайте одиночных жуков, когда магазин пуст, и сразу отходите из зоны атаки.",
+	Kind.FRAG: "Бросайте в группу у ворот. Быстрый бросок расходует сначала F-3, затем P-8. Запас пополняется на складе.",
+	Kind.PULSE: "Для бронированных целей используйте отдельную клавишу броска P-8. Радиус меньше, чем у F-3. Цельтесь ближе к жуку.",
 }
 const FIELDS := [
 	["Темп, выстр./с", 1.0], ["Урон, ед.", 1.0], ["Снижение разброса, %", 100.0],
@@ -35,7 +35,7 @@ static func entries(balance: AsterBalance, game: Node) -> Array:
 			fields[Path.DAMAGE] = ["Урон в центре, ед.", 1.0]
 		result.append({
 			"key": key, "kind": kind, "title": Weapon.NAMES[kind], "role": Weapon.TITLES[kind],
-			"summary": TACTICS[kind], "tuning": tuning, "fields": fields, "tab": 5,
+			"summary": TACTICS[kind], "tuning": tuning, "fields": fields, "tab": -1 if kind == Kind.KNIFE else 5,
 			"details": _details(kind, balance),
 		})
 	result.append({
@@ -116,10 +116,12 @@ static func _details(kind: int, balance: AsterBalance) -> Array:
 	var price: int = Weapon.PRICES[kind]
 	var rows := [["Выдача на складе", "%s БО" % AsterUI.count(price) if price else "Бесплатно"]]
 	if kind == Kind.KNIFE:
-		rows.append(["Боеприпасы", "Не требуются"])
-	elif kind in [Kind.FRAG, Kind.PULSE]:
+		return [["Выдача", "Со старта, без улучшений"], ["Достать нож", AsterSettings.binding_name(&"knife")], ["Боеприпасы", "Не требуются"]]
+	if kind in [Kind.FRAG, Kind.PULSE]:
+		rows[0][0] = "Докупка на складе"
+		rows.append(["Со старта", "%d шт." % Weapon.STARTING_GRENADES])
+		rows.append(["Бросок", AsterSettings.binding_name(&"frag" if kind == Kind.FRAG else &"pulse")])
 		rows.append(["Подрыв", "При ударе или через %s с" % AsterUI.amount(Weapon.GRENADE_LIFE)])
-		rows.append(["После броска", "Возврат к основному оружию"])
 	if kind == Kind.SNIPER:
 		rows.append(["Поле зрения в оптике", "%s°" % AsterUI.amount(Weapon.SCOPE_FOV)])
 	if kind == Kind.RIFLE:

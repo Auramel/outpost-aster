@@ -48,7 +48,7 @@ var _previous_occlusion := false
 func _ready() -> void:
 	automated = OS.get_cmdline_user_args().has("--automated")
 	points = balance.respawn_points
-	_configure_input()
+	AsterSettings.configure_input()
 	AsterFaunaModels.request(AsterBug.Kind.GROUND)
 	AsterFaunaModels.request(AsterBug.Kind.FLYER)
 	var quill := AsterModels.request_quill()
@@ -141,27 +141,6 @@ func apply_graphics() -> void:
 	apply_view_distance()
 	dust.quality = graphics.particles as AsterGraphics.Quality
 	effects.quality = graphics.effects as AsterGraphics.Quality
-
-func _configure_input() -> void:
-	var bindings := {
-		&"forward": KEY_W, &"left": KEY_A, &"back": KEY_S, &"right": KEY_D,
-		&"jump": KEY_SPACE, &"crouch": KEY_CTRL, &"sprint": KEY_SHIFT, &"reload": KEY_R, &"rifle": KEY_1, &"repair": KEY_2, &"binoculars": KEY_5, &"interact": KEY_E,
-		&"frag": KEY_3, &"pulse": KEY_4, &"knife": KEY_6,
-		&"flashlight": KEY_L, &"thermal": KEY_N,
-	}
-	for action: StringName in bindings:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			var event := InputEventKey.new()
-			event.physical_keycode = bindings[action]
-			InputMap.action_add_event(action, event)
-	var mouse_bindings := {&"fire": MOUSE_BUTTON_LEFT, &"aim": MOUSE_BUTTON_RIGHT}
-	for action: StringName in mouse_bindings:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			var click := InputEventMouseButton.new()
-			click.button_index = mouse_bindings[action]
-			InputMap.action_add_event(action, click)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not player.alive or lost or tuning_open or paused:
@@ -532,7 +511,11 @@ func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: fl
 		var distance := contact.distance_to(point)
 		if distance < radius and AsterArt.ray(get_world_3d(), point + normal * 0.08, contact, AsterArt.SOLID).is_empty():
 			var outward := (contact - point).normalized()
+			var previous_hp := bug.hp
 			bug.damage(damage * lerpf(1.0, 0.36, distance / radius), contact, -outward, penetration, -1, true, source)
+			if source == player and player.alive and bug.hp < previous_hp:
+				player.hit_armored = false
+				player.hit_flash = .16
 
 func special_round_impact(payload: AsterTurretTuning.Payload, point: Vector3, normal: Vector3, damage: float, penetration: float, direct: AsterBug, glanced: bool, source: Node3D) -> void:
 	const Payload = AsterTurretTuning.Payload

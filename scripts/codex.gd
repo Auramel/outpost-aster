@@ -225,6 +225,9 @@ func _make_ballistics(parent: Control) -> void:
 
 func _select_shot(id: int) -> void:
 	var record: Dictionary = _sources[id]
+	_max_shot.disabled = record.tab < 0
+	if _max_shot.disabled:
+		_max_shot.set_pressed_no_signal(false)
 	_shot = _catalog.build(record, true) if _max_shot.button_pressed else _samples.get(record.key, record.tuning)
 	_update_shot()
 
@@ -341,19 +344,20 @@ func select_entry(index: int) -> void:
 	_code.text = "%02d  /  %02d     %s" % [index + 1, _items.size(), _entry.role.to_upper()]
 	_description.text = _entry.summary
 	var source: AsterTuning = _entry.get("tuning")
-	_purchase = _station and source != null and _entry.tab >= 0
+	var tunable: bool = source != null and _entry.tab >= 0
+	_purchase = _station and tunable
 	if _purchase:
 		_sync_terminal()
 	_tuning = source
-	if source and not _purchase:
+	if tunable and not _purchase:
 		if not _samples.has(_entry.key):
 			_samples[_entry.key] = _catalog.build(_entry, false)
 		_tuning = _samples[_entry.key]
 	_max_button.set_pressed_no_signal(false)
 	_maximum = null
-	_max_button.get_parent().visible = source != null
+	_max_button.get_parent().visible = tunable
 	_reset.visible = not _purchase
-	_sheets[0].get_parent().visible = source != null
+	_sheets[0].get_parent().visible = tunable
 	_select_sheet(0)
 	if not source:
 		_aimed = false
@@ -369,6 +373,8 @@ func _sync_terminal() -> void:
 		panel.select_weapon(_entry.kind)
 
 func _select_sheet(index: int) -> void:
+	if index == 1 and not _sheets[0].get_parent().visible:
+		return
 	for i in _sheets.size():
 		_sheets[i].set_pressed_no_signal(i == index)
 	_workshop.visible = index == 1
@@ -409,7 +415,9 @@ func _on_contact(words: String) -> void:
 	for p in current.size():
 		installed += current[p]
 		total += _tuning.level_cap(p)
-	if _max_button.button_pressed:
+	if total == 0:
+		_contact.text = "Штатное снаряжение   ·   Без улучшений"
+	elif _max_button.button_pressed:
 		_contact.text = "Максимальная комплектация   ·   Предпросмотр"
 	elif _purchase:
 		_contact.text = "Установлено улучшений   ·   %d / %d" % [installed, total]

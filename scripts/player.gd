@@ -255,9 +255,9 @@ func _physics_process(delta: float) -> void:
 	var using_terminal: bool = _game.tuning_open
 	var continuous_motion := not using_terminal and movement_audio.continuous_from(global_position)
 	_rider.carry(self)
-	var buttons := _combat_mouse_buttons()
-	var firing := (buttons & MOUSE_BUTTON_MASK_LEFT) != 0
-	var aiming := (buttons & MOUSE_BUTTON_MASK_RIGHT) != 0
+	var buttons := DisplayServer.mouse_get_button_state() if _native_mouse else 0
+	var firing := _combat_pressed(&"fire", buttons)
+	var aiming := _combat_pressed(&"aim", buttons)
 	var axis := Vector2.ZERO
 	if using_terminal:
 		sprinting = false
@@ -326,14 +326,14 @@ func _physics_process(delta: float) -> void:
 		set_tool(1)
 	if Input.is_action_just_pressed(&"repair"):
 		set_tool(2)
-	if Input.is_action_just_pressed(&"frag"):
-		set_tool(3)
-	if Input.is_action_just_pressed(&"pulse"):
-		set_tool(4)
 	if Input.is_action_just_pressed(&"knife"):
 		set_tool(KNIFE_SLOT)
 	if Input.is_action_just_pressed(&"binoculars"):
 		set_tool(BINOCULAR_SLOT if tool != BINOCULAR_SLOT else 1)
+	if Input.is_action_just_pressed(&"frag"):
+		weapons.quick_throw(false)
+	elif Input.is_action_just_pressed(&"pulse"):
+		weapons.quick_throw(true)
 	interaction.tick(delta)
 	if _game.tuning_open:
 		return
@@ -350,21 +350,21 @@ func _physics_process(delta: float) -> void:
 			repair_target(delta)
 		elif tool == KNIFE_SLOT and _shot_timer <= 0.0:
 			weapons.strike()
-		elif tool == 3 or tool == 4:
-			weapons.begin_throw()
 		elif tool == BINOCULAR_SLOT:
 			_binocular_step = (_binocular_step + 1) % BINOCULAR_ZOOMS.size()
 			_update_binocular_fov()
 			_await_fire_release = true
 
-func _combat_mouse_buttons() -> int:
-	# The macOS button mask reports physical buttons, including Control + left click.
+func _combat_pressed(action: StringName, buttons: int) -> bool:
+	# On macOS Control + left click may be reported as a right click in Input.
 	if _native_mouse:
-		return DisplayServer.mouse_get_button_state()
-	return (MOUSE_BUTTON_MASK_LEFT if Input.is_action_pressed(&"fire") else 0) | (MOUSE_BUTTON_MASK_RIGHT if Input.is_action_pressed(&"aim") else 0)
+		var mask := AsterSettings.mouse_mask(action)
+		if mask:
+			return (buttons & mask) != 0
+	return Input.is_action_pressed(action)
 
 func suppress_held_fire() -> void:
-	_await_fire_release = (_combat_mouse_buttons() & MOUSE_BUTTON_MASK_LEFT) != 0
+	_await_fire_release = _combat_pressed(&"fire", DisplayServer.mouse_get_button_state() if _native_mouse else 0)
 
 func _update_stance(delta: float, axis: Vector2, using_mouse: bool) -> void:
 	var wants_crouch := Input.is_action_pressed(&"crouch")
@@ -432,9 +432,13 @@ func _update_aim(delta: float, aiming: bool) -> void:
 	var inspection := _pose_reload(progress) if not custom else _reload_tilt(progress)
 	pose += inspection * Vector3(-0.032, 0.057, -0.19)
 	var rotation := inspection * Vector3(0.12, 0.36, 0.52) + Vector3(_recoil * 0.41, 0, _recoil * 0.12)
+	if tool == 1 and weapons.primary == Kind.LAUNCHER:
+		pose = pose.lerp(weapon_view.launcher_reload_position, inspection)
+		rotation = rotation.lerp(weapon_view.launcher_reload_angles, inspection)
 	_place_tool(pose, rotation, delta)
 	if custom:
 		weapon_view.visible = not scoped()
+		weapon_view.set_load(magazine, reserve)
 		weapon_view.animate(delta, blend, progress)
 	# Offset only the presentation rig. The camera and gameplay coordinates stay put.
 	var lift := CARBINE_SIGHT_LIFT
@@ -569,7 +573,9 @@ func set_tool(slot: int, exchange := false) -> void:
 		elif _binoculars != null:
 			_binoculars.hide()
 		tool = slot
-		weapon_view.equip(weapons.view_item(slot))
+		var id := weapons.item(slot)
+		weapon_view.equip(weapons.view_item(slot), weapons.tunings[id] if id > Kind.RIFLE else null)
+		weapon_view.set_load(magazine, reserve)
 		_firing_visual = 0.0
 		set_fire_fx_visible(_fire_fx_visible)
 		clear_aim()

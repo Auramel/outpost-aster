@@ -9,6 +9,7 @@ const RIFLE_ORIGIN := Vector3(0, -.034, -.228)
 const RIFLE_SCALE := 1.5
 const LAUNCHER_SCALE := 1.24
 const Catalog = preload("res://scripts/weapon_tuning.gd")
+const Modules = preload("res://scripts/weapon_modules.gd")
 const RELEASE := Catalog.RELEASE_TIME
 
 # Public anchors are in weapon-slot space. The player owns movement, collision,
@@ -16,6 +17,8 @@ const RELEASE := Catalog.RELEASE_TIME
 var hip := Vector3.ZERO
 var ads := Vector3.ZERO
 var tip := Vector3.ZERO
+var launcher_reload_position := Vector3(.194, -.122, -.877)
+var launcher_reload_angles := Vector3(.092, -.69, .14)
 
 var _key: StringName
 var _models: Dictionary[StringName, Node3D] = {}
@@ -28,14 +31,19 @@ var _left_sleeve: MeshInstance3D
 var _bolt: Node3D
 var _magazine: Node3D
 var _pump: Node3D
-var _round: Node3D
+var _sockets: MeshInstance3D
+var _cassette: MeshInstance3D
+var _charges: Array[MeshInstance3D] = []
+var _cells: Array[MeshInstance3D] = []
+var _indicated := -1
 var _pin: Node3D
 var _flash: MeshInstance3D
 var _light: OmniLight3D
 var _age := INF
 var _blend := 0.0
 var _variant := 0
-var _port := 0
+var _loaded := Catalog.TUBES
+var _incoming := Catalog.TUBES
 
 func _build() -> void:
 	_grip = AsterModels.attach(self, &"carbine_grip", Vector3.ZERO, Vector3.ONE, false)
@@ -133,8 +141,11 @@ func _assembly(id: StringName) -> Node3D:
 		add_child(art)
 	return _models[id]
 
-func equip(id: StringName) -> void:
+func equip(id: StringName, tuning: AsterTuning = null) -> void:
 	if _model:
+		if _key == &"launcher":
+			_cassette.transform = Transform3D.IDENTITY
+			_indicate(_loaded, true)
 		_model.hide()
 		_flash.hide()
 	transform = Transform3D.IDENTITY
@@ -147,10 +158,10 @@ func equip(id: StringName) -> void:
 		_build()
 	_model = _assembly(id)
 	_model.show()
+	apply_tuning(tuning)
 	_magazine = _model.find_child("Magazine", true, false) as Node3D
 	_bolt = _model.find_child("Bolt", true, false) as Node3D
 	_pump = _model.find_child("Pump", true, false) as Node3D
-	_round = _model.find_child("Round", true, false) as Node3D
 	_pin = _model.find_child("Pin", true, false) as Node3D
 	_grip.transform = Transform3D(Basis.IDENTITY, Vector3(.025, -.135, .06))
 	_support.visible = id not in [&"knife", &"frag", &"pulse"]
@@ -173,11 +184,13 @@ func equip(id: StringName) -> void:
 			_support_rest = Vector3(-.051, -.141, -.587)
 		&"launcher":
 			_model.transform = Transform3D(FORWARD.scaled(Vector3.ONE * LAUNCHER_SCALE), Vector3(0, -.06, .018))
-			hip = Vector3(.345, -.351, -.491)
-			ads = Vector3(0, -.161, -.532)
+			hip = Vector3(.258, -.186, -.327)
+			ads = Vector3(0, -.164, -.425)
+			if not _cassette:
+				_build_launcher()
 			tip = _model.transform * Vector3(-.486, .0819, 0)
-			_grip.position = Vector3(.024, -.143, -.221)
-			_support_rest = Vector3(-.087, -.16, -.459)
+			_grip.position = Vector3(.024, -.121, -.231)
+			_support_rest = Vector3(-.067, -.145, -.459)
 		&"knife":
 			var blade := Basis.from_euler(Vector3(.67, .81, -.12)) * FORWARD
 			blade = blade.scaled(Vector3.ONE * 1.42)
@@ -197,7 +210,31 @@ func equip(id: StringName) -> void:
 	_flash.hide()
 	animate(0.0, 0.0, 1.0)
 
-func fire(show_flash: bool) -> void:
+func apply_tuning(tuning: AsterTuning) -> void:
+	if _key != &"" and is_instance_valid(_model):
+		Modules.sync(_model, _key, tuning)
+
+func set_load(magazine: int, reserve: int) -> void:
+	if _key == &"launcher":
+		var count := clampi(magazine, 0, Catalog.TUBES)
+		if _loaded != count:
+			_loaded = count
+			_indicate(count, true)
+		_incoming = clampi(_loaded + reserve, _loaded, Catalog.TUBES)
+
+# Collision sweeps still use the fixed tip. Only the shot and the flash
+# originate at the selected channel of the tilted four-tube nose plate.
+func muzzle() -> Vector3:
+	if _key == &"launcher":
+		return transform * _channel((Catalog.TUBES - _loaded) % Catalog.TUBES)
+	return tip
+
+func _channel(index: int) -> Vector3:
+	var side := -1 if index % 2 == 0 else 1
+	var height := 1 if index < 2 else -1
+	return tip + Vector3(side, height, 0) * (.03753 * LAUNCHER_SCALE)
+
+func fire(show_flash: bool, magazine := -1) -> void:
 	if _key == &"":
 		return
 	_age = 0.0
@@ -209,9 +246,9 @@ func fire(show_flash: bool) -> void:
 	_variant = (_variant + 1) % 4
 	_flash.position = tip
 	if _key == &"launcher":
-		# Four separate channels around the centre of the RG-4 nose plate.
-		_flash.position += Vector3(-1 if _port % 2 == 0 else 1, 1 if _port < 2 else -1, 0) * (.03726 * LAUNCHER_SCALE)
-		_port = (_port + 1) % Catalog.TUBES
+		_loaded = clampi(magazine if magazine >= 0 else _loaded - 1, 0, Catalog.TUBES - 1)
+		_flash.position = _channel(Catalog.TUBES - _loaded - 1)
+		_indicate(_loaded, true)
 	_flash.mesh = Burst.select(_variant, heavy and not aimed, aimed)
 	_flash.scale = Vector3.ONE * (.85 if aimed else 1.1 if heavy else 1.37)
 	_light.light_energy = 1.6 if aimed else 4.0
@@ -230,7 +267,10 @@ func animate(delta: float, blend: float, progress: float) -> void:
 		_:
 			if _age > (.032 if blend > .5 else .052):
 				_flash.hide()
-			_action(progress)
+			if _key == &"launcher":
+				_launcher(progress)
+			else:
+				_action(progress)
 	_reach(_grip, _right_sleeve, true)
 	if _support.visible:
 		_reach(_support, _left_sleeve, false)
@@ -264,26 +304,140 @@ func _action(progress: float) -> void:
 		stroke = maxf(stroke, smoothstep(.77, .85, progress) * (1.0 - smoothstep(.87, .97, progress)))
 		_pump.position.x = .064 * stroke
 		support_position.z += _pump.position.x * RIFLE_SCALE
-	elif _round:
-		rest_rot = Vector3(.23, 0, 0)
-		reload_grip = _load_rocket(progress)
-		reload_rot = Vector3(.1, -.28, .96)
 	if _bolt:
 		stroke = maxf(stroke, smoothstep(.8, .875, progress) * (1.0 - smoothstep(.89, .99, progress)))
 		_bolt.position.x = (.015 if _key == &"lmg" else .038) * stroke
 	_support.position = support_position.lerp(reload_grip, grip)
 	_support.rotation = rest_rot.lerp(reload_rot, grip)
 
-func _load_rocket(progress: float) -> Vector3:
-	# Round is parked below the launcher in the presentation GLB. Show it only
-	# while the left hand brings it up to the open front of the launcher.
-	_round.visible = progress > .24 and progress < .72
-	var lift := smoothstep(.24, .5, progress)
-	var seat := smoothstep(.51, .76, progress)
-	var channel := Vector3(-.486, .11916, .03726)
-	var round_center := channel + Vector3(-.26 + .553 * seat, -.475 * (1.0 - lift), .155 * (1.0 - lift))
-	_round.position = round_center - Vector3(0, -.19161, .07407)
-	return _model.transform * (round_center + Vector3(-.115 * seat, -.053, .044))
+# Break out the four rear sleeves and their crossbars from the operator's
+# private instance. Keep the GLB and the rack / encyclopedia untouched.
+func _part(parent: Node3D, name_: String, mesh_: ArrayMesh) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = name_
+	part.mesh = mesh_
+	part.layers = LAYER
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(part)
+	return part
+
+func _subset(mesh_: ArrayMesh, source: Mesh, surface: int, arrays: Array, indices: PackedInt32Array) -> void:
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh_.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh_.surface_set_material(mesh_.get_surface_count() - 1, source.surface_get_material(surface))
+
+func _build_launcher() -> void:
+	var body := _model.find_child("Body", true, false) as MeshInstance3D
+	var display := _model.find_child("Round", true, false) as MeshInstance3D
+	display.hide()
+	var frame := ArrayMesh.new()
+	var pack := ArrayMesh.new()
+	var arrays := body.mesh.surface_get_arrays(0)
+	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var fixed := PackedInt32Array()
+	var moving := PackedInt32Array()
+	var rims := PackedInt32Array()
+	# The fixed collar ends at x=.19692. The sleeves begin inside it.
+	for j in range(0, indices.size(), 3):
+		var a := indices[j]
+		var b := indices[j + 1]
+		var c := indices[j + 2]
+		var rear := positions[a].x > .197 or positions[b].x > .197 or positions[c].x > .197
+		var target := moving if rear else fixed
+		target.append(a)
+		target.append(b)
+		target.append(c)
+		if positions[a].x > .468 and positions[b].x > .468 and positions[c].x > .468:
+			rims.append(a)
+			rims.append(b)
+			rims.append(c)
+	_subset(frame, body.mesh, 0, arrays, fixed)
+	_subset(pack, body.mesh, 0, arrays, moving)
+	_cassette = _part(_model, "Cassette", pack)
+	# Reuse the four recessed tail rings as receiver sockets on the back plate.
+	var sockets := ArrayMesh.new()
+	_subset(sockets, body.mesh, 0, arrays, rims)
+	_sockets = _part(_model, "Sockets", sockets)
+	_sockets.position.x = -.281
+	# Separate pairs of existing blue side lamps by their machined centres.
+	arrays = body.mesh.surface_get_arrays(1)
+	positions = arrays[Mesh.ARRAY_VERTEX]
+	indices = arrays[Mesh.ARRAY_INDEX]
+	fixed = PackedInt32Array()
+	var lamps: Array[PackedInt32Array] = []
+	for i in Catalog.TUBES:
+		lamps.append(PackedInt32Array())
+	for j in range(0, indices.size(), 3):
+		var v := positions[indices[j]]
+		var index := roundi((v.x + .10962) / .01692)
+		var target := fixed if v.y > .14 else lamps[index]
+		target.append_array(indices.slice(j, j + 3))
+	_subset(frame, body.mesh, 1, arrays, fixed)
+	for i in Catalog.TUBES:
+		var lamp := ArrayMesh.new()
+		_subset(lamp, body.mesh, 1, arrays, lamps[i])
+		_cells.append(_part(_model, "Cell%d" % i, lamp))
+	body.mesh = frame
+	# Stowed charges use the original body and bronze rear bands. The
+	# deployed stabilizers of the display round do not fit inside a tube.
+	arrays = display.mesh.surface_get_arrays(0)
+	positions = arrays[Mesh.ARRAY_VERTEX]
+	indices = arrays[Mesh.ARRAY_INDEX]
+	fixed = PackedInt32Array()
+	for j in range(0, indices.size(), 3):
+		var a := indices[j]
+		var b := indices[j + 1]
+		var c := indices[j + 2]
+		if maxf(positions[a].x, maxf(positions[b].x, positions[c].x)) < -.01:
+			fixed.append(a)
+			fixed.append(b)
+			fixed.append(c)
+	var charge := ArrayMesh.new()
+	_subset(charge, display.mesh, 0, arrays, fixed)
+	for i in Catalog.TUBES:
+		var shell := _part(_cassette, "Charge%d" % i, charge)
+		var axis := Vector3(.509, .0819 + (.03726 if i < 2 else -.03726), .03726 if i % 2 == 0 else -.03726)
+		shell.scale = Vector3(.62, .83, .83)
+		shell.position = axis - Vector3(0, -.19161, .07407) * shell.scale
+		_charges.append(shell)
+
+func _indicate(count: int, seated: bool) -> void:
+	var state := count if seated else count + Catalog.TUBES + 1
+	if state == _indicated:
+		return
+	_indicated = state
+	_sockets.visible = not seated
+	for i in Catalog.TUBES:
+		_charges[i].visible = i >= Catalog.TUBES - count
+		_cells[i].visible = seated and i < count
+
+func _launcher(progress: float) -> void:
+	# Two points of contact: shoulder and trigger. Let the forward end
+	# kick first and settle back against the pad, even in aimed fire.
+	var kick := smoothstep(.0, .026, _age) * (1.0 - smoothstep(.027, .27, _age))
+	var shoulder := Vector3(0, -.113, .212)
+	rotation = Vector3(.014 * _blend + .028 * kick, -.008 * kick, -.015 * kick)
+	position = shoulder - basis * shoulder + Vector3(0, 0, .012 * kick)
+	# Unlatch, draw the spent block straight back and lower it past the
+	# bottom edge. Bring up the replacement at a different angle and seat it.
+	var hold := smoothstep(.045, .232, progress) * (1.0 - smoothstep(.755, .96, progress))
+	var unlocked := smoothstep(.229, .307, progress) * (1.0 - smoothstep(.678, .762, progress))
+	var away := smoothstep(.295, .467, progress) * (1.0 - smoothstep(.515, .685, progress))
+	var incoming := progress >= .49
+	var motion := smoothstep(.19, .45, progress) * (1.0 - smoothstep(.53, .78, progress))
+	var impact := smoothstep(.68, .75, progress) * (1.0 - smoothstep(.75, .83, progress))
+	rotation += Vector3(.041, -.037, .043) * motion + Vector3(.016, .025, 0) * impact
+	position += Vector3(.026, -.031, -.019) * motion + Vector3(0, .009, -.021) * impact
+	var pivot := Vector3(.093, -.018, .425)
+	var offset := Vector3(0, 0, .161 * unlocked) + Vector3(-.101, -.771, -.085) * away
+	var turn := Basis.from_euler((Vector3(.15, .55, -.43) if incoming else Vector3(.12, .39, -.23)) * away)
+	var move := Transform3D(turn, pivot + offset - turn * pivot)
+	_cassette.transform = _model.transform.affine_inverse() * move * _model.transform
+	_indicate(_incoming if incoming and progress < 1.0 else _loaded, unlocked < .08)
+	var arc := 4.0 * hold * (1.0 - hold)
+	_support.position = _support_rest.lerp(pivot + offset, hold) + Vector3(.092, -.192, 0) * arc
+	_support.basis = turn * Basis.from_euler(Vector3(.23, 0, 0).lerp(Vector3(-.38, .25, -1.19), hold))
 
 func _slash() -> void:
 	var pull := smoothstep(.0, .06, _age) * (1.0 - smoothstep(.06, .14, _age))

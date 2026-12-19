@@ -1,6 +1,7 @@
 class_name AsterSettings
 extends RefCounted
 
+const Controls := preload("res://scripts/controls.gd")
 const FILE := "user://settings.cfg"
 const DEFAULT_SENSITIVITY := 0.00255
 const MIN_VIEW_DISTANCE := 120
@@ -15,6 +16,8 @@ const AUDIO_BUSES := {
 }
 
 static var config_path := FILE
+static var bindings := Controls.DEFAULTS.duplicate()
+static var binding_prompt := false
 static var sensitivity := DEFAULT_SENSITIVITY
 static var barrage_shake := 0.70
 static var view_distance := DEFAULT_VIEW_DISTANCE
@@ -25,9 +28,24 @@ static var window_resolution := AsterDisplay.DEFAULT_WINDOW
 static var vsync := true
 static var frame_limit := 0
 
+static func configure_input() -> void:
+	Controls.install(bindings)
+
+static func binding_name(action: StringName) -> String:
+	return Controls.caption(bindings.get(action, 0))
+
+static func mouse_mask(action: StringName) -> int:
+	var code: int = bindings.get(action, 0)
+	return 1 << (-code - 1) if code < 0 else 0
+
+static func capturing_binding() -> bool:
+	return binding_prompt
+
 static func load_from_disk() -> void:
 	var config := ConfigFile.new()
 	config.load(config_path)
+	bindings = Controls.read(config.get_value("controls", "bindings", {}))
+	configure_input()
 	sensitivity = clampf(float(config.get_value("controls", "sensitivity", DEFAULT_SENSITIVITY)), 0.0006, 0.008)
 	barrage_shake = clampf(float(config.get_value("display", "barrage_shake", 0.70)), 0.0, 1.0)
 	var legacy := AsterDisplay.Mode.FULLSCREEN if bool(config.get_value("display", "fullscreen", true)) else AsterDisplay.Mode.WINDOWED
@@ -56,6 +74,7 @@ static func save() -> void:
 	var config := ConfigFile.new()
 	config.load(config_path)
 	config.set_value("controls", "sensitivity", sensitivity)
+	config.set_value("controls", "bindings", bindings)
 	config.set_value("display", "barrage_shake", barrage_shake)
 	config.set_value("display", "fullscreen", display_mode != AsterDisplay.Mode.WINDOWED)
 	config.set_value("display", "mode", display_mode)

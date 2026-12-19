@@ -31,6 +31,12 @@ func _capture(label: String) -> void:
 		await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
 	_check(image.get_size() == root.content_scale_size, "resolution " + label)
+	if label == "04-launcher-hit":
+		var center := image.get_size() / 2
+		for corner in [Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(1, 1)]:
+			var pixel := center + Vector2i(corner) * 9
+			var color := image.get_pixelv(pixel)
+			_check(color.r > .8 and color.g > .5 and color.b < .65, "amber hit marker " + str(corner))
 	_check(image.save_jpg(captures.path_join(label + ".jpg"), .94) == OK, "capture " + label)
 
 func _run() -> void:
@@ -53,6 +59,7 @@ func _run() -> void:
 	game.assault.set_physics_process(false)
 	game.daylight.set_clock(72., true)
 	await _wait(5)
+	await _loadout()
 	await _rack()
 	await _combat()
 	await _tuning()
@@ -71,6 +78,63 @@ func _press(action: StringName, frames := 1) -> void:
 	await _wait(frames)
 	Input.action_release(action)
 	await _wait(1)
+
+func _key(code: Key, frames := 1) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = true
+	Input.parse_input_event(event)
+	await _wait(frames + 1)
+	event = event.duplicate()
+	event.pressed = false
+	Input.parse_input_event(event)
+	await _wait(2)
+
+func _loadout() -> void:
+	_check(player.weapons.grenades == [Catalog.STARTING_GRENADES, Catalog.STARTING_GRENADES], "both grenades issued on spawn")
+	var blade := player.weapons.tunings[Kind.KNIFE]
+	for path in blade.path_count():
+		_check(blade.level_cap(path) == 0 and not blade.queue_upgrade(path) and not blade.apply_upgrade(path), "fixed knife stats")
+	await _key(KEY_1)
+	_check(player.tool == AsterPlayer.KNIFE_SLOT and player.weapon_view.visible, "1 draws knife at spawn")
+	await _key(KEY_2)
+	_check(player.tool == 2, "2 draws repair tool")
+	await _key(KEY_G)
+	_check(player.weapons.throw_left > 0. and player.tool == 3 and player.weapons.grenades[0] == 1, "G starts throw before release")
+	await _key(KEY_G)
+	await _key(KEY_3)
+	await _wait(27)
+	_check(player.tool == 2 and player.weapons.grenades == [0, 1], "repeated G and switching blocked, repair tool restored")
+	await _key(KEY_3)
+	_check(player.tool == 1 and player.weapons.primary == Kind.RIFLE, "3 returns to primary")
+	await _key(KEY_G, 42)
+	_check(player.weapons.grenades == [0, 0] and player.tool == 1, "G falls back to pulse without repeated throw")
+	await _key(KEY_G)
+	_check(player.tool == 1 and player.weapons.throw_left == 0. and player.magazine == player.magazine_capacity(), "empty pouches never switch or fire")
+	var old := AsterSettings.bindings
+	AsterSettings.bindings = old.duplicate()
+	AsterSettings.bindings[&"knife"] = KEY_K
+	AsterSettings.bindings[&"interact"] = KEY_I
+	AsterSettings.configure_input()
+	await _key(KEY_1)
+	_check(player.tool == 1, "old binding inactive")
+	await _key(KEY_K)
+	game.hud._update()
+	_check(player.tool == AsterPlayer.KNIFE_SLOT and game.hud._weapon.text.begins_with("K"), "custom knife binding and HUD")
+	await _approach()
+	_check(player.interaction.action_hint().begins_with("I ·"), "rebound interaction prompt")
+	await _key(KEY_I, 6)
+	_check(game.tuning_open and game.hud._rack._keys[Kind.KNIFE].text == "K", "custom key opens rack with rebound labels")
+	game.set_tuning(false)
+	AsterSettings.bindings = old
+	AsterSettings.configure_input()
+	await _key(KEY_3)
+	player.position = game.SPAWN
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.
+	player.eye.rotation.x = 0.
+	await _wait(5)
 
 func _approach() -> void:
 	player.position = Vector3(2.44, 7.116, -8.6155)
@@ -98,6 +162,10 @@ func _rack() -> void:
 	game.combat_points = 2100
 	ui.refresh()
 	_check(not game.purchase_weapon(Kind.RIFLE), "equipped")
+	_check(ui.buttons[Kind.KNIFE].disabled and not game.purchase_weapon(Kind.KNIFE), "knife is personal gear")
+	_check(ui._keys[Kind.RIFLE].text == "3" and ui._keys[Kind.FRAG].text == "G", "default keys restored")
+	await _key(KEY_G)
+	_check(player.weapons.throw_left == 0.0, "no throw while shopping")
 	player.rotation.y = -PI*.5
 	_check(not game.purchase_weapon(Kind.FRAG), "look away")
 	player.rotation.y = PI*.5
@@ -168,10 +236,20 @@ func _combat() -> void:
 			_check(round_.gauss and round_.penetration == game.balance.turret_penetration[1], "stinger penetration")
 		if id == Kind.LAUNCHER:
 			_check(round_.blast_radius == 4., "launcher splash")
+			await _launcher_hit()
+			total -= 1 # Extra live shot for the hit marker check.
 		if id == Kind.SHOTGUN:
 			_check(game.ballistics._cases.size() == cases+1, "one shell")
 		await _press(&"reload")
 		_check(player.reload_left > 0.0, "reload started")
+		if id == Kind.LAUNCHER:
+			await _wait(118)
+			_check(player.magazine == 2 and player.reload_left > 0., "no rounds granted until cassette seats")
+			await _capture("launcher-reload")
+			await _press(&"knife")
+			_check(player.magazine == 2 and player.reload_left == 0., "cancelled cassette change")
+			await _press(&"rifle")
+			await _press(&"reload")
 		player._advance_reload(5.)
 		_check(player.magazine == player.magazine_capacity() and player.magazine + player.reserve == total-1, "reload conservation")
 		await _press(&"repair")
@@ -190,13 +268,13 @@ func _combat() -> void:
 	player.eye.rotation.x = -.55
 	await _wait(8)
 	for id in [Kind.FRAG, Kind.PULSE]:
-		await _press(&"frag" if id == Kind.FRAG else &"pulse")
-		_check(player.tool == 3 + id - Kind.FRAG, "grenade equipped")
+		await _key(KEY_G if id == Kind.FRAG else KEY_4)
+		_check(player.tool == 3 + id - Kind.FRAG and player.weapons.throw_left > 0., "quick throw")
 		var nearby: AsterBug = game.assault.spawn_enemy(game.SPAWN + Vector3.FORWARD * 2.5)
 		nearby.set_physics_process(false)
 		nearby.hp = 1.0
 		var previous: int = game.kills
-		await _press(&"fire", 40)
+		await _wait(40)
 		_check(game.kills == previous + 1, "grenade inflicts damage %d" % id)
 		_check(player.tool == 1 and player.weapons.grenades[id - Kind.FRAG] == Catalog.GRENADE_LIMIT - 1 and player.magazine == 6, "throw once and return to weapon")
 	await _press(&"knife")
@@ -208,6 +286,26 @@ func _combat() -> void:
 	await _press(&"fire")
 	_check(player.tool == 6 and (not is_instance_valid(target) or target.hp < hp) and player.magazine == 6, "knife damage")
 	await _press(&"rifle")
+
+func _launcher_hit() -> void:
+	await _wait(45)
+	_check(player.hit_flash == 0., "launcher miss")
+	var target: AsterBug = game.assault.spawn_enemy(game.SPAWN + Vector3.FORWARD * 5.)
+	target.set_physics_process(false)
+	target.hp = 500.
+	await _wait(3)
+	var contact := target.hit_point()
+	game.artillery_impact(contact, Vector3.UP, 5., 4.)
+	_check(player.hit_flash == 0. and target.hp < 500., "friendly artillery does not give the operator a hit marker")
+	var hp := target.hp
+	player.eye.rotation.x = asin(player.eye.global_position.direction_to(contact).y)
+	player._shot_timer = 0.
+	player.hit_armored = true
+	player.fire_rifle()
+	await _wait(4)
+	_check(target.hp < hp and player.hit_flash > 0. and not player.hit_armored, "RG-4 confirms blast damage")
+	await _capture("04-launcher-hit")
+	target.damage(1000.)
 
 func _station(page: int) -> void:
 	game.set_tuning(false)
@@ -226,6 +324,9 @@ func _tuning() -> void:
 	panel.refresh()
 	await _capture("05-tuning")
 	for id in Kind.size():
+		if id == Kind.KNIFE:
+			_check(not panel._weapon_tabs[id].visible and not game.purchase_tuning(player.weapons.tunings[id], P.DAMAGE), "no knife workshop")
+			continue
 		panel._weapon_tabs[id].pressed.emit()
 		var tuning := player.weapons.tunings[id]
 		var count := 8 if id == Kind.RIFLE else (Catalog.STATS[id] as Dictionary).size()
@@ -239,11 +340,18 @@ func _tuning() -> void:
 		_check(game.combat_points == before.x-price and game.command_points == before.y+count, "bulk price %d" % id)
 		_check(tuning.remaining(P.DAMAGE) > 0., "pending install")
 	await _wait(125)
-	for tuning: AsterTuning in player.weapons.tunings:
-		_check(tuning.upgrade_level(P.DAMAGE) == 1, "parallel upgrades")
+	for id in Kind.size():
+		var expected := 0 if id == Kind.KNIFE else 1
+		_check(player.weapons.tunings[id].upgrade_level(P.DAMAGE) == expected, "parallel upgrades")
 	panel.select_weapon(Kind.LAUNCHER)
 	await _capture("06-launcher-upgrades")
 	_check(player.magazine == 6 and player.magazine_capacity() == 7, "upgrade increases capacity only")
+	var rig := player.weapon_view._model
+	_check(rig.find_children("sniper_*_R1", "MeshInstance3D", true, false).size() == 8, "eight completed first ranks on equipped S-12")
+	game.set_tuning(false)
+	await _press(&"knife")
+	await _press(&"rifle")
+	_check(player.weapon_view._model == rig and rig.find_children("sniper_*_R1", "MeshInstance3D", true, false).size() == 8, "no duplicate modules")
 
 func _supplies() -> void:
 	_station(Page.COMMANDER)
@@ -261,5 +369,7 @@ func _death() -> void:
 	player.damage(10000.)
 	_check(not game.tuning_open and not game.hud._rack.visible and not game.purchase_weapon(Kind.FRAG), "death closes rack")
 	var stock: int = game.warehouse.stock(AsterSupply.Ammo.SNIPER)
+	var pouches := player.weapons.grenades.duplicate()
 	player.respawn(game.SPAWN)
+	_check(player.weapons.grenades == pouches, "no free grenade refill on respawn")
 	_check(player.weapons.primary == Kind.SNIPER and game.warehouse.stock(AsterSupply.Ammo.SNIPER) == stock - player.magazine - player.reserve, "respawn draws own caliber")

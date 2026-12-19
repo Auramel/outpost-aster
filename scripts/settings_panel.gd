@@ -4,15 +4,9 @@ extends PanelContainer
 signal back_requested
 
 const TABS := ["Графика", "Управление", "Общее"]
-const CONTROLS := [
-	["WASD", "Движение"], ["Пробел", "Прыжок"], ["Ctrl", "Присесть"], ["Shift", "Спринт вперёд"],
-	["Мышь", "Обзор"], ["ПКМ", "Прицеливание"], ["ЛКМ", "Огонь, удар, бросок, ремонт или зум"],
-	["E / удерж. E", "Взаимодействие / обслуживание"], ["1 / 2 / 5", "Оружие / ремкомплект / бинокль"],
-	["3 / 4", "Гранаты F-3 / P-8"], ["6", "Боевой нож"],
-	["R", "Перезарядка"], ["L", "Фонарик"], ["N", "Тепловизор · после покупки"], ["Esc", "Пауза / закрыть окно"],
-	["F3", "Статистика рендера"], ["F11", "Режим экрана"],
-]
+const ControlsPanel := preload("res://scripts/controls_panel.gd")
 
+var controls := ControlsPanel.new()
 var apply_graphics: Callable
 var sensitivity_changed: Callable
 var sample: AsterGraphics.BufferSample
@@ -62,25 +56,41 @@ func open() -> void:
 	_tabs[0].grab_focus()
 
 func close() -> void:
+	if AsterSettings.capturing_binding():
+		controls.cancel()
+		return
 	AsterSettings.save()
 	hide()
 	back_requested.emit()
 
 func select_tab(index: int) -> void:
+	controls.cancel()
+	if index == 1:
+		controls.refresh()
 	for page in range(_pages.size()):
 		_pages[page].visible = page == index
 		_tabs[page].set_pressed_no_signal(page == index)
 	_pages[index].set_deferred(&"scroll_vertical", 0)
 
 func _make_controls(body: VBoxContainer) -> void:
-	var caption := AsterUI.label(body, "", 22, AsterUI.INK, &"UIHeading")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 18)
+	body.add_child(row)
+	var caption := AsterUI.label(row, "", 20, AsterUI.INK, &"UIHeading")
+	caption.custom_minimum_size.x = 320
 	sensitivity = HSlider.new()
 	sensitivity.min_value = 0.0006
 	sensitivity.max_value = 0.008
 	sensitivity.step = 0.00005
 	sensitivity.value = AsterSettings.sensitivity
 	sensitivity.custom_minimum_size.y = 31
-	body.add_child(sensitivity)
+	sensitivity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sensitivity.accessibility_name = "Чувствительность мыши"
+	row.add_child(sensitivity)
+	var reset := AsterUI.button(row, "По умолчанию", 37)
+	reset.add_theme_font_size_override(&"font_size", 18)
+	reset.custom_minimum_size.x = 169
+	reset.tooltip_text = "Вернуть стандартные назначения кнопок"
 	caption.text = _sensitivity_text(sensitivity.value)
 	sensitivity.value_changed.connect(func(value: float) -> void:
 		AsterSettings.sensitivity = value
@@ -88,16 +98,10 @@ func _make_controls(body: VBoxContainer) -> void:
 		if sensitivity_changed.is_valid():
 			sensitivity_changed.call(value)
 	)
-	var keys := GridContainer.new()
-	keys.columns = 4
-	keys.add_theme_constant_override(&"h_separation", 20)
-	keys.add_theme_constant_override(&"v_separation", 9)
-	body.add_child(keys)
-	for item: Array in CONTROLS:
-		var key := AsterUI.label(keys, item[0], 19, AsterUI.INK, &"UIValue")
-		key.custom_minimum_size.x = 111
-		var description := AsterUI.label(keys, item[1], 19, AsterUI.MUTED)
-		description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(controls)
+	controls.setup(self, reset)
+	var note := AsterUI.label(body, "Мышь · Обзор         Esc · Пауза         F3 · Статистика         F5 · Тестовые очки         F11 · Режим экрана", 17, AsterUI.MUTED)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _sensitivity_text(value: float) -> String:
 	return "Чувствительность мыши · %d%%" % roundi(value / AsterSettings.DEFAULT_SENSITIVITY * 100.0)

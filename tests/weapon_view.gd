@@ -4,7 +4,7 @@ extends SceneTree
 # Use the live game camera and lighting, but drive animation time explicitly.
 const GAME := preload("res://scenes/outpost.tscn")
 const WeaponView := preload("res://scripts/weapon_view.gd")
-const ITEMS := [&"sniper", &"launcher", &"lmg", &"shotgun", &"knife", &"frag", &"pulse"]
+const ITEMS := [&"sniper", &"lmg", &"shotgun", &"knife", &"frag", &"pulse"]
 
 var folder := ""
 var checks := 0
@@ -63,6 +63,7 @@ func _run() -> void:
 		await _exercise(key)
 	view.equip(&"")
 	_check(not view.visible and not view._flash.visible, "stowed")
+	await _launcher(player)
 	game.environment_audio.stop_all()
 	current_scene = null
 	game.free()
@@ -96,8 +97,6 @@ func _exercise(key: StringName) -> void:
 		view.equip(key)
 		_check(view._model.visible and view.transform.is_equal_approx(Transform3D.IDENTITY), key + " re-equip")
 		return
-	if key == &"launcher":
-		_check(not view._round.visible, "launcher display round hidden")
 	view.fire(true)
 	view.animate(.015, 0., 1.)
 	_check(view._flash.visible, key + " muzzle flash")
@@ -114,8 +113,6 @@ func _exercise(key: StringName) -> void:
 	view.animate(1., 0., .51)
 	if view._magazine:
 		_check(view._magazine.position.y < -.12, key + " removed magazine")
-	if key == &"launcher":
-		_check(view._round.visible, "reload round")
 	await _capture(key + "-reload")
 	holder.position = view.ads
 	holder.rotation = Vector3.ZERO
@@ -127,3 +124,100 @@ func _exercise(key: StringName) -> void:
 		await _capture(key + "-ads")
 	view.fire(false)
 	_check(not view._flash.visible, key + " flash disabled")
+
+func _check_pack(rounds: int, seated: bool) -> void:
+	var visible_rounds := 0
+	var lights := 0
+	for charge in view._charges:
+		visible_rounds += int(charge.visible)
+	for lamp in view._cells:
+		lights += int(lamp.visible)
+	_check(visible_rounds == rounds and lights == (rounds if seated else 0), "RG-4 charges / lamps %d" % rounds)
+	_check(view._sockets.visible != seated, "RG-4 socket visibility")
+	_check(view._cassette.transform.is_equal_approx(Transform3D.IDENTITY) == seated, "RG-4 cassette seating")
+
+# Use the actual player slot and reload clock to catch cancellation, rounding
+# and partial-reserve errors that cannot be seen in a standalone pose.
+func _launcher(player: AsterPlayer) -> void:
+	player._weapon_slot.show()
+	player.weapons.issue(WeaponView.Catalog.Kind.LAUNCHER)
+	view = player.weapon_view
+	player.magazine = 4
+	player.reserve = 8
+	player._update_aim(.4, false)
+	_check(not view._model.find_child("Round", true, false).visible, "RG-4 display round hidden")
+	for piece: MeshInstance3D in view._model.find_children("*", "MeshInstance3D", true, false):
+		_check(piece.layers == AsterModels.VIEWMODEL_LAYER and piece.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "RG-4 layer")
+	_check_pack(4, true)
+	await _capture("launcher")
+	player.reload_rifle()
+	_check(player.reload_left == 0., "RG-4 cannot reload a full cassette")
+	player._update_aim(.4, true)
+	var bead := camera.to_local(view._model.to_global(Vector3(-.40761, .16938, 0)))
+	_check(absf(bead.x) < .001 and bead.y < 0 and bead.y > -.007, "RG-4 front sight below centre")
+	await _capture("launcher-ads")
+	player._update_aim(.4, false)
+	var flashes: Array[Vector3] = []
+	var rounds := (current_scene.ballistics as AsterBallistics)._rounds
+	for shot in 4:
+		var aimed := shot >= 2
+		player._update_aim(.4, aimed)
+		player._shot_timer = 0.
+		# Capture the pre-kick pose. fire_rifle also rotates the camera.
+		var pose := view.global_transform
+		var origin := player._weapon_slot.to_global(view.muzzle())
+		player.fire_rifle()
+		_check(not rounds.is_empty() and origin.is_equal_approx(rounds.back().position), "RG-4 shot starts at channel")
+		_check(origin.is_equal_approx(pose * view._flash.position), "RG-4 origin matches active channel")
+		player._update_aim(.015, aimed)
+		_check(view._flash.visible and view._flash.position not in flashes, "RG-4 unique port")
+		flashes.append(view._flash.position)
+		_check_pack(3 - shot, true)
+		if shot == 0:
+			await _capture("launcher-fire")
+		if shot == 2:
+			await _capture("launcher-ads-fire")
+		player._recoil = 0.
+		player._set_view_kick(0.)
+		player._update_aim(.4, false)
+		_check(not view._flash.visible and view.transform.is_equal_approx(Transform3D.IDENTITY), "RG-4 settles")
+	await _reload(player, 0, 8, 4)
+	await _reload(player, 2, 6, 4)
+	await _reload(player, 1, 2, 3, true)
+	await _reload(player, 0, 1, 1)
+	player.reserve = 0
+	player.reload_rifle()
+	_check(player.reload_left == 0., "RG-4 empty reserve")
+	player.reserve = 3
+	player.reload_rifle()
+	player._advance_reload(player._reload_duration * .65)
+	player._update_aim(.01, false)
+	_check_pack(4, false)
+	player.set_tool(6)
+	_check(player.reload_left == 0. and not view._cassette.is_visible_in_tree(), "RG-4 interrupted")
+	player.set_tool(1)
+	_check(player.magazine == 1 and player.reserve == 3, "RG-4 cancelled reload keeps ammo")
+	_check_pack(1, true)
+	_check(view.muzzle().is_equal_approx(flashes[3]), "RG-4 returns to the last loaded port")
+	player.set_fire_fx_visible(false)
+	player._shot_timer = 0.
+	player.fire_rifle()
+	_check(not view._flash.visible, "RG-4 disabled flash")
+
+func _reload(player: AsterPlayer, before: int, reserve: int, expected: int, capture := false) -> void:
+	player.magazine = before
+	player.reserve = reserve
+	player.reload_rifle()
+	var last := 0
+	for percent: int in [22, 31, 35, 48, 64, 69, 78, 84]:
+		player._advance_reload(player._reload_duration * (percent - last) * .01)
+		player._update_aim(.02, false)
+		last = percent
+		_check_pack(before if percent < 49 else expected, percent < 24 or percent >= 77)
+		_check(player.magazine == before and player.reserve == reserve, "RG-4 visual transfer only")
+		if capture:
+			await _capture("launcher-reload" if percent == 31 else "launcher-%02d" % percent)
+	player._advance_reload(player.reload_left)
+	player._update_aim(.02, false)
+	_check_pack(expected, true)
+	_check(player.magazine == expected and player.reserve == reserve + before - expected, "RG-4 ammo transferred")
