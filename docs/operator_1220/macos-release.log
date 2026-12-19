@@ -1,0 +1,59 @@
+Git 836b5721075dfb5c3014e7f4fc9d144c50382c6a
+PCK SHA-256 52653bb5e0363aac6c9d0036ebc48dbb271eab67db887c1448915c96190cfbdb
+
+[macOS Release, --capture-map]
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+ASTER MAP FRAME { "viewport": (3440, 1440), "internal": (3440, 1440), "scale": 100, "upscale": 0, "aa": 6, "screen": (3440, 1440), "window": (3440, 1440), "mode": 2, "presets": "Авто (Высокое)", "anisotropy": 3, "mipmap_bias": 0.0 }
+
+[armory_live]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER LIVE 156 checks, 0 failures
+
+[weapon_view]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER WEAPON VIEW 285 checks, 0 failures
+
+[weapon_modules]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER WEAPON MODULES 979 checks, 0 failures
+
+[armory_supply]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER ARMORY SUPPLY checks=332 failures=0
+
+[encyclopedia]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER CODEX (1920, 1080) checks=1306 failures=0
+
+[controls_test-wide]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+CONTROLS menu mean time ms (30 rendered frames) 6.1984
+CONTROLS pause mean time ms (30 rendered frames) 16.2255333333333
+ASTER CONTROLS 234 checks, 0 failures
+
+[armory_live-wide]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+M75 frame wall time ms 16.2103777777778
+ASTER LIVE 184 checks, 0 failures
+
+[m4_entry --disable-vsync]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+ENTRY DATA {"active":7,"buffers":{"aa":6,"internal":"(3440, 1440)","upscale":0,"viewport":"(3440, 1440)"},"cached":12,"enabled":true,"first_elapsed":0.133333333333333,"first_tick":8,"focused":true,"input_ms":3172.361,"match":1,"positions":24,"scene_ms":3110.557,"spawn_frame_ms":15.999,"spawn_ms":3668.934,"steady_ms":3813.31,"vsync":0,"worst_after_ms":16.816,"worst_ms":16.816}
+ENTRY DATA {"active":7,"buffers":{"aa":6,"internal":"(3440, 1440)","upscale":0,"viewport":"(3440, 1440)"},"cached":12,"enabled":true,"first_elapsed":0.133333333333333,"first_tick":8,"focused":true,"input_ms":1562.605,"match":2,"positions":24,"scene_ms":1517.164,"spawn_frame_ms":16.003,"spawn_ms":2057.839,"steady_ms":2201.769,"vsync":0,"worst_after_ms":16.89,"worst_ms":16.89}
+ENTRY returning to menu and pressing Exit
+WARNING: 29 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
