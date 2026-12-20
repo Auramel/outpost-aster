@@ -38,9 +38,6 @@ func _init(balance: AsterBalance) -> void:
 	_reserved.fill(0)
 	transport = AsterOrbitalTuning.new(balance)
 
-func upgrade_currency(_path: int) -> Currency:
-	return Currency.COMMAND
-
 func level_cap(path: int) -> int:
 	return 1 if path == Path.AUTOMATION else MAX_LEVEL
 

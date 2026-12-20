@@ -31,7 +31,10 @@ func _run() -> void:
 	await _deliveries()
 	current_scene = null
 	game.free()
-	await process_frame
+	# As in armory_supply, let the audio thread release the last delivery.
+	for frame in 6:
+		await process_frame
+		OS.delay_msec(20)
 	print("ASTER RESUPPLY checks=", checks, " failures=", failures)
 	quit(int(failures > 0))
 

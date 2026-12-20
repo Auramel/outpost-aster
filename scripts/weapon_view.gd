@@ -148,11 +148,12 @@ func _assembly(id: StringName) -> Node3D:
 		for piece: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
 			piece.layers = LAYER
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		Modules.sync(art, id)
 		_models[id] = art
 		add_child(art)
 	return _models[id]
 
-func equip(id: StringName, tuning: AsterTuning = null) -> void:
+func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 	if salvo:
 		# Stowing cancels any live flash and pending gas, but keeps the metal warm.
 		salvo.set_view(false, _moonlight)
@@ -174,7 +175,6 @@ func equip(id: StringName, tuning: AsterTuning = null) -> void:
 		_build()
 	_model = _assembly(id)
 	_model.show()
-	apply_tuning(tuning)
 	_magazine = _model.find_child("Magazine", true, false) as Node3D
 	_bolt = _model.find_child("Bolt", true, false) as Node3D
 	_pump = _model.find_child("Pump", true, false) as Node3D
@@ -234,10 +234,6 @@ func equip(id: StringName, tuning: AsterTuning = null) -> void:
 	_flash.position = tip
 	_flash.hide()
 	animate(0.0, 0.0, 1.0)
-
-func apply_tuning(tuning: AsterTuning) -> void:
-	if _key != &"" and is_instance_valid(_model):
-		Modules.sync(_model, _key, tuning)
 
 func set_load(magazine: int, reserve: int) -> void:
 	if _key == &"launcher":
@@ -306,7 +302,7 @@ func advance_fx(delta: float) -> void:
 	if salvo and _flash.visible:
 		Fx04Flare.sync(salvo, _flash, _light)
 
-func animate(delta: float, blend: float, progress: float, advance_clock := true) -> void:
+func animate(delta: float, blend: float, progress: float, advance_clock := true, bipod: RefCounted = null) -> void:
 	if advance_clock:
 		advance_fx(delta)
 	if _key == &"":
@@ -325,6 +321,8 @@ func animate(delta: float, blend: float, progress: float, advance_clock := true)
 				_action(progress)
 	_reach(_grip, _right_sleeve, true)
 	if _support.visible:
+		if bipod:
+			bipod.guide(_support)
 		_reach(_support, _left_sleeve, false)
 
 func _action(progress: float) -> void:

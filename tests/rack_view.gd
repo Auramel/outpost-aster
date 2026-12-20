@@ -76,6 +76,7 @@ func _run() -> void:
 	var reach: float = game.balance.use_range
 	for key in ["carbine","sniper","launcher","lmg","shotgun","knife","frag","pulse"]:
 		_check(rack.has_node(key), key)
+	_factory(rack)
 	var local_rack := rack.global_transform.affine_inverse()
 	var round_mesh := rack.get_node("launcher").find_child("Round", true, false) as MeshInstance3D
 	var shell := local_rack * round_mesh.global_transform * round_mesh.get_aabb()
@@ -151,6 +152,7 @@ func _run() -> void:
 	current_scene = review
 	await _wait(3)
 	_check(review.weapon_rack.global_transform.is_equal_approx(transform), "same assembly in map review")
+	_factory(review.weapon_rack)
 	var camera := get_root().get_camera_3d()
 	camera.global_position = Vector3(2.44, 8.67, -8.6155)
 	camera.look_at(review.weapon_rack.anchor())
@@ -162,3 +164,17 @@ func _run() -> void:
 		OS.delay_msec(20)
 	print("ASTER RACK ",checks," checks, ",failures," failures")
 	quit(int(failures > 0))
+
+func _factory(rack: Node3D) -> void:
+	var local := rack.global_transform.affine_inverse()
+	var mounts := {"carbine": 25, "sniper": 18, "launcher": 12, "lmg": 18, "shotgun": 18}
+	for key: String in mounts:
+		var gun := rack.get_node(key) as Node3D
+		var layers := gun.find_children("*_R*", "MeshInstance3D", true, false)
+		_check(layers.size() == mounts[key], key + " R3 factory assembly")
+		for layer: MeshInstance3D in layers:
+			var box := local * layer.global_transform * layer.get_aabb()
+			_check(layer.visible and layer.visibility_range_end == rack.RANGE_END, key + " same visibility range " + layer.name)
+			_check(absf(box.position.x) < rack.SIZE.x * .5 and absf(box.end.x) < rack.SIZE.x * .5 and box.position.y >= 0. and box.end.y <= rack.SIZE.y, key + " modules inside niche " + layer.name)
+		if key == "carbine":
+			_check(gun.get_node("WindowGlass").visible and gun.has_node("Range_R3") and gun.has_node("Reserve_R3"), "R3 optic, rangefinder and stock")

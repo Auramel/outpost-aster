@@ -79,12 +79,19 @@ func _check_base_lighting(scene: AsterOutpost) -> void:
 	for fill: OmniLight3D in deck:
 		confined = confined and not fill.shadow_enabled and fill.global_position.z + fill.omni_range < 30.0
 	_expect(confined, "base fill ends before the canyon approaches in " + scene.name)
+	# Four columns of nine LEDs were part of the bridge mesh, not Light3D nodes.
+	var bridge := base.get_node("R5/BridgeStructure") as MeshInstance3D
+	var body := scene.get_node("BridgeStructureCollision_Shape01") as StaticBody3D
+	var hull := (body.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D
+	_expect(_clear_telemetry(bridge.mesh.get_faces()), "removed status indicators behind the screens in " + scene.name)
+	_expect(_clear_telemetry(hull.get_faces()), "removed indicator collisions in " + scene.name)
 	var lamps := base.find_children("*", "OmniLight3D", true, false)
-	_expect(lamps.size() == 18 and base.find_children("ClinicLight_*", "OmniLight3D", true, false).size() == 4
-		and base.find_children("OpsRoom_*", "OmniLight3D", true, false).size() == 10
+	_expect(lamps.size() == 17 and base.find_children("ClinicLight_*", "OmniLight3D", true, false).size() == 4
+		and base.find_children("OpsRoom_*", "OmniLight3D", true, false).size() == 9
+		and base.find_children("OpsRoom_Telemetry*", "OmniLight3D", true, false).is_empty()
 		and base.find_children("RouteLamp_*", "OmniLight3D", true, false).is_empty()
 		and base.find_children("R5Depot_Light_*", "OmniLight3D", true, false).size() == 4,
-		"clinic, bridge and depot lights appear once, removed stair lights are absent in " + scene.name)
+		"clinic, bridge and depot lights appear once, removed stair and telemetry lights are absent in " + scene.name)
 	scene.daylight.set_clock(75.0)
 	var energy := {}
 	for lamp: OmniLight3D in lamps:
@@ -95,6 +102,13 @@ func _check_base_lighting(scene: AsterOutpost) -> void:
 		controlled = controlled and lamp.visible and lamp in scene.daylight._fixtures \
 			and energy[lamp] > 0.0 and lamp.light_energy > energy[lamp]
 	_expect(controlled, "all fortress lamps follow both lunar phases in " + scene.name)
+
+func _clear_telemetry(faces: PackedVector3Array) -> bool:
+	const FORMER_BANK := AABB(Vector3(9.78, 16.4, 1.8), Vector3(.06, 1.19, 3.78))
+	for point in faces:
+		if FORMER_BANK.has_point(point):
+			return false
+	return not faces.is_empty()
 
 func _check_fittings(game: AsterOutpost, rig: Node3D) -> void:
 	var lamps := rig.find_children("CanyonFlood*", "SpotLight3D", true, false)

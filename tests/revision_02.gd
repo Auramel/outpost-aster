@@ -172,10 +172,10 @@ func _card_layout() -> void:
 	_check(panel._scroll.get_global_rect().grow(1.0).encloses(initial) and initial.encloses(last.get_global_rect())
 		and last.get_global_rect().end.y <= payload.button.get_global_rect().position.y, "T-5 row clears the purchase button and stays in view")
 	for rank in range(1, 6):
-		var funds: int = game.command_points
+		var funds: int = game.combat_points
 		var price: int = game.drone_tuning.upgrade_price(payload.index)
 		_click(payload.button)
-		_check(game.command_points == funds - price and payload.button.disabled and last.get_child(1).text == str(rank),
+		_check(game.combat_points == funds - price and payload.button.disabled and last.get_child(1).text == str(rank),
 			"payload purchase %d keeps the old T-5 load until installation" % rank)
 		game.drone_tuning.advance_upgrades(100.0)
 		panel.refresh()
@@ -187,17 +187,17 @@ func _card_layout() -> void:
 	await _capture("06b-gruzopodyomnost-maksimum")
 
 func _check_automation(tuning: AsterTuning, path: int) -> void:
-	var funds: int = game.command_points
+	var funds: int = game.combat_points
 	var card := panel.card_for(tuning, path)
-	game.command_points = 1999
+	game.combat_points = 1999
 	panel.refresh()
-	_check(card.button.disabled and not game.purchase_tuning(tuning, path) and game.command_points == 1999,
-		"automation refuses 1999 command points")
-	game.command_points = 2000
+	_check(card.button.disabled and not game.purchase_tuning(tuning, path) and game.combat_points == 1999,
+		"automation refuses 1999 combat points")
+	game.combat_points = 2000
 	panel.refresh()
-	_check(not card.button.disabled and "2 000 КО" in card.button.text and tuning.upgrade_time(path) == 15.0,
-		"automation costs 2000 command points with a 15 second install")
-	game.command_points = funds
+	_check(not card.button.disabled and "2 000 БО" in card.button.text and tuning.upgrade_time(path) == 15.0,
+		"automation costs 2000 combat points with a 15 second install")
+	game.combat_points = funds
 	panel.refresh()
 
 func _construction() -> void:
@@ -208,22 +208,22 @@ func _construction() -> void:
 	var eighth: AsterTurretSite = t1_sites[7]
 	await _settle()
 	_click(builder._site_buttons[eighth.slot])
-	game.command_points = 0
+	game.combat_points = 0
 	panel.refresh()
 	order.pressed.emit()
 	_check(builder._selected[Type.THRESHER] == eighth and not eighth.building and order.disabled
-		and order.tooltip_text == "Недостаточно КО", "an unaffordable order keeps the selected site and costs nothing")
+		and order.tooltip_text == "Недостаточно БО", "an unaffordable order keeps the selected site and costs nothing")
 	var price: int = game.balance.construction_prices[Type.THRESHER]
-	game.command_points = price * 4
+	game.combat_points = price * 4
 	panel.refresh()
 	await _capture("07-stroitelstvo-do")
 	_click(order)
 	_check(eighth.building and builder._selected[Type.THRESHER] == t1_sites[8] and game.active_sites.size() == 1
-		and game.command_points == price * 3 and "%s КО" % AsterUI.count(price * 3) == panel._funds.text,
+		and game.combat_points == price * 3 and "%s БО" % AsterUI.count(price * 3) == panel._funds.text,
 		"ordering T-1 number 8 charges once and immediately selects number 9")
 	await _capture("08-stroitelstvo-posle")
 	_click(order)
-	_check(t1_sites[8].building and builder._selected[Type.THRESHER] == t1_sites[9] and game.command_points == price * 2,
+	_check(t1_sites[8].building and builder._selected[Type.THRESHER] == t1_sites[9] and game.combat_points == price * 2,
 		"another click on the same button orders number 9 and selects number 10")
 	_check(builder._next_open_site(Type.THRESHER, eighth) == t1_sites[9], "searching from number 8 skips the reserved number 9")
 	await _capture("09-stroitelstvo-vtoroy-zakaz")
@@ -237,7 +237,7 @@ func _construction() -> void:
 	var queued: int = game.active_sites.size()
 	order.pressed.emit()
 	_check(order.disabled and "Нет свободных" in order.text and builder._selected[Type.THRESHER] == null
-		and queued == 4 and queued == game.active_sites.size() and game.command_points == 0,
+		and queued == 4 and queued == game.active_sites.size() and game.combat_points == 0,
 		"a full family has no selected site and an extra click creates no order")
 
 	game.set_test_funds()
@@ -246,10 +246,10 @@ func _construction() -> void:
 	blocked.wall.damage(blocked.wall.max_hp * .75, INF)
 	await _settle()
 	_click(builder._site_buttons[blocked.slot])
-	var remaining: int = game.command_points
+	var remaining: int = game.combat_points
 	builder._site_orders[Type.STINGER].pressed.emit()
 	_check(builder._selected[Type.STINGER] == blocked and builder._site_orders[Type.STINGER].disabled
-		and "Заблокирована опора" in builder._states[Type.STINGER].text and game.command_points == remaining,
+		and "Заблокирована опора" in builder._states[Type.STINGER].text and game.combat_points == remaining,
 		"silently stale input cannot order a blocked foundation or change selection")
 	var first: AsterTurretSite = t2_sites[0]
 	_click(builder._site_buttons[first.slot])
@@ -258,10 +258,10 @@ func _construction() -> void:
 		"T-2 skips a blocked site within its own family")
 	for kind in [Type.DRAGONFLY, Type.BULBA]:
 		var selected: AsterTurretSite = builder._selected[kind]
-		remaining = game.command_points
+		remaining = game.combat_points
 		_click(builder._site_orders[kind])
 		_check(selected.building and builder._selected[kind].ordinal == selected.ordinal + 1
-			and game.command_points == remaining - game.balance.construction_prices[kind], "T-%d selects its next site and charges once" % (kind + 1))
+			and game.combat_points == remaining - game.balance.construction_prices[kind], "T-%d selects its next site and charges once" % (kind + 1))
 	panel.select_base(Base.STOCK)
 	await _settle()
 	_click(panel._close)

@@ -113,6 +113,6 @@ func refresh() -> void:
 		var status := site_status(selected) if selected != null else available
 		var order := _site_orders[kind]
 		_states[kind].text = "Площадка %d · %s" % [selected.ordinal, status] if selected != null else available
-		order.disabled = not can_order or _game.command_points < price
-		order.text = available if empty or selected == null else "Построить · %s КО" % AsterUI.count(price)
-		order.tooltip_text = status if not can_order else "Недостаточно КО" if _game.command_points < price else ""
+		order.disabled = not can_order or _game.combat_points < price
+		order.text = available if empty or selected == null else "Построить · %s БО" % AsterUI.count(price)
+		order.tooltip_text = status if not can_order else "Недостаточно БО" if _game.combat_points < price else ""

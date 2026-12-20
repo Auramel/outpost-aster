@@ -23,6 +23,8 @@ const ORBIT_PITCH_MAX := .60
 const ORBIT_FOCUS := .61
 const BODY_SCALE := .90
 const BODY_LAYER := 1 << 18
+const BIPOD_SET := .36
+const BIPOD_LIFT := .32
 const BIPOD_YAW := 32.0
 const BIPOD_DOWN := 20.0
 const BIPOD_UP := 24.0
@@ -34,9 +36,10 @@ const HMG_SOCKETS := [
 	Vector3(-18.4, 12.324, 5.91), Vector3(-12.7, 12.324, 5.91),
 	Vector3(28.75, 16.193, 7.535), Vector3(33.4, 16.193, 7.535),
 ]
-const HMG_CAPACITY := 150
+const HMG_CAPACITY := 250
+const HMG_RESERVE := 1000
 const HMG_RELOAD := 3.0
-const HMG_RANGE := 125.0
+const HMG_RANGE := 250.0
 const HMG_DAMAGE := 28.0
 const HMG_PENETRATION := 12.0
 const HMG_RATE := 14.0

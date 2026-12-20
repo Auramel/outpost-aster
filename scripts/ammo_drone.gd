@@ -190,7 +190,8 @@ func tick(delta: float) -> void:
 			_loading -= delta
 			if _loading <= 0.0:
 				var kind: AsterTurretTuning.Type = turret.tuning.type
-				var requested := mini(upgrades.payload_for(kind), turret.capacity() - turret.rounds)
+				var stock: Vector2i = turret.drone_stock()
+				var requested := mini(upgrades.payload_for(kind), stock.y - stock.x)
 				payload = _warehouse.take(kind, requested)
 				if payload == 0:
 					cancel_delivery()

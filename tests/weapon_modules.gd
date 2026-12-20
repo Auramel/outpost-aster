@@ -63,6 +63,8 @@ func _run() -> void:
 	for frame in 8:
 		await physics_frame
 	var player := game.player as AsterPlayer
+	_fixed_stats(player)
+	_camera_loadouts(player, game)
 	player.set_physics_process(false)
 	player._weapon_slot.hide()
 	game.hud.hide()
@@ -77,7 +79,7 @@ func _run() -> void:
 	for id in [Catalog.Kind.KNIFE, Catalog.Kind.FRAG, Catalog.Kind.PULSE]:
 		var key: StringName = Catalog.IDS[id]
 		view.equip(key, Catalog.new(BALANCE, id))
-		_check(not view._model.has_node("WeaponModules"), key + " remains stock")
+		_check(_count(view._model, key) == 0, key + " remains stock")
 		for part in Modules._meshes:
 			_check(not String(part).begins_with(String(key) + "_"), key + " has no cached modules")
 	game.environment_audio.stop_all()
@@ -105,31 +107,29 @@ func _exercise(key: StringName) -> void:
 	camera.fov = 79.
 	view.animate(.01, 0., 1.)
 	var count := 0
-	for rank in range(AsterTuning.MAX_LEVEL + 1):
-		var ranks := []
-		for path in tuning.path_count():
-			if rank != 0 and tuning.level_cap(path) > 0:
-				_check(tuning.queue_upgrade(path), key + " queue")
-				tuning.advance_upgrades(.001)
-				_check(_count(view._model, key) == count, key + " not yet installed")
-				tuning.advance_upgrades(tuning.upgrade_time(path))
-				count += 1
-				var label := "%s_%s_R%d" % [key, Modules.BRANCHES[path], rank]
-				var part := view._model.find_child(label, true, false) as MeshInstance3D
-				_check(part and part.mesh and part.visible, label)
-				if part:
-					_check(part.layers == AsterModels.VIEWMODEL_LAYER and part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, label + " layer")
-					var moving := path == AsterRifleTuning.Path.MAGAZINE and key in [&"sniper", &"lmg"]
-					_check(part.get_parent() == view._magazine if moving else part.get_parent().name == &"Body", label + " mounting")
-			ranks.append(tuning.upgrade_level(path))
-		_check(_count(view._model, key) == count, key + " cumulative ranks")
-		if rank in [0, 1, 5]:
-			await _capture("%s-hip-%d" % [key,rank])
-			booth.show()
-			booth.exhibit(1, key, ranks)
-			_check(_count(booth._specimen, key) == count, key + " in codex")
-			await _capture("%s-preview-%d" % [key,rank], true)
-			booth.hide()
+	var ranks := []
+	var expected := [0, 0, 3, 3, 3, 3, 3, 3, 0]
+	if key == &"launcher":
+		expected = [0, 0, 0, 0, 3, 0, 3, 3, 3]
+	for path in tuning.path_count():
+		_check(tuning.visual_rank(path) == expected[path], key + " factory rank " + str(path))
+		for rank in range(1, expected[path] + 1):
+			count += 1
+			var label := "%s_%s_R%d" % [key, Modules.BRANCHES[path], rank]
+			var part := view._model.find_child(label, true, false) as MeshInstance3D
+			_check(part and part.mesh and part.visible, label)
+			if part:
+				_check(part.layers == AsterModels.VIEWMODEL_LAYER and part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, label + " layer")
+				var moving := path == AsterRifleTuning.Path.MAGAZINE and key in [&"sniper", &"lmg"]
+				_check(part.get_parent() == view._magazine if moving else part.get_parent().name == &"Body", label + " mounting")
+		ranks.append(0)
+	_check(_count(view._model, key) == count, key + " factory modules")
+	await _capture(key + "-hip")
+	booth.show()
+	booth.exhibit(1, key, ranks)
+	_check(_count(booth._specimen, key) == count, key + " codex assembly")
+	await _capture(key + "-preview", true)
+	booth.hide()
 	if key in [&"lmg", &"shotgun", &"launcher"]:
 		holder.position = view.ads
 		camera.fov = 55.
@@ -142,13 +142,53 @@ func _exercise(key: StringName) -> void:
 		view.animate(.1, 0., .51)
 		await _capture(key + "-reload")
 		view.animate(.1, 0., 1.)
-	var empty := Catalog.new(BALANCE, kind)
-	view.equip(key, empty)
-	_check(_count(view._model, key) == 0, key + " stock after rebind")
+	var alternate := Catalog.new(BALANCE, kind)
+	alternate.enhanced = true
+	view.equip(key, alternate)
+	_check(_count(view._model, key) == count, key + " ammunition does not replace hardware")
 	view.equip(key, tuning)
 	_check(_count(view._model, key) == count, key + " no duplicates on re-equip")
-	_check(not empty.apply_upgrade(AsterRifleTuning.Path.DAMAGE) and not empty.queue_upgrade(AsterRifleTuning.Path.RATE), key + " fixed stats")
-	empty.apply_upgrade(AsterRifleTuning.Path.PENETRATION)
-	_check(_count(view._model, key) == count, key + " old signals disconnected")
 	view.equip(key)
-	_check(_count(view._model, key) == 0, key + " reset")
+	_check(_count(view._model, key) == count, key + " default model")
+
+func _fixed_stats(player: AsterPlayer) -> void:
+	# RATE, DAMAGE, ACCURACY, RECOIL, PENETRATION, MAGAZINE, RESERVE, RANGE, RADIUS.
+	const Stock := [
+		[11.5, 24., .35, .325, 7.5, 150., 750., 120.],
+		[1.425, 115., .35, .325, 68., 10., 50., 242.5, 0.],
+		[1.275, 135., 0., 0., 27., 4., 20., 122.5, 5.25],
+		[18., 19., .34, .35, 9.5, 150., 500., 137.5, 0.],
+		[2.1, 16., .23, .325, 7., 12., 70., 44., 0.]]
+	for kind in Stock.size():
+		var tuning: AsterTuning = player.weapons.tunings[kind]
+		_check(tuning.path_count() == Stock[kind].size(), "fixed path count " + Catalog.IDS[kind])
+		for path in tuning.path_count():
+			var label: String = "%s %s" % [Catalog.IDS[kind], Modules.BRANCHES[path]]
+			_check(tuning.level_cap(path) == 0 and tuning.upgrade_price(path) == 0 and tuning.upgrade_time(path) == 0, "no upgrades " + label)
+			_check(not tuning.queue_upgrade(path) and not tuning.apply_upgrade(path) and tuning.remaining(path) == 0, "reject rank " + label)
+			for rank in range(-1, AsterTuning.MAX_LEVEL + 2):
+				_check(is_equal_approx(tuning.stat(path, rank), Stock[kind][path]), "fixed " + label + " at " + str(rank))
+
+func _camera_loadouts(player: AsterPlayer, game: Node) -> void:
+	const Mode := preload("res://scripts/operator_view.gd").Mode
+	const Magazines := [150, 10, 4, 150, 12]
+	const Reserves := [750, 50, 20, 500, 70]
+	for id in Catalog.Kind.KNIFE:
+		var key: StringName = Catalog.IDS[id]
+		var ammo := Catalog.caliber(id)
+		var before: int = game.warehouse.stock(ammo)
+		if id != Catalog.Kind.RIFLE:
+			player.weapons.issue(id)
+			_check(game.warehouse.stock(ammo) == before - Magazines[id] - Reserves[id], key + " exact warehouse debit")
+		_check(player.magazine == Magazines[id] and player.reserve == Reserves[id], key + " magazine and reserve")
+		var gun := player._rifle_visual if id == Catalog.Kind.RIFLE else player.weapon_view._model
+		for mode in [Mode.FOLLOW, Mode.FREE, Mode.FIRST]:
+			player.view.select(mode)
+			_check(player.view.third == (mode != Mode.FIRST) and gun.is_visible_in_tree(), key + " camera " + str(mode))
+			if id == Catalog.Kind.RIFLE:
+				_check(player._carbine._glass.is_visible_in_tree() and player.has_window(), "A-02 optic " + str(mode))
+			else:
+				_check(_count(gun, key) == (12 if id == Catalog.Kind.LAUNCHER else 18), key + " same modules " + str(mode))
+	var remaining: int = game.warehouse.stock(Catalog.caliber(Catalog.Kind.RIFLE))
+	player.weapons.issue(Catalog.Kind.RIFLE)
+	_check(game.warehouse.stock(Catalog.caliber(Catalog.Kind.RIFLE)) == remaining, "stowed rifle keeps its balance")

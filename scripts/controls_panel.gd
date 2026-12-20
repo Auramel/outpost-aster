@@ -11,7 +11,7 @@ const MOVEMENT := {
 }
 const Products := preload("res://scripts/products.gd")
 const EQUIPMENT := {
-	&"interact": "Взаимодействие", &"flashlight": "Фонарик", &"thermal": "Тепловизор после покупки",
+	&"interact": "Взаимодействие", &"flashlight": "Фонарик", &"thermal": "Тепловизор",
 	&"fire": "Огонь, бросок, взмах, ремонт, зум", &"aim": "Прицеливание или укол", &"reload": "Перезарядка",
 	&"knife": Products.ROWS.knife.category, &"repair": Products.ROWS.repair.category, &"rifle": Products.ROWS.rifle.role,
 	&"grenade": "Достать или сменить гранату", &"binoculars": "Бинокль",

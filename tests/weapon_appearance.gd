@@ -1,7 +1,7 @@
 extends SceneTree
 # Godot with a renderer, --script tests/weapon_appearance.gd -- --automated [--capture-dir DIR]
 # A visible node can be buried under the receiver. Compare the rendered result
-# of each upgrade in the same camera and chassis pose as the preceding rank.
+# of the factory assembly at obsolete preview ranks, and every repair upgrade.
 
 const Viewer = preload("res://scripts/codex_viewer.gd")
 const Weapons = preload("res://scripts/codex_weapons.gd")
@@ -33,8 +33,9 @@ func _run() -> void:
 		await _inspect(key)
 	await _inspect(&"repair")
 	booth.free()
-	print("ASTER APPEARANCE ", checks, " rank changes, ", failures, " failures")
-	quit(int(failures > 0 or checks != 151))
+	print("ASTER APPEARANCE ", checks, " appearance checks, ", failures, " failures")
+	# Eight fixed items × five legacy ranks, five visible assemblies, eleven repair upgrades.
+	quit(int(failures > 0 or checks != 56))
 
 func _render(angle: Vector2) -> Image:
 	booth._orbit = angle
@@ -92,7 +93,30 @@ func _inspect(key: StringName) -> void:
 		failures += 1
 	_capture(base[0], key + "-base")
 	_capture(base[1], key + "-back-base")
-	if key in [&"knife", &"frag", &"pulse"]:
+	if key != &"repair":
+		# Old preview data must never add, remove or scale a factory module.
+		for rank in range(1, AsterTuning.MAX_LEVEL + 1):
+			ranks.fill(rank)
+			booth.exhibit(GROUP, key, ranks)
+			booth._frame.y = height
+			checks += 1
+			for i in ANGLES.size():
+				var image := await _render(ANGLES[i])
+				if _different(base[i].get_data(), image.get_data()):
+					printerr("FAIL preview changed fixed weapon ", key, " at ", rank)
+					failures += 1
+		if key in [&"knife", &"frag", &"pulse"]:
+			return
+		var changed := false
+		for part: MeshInstance3D in booth._specimen.find_children("*_R*", "MeshInstance3D", true, false):
+			part.hide()
+		for i in ANGLES.size():
+			var image := await _render(ANGLES[i])
+			changed = changed or _different(base[i].get_data(), image.get_data())
+		checks += 1
+		if not changed:
+			printerr("FAIL no visible factory modules ", key)
+			failures += 1
 		return
 	for path in tuning.path_count():
 		ranks.fill(0)

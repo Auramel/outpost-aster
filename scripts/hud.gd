@@ -84,10 +84,10 @@ var _wound_strength := 0.0
 var _weather: Label
 var _thermal_view := ColorRect.new()
 var _thermal_target := ShaderMaterial.new()
+var _thermal_signatures := false
 var _binocular_mask: ColorRect
 var _fps: Label
 var _score: Label
-var _command_score: Label
 var _tuning: AsterTuningPanel
 var _command_panel: AsterCommandPanel
 var _rack := preload("res://scripts/rack_panel.gd").new()
@@ -109,9 +109,9 @@ var _work_left := 0.0
 var _kill_left := 0.0
 var _kill_group_left := 0.0
 var _kill_count := 0
-var _kill_reward := Vector2i.ZERO
+var _kill_reward := 0
 var _bonus_left := 0.0
-var _bonus_points := Vector2i.ZERO
+var _bonus_points := 0
 var _bonus_kills := 0
 var _kill_feed: VBoxContainer
 var _kill_rows: Array[KillRow] = []
@@ -173,10 +173,6 @@ func _ready() -> void:
 	_reading(points, "БО", 20, AMBER)
 	_score = _reading(points, "", 28)
 	_score.theme_type_variation = &"UIValue"
-	points.add_spacer(false).custom_minimum_size.x = 2
-	_reading(points, "КО", 20, AMBER)
-	_command_score = _reading(points, "", 28)
-	_command_score.theme_type_variation = &"UIValue"
 	_build_kill_feed()
 	_build_operator_status()
 	resized.connect(_size_readings)
@@ -318,7 +314,7 @@ func post_notice(content: String) -> void:
 	if _events.size() > _event_lines.size():
 		_events.pop_back()
 
-func report_kill(reward: Vector2i, bonus: Vector2i, kind: AsterBug.Kind, source: Node3D) -> void:
+func report_kill(reward: int, bonus: int, kind: AsterBug.Kind, source: Node3D) -> void:
 	var killer := "Среда"
 	if source is AsterPlayer:
 		killer = "Игрок"
@@ -338,24 +334,24 @@ func report_kill(reward: Vector2i, bonus: Vector2i, kind: AsterBug.Kind, source:
 	_kill_rows.push_front(row)
 	_kill_feed.move_child(row, 0)
 	_kill_feed.show()
-	if bonus != Vector2i.ZERO:
+	if bonus > 0:
 		if _bonus_left < 2.1:
-			_bonus_points = Vector2i.ZERO
+			_bonus_points = 0
 			_bonus_kills = 0
 		_bonus_points += bonus
 		_bonus_kills += game.balance.kill_bonus_interval
-		_bonus_line.text = "БОНУС ЗА %d УБИЙСТВ    +%d БО  ·  +%d КО" % [_bonus_kills, _bonus_points.x, _bonus_points.y]
+		_bonus_line.text = "БОНУС ЗА %d УБИЙСТВ    +%d БО" % [_bonus_kills, _bonus_points]
 		_bonus_left = 2.6
 
-func _report_player_kill(reward: Vector2i) -> void:
+func _report_player_kill(reward: int) -> void:
 	if _kill_group_left <= 0.0:
 		_kill_count = 0
-		_kill_reward = Vector2i.ZERO
+		_kill_reward = 0
 		_kill_group_left = 1.4
 	_kill_count += 1
 	_kill_reward += reward
 	var entry := "ЖУК УНИЧТОЖЕН" if _kill_count == 1 else "УНИЧТОЖЕНО ×%d" % _kill_count
-	_kill_line.text = "%s    +%d БО · +%d КО" % [entry, _kill_reward.x, _kill_reward.y]
+	_kill_line.text = "%s    +%d БО" % [entry, _kill_reward]
 	_kill_left = 2.25
 
 func show_work(building: bool, progress: float, area: bool) -> void:
@@ -665,11 +661,7 @@ func _process(delta: float) -> void:
 		_refresh = 0.06
 		_update()
 	var player: AsterPlayer = game.player
-	var thermal: bool = player.thermal_enabled and player.alive and is_visible_in_tree() and not (game.paused or game.lost or game.tuning_open) \
-		and get_viewport().get_camera_3d() in [player.eye, player.view.chase]
-	if thermal != _thermal_view.visible:
-		_thermal_view.visible = thermal
-		game.assault.set_thermal(_thermal_target if thermal else null)
+	sync_thermal()
 	_binocular_mask.visible = player.alive and not player.mounted and not player.view.remote and player.binoculars_raised() and not (game.paused or game.lost or game.tuning_open)
 	_visor.visible = player.alive and not (game.paused or game.lost or game.tuning_open) \
 		and not (player.view.third or player.view.remote or player.mounted or player.scoped() or player.binoculars_raised())
@@ -679,6 +671,20 @@ func _process(delta: float) -> void:
 		_sync_eyepiece()
 	_reticle_gap = lerpf(_reticle_gap, player.reticle_gap(), 1.0 - exp(-22.0 * delta))
 	queue_redraw()
+
+# The helmet, emplacement and remote screens share the live enemy meshes.
+# Handing off the camera must not let the hidden HUD clear their heat signatures.
+func sync_thermal() -> void:
+	var player: AsterPlayer = game.player
+	var camera := get_viewport().get_camera_3d()
+	var local: bool = player.thermal_enabled and player.alive and is_visible_in_tree() \
+		and not (game.paused or game.lost or game.tuning_open) \
+		and (camera == player.eye or camera == player.view.chase or (player.mounted and camera == player.mounted.camera))
+	_thermal_view.visible = local
+	var hot: bool = local or (game.recon.active and game.recon.thermal)
+	if hot != _thermal_signatures:
+		_thermal_signatures = hot
+		game.assault.set_thermal(_thermal_target if hot else null)
 
 func _sync_eyepiece() -> void:
 	if not is_inside_tree() or not is_instance_valid(game.effects):
@@ -705,7 +711,6 @@ func _update() -> void:
 	if _fps.visible:
 		_update_render_stats()
 	_score.text = AsterUI.count(game.combat_points)
-	_command_score.text = AsterUI.count(game.command_points)
 	_health.text = str(ceili(player.hp))
 	_health_bar.max_value = player.max_hp
 	_health_bar.value = player.hp
@@ -747,8 +752,10 @@ func _update() -> void:
 		_weapon.text = Products.compact(&"hmg") + "   /   " + Operator.HMG_OPTIC
 		if gun.reload_left > 0.:
 			_weapon.text = "ПЕРЕЗАРЯДКА   ·   %.1f С" % gun.reload_left
+		elif _thermal_view.visible:
+			_weapon.text += "  ·  ИК"
 		_rifle.visible = true
-		_rifle.text = "%03d  /  %03d" % [gun.rounds, gun.capacity()]
+		_rifle.text = "%03d  /  %s" % [gun.rounds, AsterUI.count(gun.reserve)]
 		_rifle.add_theme_color_override(&"font_color", AMBER if gun.rounds <= 15 else INK)
 		_pouches.text = "СКЛАД   ·   %s  ×%d" % [Products.code(Products.TURRETS[gun.tuning.type]), game.warehouse.stock(gun.tuning.type)]
 	elif player.bipod.active:
@@ -792,9 +799,14 @@ func _draw() -> void:
 	if player.view.remote or player.view.inspecting:
 		return
 	if player.mounted:
-		draw_circle(middle, 3.8, Color("#0c141bb0"))
+		draw_circle(middle, 4., Color("#080e14"))
 		draw_circle(middle, 2.2, AMBER)
-		draw_arc(middle, 13., .44, TAU - .44, 38, Color(AMBER, .88), 1.5, true)
+		if player.hit_flash > 0.:
+			_draw_hit_marker(middle, player.hit_armored, 1.18)
+		else:
+			if _thermal_view.visible:
+				draw_arc(middle, 13., .44, TAU - .44, 38, Color("#080e14"), 4.5, true)
+			draw_arc(middle, 13., .44, TAU - .44, 38, Color(AMBER, .88), 1.5, true)
 		return
 	if player.tool == AsterPlayer.BINOCULAR_SLOT:
 		if player.binoculars_raised():
@@ -804,10 +816,7 @@ func _draw() -> void:
 		_draw_scope(middle)
 	var tone := ACTIVE if player.tool == 2 else INK
 	if player.hit_flash > 0.0:
-		for direction: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
-			# Keep the hit visible against the centre of an explosion.
-			draw_line(middle + direction * 5, middle + direction * 14, Color("#101419e6"), 5.2, true)
-			draw_line(middle + direction * 6, middle + direction * 13, MUTED if player.hit_armored else AMBER, 2.6, true)
+		_draw_hit_marker(middle, player.hit_armored)
 	elif player.aim_amount < 0.92 and not player.scoped():
 		var fade := 0.93 * (1.0 - smoothstep(0.1, 0.92, player.aim_amount))
 		var gap := lerpf(_reticle_gap, 4.0, player.aim_amount)
@@ -822,10 +831,19 @@ func _draw() -> void:
 	elif player.has_window():
 		var alpha := player.window_mark_alpha()
 		if alpha > 0.0:
-			var compact := player.rifle_tuning.upgrade_level(AsterRifleTuning.Path.ACCURACY) == AsterCarbineModel.WINDOW_RANK
+			var compact := player.rifle_tuning.visual_rank(AsterRifleTuning.Path.ACCURACY) == AsterCarbineModel.WINDOW_RANK
 			_draw_window_mark(middle, alpha, compact, size.y * player.window_lower_edge())
 	elif player.tool == 2 or player.aim_amount > 0.85:
 		draw_circle(middle, 1.45, AMBER if player.aim_amount > 0.85 else tone)
+
+func _draw_hit_marker(middle: Vector2, armored: bool, unit := 1.) -> void:
+	# A dark edge separates the amber strokes from both thermal signatures and explosions.
+	var outline := Color("#080e14") if _thermal_view.visible else Color("#101419e6")
+	var width := 6.4 if _thermal_view.visible else 5.2
+	for direction: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
+		var step := direction * unit
+		draw_line(middle + step * 5, middle + step * 14, outline, width * unit, true)
+		draw_line(middle + step * 6, middle + step * 13, MUTED if armored else AMBER, 2.6 * unit, true)
 
 func _draw_scope(center: Vector2) -> void:
 	var radius := size.y * .46

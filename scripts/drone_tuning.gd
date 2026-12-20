@@ -6,9 +6,6 @@ enum Path { PAYLOAD, SPEED, RELOAD, HP, ARMOR }
 func _init(balance: AsterBalance) -> void:
 	configure(balance, Path.size())
 
-func upgrade_currency(_path: int) -> Currency:
-	return Currency.COMMAND
-
 func upgrade_price(path: int) -> int:
 	var level := upgrade_level(path)
 	return _balance.supply_tuning_prices[level] if level >= 0 and level < MAX_LEVEL else 0

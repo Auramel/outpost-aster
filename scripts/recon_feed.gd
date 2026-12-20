@@ -85,8 +85,9 @@ func update_status() -> void:
 	for i in _list.size():
 		_list[i].visible = not scout
 		_list[i].set_pressed_no_signal(recon.channel == i)
-	for button in [_zoom_out, _zoom_in, _optics, _reset]:
+	for button in [_zoom_out, _zoom_in, _reset]:
 		button.visible = scout
+	_optics.text = "%s  %s" % ["Оптика" if recon.thermal else "Тепловизор", AsterSettings.binding_name(&"thermal")]
 	_info.visible = scout and recon.contacts.last_position.is_finite()
 	if _info.visible:
 		_contact.text = recon.contacts.caption
@@ -97,11 +98,10 @@ func update_status() -> void:
 		_close.text = "К карте   Esc"
 		_zoom_in.disabled = recon.zoom >= Config.MAX_ZOOM
 		_zoom_out.disabled = recon.zoom <= Config.MIN_ZOOM
-		_optics.text = "%s  %s" % ["Оптика" if recon.thermal else "Тепловизор", AsterSettings.binding_name(&"thermal")]
 		_hint.text = "ЛКМ · Выбор цели     ПКМ · Обзор     Колесо · Зум"
 	else:
 		_title.text = "КП    /    %02d   %s" % [recon.channel + 1, Config.CHANNELS[recon.channel][0]]
-		_signal.text = "Прямая трансляция"
+		_signal.text = "Прямая трансляция   ·   " + ("Тепловизор" if recon.thermal else "Оптика")
 		_close.text = "Закрыть   Esc"
 		_hint.text = "%s   /   %s · Переключение камер" % [AsterSettings.binding_name(&"left"), AsterSettings.binding_name(&"right")]
 	queue_redraw()

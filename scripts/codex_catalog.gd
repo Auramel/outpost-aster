@@ -33,7 +33,7 @@ func _init(game: Node) -> void:
 			"key": StringName(FAMILIES[kind]), "tab": kind, "title": AsterTurretTuning.TITLES[kind],
 			"role": Products.ROWS[FAMILIES[kind]].role, "summary": TACTICS[kind], "tuning": tuning,
 			"fields": _turret_fields(kind), "details": [
-				["Установка", "%s КО" % AsterUI.count(balance.construction_prices[kind])],
+				["Установка", "%s БО" % AsterUI.count(balance.construction_prices[kind])],
 				["Сборка", "%s ед. работы" % AsterUI.amount(balance.construction_work[kind])],
 				["Спецбоеприпас", AsterTuningPanel.AMMO_TITLES[kind]],
 				["Эффект", _payload_effect(kind)]

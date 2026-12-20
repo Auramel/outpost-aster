@@ -85,7 +85,7 @@ def summarize(run, start, stop):
         row[key+"_mean"] = sum(a[key]*(b["t"]-a["t"]) for a,b in zip(ticks,ticks[1:]))/(last["t"]-lo)
     for key in ("ground","air","core","points","wall","turret","down","goal_g","goal_a"):
         row[key] = last[key]
-    for key in ("kills","bo","ko","breaches"):
+    for key in ("kills","bo","breaches"):
         row[key] = last[key]-first[key]
     for i in range(4):
         row[f"shots_t{i+1}"] = last["shots"][i]-first["shots"][i]
@@ -150,7 +150,7 @@ def main():
                 variant += "-garrison"
             origin = samples[0]
             initial = [setup[k] for k in ("mounts","cap","fov","hz","stride")]
-            initial += [origin[k] for k in ("t","ground","air","rounds","stock","core","points","bo","ko","kills","dark","storm")]
+            initial += [origin[k] for k in ("t","ground","air","rounds","stock","core","points","bo","kills","dark","storm")]
             if conditions.setdefault("mounts",setup["mounts"]) != setup["mounts"]:
                 raise ValueError("keep --garrison runs separate from normal matches")
             if conditions.setdefault(key,initial) != initial:

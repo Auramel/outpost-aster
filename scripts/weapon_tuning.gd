@@ -24,40 +24,34 @@ const PELLETS := 9
 const RELOAD := [0., 2.15, 3.2, 3.5, 1.95]
 const SPREAD := [Vector2.ZERO, Vector2(.022, .0007), Vector2(.009, .002), Vector2(.018, .006), Vector2(.084, .054)]
 const KICK := [1., 1.85, 1.55, .91, 1.45]
+# Radians before weapon-specific scaling. Higher rates return to centre faster.
+const ADS_KICK := .021
+const ADS_LIMIT := .068
+const ADS_VIEW_RETURN := 7.5
+const ADS_WEAPON_RETURN := 12.0
 const PITCH := [1., .66, .52, .87, .71]
-# Fixed combat stats are excluded from the equipment grid. Rates are the
-# arithmetic midpoints of the former stock and fully upgraded rates.
-const DAMAGE := {
-	Kind.SNIPER: 115., Kind.LAUNCHER: 135., Kind.LMG: 19., Kind.SHOTGUN: 16.,
-}
-const RATE := {Kind.SNIPER: 1.425, Kind.LAUNCHER: 1.275, Kind.LMG: 18., Kind.SHOTGUN: 2.1}
-# Hand grenades use the midpoint of each former stock-to-maximum interval.
+# Values formerly controlled by the armory are fixed at the midpoint, with rounded ammo counts.
+const TUBES := 4
 const FIXED_STATS := {
+	Kind.SNIPER: {
+		P.DAMAGE: 115., P.RATE: 1.425, P.PENETRATION: 68., P.RANGE: 242.5,
+		P.MAGAZINE: 10, P.RESERVE: 50, P.ACCURACY: .35, P.RECOIL: .325},
+	Kind.LAUNCHER: {
+		P.DAMAGE: 135., P.RATE: 1.275, P.PENETRATION: 27., P.RANGE: 122.5,
+		P.MAGAZINE: TUBES, P.RESERVE: 20, RADIUS: 5.25},
+	Kind.LMG: {
+		P.DAMAGE: 19., P.RATE: 18., P.PENETRATION: 9.5, P.RANGE: 137.5,
+		P.MAGAZINE: 150, P.RESERVE: 500, P.ACCURACY: .34, P.RECOIL: .35},
+	Kind.SHOTGUN: {
+		P.DAMAGE: 16., P.RATE: 2.1, P.PENETRATION: 7., P.RANGE: 44.,
+		P.MAGAZINE: 12, P.RESERVE: 70, P.ACCURACY: .23, P.RECOIL: .325},
 	Kind.KNIFE: {P.DAMAGE: 72., P.RATE: 2., P.PENETRATION: 8., P.RANGE: 2.15},
 	Kind.FRAG: {P.DAMAGE: 165., P.PENETRATION: 10., RADIUS: 6.75},
 	Kind.PULSE: {P.DAMAGE: 145., P.PENETRATION: 72.5, RADIUS: 5.},
 }
-# Pairs hold the base value and the gain at maximum rank.
-const STATS := {
-	Kind.SNIPER: {
-		P.PENETRATION: Vector2(48, 40), P.RANGE: Vector2(185, 115),
-		P.MAGAZINE: Vector2(6, 6), P.RESERVE: Vector2(36, 36),
-		P.ACCURACY: Vector2(0, .7), P.RECOIL: Vector2(0, .65)},
-	Kind.LAUNCHER: {
-		RADIUS: Vector2(4, 2.5), P.PENETRATION: Vector2(15, 24),
-		P.RANGE: Vector2(95, 55), P.RESERVE: Vector2(8, 12)},
-	Kind.LMG: {
-		P.MAGAZINE: Vector2(100, 100),
-		P.RESERVE: Vector2(300, 400), P.ACCURACY: Vector2(0, .68), P.RECOIL: Vector2(0, .7),
-		P.PENETRATION: Vector2(6, 7), P.RANGE: Vector2(105, 65)},
-	Kind.SHOTGUN: {
-		P.ACCURACY: Vector2(0, .46),
-		P.PENETRATION: Vector2(4, 6), P.MAGAZINE: Vector2(8, 8), P.RESERVE: Vector2(48, 48),
-		P.RANGE: Vector2(32, 24), P.RECOIL: Vector2(0, .65)},
-}
-const TUBES := 4
 
 var kind: int
+var enhanced := false
 
 func _init(balance: AsterBalance, weapon: int) -> void:
 	kind = weapon
@@ -67,19 +61,21 @@ static func caliber(weapon: int) -> int:
 	# Same order as the five personal calibers in AsterSupply.Ammo.
 	return AsterSupply.Ammo.RIFLE + weapon
 
-func level_cap(path: int) -> int:
-	return MAX_LEVEL if STATS.has(kind) and STATS[kind].has(path) else 0
+func level_cap(_path: int) -> int:
+	return 0
 
-func stat(path: int, preview_level := -1) -> float:
-	if FIXED_STATS.has(kind):
-		return FIXED_STATS[kind].get(path, 0.)
-	if path == P.DAMAGE:
-		return DAMAGE[kind]
-	if path == P.RATE:
-		return RATE.get(kind, 0.)
-	if path == P.MAGAZINE and kind == Kind.LAUNCHER:
-		return TUBES
-	var values: Vector2 = STATS[kind].get(path, Vector2.ZERO)
-	var rank := upgrade_level(path) if preview_level < 0 else preview_level
-	var amount := values.x + _balance.tuning_gain(rank) * values.y
-	return roundf(amount) if path == P.MAGAZINE or path == P.RESERVE else amount
+static func model_rank(weapon: int, path: int) -> int:
+	if weapon < Kind.SNIPER or weapon > Kind.SHOTGUN or path in [P.RATE, P.DAMAGE]:
+		return 0
+	if weapon == Kind.LAUNCHER and path == P.MAGAZINE:
+		return 0
+	return AsterRifleTuning.MODEL_RANK if FIXED_STATS[weapon].has(path) else 0
+
+func visual_rank(path: int) -> float:
+	return model_rank(kind, path)
+
+func stat(path: int, _preview_level := -1) -> float:
+	var fixed: float = FIXED_STATS[kind].get(path, 0.)
+	if enhanced and kind <= Kind.SHOTGUN:
+		return preload("res://scripts/personal_ammo.gd").adjust(kind, path, fixed)
+	return fixed

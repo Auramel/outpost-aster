@@ -221,10 +221,10 @@ func _pay_for_construction(site: AsterTurretSite, built: float) -> void:
 	var previous: float = _manual_construction.get(id, 0.0)
 	var credit := clampf(built, 0.0, 1.0 - previous)
 	_manual_construction[id] = previous + credit
-	_construction_credit += credit * _balance.manual_construction_command_points
+	_construction_credit += credit * _balance.manual_construction_points
 	var reward := floori(_construction_credit + 0.00001)
 	_construction_credit -= reward
-	_game.command_points += reward
+	_game.combat_points += reward
 
 func _pay_for_repair(target: Node3D, restored: float) -> void:
 	var id := target.get_instance_id()
@@ -234,10 +234,10 @@ func _pay_for_repair(target: Node3D, restored: float) -> void:
 	var credit := clampf(restored, 0.0, target.max_hp - previous)
 	_manual_repair[id] = previous + credit
 	_repair_credit += credit
-	var reward := floori(_repair_credit / _balance.repair_hp_per_command_point)
+	var reward := floori(_repair_credit / _balance.repair_hp_per_point)
 	if reward > 0:
-		_repair_credit -= reward * _balance.repair_hp_per_command_point
-		_game.command_points += reward
+		_repair_credit -= reward * _balance.repair_hp_per_point
+		_game.combat_points += reward
 
 func _forget_repair(target: Node3D) -> void:
 	_manual_repair.erase(target.get_instance_id())

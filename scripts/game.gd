@@ -31,10 +31,9 @@ var ammo_fleet := AsterAmmoFleet.new()
 var hud: AsterHUD
 var points: int
 var combat_points := 0
-var command_points := 0
 var economy_tuning: AsterEconomyTuning
-var _reward_remainder := Vector2i.ZERO
-var last_kill_income := Vector2i.ZERO
+var _reward_remainder := 0
+var last_kill_income := 0
 var _tunings: Array[AsterTuning] = []
 var kills := 0
 var _table_left := 0.0
@@ -117,7 +116,6 @@ func _ready() -> void:
 	economy_tuning = AsterEconomyTuning.new(balance)
 	fleet_tuning = AsterFleetTuning.new(balance)
 	_tunings.assign(turret_tunings)
-	_tunings.append_array(player.weapons.tunings.slice(0, AsterPlayer.Kind.KNIFE))
 	_tunings.append(player.operator_tuning)
 	_tunings.append(player.repair_tuning)
 	_tunings.append(economy_tuning)
@@ -216,24 +214,22 @@ func _award_kill(point: Vector3, kind: AsterBug.Kind, source: Node3D) -> void:
 	if lost:
 		return
 	kills += 1
-	var reward := balance.kill_reward(kind)
+	# Both components contribute to the same BO balance and fractional carry.
+	var parts := balance.kill_reward(kind)
+	var base := parts.x * (100 + economy_tuning.income_bonus(AsterEconomyTuning.Path.BASE))
+	var bounty := parts.y * (100 + economy_tuning.income_bonus(AsterEconomyTuning.Path.BOUNTY))
 	var scale := balance.kill_income_scale
 	var multiplier := 3 if source is AsterPlayer else 2
 	var denominator := 200 * scale.y
-	for currency in AsterTuning.Currency.values():
-		var scaled: int = reward[currency] * multiplier * (100 + economy_tuning.income_bonus(currency)) * scale.x
-		scaled += _reward_remainder[currency]
-		@warning_ignore("integer_division")
-		reward[currency] = scaled / denominator
-		_reward_remainder[currency] = scaled % denominator
-	combat_points += reward.x
-	command_points += reward.y
-	var bonus := Vector2i.ZERO
+	var scaled := (base + bounty) * multiplier * scale.x + _reward_remainder
+	@warning_ignore("integer_division")
+	var reward := scaled / denominator
+	_reward_remainder = scaled % denominator
+	var bonus := 0
 	if balance.kill_bonus_interval > 0 and kills % balance.kill_bonus_interval == 0:
-		bonus = Vector2i(balance.kill_bonus_combat_points, balance.kill_bonus_command_points)
-		combat_points += bonus.x
-		command_points += bonus.y
+		bonus = balance.kill_bonus_combat_points
 	last_kill_income = reward + bonus
+	combat_points += last_kill_income
 	hud.report_kill(reward, bonus, kind, source)
 	dust.defeated(point)
 
@@ -266,13 +262,12 @@ func set_test_funds() -> void:
 		return
 	const TEST_FUNDS := 500_000
 	combat_points = TEST_FUNDS
-	command_points = TEST_FUNDS
 
 func set_test_base() -> void:
 	if lost or paused or tuning_open or not player.alive:
 		return
 	# Rank changes drive both the visuals and the incremental HP increases.
-	# Avoid purchase callbacks, including the КО bonus for spending БО.
+	# Complete directly so neither payments nor rebates are triggered.
 	for tuning in _tunings:
 		tuning.advance_upgrades(INF)
 		for path in tuning.path_count():
@@ -288,19 +283,26 @@ func set_test_base() -> void:
 	for gun in player.emplacements:
 		gun.fill_for_test()
 	player.hp = player.max_hp
+	for id in AsterPlayer.Kind.KNIFE:
+		player.weapons.enhance(id)
 	player.weapons.fill_for_test()
 	engineering.complete_for_test()
 	ammo_fleet.complete_for_test()
 	# Installations and deliveries can draw stock. Fill last so automation
 	# does not immediately spend points replenishing the new equipment.
 	cargo_drops.fill_for_test()
-	notify("Форпост улучшен до максимума · Без затрат БО и КО")
+	notify("Форпост улучшен до максимума · Без затрат БО")
 
-func funds(currency: AsterTuning.Currency) -> int:
-	return command_points if currency == AsterTuning.Currency.COMMAND else combat_points
-
-func terminal_currency() -> AsterTuning.Currency:
-	return AsterTuning.Currency.COMBAT if terminal_page in [TerminalPage.ARMORY, TerminalPage.RACK] else AsterTuning.Currency.COMMAND
+func purchase_personal_ammo(id: int) -> bool:
+	if not tuning_open or terminal_page != TerminalPage.ARMORY or lost or paused or not player.alive:
+		return false
+	if hud._tuning.armory_tab != AsterTuningPanel.AMMO_TAB or not player.interaction.can_reach(terminals[terminal_page]):
+		return false
+	var price: int = player.weapons.Ammo.PRICE
+	if combat_points < price or not player.weapons.enhance(id):
+		return false
+	combat_points -= price
+	return true
 
 func purchase_weapon(id: int) -> bool:
 	if not tuning_open or terminal_page != TerminalPage.RACK or lost or paused or not player.alive:
@@ -320,14 +322,11 @@ func purchase_tuning(target: Variant, path: int) -> bool:
 		return false
 	var tuning: AsterTuning = target
 	var price := tuning.upgrade_price(path)
-	var currency := tuning.upgrade_currency(path)
-	if currency != terminal_currency() or price <= 0 or price > funds(currency) or not tuning.queue_upgrade(path):
+	if price <= 0 or price > combat_points or not tuning.queue_upgrade(path):
 		return false
-	if currency == AsterTuning.Currency.COMMAND:
-		command_points -= price
-	else:
-		combat_points -= price
-		command_points += balance.command_points_per_combat_upgrade
+	combat_points -= price
+	if terminal_page == TerminalPage.ARMORY:
+		combat_points += clampi(balance.combat_upgrade_rebate, 0, price)
 	return true
 
 func command_contacts() -> Array[AsterBug]:
@@ -411,12 +410,12 @@ func recovery_targets() -> Array[Node3D]:
 	return damaged
 
 func purchase_recovery() -> bool:
-	if not map_open() or recovery_left > 0.0 or command_points < balance.recovery_price:
+	if not map_open() or recovery_left > 0.0 or combat_points < balance.recovery_price:
 		return false
 	var damaged := recovery_targets()
 	if damaged.is_empty():
 		return false
-	command_points -= balance.recovery_price
+	combat_points -= balance.recovery_price
 	recovery_left = balance.recovery_cooldown
 	for target in damaged:
 		target.repair(target.max_hp * balance.recovery_fraction)
@@ -428,9 +427,9 @@ func purchase_site(index: int) -> bool:
 		return false
 	var site := turret_sites[index]
 	var cost: int = balance.construction_prices[site.type]
-	if cost > command_points or not site.begin():
+	if cost > combat_points or not site.begin():
 		return false
-	command_points -= cost
+	combat_points -= cost
 	return true
 
 func base_tab_open(tab: AsterTuningPanel.BaseTab) -> bool:
@@ -443,9 +442,9 @@ func purchase_drone() -> bool:
 	return base_tab_open(AsterTuningPanel.BaseTab.DRONES) and hud._tuning.drone_tab == AsterTuningPanel.DroneTab.RELOAD and _queue_robot(ammo_fleet)
 
 func _queue_robot(fleet: Node3D) -> bool:
-	if not fleet.enqueue(command_points):
+	if not fleet.enqueue(combat_points):
 		return false
-	command_points -= roundi(fleet.station_tuning.stat(AsterEngineeringTuning.Station.PRICE))
+	combat_points -= roundi(fleet.station_tuning.stat(AsterEngineeringTuning.Station.PRICE))
 	return true
 
 func _tick_fleet(delta: float) -> void:
@@ -479,11 +478,11 @@ func purchase_ammo(kind: int, quantity: int) -> bool:
 func _order_ammo(kind: int, quantity: int, automatic := false) -> bool:
 	if daylight.storm_active():
 		return false
-	var cost := warehouse.order(kind, quantity, command_points)
+	var cost := warehouse.order(kind, quantity, combat_points)
 	if cost <= 0:
 		return false
-	command_points -= cost
-	notify("%s · %s · %d ед. · −%d КО" % ["Автозакупка" if automatic else "Заказ принят", AsterSupply.TITLES[kind], quantity, cost])
+	combat_points -= cost
+	notify("%s · %s · %d ед. · −%d БО" % ["Автозакупка" if automatic else "Заказ принят", AsterSupply.TITLES[kind], quantity, cost])
 	return true
 
 func _tick_supply(delta: float) -> void:
@@ -497,7 +496,7 @@ func _tick_supply(delta: float) -> void:
 	if _auto_supply_left > 0.0:
 		return
 	_auto_supply_left = 0.5
-	var order := warehouse.automatic_order(command_points)
+	var order := warehouse.automatic_order(combat_points)
 	if order.y > 0:
 		_order_ammo(order.x, order.y, true)
 

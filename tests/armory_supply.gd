@@ -105,9 +105,9 @@ func _orders(game: Node) -> void:
 		panel._type.item_selected.emit(kind)
 		_check(panel._type.get_item_text(kind) == AsterSupply.TITLES[kind] and panel._quantity.value == lot
 			and not panel._buy.disabled, "order selector %d" % kind)
-		var points: int = game.command_points
+		var points: int = game.combat_points
 		panel._buy.pressed.emit()
-		_check(game.command_points == points - warehouse.price(kind, lot) and warehouse.reserved(kind) == lot
+		_check(game.combat_points == points - warehouse.price(kind, lot) and warehouse.reserved(kind) == lot
 			and warehouse.stock(kind) == initial[kind] - lot, "manual order %d" % kind)
 	_check(AsterSupplyPanel.delivery_rows(warehouse).size() == Ammo.size(), "ten separate shipments")
 	game.daylight._storm_left = 3.0
@@ -153,7 +153,7 @@ func _issue(game: Node3D) -> void:
 		player.weapons.issue(weapon)
 		var total := warehouse.capacity(kind)
 		var capacity := player.reserve_capacity()
-		_check(Catalog.caliber(weapon) == kind and total == 20 * capacity
+		_check(Catalog.caliber(weapon) == kind and total == game.balance.supply_capacity[kind] and capacity == [50, 20, 500, 70][weapon - 1]
 			and warehouse.stock(kind) == total - player.magazine - capacity,
 			"armory issue draws the matching caliber %d" % kind)
 		var expected := warehouse._stock.duplicate()

@@ -383,7 +383,7 @@ func _special_ammunition() -> void:
 		panel.card_for(tuning, Path).button.pressed.emit()
 		queued = queued and tuning.upgrade_level(Path) == 0 and tuning.level_cap(Path) == 1 \
 			and tuning.payload() == Payload.STANDARD and tuning.remaining(Path) == 15.0 and not game.purchase_tuning(tuning, Path)
-	_expect(queued and game.combat_points == 0, "five independent technologies charge once each and stay inactive while installing")
+	_expect(queued and game.combat_points == 5, "five independent technologies charge once each and stay inactive while installing")
 	panel.select_armory(Type.DREADNOUGHT)
 	var support: AsterTurretTuning = game.turret_tunings[Type.DREADNOUGHT]
 	_expect(panel.card_for(support, Path).button.disabled and support.payload() == Payload.STANDARD and not game.purchase_tuning(support, Path),
@@ -400,7 +400,7 @@ func _special_ammunition() -> void:
 	_expect(ready and _thresher_rank_visible(game.turrets[0], Path, 1) and frag != null and frag.is_visible_in_tree()
 		and standard != null and not standard.is_visible_in_tree(),
 		"all five upgrades finish after the timer and show special ammunition markings on compatible turrets")
-	game.command_points = 5000
+	game.combat_points = 5000
 	panel = await _construction_terminal()
 	var site: AsterTurretSite = game.get_node("STINGER_01")
 	var ordered: bool = game.purchase_site(site.slot)
@@ -623,17 +623,16 @@ func _combat_hud() -> void:
 	var hud: AsterHUD = game.hud
 	var kind := AsterBug.Kind.GROUND
 	var count: int = game.balance.kill_bonus_interval
-	var reward: Vector2i = game.balance.kill_reward(kind) * count * 9 / 4
+	var parts: Vector2i = game.balance.kill_reward(kind)
+	var reward := floori(float((parts.x + parts.y) * count * 9) / 4.0)
 	for index in range(count):
 		game.assault.bug_defeated.emit(Vector3.ZERO, kind, player)
 	game.notify("Уведомление о погоде")
 	await _frames(7)
 	_expect(hud._kill_line.visible and "×%d" % count in hud._kill_line.text
-		and "+%d БО" % reward.x in hud._kill_line.text
+		and "+%d БО" % reward in hud._kill_line.text
 		and "+%d БО" % game.balance.kill_bonus_combat_points in hud._bonus_line.text
-		and "+%d КО" % game.balance.kill_bonus_command_points in hud._bonus_line.text
-		and game.command_points == reward.y + game.balance.kill_bonus_command_points
-		and game.combat_points == reward.x + game.balance.kill_bonus_combat_points, "kill bursts and the ten-kill bonus appear as separate HUD lines with the actual points")
+		and game.combat_points == reward + game.balance.kill_bonus_combat_points, "kill bursts and the ten-kill bonus appear as separate HUD lines with the actual points")
 	game.assault.bug_defeated.emit(Vector3.ZERO, kind, game.turrets[0])
 	_expect(hud._kill_rows.size() == 5 and hud._kill_feed.get_parent() == hud
 		and hud._kill_rows[0].text == "Т-1 / 1 Молотилка → Обычный жук" and hud._kill_rows[1].text == "Игрок → Обычный жук"
@@ -728,7 +727,7 @@ func _player_flashlight() -> void:
 	_expect(not player.alive and not lamp.visible, "the flashlight switches off when the operator dies")
 
 func _movement() -> void:
-	_expect(player.magazine == 100 and player.reserve == 500, "rifle begins with a 100-round magazine and 500 reserve")
+	_expect(player.magazine == 150 and player.reserve == 750, "rifle begins with a 150-round magazine and 750 reserve")
 	var controls := InputMap.action_get_events(&"crouch")
 	var shift := InputMap.action_get_events(&"sprint")
 	_expect(controls[0].physical_keycode == KEY_CTRL and shift[0].physical_keycode == KEY_SHIFT, "Ctrl and Shift are bound to the new movement controls")
@@ -875,7 +874,6 @@ func _reach_station(page: AsterTuningPanel.Page, from_screen := true) -> void:
 func _terminal_layout() -> void:
 	_hold_fire()
 	game.combat_points = 20000
-	game.command_points = 20000
 	var vacant: AsterTurretSite = game.get_node("DRAGONFLY_04")
 	var point := vacant.service_point
 	await _warp(point + Vector3.FORWARD * 1.8 + Vector3.UP * 0.08)
@@ -892,7 +890,7 @@ func _terminal_layout() -> void:
 		and not game.purchase_ammo(AsterSupply.Ammo.RIFLE, 1), "command orders are excluded from the Armory page")
 	await _reach_base()
 	_expect(game.tuning_open and panel._base_tabs[0].is_visible_in_tree() and not panel._armory_tabs[0].is_visible_in_tree()
-		and panel.base_tab == AsterTuningPanel.BaseTab.BUILD and panel._funds.text.ends_with("КО"), "the right station handles command purchases")
+		and panel.base_tab == AsterTuningPanel.BaseTab.BUILD and panel._funds.text.ends_with("БО"), "both stations show the shared balance")
 	_expect(not game.purchase_tuning(game.turret_tuning, AsterTurretTuning.Path.RATE),
 		"combat purchases are excluded from the Base page")
 	panel.select_base(AsterTuningPanel.BaseTab.FORTIFICATIONS)
@@ -935,10 +933,10 @@ func _commander_operations() -> void:
 	var site: AsterTurretSite = game.get_node("THRESHER_07")
 	site.begin()
 	var work: float = game.balance.construction_work[site.type]
-	var treasury: int = game.command_points
-	_expect(game.engineering.work(site, work * 0.5, false) and game.command_points == treasury,
-		"robot construction earns no command points")
-	_expect(game.engineering.work(site, work * 0.5, true) and game.command_points == treasury + 4,
+	var treasury: int = game.combat_points
+	_expect(game.engineering.work(site, work * 0.5, false) and game.combat_points == treasury,
+		"robot construction earns no combat points")
+	_expect(game.engineering.work(site, work * 0.5, true) and game.combat_points == treasury + 4,
 		"manual construction earns proportional points on the same project")
 	_hold_fire()
 	var near: AsterBug = game.assault.spawn_enemy(_sand_point(-15.86, 43))
@@ -971,7 +969,7 @@ func _commander_operations() -> void:
 		"interacting at the central relief table opens only the tactical map")
 	var contacts := panel._map.contacts
 	_expect(near in contacts and hidden not in contacts, "the map only plots contacts detected by the turrets")
-	_expect(not game.purchase_orbital(Vector2.INF) and game.combat_points == 10000,
+	_expect(not game.purchase_orbital(Vector2.INF) and game.combat_points == 10004,
 		"fire support requires a valid selection before confirming")
 	panel._strike.action.pressed.emit()
 	_expect(panel._strike.action.disabled and panel._map.targeting, "the confirmation is disabled until a point is chosen")
@@ -991,7 +989,7 @@ func _commander_operations() -> void:
 	var personal_hp := player.hp
 	var robot_hp := engineer.hp
 	panel._strike.action.pressed.emit()
-	_expect(game.combat_points == 0 and game.orbital.cooldown == 60.0 and near.hp > 0.0 and not game.tuning_open,
+	_expect(game.combat_points == 4 and game.orbital.cooldown == 60.0 and near.hp > 0.0 and not game.tuning_open,
 		"confirmed orbital support charges 10000 BO and starts its one-minute cooldown before impact")
 	await _frames(205)
 	_expect((not is_instance_valid(near) or near.hp == 0.0) and (not is_instance_valid(flyer) or flyer.hp == 0.0) and hidden.hp > 0.0 and game.core.hp == integrity
@@ -1026,14 +1024,14 @@ func _tuning_and_points() -> void:
 	rifle_target.set_physics_process(false)
 	await _aim(rifle_target.hit_point())
 	await _press(&"fire", 65)
-	_expect(game.combat_points == 33 and game.command_points == 9 and game.kills == 1, "a rifle kill pays one and a half times the base combat and command points")
+	_expect(game.combat_points == 42 and game.kills == 1, "a rifle kill pays one and a half times the base bounty")
 	right.rounds = 26
 	var at := right.wall.global_position + right.wall.outward * 16.0
 	var turret_target: AsterBug = game.assault.spawn_enemy(_sand_point(at.x, at.z))
 	turret_target.set_physics_process(false)
 	await _frames(240)
-	_expect(game.combat_points == 56 and game.command_points == 15 and game.kills == 2 and game.points == game.balance.respawn_points, "a turret kill pays the base bounty without affecting respawns")
-	_expect(game.hud._score.text == str(game.combat_points) and game.hud._command_score.text == str(game.command_points), "both currencies are shown on the HUD")
+	_expect(game.combat_points == 71 and game.kills == 2 and game.points == game.balance.respawn_points, "a turret kill pays the base bounty without affecting respawns")
+	_expect(game.hud._score.text == str(game.combat_points), "the HUD shows the full combat balance")
 	await _reach_tuning()
 	_expect(game.tuning_open and not paused and game.hud._tuning.visible, "E opens the combat terminal during live play")
 	var before: int = game.combat_points
@@ -1053,10 +1051,10 @@ func _tuning_and_points() -> void:
 	_expect(price == 100 and panel.card_for(tuning, rate).button.text == "Улучшить · 100 БО" and panel.card_for(tuning, rate)._time.text.ends_with("2 с"), "the terminal shows price, currency and duration")
 	_expect(not game.purchase_tuning(right, rate), "the terminal accepts only the shared turret tuning target")
 	panel.card_for(tuning, rate).button.pressed.emit()
-	_expect(tuning.upgrade_level(rate) == 0 and tuning.remaining(rate) == 2.0 and game.combat_points == 20000 - price
+	_expect(tuning.upgrade_level(rate) == 0 and tuning.remaining(rate) == 2.0 and game.combat_points == 20000 - price + 1
 		and _thresher_rank_visible(left, rate, 1, false) and "00:02" in panel.card_for(tuning, rate).button.text,
 		"a paid upgrade is pending and keeps the old stat and module")
-	_expect(not game.purchase_tuning(tuning, rate) and game.combat_points == 20000 - price, "repeat purchase cannot debit an active direction")
+	_expect(not game.purchase_tuning(tuning, rate) and game.combat_points == 20000 - price + 1, "repeat purchase cannot debit an active direction")
 	_expect(game.purchase_tuning(tuning, stability), "independent directions can be queued on the same terminal visit")
 	await _frames(6)
 	_expect(tuning.remaining(rate) < 1.95 and is_equal_approx(tuning.remaining(rate), tuning.remaining(stability)), "upgrades advance together with the menu open")
@@ -1070,7 +1068,7 @@ func _tuning_and_points() -> void:
 	for turret: AsterTurret in game.turrets.slice(0, 5):
 		all_installed = all_installed and _thresher_rank_visible(turret, rate, 1)
 	_expect(tuning.upgrade_level(rate) == 1 and tuning.upgrade_level(stability) == 1 and all_installed
-		and game.combat_points == 20000 - price - stability_price, "completion upgrades every matching turret without a second debit")
+		and game.combat_points == 20000 - price - stability_price + 2, "completion upgrades every matching turret without a second debit")
 	await _reach_tuning()
 	_expect(tuning.upgrade_price(rate) == 250, "the next upgrade uses the second price tier")
 	for path: int in [AsterTurretTuning.Path.RANGE, AsterTurretTuning.Path.CAPACITY, AsterTurretTuning.Path.STABILITY]:
@@ -1093,11 +1091,11 @@ func _tuning_and_points() -> void:
 	panel.select_base(AsterTuningPanel.BaseTab.DRONES)
 	var drone_tuning: AsterDroneTuning = game.drone_tuning
 	const DronePath = AsterDroneTuning.Path
-	_expect(not game.purchase_tuning(drone_tuning, DronePath.PAYLOAD), "combat funds cannot buy logistics upgrades")
-	game.command_points = 500
-	var combat_before: int = game.combat_points
+	game.combat_points = 99
+	_expect(not game.purchase_tuning(drone_tuning, DronePath.PAYLOAD) and game.combat_points == 99, "logistics needs the full price up front")
+	game.combat_points = 500
 	var base_rocket_load := drone_tuning.payload_for(AsterTurretTuning.Type.BULBA)
-	_expect(_buy_and_finish(drone_tuning, DronePath.PAYLOAD) and game.command_points == 400 and game.combat_points == combat_before, "the shared drone upgrade debits only command points")
+	_expect(_buy_and_finish(drone_tuning, DronePath.PAYLOAD) and game.combat_points == 400, "base upgrades have no combat rebate")
 	_expect(drone_tuning.payload_for(AsterTurretTuning.Type.BULBA) > base_rocket_load and drone_tuning.payload_for(AsterTurretTuning.Type.DREADNOUGHT) == 2,
 		"the same payload purchase increases delivery amounts across different calibers")
 	var drone_stops := {}
@@ -1118,9 +1116,11 @@ func _tuning_and_points() -> void:
 	var old_armor := drone_tuning.stat(DronePath.ARMOR)
 	_expect(_buy_and_finish(drone_tuning, DronePath.ARMOR) and drone_tuning.stat(DronePath.ARMOR) > old_armor,
 		"fleet armor upgrades separately from durability")
+	_expect(game.combat_points == 0, "five logistics upgrades use the remaining combat funds")
 	game.set_tuning(false)
 	await _reach_tuning()
 	panel.select_armory(AsterTurretTuning.Type.THRESHER)
+	game.set_test_funds()
 	for index in range(AsterTurretTuning.MAX_LEVEL):
 		_buy_and_finish(tuning, AsterTurretTuning.Path.RATE)
 	_expect(tuning.upgrade_level(AsterTurretTuning.Path.RATE) == AsterTurretTuning.MAX_LEVEL and tuning.upgrade_price(AsterTurretTuning.Path.RATE) == 0, "tuning levels stop at the cap")
@@ -1171,36 +1171,35 @@ func _tuning_and_points() -> void:
 func _economy() -> void:
 	_hold_fire()
 	var point := Vector3(0, 4, 50)
-	_expect(game.combat_points == 0 and game.command_points == 0, "each session starts with empty wallets")
+	_expect(game.combat_points == 0, "each session starts with an empty wallet")
 	for kind: AsterBug.Kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.SHOOTER, AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT, AsterBug.Kind.TRANSPORTER, AsterBug.Kind.TANK]:
 		var bug: AsterBug = game.assault.spawn_enemy(point, kind)
 		bug.damage(10000.0)
 		bug.died.emit(bug)
-	_expect(game.combat_points == 465 and game.command_points == 97 and game.kills == 7, "the seven enemy bounties use their own rewards and never pay twice")
+	_expect(game.combat_points == 562 and game.kills == 7, "the seven enemy bounties use their own rewards and never pay twice")
 	await _reach_base()
 	var panel: AsterTuningPanel = game.hud._tuning
 	panel.select_base(AsterTuningPanel.BaseTab.ECONOMY)
 	var economy: AsterEconomyTuning = game.economy_tuning
-	var combat := AsterTuning.Currency.COMBAT
-	var command := AsterTuning.Currency.COMMAND
-	game.command_points = economy.upgrade_price(command) - 1
+	const Pay = AsterEconomyTuning.Path
+	game.combat_points = economy.upgrade_price(Pay.BOUNTY) - 1
 	panel.refresh()
-	_expect(panel.card_for(economy, combat).button.disabled and panel.card_for(economy, command).button.text == "Улучшить · 65 КО", "economy upgrades take command points even with ample combat funds")
-	game.command_points = economy.upgrade_price(combat) + economy.upgrade_price(command)
-	_expect(game.purchase_tuning(economy, combat) and game.purchase_tuning(economy, command) and game.command_points == 0 and game.combat_points == 465, "economy can upgrade both currencies without any immediate payout")
-	_expect(economy.income_bonus(combat) == 0 and economy.income_bonus(command) == 0, "income bonuses activate only at completion")
+	_expect(panel.card_for(economy, Pay.BASE).button.disabled and panel.card_for(economy, Pay.BOUNTY).button.text == "Улучшить · 65 БО", "economy upgrades use combat points")
+	game.combat_points = economy.upgrade_price(Pay.BASE) + economy.upgrade_price(Pay.BOUNTY)
+	_expect(game.purchase_tuning(economy, Pay.BASE) and game.purchase_tuning(economy, Pay.BOUNTY) and game.combat_points == 0, "both income branches draw from the same wallet without an immediate payout")
+	_expect(economy.income_bonus(Pay.BASE) == 0 and economy.income_bonus(Pay.BOUNTY) == 0, "income bonuses activate only at completion")
 	game.set_tuning(false)
 	await _frames(123)
 	for index in range(20):
 		var bug: AsterBug = game.assault.spawn_enemy(point)
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.combat_points == 1137 and game.command_points == 350 and game.kills == 27, "income bonuses boost bounties while ten-kill bonuses stay fixed")
+	_expect(game.combat_points == 1023 and game.kills == 27, "income bonuses boost bounties while ten-kill bonuses stay fixed")
 	for rank in range(4):
-		economy.apply_upgrade(command)
-	var treasury: int = game.command_points
+		economy.apply_upgrade(Pay.BOUNTY)
+	var treasury: int = game.combat_points
 	var next: AsterBug = game.assault.spawn_enemy(point)
 	next.damage(next.hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.command_points == treasury + 12 and economy.income_bonus(command) == 100, "a ground beetle pays 12 command points at maximum command economy")
+	_expect(game.combat_points == treasury + 35 and economy.income_bonus(Pay.BOUNTY) == 100, "the maximum bounty doubles only the bonus portion")
 
 func _reach_base() -> void:
 	await _reach_station(AsterTuningPanel.Page.BASE)
@@ -1219,7 +1218,7 @@ func _engineer_construction() -> void:
 		and service.robots.size() == 1 and game.get_node("DRAGONFLY_03").turret.tuning.type == Types.DRAGONFLY,
 		"new session begins with six Threshers, one Dragonfly, two free rooftop sockets and one engineer")
 	_hold_fire()
-	game.command_points = 12000
+	game.combat_points = 12000
 	var panel := await _construction_terminal()
 	var construction: AsterEngineeringPanel = panel._engineering_panel
 	var air_sites := 0
@@ -1260,16 +1259,16 @@ func _engineer_construction() -> void:
 		"the terminal lists and offers a free construction site")
 	var frame_health: float = AsterTurret.base_health(game.balance, site.type) * game.balance.construction_initial_hp
 	_expect(game.purchase_site(site.slot) and site.building and is_equal_approx(site.hp, frame_health) and site.turret == null
-		and not game.purchase_site(site.slot) and game.command_points == 12000 - cost, "a paid frame has 10 percent health and charges exactly once")
+		and not game.purchase_site(site.slot) and game.combat_points == 12000 - cost, "a paid frame has 10 percent health and charges exactly once")
 	game.set_tuning(false)
 	await _frames(2)
 	game.bug_blast(site.attack_position(), 400.0, 0.35, false, 0.0)
-	_expect(not site.building and site.progress == 0.0 and game.command_points == 12000 - cost,
+	_expect(not site.building and site.progress == 0.0 and game.combat_points == 12000 - cost,
 		"enemy damage destroys the frame without refunding or placing a turret")
 	panel = await _construction_terminal()
 	panel._engineering_panel._site_buttons[site.slot].pressed.emit()
 	panel._engineering_panel._site_orders[Types.DRAGONFLY].pressed.emit()
-	_expect(site.building and game.command_points == 12000 - 2 * cost, "the lost slot can be ordered again")
+	_expect(site.building and game.combat_points == 12000 - 2 * cost, "the lost slot can be ordered again")
 	var tuning: AsterTurretTuning = game.turret_tunings[Types.DRAGONFLY]
 	tuning.apply_upgrade(AsterTurretTuning.Path.RATE)
 	game.set_tuning(false)
@@ -1338,9 +1337,9 @@ func _engineer_construction() -> void:
 	panel = await _construction_terminal()
 	construction = panel._engineering_panel
 	construction._site_buttons[thresher.slot].pressed.emit()
-	var before_thresher: int = game.command_points
+	var before_thresher: int = game.combat_points
 	construction._site_orders[Types.THRESHER].pressed.emit()
-	_expect(thresher.building and game.command_points == before_thresher - game.balance.construction_prices[Types.THRESHER]
+	_expect(thresher.building and game.combat_points == before_thresher - game.balance.construction_prices[Types.THRESHER]
 		and construction._selected[Types.THRESHER] != thresher and not thresher.can_order(),
 		"the Thresher order charges once, starts the chosen site, and moves selection away from that site")
 
@@ -1348,7 +1347,7 @@ func _stinger_platforms() -> void:
 	const Type = AsterTurretTuning.Type
 	const Path = AsterTurretTuning.Path
 	_hold_fire()
-	game.command_points = 2400
+	game.combat_points = 2400
 	var panel := await _construction_terminal()
 	var construction: AsterEngineeringPanel = panel._engineering_panel
 	var left: AsterTurretSite = game.get_node("STINGER_02")
@@ -1358,7 +1357,7 @@ func _stinger_platforms() -> void:
 	for site: AsterTurretSite in [left, right]:
 		construction._site_buttons[site.slot].pressed.emit()
 		construction._site_orders[Type.STINGER].pressed.emit()
-	_expect(left.building and right.building and game.command_points == 2400 - 2 * game.balance.construction_prices[Type.STINGER],
+	_expect(left.building and right.building and game.combat_points == 2400 - 2 * game.balance.construction_prices[Type.STINGER],
 		"both new Stinger slots can be selected and purchased separately")
 	game.set_tuning(false)
 	left.repair(game.balance.construction_work[Type.STINGER] - 12.0)
@@ -1444,26 +1443,26 @@ func _engineer_production() -> void:
 	var service: AsterEngineering = game.engineering
 	var first := service.robots[0]
 	var cost: int = game.balance.engineer_price
-	game.command_points = 25000
+	game.combat_points = 25000
 	_hold_fire()
 	await _reach_base()
 	var panel: AsterTuningPanel = game.hud._tuning
 	panel.select_base(AsterTuningPanel.BaseTab.DRONES)
 	panel.select_drone(AsterTuningPanel.DroneTab.TECHNICAL)
 	panel._fleet_buy.pressed.emit()
-	_expect(service.orders.size() == 1 and service.production_left == 15.0 and game.command_points == 25000 - cost,
+	_expect(service.orders.size() == 1 and service.production_left == 15.0 and game.combat_points == 25000 - cost,
 		"the terminal charges once and starts physical production")
 	for index in range(4):
 		_expect(game.purchase_engineer(), "engineering production accepts a paid slot")
 	_expect(not game.purchase_engineer() and service.population() == 6 and service.orders.size() == 5
-		and game.command_points == 25000 - 5 * cost, "the six-unit limit includes queued and active production")
+		and game.combat_points == 25000 - 5 * cost, "the six-unit limit includes queued and active production")
 	first.damage(40.0, INF)
 	var hp_before := first.hp
 	_expect(_buy_and_finish(service.robot_tuning, AsterEngineeringTuning.Robot.HP) and first.hp > hp_before and first.hp < first.max_hp,
 		"a robot health upgrade applies to the current crew without erasing its damage")
-	var before_auto: int = game.command_points
-	_expect(_buy_and_finish(game.fleet_tuning, 0) and game.command_points == before_auto - 2000,
-		"fleet replenishment unlocks for both parks for 2000 command points")
+	var before_auto: int = game.combat_points
+	_expect(_buy_and_finish(game.fleet_tuning, 0) and game.combat_points == before_auto - 2000,
+		"fleet replenishment unlocks for both parks for 2000 combat points")
 	var downed := game.turret_sites[2].wall as AsterStructure
 	downed.damage(downed.hp, INF)
 	var intact := game.walls[2] as AsterStructure
@@ -1479,9 +1478,9 @@ func _engineer_production() -> void:
 	var upgrade: AsterFortificationTuning = game.fortification_tuning
 	var hp_path := Fort.branch(Fort.Kind.WALL, Fort.Path.HP)
 	var price := upgrade.upgrade_price(hp_path)
-	var initial_funds: int = game.command_points
+	var initial_funds: int = game.combat_points
 	var bought := _buy_and_finish(upgrade, hp_path)
-	_expect(bought and game.command_points == initial_funds - price and downed.hp == 0.0 and downed.max_hp > old_max
+	_expect(bought and game.combat_points == initial_funds - price and downed.hp == 0.0 and downed.max_hp > old_max
 		and game.gate.max_hp == game.balance.wall_hp and game.core.max_hp == game.balance.core_hp and fortified_turret.max_hp == old_turret_max,
 		"the wall HP purchase preserves destruction and leaves other groups unchanged")
 	var armor := true
@@ -1502,12 +1501,12 @@ func _engineer_production() -> void:
 	fortified_turret.damage(30.0)
 	_expect(is_equal_approx(turret_hp - fortified_turret.hp, AsterDamage.after_armor(30.0, upgrade.turret_armor(), 0.0)),
 		"turret fortification armor mitigates damage on a turret")
-	var balance_before: int = game.command_points
+	var balance_before: int = game.combat_points
 	game.set_tuning(false)
 	first.damage(first.hp, INF)
 	await _frames(35)
 	_expect(service.robots.is_empty() and service.orders.size() == 6
-		and game.ammo_fleet.orders.size() == 2 and game.command_points == balance_before - cost - 2 * game.balance.drone_price,
+		and game.ammo_fleet.orders.size() == 2 and game.combat_points == balance_before - cost - 2 * game.balance.drone_price,
 		"shared automation orders ordinary paid replacements for both fleets")
 	await _frames(870)
 	_expect(service.robots.size() == 1 and service.orders.size() == 5 and not is_instance_valid(first),
@@ -1588,8 +1587,8 @@ func _engineer_support() -> void:
 	for index in range(3):
 		section.damage(180.0, INF)
 		service.work(section, 180.0, true)
-	var maximum_reward := floori(section.max_hp / game.balance.repair_hp_per_command_point)
-	_expect(game.command_points == maximum_reward, "effective manual repair pays once up to the target's health budget")
+	var maximum_reward := floori(section.max_hp / game.balance.repair_hp_per_point)
+	_expect(game.combat_points == maximum_reward, "effective manual repair pays once up to the target's health budget")
 
 func _warehouse_orders() -> void:
 	const Rifle = AsterSupply.Ammo.RIFLE
@@ -1607,7 +1606,7 @@ func _warehouse_orders() -> void:
 	await _warp(near)
 	_expect(player.reserve == game.balance.rifle_reserve and warehouse.stock(Rifle) == 9876 and warehouse.stock(Rocket) == 990,
 		"rifle refills debit only rifle stock")
-	game.command_points = 40
+	game.combat_points = 40
 	_expect(not game.purchase_ammo(Rifle, 80), "manual orders must start at the supply terminal")
 	await _reach_station(AsterTuningPanel.Page.COMMANDER)
 	var commander: AsterCommandPanel = game.hud._command_panel
@@ -1619,9 +1618,9 @@ func _warehouse_orders() -> void:
 	purchase._quantity.value = 80
 	_expect(purchase.visible and not purchase._buy.disabled and warehouse.price(Rifle, 80) == 4, "a custom amount previews its rounded cost")
 	purchase._buy.pressed.emit()
-	_expect(game.command_points == 36 and warehouse.stock(Rifle) == 9876 and warehouse.reserved(Rifle) == 80 and warehouse.free_space(Rifle) == 44,
-		"ordering debits command points and reserves space without producing ammunition early")
-	_expect(not game.purchase_ammo(Rifle, 45) and not game.purchase_ammo(-1, 1) and game.command_points == 36,
+	_expect(game.combat_points == 36 and warehouse.stock(Rifle) == 9876 and warehouse.reserved(Rifle) == 80 and warehouse.free_space(Rifle) == 44,
+		"ordering debits combat points and reserves space without producing ammunition early")
+	_expect(not game.purchase_ammo(Rifle, 45) and not game.purchase_ammo(-1, 1) and game.combat_points == 36,
 		"invalid orders and orders exceeding reserved space never charge")
 	_expect(game.purchase_ammo(Rifle, 44) and warehouse.reserved(Rifle) == 124 and warehouse.free_space(Rifle) == 0,
 		"two orders share the same capacity and can land together")
@@ -1649,23 +1648,23 @@ func _warehouse_orders() -> void:
 
 	await _reach_base()
 	game.hud._tuning.select_base(AsterTuningPanel.BaseTab.STOCK)
-	game.command_points = 4100
+	game.combat_points = 4100
 	_expect(_buy_and_finish(warehouse, AsterSupply.Path.CAPACITY) and warehouse.capacity(Rifle) == 11000
 		and warehouse.stock(Rifle) == 10000, "a warehouse extension adds capacity without supplying free rounds")
-	_expect(_buy_and_finish(warehouse, AsterSupply.Path.AUTOMATION) and game.command_points == 2000, "auto ordering unlocks for 2000 command points")
+	_expect(_buy_and_finish(warehouse, AsterSupply.Path.AUTOMATION) and game.combat_points == 2000, "auto ordering unlocks for 2000 combat points")
 	warehouse.take(Rocket, 900)
 	var refill := warehouse.free_space(Rocket)
 	var cost := warehouse.price(Rocket, refill)
 	game.set_tuning(false)
 	await _frames(45)
-	_expect(warehouse.reserved(Rocket) == refill and warehouse.reserved(Rifle) == 0 and game.command_points == 2000 - cost,
+	_expect(warehouse.reserved(Rocket) == refill and warehouse.reserved(Rifle) == 0 and game.combat_points == 2000 - cost,
 		"the warehouse orders the lowest fill ratio by itself and charges the normal price")
 	_expect(game.hud._event_lines[0].visible and "Автозакупка" in game.hud._event_lines[0].text
-		and "−%d КО" % cost in game.hud._event_lines[0].text, "the HUD reports a successful automatic order and the command points spent")
+		and "−%d БО" % cost in game.hud._event_lines[0].text, "the HUD reports a successful automatic order and the combat points spent")
 	await _frames(65)
-	_expect(warehouse.reserved(Rocket) == refill and game.command_points == 2000 - cost,
+	_expect(warehouse.reserved(Rocket) == refill and game.combat_points == 2000 - cost,
 		"automatic orders wait for the pending flight instead of reserving more stock")
-	_expect(warehouse.automatic_order(0) == Vector2i(-1, 0), "automatic supply does not place orders without command points")
+	_expect(warehouse.automatic_order(0) == Vector2i(-1, 0), "automatic supply does not place orders without combat points")
 
 func _competing_drones() -> void:
 	var warehouse: AsterSupply = game.warehouse
@@ -1707,12 +1706,12 @@ func _competing_drones() -> void:
 	_expect(second.rounds > 0, "the surviving drone changes target and services the other turret")
 	await _reach_base()
 	game.hud._tuning.select_base(AsterTuningPanel.BaseTab.DRONES)
-	game.command_points = 2000
-	var funds: int = game.command_points
+	game.combat_points = 2000
+	var funds: int = game.combat_points
 	for index in range(9):
 		game.hud._tuning._fleet_buy.pressed.emit()
 	_expect(fleet.drones.size() == 1 and fleet.population() == 10 and fleet.orders.size() == 9
-		and game.command_points == funds - 9 * game.balance.drone_price and not game.purchase_drone(),
+		and game.combat_points == funds - 9 * game.balance.drone_price and not game.purchase_drone(),
 		"reload orders reserve up to ten slots without granting instant drones")
 	await _frames(905)
 	_expect(fleet.drones.size() == 2 and fleet.orders.size() == 8, "a reload drone joins the active fleet only after finishing production")
@@ -1941,63 +1940,36 @@ func _oversized_drone_delivery() -> void:
 	await _frames(15)
 	_expect(drone.flight == AsterAmmoDrone.Flight.PARKED, "the drone parks once the ammunition crate is full")
 
-func _rank_visible(path: int, rank: int) -> bool:
-	for layer: AsterCarbineModel.Layer in player._carbine._branches[path]:
-		if layer.first == rank and layer.mesh.visible:
-			return true
-	return false
-
 func _rifle_tuning_tab() -> void:
 	const Path = AsterRifleTuning.Path
 	_hold_fire()
 	var tuning := player.rifle_tuning
 	await _reach_tuning()
 	var panel: AsterTuningPanel = game.hud._tuning
-	panel.select_armory(5)
-	_expect(game.tuning_open and panel.armory_tab == 5 and not paused and panel.card_for(tuning, Path.RESERVE).visible
-		and panel.card_for(tuning, Path.RANGE).visible and is_equal_approx(tuning.stat(Path.RANGE), 90.0),
-		"the rifle tab shows six upgrades including reserve capacity and range")
-	_expect(not game.purchase_tuning(tuning, Path.ACCURACY), "rifle tuning respects available funds")
-	_expect(tuning.upgrade_price(Path.ACCURACY) == 90 and panel.card_for(tuning, Path.ACCURACY)._time.text.ends_with("2 с"),
-		"rifle upgrades use the same duration and price tiers")
+	panel.select_armory(panel.AMMO_TAB)
+	_expect(game.tuning_open and panel._ammo_panel.buttons.size() == 5 and not paused and is_equal_approx(tuning.stat(Path.RANGE), 120.0),
+		"one ammunition page with five primary weapons")
+	for path in Path.size():
+		_expect(panel.card_for(tuning, path) == null and not game.purchase_tuning(tuning, path)
+			and tuning.stat(path, 5) == tuning.stat(path, 0), "fixed rifle stats cannot be bought")
 	game.combat_points = 40000
-	_expect(not game.purchase_tuning(game.turret_tuning, AsterTurretTuning.Path.RATE), "the rifle tab cannot purchase turret ranks")
+	_expect(not game.purchase_tuning(game.turret_tuning, AsterTurretTuning.Path.RATE), "ammunition page rejects turret ranks")
 	player.magazine -= 1
-	player.reload_rifle()
-	var starting_duration := player.reload_left
-	for path in range(Path.size()):
-		if path in [Path.RATE, Path.DAMAGE]:
-			_expect(panel.card_for(tuning, path) == null and not game.purchase_tuning(tuning, path)
-				and tuning.stat(path, 5) == tuning.stat(path, 0), "fixed rifle stats cannot be bought")
-			continue
-		var base := tuning.stat(path)
-		var prior: int = game.combat_points
-		var price := tuning.upgrade_price(path)
-		panel.card_for(tuning, path).button.pressed.emit()
-		tuning.advance_upgrades(tuning.upgrade_time(path))
-		var model_installed: bool = _rank_visible(path, 1) and not _rank_visible(path, 2)
-		_expect(tuning.upgrade_level(path) == 1 and tuning.stat(path) > base and game.combat_points == prior - price and model_installed,
-			"rifle buy applies rank one to path %d" % path)
-		for index in range(4):
-			_buy_and_finish(tuning, path)
-		_expect(tuning.upgrade_level(path) == 5 and _rank_visible(path, 5)
-			and not game.purchase_tuning(tuning, path), "rifle path %d reaches the fifth rank and caps spending" % path)
-	_expect(is_equal_approx(tuning.stat(Path.RANGE), 150.0), "fully tuned rifle reaches 150 metres")
-	_expect(player.reserve == game.balance.rifle_reserve and player.reserve_capacity() == 1000, "a larger reserve does not hand out ammunition")
-	game.set_tuning(false)
-	_expect(player.magazine_capacity() == 200 and player.magazine == 99 and player.reload_left == starting_duration and tuning.magazine_draw_extension() > 0.0
-		and _rank_visible(Path.MAGAZINE, 5) and player._rifle_magazine.scale == Vector3.ONE,
-		"an upgraded magazine can hold 200 without creating ammunition or changing an active reload")
-	player._advance_reload(starting_duration)
-	_expect(player.magazine == game.balance.rifle_magazine and player.reserve == game.balance.rifle_reserve - 1,
-		"the active reload completes with its original capacity")
+	var before := player.magazine
 	var reserve_before := player.reserve
 	player.reload_rifle()
-	_expect(is_equal_approx(player.reload_left, game.balance.rifle_reload), "the next reload keeps its original duration")
+	var starting_duration := player.reload_left
+	panel.refresh()
+	panel._ammo_panel.buttons[0].pressed.emit()
+	_expect(game.combat_points == 38000 and tuning.stat(Path.DAMAGE) == 28 and not game.purchase_personal_ammo(0),
+		"one permanent ammunition purchase per match")
+	game.set_tuning(false)
+	_expect(player.magazine_capacity() == 150 and player.magazine == before and player.reload_left == starting_duration
+		and player.reserve_capacity() == 750 and player.reserve == reserve_before and tuning.magazine_draw_extension() > 0.0,
+		"fixed magazine and reserve preserve ammunition and active reload")
 	await _frames(79)
-	_expect(player.magazine == 200 and player.reserve == reserve_before - 100 and is_zero_approx(player.reload_left)
-		and player._rifle_magazine.position.is_equal_approx(AsterPlayer.MAGAZINE_SEAT),
-		"an upgraded reload draws the extra rounds from reserve and seats the taller magazine")
+	_expect(player.magazine == 150 and player.reserve == reserve_before - (150 - before) and is_zero_approx(player.reload_left)
+		and player._rifle_magazine.position.is_equal_approx(AsterPlayer.MAGAZINE_SEAT), "reload only draws missing rounds")
 	var start_reserve := player.reserve
 	var start_magazine := player.magazine
 	var at := Vector3(0, 0.07, 3.4)
@@ -2014,7 +1986,7 @@ func _rifle_tuning_tab() -> void:
 	await _aim(Vector3(0, 1.4, 39.0))
 	player.fire_rifle()
 	var projectile: AsterBallistics.Round = game.ballistics._rounds.back()
-	_expect(is_equal_approx(projectile.penetration, 2.0 * game.balance.rifle_penetration),
+	_expect(is_equal_approx(projectile.penetration, 5.0 + game.balance.rifle_penetration),
 		"the rifle projectile carries the weapon's upgraded penetration")
 
 func _operator_tuning() -> void:
@@ -2091,7 +2063,7 @@ func _repair_tuning() -> void:
 	_expect(panel.card_for(tuning, Path.AREA).button.text == "Приобрести · 10 000 БО" and panel.card_for(tuning, Path.AREA)._time.text.ends_with("15 с"),
 		"the repair tab exposes the area technology before other repairs are upgraded")
 	panel.card_for(tuning, Path.AREA).button.pressed.emit()
-	_expect(game.combat_points == 10000 and tuning.stat(Path.AREA) == 0.0 and not game.purchase_tuning(tuning, Path.AREA),
+	_expect(game.combat_points == 10001 and tuning.stat(Path.AREA) == 0.0 and not game.purchase_tuning(tuning, Path.AREA),
 		"area repair charges once and has no combat effect while pending")
 	for level in range(AsterTuning.MAX_LEVEL):
 		tuning.apply_upgrade(Path.RANGE)
@@ -2226,24 +2198,23 @@ func _autonomous_artillery() -> void:
 		"both T-5 positions start empty and the battery has no activation purchase")
 	if sites.size() != 2:
 		return
-	game.command_points = 1499
+	game.combat_points = 1499
 	await _construction_terminal()
-	_expect(not game.purchase_site(sites[0].slot) and game.command_points == 1499 and sites[0].can_order(),
-		"a T-5 site needs its full 1,500 command points before work begins")
-	game.command_points = 3000
-	game.combat_points = 0
+	_expect(not game.purchase_site(sites[0].slot) and game.combat_points == 1499 and sites[0].can_order(),
+		"a T-5 site needs its full 1,500 combat points before work begins")
+	game.combat_points = 3000
 	for site in sites:
-		var remaining: int = game.command_points
+		var remaining: int = game.combat_points
 		_expect(game.purchase_site(site.slot) and site.building and site.dreadnought == null
-			and game.command_points == remaining - 1500 and not game.purchase_site(site.slot),
-			String(site.name) + " paid frame charges 1,500 command points once")
+			and game.combat_points == remaining - 1500 and not game.purchase_site(site.slot),
+			String(site.name) + " paid frame charges 1,500 combat points once")
 		_expect(site.repair(450.0) and is_equal_approx(site.progress, .5) and site.dreadnought == null,
 			String(site.name) + " requires the full 900 construction work")
 		_expect(site.repair(450.0) and is_instance_valid(site.dreadnought) and not site.can_order(),
 			String(site.name) + " mounts a T-5 when construction completes")
 	game.set_tuning(false)
 	_expect(game.dreadnoughts.size() == 2 and warehouse.stock(Shell) == warehouse.capacity(Shell) - 12
-		and game.command_points == 0 and game.combat_points == 0, "two installed T-5s receive six shells each from stock")
+		and game.combat_points == 0, "two installed T-5s receive six shells each from stock")
 	if game.dreadnoughts.size() != 2:
 		return
 	var first: AsterDreadnought = game.dreadnoughts[0]
@@ -2261,7 +2232,7 @@ func _autonomous_artillery() -> void:
 	_expect(battery.can_engage() and first.aim_point.is_finite() and second.aim_point.is_finite()
 		and minf(first.aim_point.x, second.aim_point.x) < -6.0 and maxf(first.aim_point.x, second.aim_point.x) > 6.0,
 		"loaded guns split dense groups even when the warehouse is empty")
-	_expect(first.rounds == 6 and second.rounds == 6 and game.combat_points == 0 and game.command_points == 0,
+	_expect(first.rounds == 6 and second.rounds == 6 and game.combat_points == 0,
 		"tracking spends neither shells nor currency")
 	var panel: AsterCommandPanel = game.hud._command_panel
 	panel._refresh_turrets()
@@ -2327,10 +2298,10 @@ func _artillery_target(director: AsterAssault, kind: AsterBug.Kind, x: float, z:
 
 func _emergency_recovery() -> void:
 	_hold_fire()
-	game.command_points = 10000
+	game.combat_points = 10000
 	await _reach_station(AsterTuningPanel.Page.MAP)
 	var panel: AsterCommandPanel = game.hud._command_panel
-	_expect(panel._recovery.action.disabled and not game.purchase_recovery() and game.command_points == 10000,
+	_expect(panel._recovery.action.disabled and not game.purchase_recovery() and game.combat_points == 10000,
 		"the recovery action is disabled with nothing to repair")
 	var core: AsterStructure = game.core
 	var wall: AsterStructure = game.walls[2]
@@ -2349,14 +2320,14 @@ func _emergency_recovery() -> void:
 	var shells: int = game.warehouse.stock(AsterSupply.Ammo.DREADNOUGHT)
 	panel._refresh_support()
 	_expect(not panel._recovery.action.disabled, "the commander map shows emergency repair when affordable")
-	_expect("5 000 КО" in panel._recovery.details.text, "emergency repair costs 5000 command points")
+	_expect("5 000 БО" in panel._recovery.details.text, "emergency repair costs 5000 combat points")
 	panel._recovery.action.pressed.emit()
-	_expect(game.recovery_left == 120.0 and game.command_points == 5000 and is_equal_approx(core.hp, core_hp + core.max_hp * 0.5)
+	_expect(game.recovery_left == 120.0 and game.combat_points == 5000 and is_equal_approx(core.hp, core_hp + core.max_hp * 0.5)
 		and wall.hp == wall.max_hp and is_equal_approx(live.hp, turret_hp + live.max_hp * 0.5),
 		"one payment adds half of max health to each live target and clamps to max")
 	_expect(live.rounds == 71 and wreck.hp == 0.0 and broken.hp == 20.0 and game.warehouse.stock(AsterSupply.Ammo.DREADNOUGHT) == shells,
 		"emergency repair does not resurrect wrecks, finish prior restoration or generate ammunition")
-	_expect(panel._recovery.action.disabled and not game.purchase_recovery() and game.command_points == 5000,
+	_expect(panel._recovery.action.disabled and not game.purchase_recovery() and game.combat_points == 5000,
 		"recovery cannot be charged twice during the cooldown")
 	game.set_tuning(false)
 	await _frames(62)
@@ -2970,10 +2941,10 @@ func _cap_and_replacements() -> void:
 	var point := Vector3(0, 0, 65)
 	_expect(director.spawn_enemy(point) == null and director.spawn_enemy(point, AsterBug.Kind.FLYER) == null,
 		"direct spawning enforces both caps")
-	var command := 0.
+	var bounty := 0.
 	for index in range(7):
 		var bug: AsterBug = director.enemies[0]
-		command += game.balance.kill_reward(bug.kind).y * 1.5
+		bounty += game.balance.kill_reward(bug.kind).y * 1.5
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
 	for index in range(650):
 		if director.enemies.size() == cap:
@@ -2981,21 +2952,21 @@ func _cap_and_replacements() -> void:
 		await physics_frame
 	_expect(director.enemies.size() == cap and director.flyer_count == flyer_cap and game.kills == 7,
 		"continuous replacements refill freed ground and air slots")
-	_expect(game.combat_points == 157, "seven kills award only the base reward")
+	_expect(game.combat_points == floori(157.5 + bounty), "seven kills award only the base reward")
 	for index in range(2):
 		var bug: AsterBug = director.enemies[0]
-		command += game.balance.kill_reward(bug.kind).y * 1.5
+		bounty += game.balance.kill_reward(bug.kind).y * 1.5
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.kills == 9 and game.combat_points == 202, "ninth kill has no milestone bonus")
-	# Flyers and ground bugs pay different command bounties in a mixed wave.
-	command += game.balance.kill_reward(director.enemies[0].kind).y * 1.5
+	_expect(game.kills == 9 and game.combat_points == floori(202.5 + bounty), "ninth kill has no milestone bonus")
+	# Flyers and ground bugs pay different bounties in a mixed wave.
+	bounty += game.balance.kill_reward(director.enemies[0].kind).y * 1.5
 	director.enemies[0].damage(director.enemies[0].hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.kills == 10 and game.combat_points == 325 and game.command_points == floori(command) + 100, "tenth kill adds 100 of each currency to its base reward")
+	_expect(game.kills == 10 and game.combat_points == 425 + floori(bounty), "tenth kill adds 200 combat points to its base reward")
 	for index in range(10):
 		var bug: AsterBug = director.enemies[0]
-		command += game.balance.kill_reward(bug.kind).y * 1.5
+		bounty += game.balance.kill_reward(bug.kind).y * 1.5
 		bug.damage(bug.hp, Vector3.INF, Vector3.UP, INF)
-	_expect(game.kills == 20 and game.combat_points == 650 and game.command_points == floori(command) + 200, "another ten kills award the same bonus in both currencies")
+	_expect(game.kills == 20 and game.combat_points == 850 + floori(bounty), "another ten kills award the same bonus")
 
 	for index in range(650):
 		if director.enemies.size() == cap:
@@ -3266,18 +3237,17 @@ func _respawn() -> void:
 	_expect(game.lost and not player.alive and game.points == game.balance.respawn_points and "Ворота бункера" in game.loss_reason,
 		"destruction of the bunker gate ends the match during respawn")
 	game.combat_points = 345
-	game.command_points = 12
 	game.turret_tuning.apply_upgrade(AsterTurretTuning.Path.STABILITY)
-	game.economy_tuning.queue_upgrade(AsterTuning.Currency.COMBAT)
+	game.economy_tuning.queue_upgrade(AsterEconomyTuning.Path.BASE)
 	game.restart()
 	await process_frame
 	await process_frame
 	game = current_scene
 	_expect(is_instance_valid(game) and game.assault.elapsed < 1.0 and game.kills == 0 and game.player.alive
 		and game.points == game.balance.respawn_points and game.core.hp == game.core.max_hp
-		and game.combat_points == 0 and game.command_points == 0
+		and game.combat_points == 0
 		and game.turret_tuning.upgrade_level(AsterTurretTuning.Path.STABILITY) == 0
-		and game.economy_tuning.remaining(AsterTuning.Currency.COMBAT) == 0.0, "restart resets wallets, installed ranks and pending upgrades")
+		and game.economy_tuning.remaining(AsterEconomyTuning.Path.BASE) == 0.0, "restart resets the wallet, installed ranks and pending upgrades")
 
 
 func _main_menu_flow() -> void:

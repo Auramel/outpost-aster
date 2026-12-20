@@ -14,8 +14,7 @@ const METAL := [
 	"WestMarch", "EastMarch", "RedCanyonMarchTreads", "RedCanyonMarchTreads2",
 	"CommandLanding", "CourtEastTransfer", "DeckSockets",
 	"Clinic_Interior", "Clinic_Shell", "OpsRoom_Communications", "OpsRoom_CommunicationsSeats",
-	"OpsRoom_DataBays", "OpsRoom_Plotter", "OpsRoom_PowerBays", "OpsRoom_Telemetry",
-	"OpsRoom_TelemetrySeats",
+	"OpsRoom_DataBays", "OpsRoom_Plotter", "OpsRoom_PowerBays",
 ]
 const RAILS := [
 	"SolidGuardrails", "ClinicRoofScreen", "CommandRoofScreen", "FlightDeckRim",

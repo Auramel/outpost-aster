@@ -30,7 +30,6 @@ func _run() -> void:
 	hud = game.hud
 	game.daylight.set_clock(75., true)
 	game.combat_points = 12780
-	game.command_points = 2465
 	player.global_position = Vector3(31.3, 16.207, 5.96)
 	player.rotation.y = PI
 	player.eye.rotation.x = -.105
@@ -50,7 +49,7 @@ func _run() -> void:
 
 func _exercise() -> void:
 	_check(hud._weapon.text == "А-02 КРЕЧЕТ" and hud._pouches.text == "Ф-3 ×1   ·   ИГ-8 ×1", "names and counts without binding hints")
-	_check(hud._score.text == AsterUI.count(12780) and hud._command_score.text == AsterUI.count(2465), "both currencies")
+	_check(hud._score.text == AsterUI.count(12780), "single BO balance")
 	var wide := root.content_scale_size.y == 1440
 	_check(hud._score.get_theme_font_size(&"font_size") == (37 if wide else 28) and hud._rifle.get_theme_font_size(&"font_size") == (48 if wide else 36), "numerals follow viewport height")
 	_check(hud._health.get_theme_font_size(&"font_size") >= 20 and hud._visor.is_visible_in_tree(), "health inside visor")

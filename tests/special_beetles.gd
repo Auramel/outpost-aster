@@ -190,8 +190,8 @@ func _wingless_on_slopes() -> void:
 		_expect(flyer.hp == 0.0 and flyer._organs[0].hp == 0.0 and not flyer._organs[0].visuals[0].visible,
 			"one lethal shot also detaches the struck wing")
 		bodies.append(flyer)
-	var paid := Vector2i(game.combat_points, game.command_points)
-	_expect(game.kills == bodies.size() and paid == game.balance.flyer_reward * bodies.size()
+	var paid: int = game.combat_points
+	_expect(game.kills == bodies.size() and paid == 30 * bodies.size()
 		and game.assault.flyer_count == 0, "simultaneous wing and body loss pays only once")
 	await _frames(60)
 	var landed: Array[Vector3] = []

@@ -2,35 +2,29 @@ extends RefCounted
 
 const Weapon = preload("res://scripts/weapon_tuning.gd")
 const Products := Weapon.Products
+const Ammo := preload("res://scripts/personal_ammo.gd")
 const Kind = Weapon.Kind
 const Path = AsterRifleTuning.Path
 const Repair = AsterRepairTuning.Path
 
 const TACTICS := {
-	Kind.RIFLE: "Бейте короткими очередями по крыльям и суставам. Раскалённый срез виден после длинной очереди. На дистанции берите выше цели.",
-	Kind.SNIPER: "Холодную вспышку видно при стрельбе от бедра. Через оптику удобно целиться в открытые органы и крылья.",
-	Kind.LAUNCHER: "Учитывайте снижение гранаты на дальних выстрелах. По нагретым срезам видно, какие трубы недавно стреляли. При перезарядке меняется вся кассета.",
-	Kind.LMG: "Сошки убирают отдачу. Разброс и снижение пуль сохраняются. Ствол раскаляется в длинной очереди. Следите за остатком в коробе и перезаряжайтесь между волнами.",
-	Kind.SHOTGUN: "Сблизьтесь с целью, чтобы в неё попало больше дробин. У каждой свой след. Гильза вылетает при движении цевья.",
+	Kind.RIFLE: "Бейте короткими очередями по крыльям и суставам. Для стрельбы без отдачи удерживайте ПКМ у края парапета. На дистанции берите выше цели.",
+	Kind.SNIPER: "Через оптику удобно целиться в открытые органы и крылья. Удерживайте ПКМ у края парапета, чтобы поставить винтовку на сошки.",
+	Kind.LAUNCHER: "После выстрела прицел поднимается. На дистанции учитывайте снижение гранаты. При перезарядке меняется вся кассета.",
+	Kind.LMG: "Удерживайте ПКМ у края парапета. Сошки убирают отдачу. Разброс и снижение пуль сохраняются. Отпустите ПКМ, чтобы сложить опоры.",
+	Kind.SHOTGUN: "Сблизьтесь с целью, чтобы в неё попало больше дробин. Ствол подбрасывает один раз за выстрел. Гильза вылетает при движении цевья.",
 	Kind.KNIFE: "Режьте с размаха или колите остриём. На броне искры ярче. После удара отступайте из зоны атаки.",
 	Kind.FRAG: "Бросайте в группу у ворот. Осколки расходятся веером тёплых искр. Повторное нажатие клавиши гранат меняет тип.",
 	Kind.PULSE: "Бросайте %s ближе к бронированной цели. Радиус меньше, чем у %s. Зона поражения шире голубого кольца.",
 }
-const FIELDS := [
-	[], [], ["Снижение разброса, %", 100.0],
-	["Снижение отдачи, %", 100.0], ["Бронепробитие, ед.", 1.0], ["Магазин, шт.", 1.0],
-	["Резерв, шт.", 1.0], ["Дальность, м", 1.0], ["Радиус взрыва, м", 1.0],
-]
-
 static func entries(balance: AsterBalance, game: Node) -> Array:
 	var result := []
 	for kind: int in Kind.values():
 		var key: StringName = Weapon.IDS[kind]
 		var tuning: AsterTuning = game.player.weapons.tunings[kind] if game else make_tuning(key, balance)
-		var fields := FIELDS.slice(0, tuning.path_count())
 		result.append({
 			"key": key, "kind": kind, "title": Weapon.NAMES[kind], "role": Weapon.TITLES[kind],
-			"summary": TACTICS[kind] % [Products.code(&"pulse"), Products.code(&"frag")] if kind == Kind.PULSE else TACTICS[kind], "tuning": tuning, "fields": fields, "tab": -1 if Weapon.FIXED_STATS.has(kind) else 5,
+			"summary": TACTICS[kind] % [Products.code(&"pulse"), Products.code(&"frag")] if kind == Kind.PULSE else TACTICS[kind], "tuning": tuning, "fields": [], "tab": -1,
 			"details": _details(kind, balance),
 		})
 	result.append({
@@ -39,8 +33,8 @@ static func entries(balance: AsterBalance, game: Node) -> Array:
 		"tuning": game.player.repair_tuning if game else make_tuning(&"repair", balance), "tab": 6,
 		"fields": [["Ремонт, HP/с", 1.0], ["Дальность, м", 1.0], ["Площадной ремонт, м", 1.0]],
 		"details": [
-			["Сборка", "До %s КО за площадку" % AsterUI.count(balance.manual_construction_command_points)],
-			["Ремонт", "1 КО за %s зачтённых HP" % AsterUI.amount(balance.repair_hp_per_command_point)],
+			["Сборка", "До %s БО за площадку" % AsterUI.count(balance.manual_construction_points)],
+			["Ремонт", "1 БО за %s зачтённых HP" % AsterUI.amount(balance.repair_hp_per_point)],
 			["Площадной ремонт", "До %d соседних целей по %s%% мощности" % [balance.area_repair_secondary_limit, AsterUI.amount(balance.area_repair_fraction * 100.0)]],
 		],
 	})
@@ -102,9 +96,11 @@ static func stats(entry: Dictionary, tuning: AsterTuning, balance: AsterBalance)
 	rows.append(["Скорость снаряда", "%s м/с" % AsterUI.amount(speed)])
 	rows.append(["Магазин / резерв", "%s / %s" % [AsterUI.amount(tuning.stat(Path.MAGAZINE)), AsterUI.amount(tuning.stat(Path.RESERVE))]])
 	rows.append(["Перезарядка", "%s с" % AsterUI.amount(balance.rifle_reload if kind == Kind.RIFLE else Weapon.RELOAD[kind])])
-	if tuning.level_cap(Path.ACCURACY) > 0:
-		rows.append(["Снижение разброса", "%s %%" % AsterUI.amount(tuning.stat(Path.ACCURACY) * 100.0)])
-		rows.append(["Снижение отдачи", "%s %%" % AsterUI.amount(tuning.stat(Path.RECOIL) * 100.0)])
+	var ammo := str(Ammo.NAMES[kind])
+	rows.append(["Боеприпасы", ammo if tuning.enhanced else "Штатные"])
+	if tuning.stat(Path.ACCURACY) > 0.0 or tuning.stat(Path.RECOIL) > 0.0:
+		rows.append(["Разброс / отдача", "−%s %% / −%s %%" % [
+			AsterUI.amount(tuning.stat(Path.ACCURACY) * 100.0), AsterUI.amount(tuning.stat(Path.RECOIL) * 100.0)]])
 	return rows
 
 static func _details(kind: int, balance: AsterBalance) -> Array:
@@ -127,8 +123,10 @@ static func _details(kind: int, balance: AsterBalance) -> Array:
 	if kind == Kind.SNIPER:
 		rows.append(["Поле зрения в оптике", "%s°" % AsterUI.amount(Weapon.SCOPE_FOV)])
 	if kind == Kind.RIFLE:
-		rows.append(["Коллиматор", "С %d-го ранга точности" % AsterCarbineModel.WINDOW_RANK])
+		rows.append(["Коллиматор", "Штатный"])
 	if kind <= Kind.SHOTGUN:
+		rows.append(["Улучшение на матч", "%s · %s БО" % [Ammo.NAMES[kind], AsterUI.count(Ammo.PRICE)]])
+		rows.append(["Эффект", Ammo.effect(kind)])
 		var caliber := Weapon.caliber(kind)
 		rows.append(["Ёмкость склада", "%s шт. без улучшений" % AsterUI.count(balance.supply_capacity[caliber])])
 		rows.append(["Расчёт урона/с", "Все попадания подряд без перезарядки"])

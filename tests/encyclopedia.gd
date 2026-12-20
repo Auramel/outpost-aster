@@ -181,7 +181,7 @@ func _transitions() -> void:
 		await _settle()
 		_check(book._entry.key == step[2], "expected model " + step[2])
 		_check_heading()
-		_check(book._purchase == (step[2] in ["operator", "repair", "rifle"]), "purchase rights " + step[2])
+		_check(book._purchase == (step[2] in ["operator", "repair"]), "purchase rights " + step[2])
 		var first: Array = book._catalog.stats(book._entry, book._tuning)[0]
 		var labels := book._stats_body.find_children("*", "Label", true, false).map(func(l: Label): return l.text)
 		_check(first[0] in labels and first[1] in labels, "current specs " + step[2])
@@ -218,8 +218,21 @@ func _browse() -> void:
 				table_origin = book._info.global_position
 			_check(book._viewer.get_global_rect() == product_view and book._info.global_position == table_origin,
 				"fixed model and table position " + entry.title)
+			if entry.key == &"scout":
+				_check("Радиус 96 м · 6 м/с" in str(entry.details), "scout patrol")
+			if entry.key == &"hmg":
+				_check("250 м" in str(entry.stats) and ("250 / " + AsterUI.count(1000)) in str(entry.details), "loaded belt, reserve and range")
+				_check("Тепловизор" in str(entry.details) and "Крест" in str(entry.details), "mounted sight feedback")
 			if group == Group.EQUIPMENT and not entry.has("tuning"):
 				_check(not book._sheets[1].is_visible_in_tree(), "fixed equipment " + entry.title)
+				await _capture(entry.key)
+				continue
+			if group == Group.WEAPONS and index < Book.Catalog.Weapons.Kind.KNIFE:
+				var stats := str(entry.stats)
+				_check(entry.tab == -1 and not book._sheets[1].is_visible_in_tree() and not book._max_button.is_visible_in_tree(), "fixed primary " + entry.title)
+				_check("Штатные" in stats and Book.Catalog.Weapons.Ammo.NAMES[index] in str(entry.details), "personal ammo " + entry.title)
+				for path in entry.tuning.path_count():
+					_check(entry.tuning.level_cap(path) == 0 and entry.tuning.upgrade_price(path) == 0, "no personal rank " + entry.title)
 				await _capture(entry.key)
 				continue
 			if entry.key in [&"knife", &"frag", &"pulse"]:
@@ -249,7 +262,7 @@ func _browse() -> void:
 				_check(book._path == path and book._quoted == sample.upgrade_price(path), "branch quote " + entry.title)
 				_click(book._action)
 				_check(sample.upgrade_level(path) == 1 and Book.Catalog.levels(entry.tuning) == start, "preview only " + entry.title)
-			if entry.key == &"rifle":
+			if entry.key == &"stinger":
 				await _capture("workshop")
 			_click(book._reset)
 			_check(Book.Catalog.levels(book._tuning) == start, "reset " + entry.title)
@@ -284,15 +297,19 @@ func _inspect_bug() -> void:
 	var pierce := current.stat(AsterRifleTuning.Path.PENETRATION)
 	var expected := AsterDamage.after_armor(dmg, viewer.contact_armor, pierce)
 	_check(AsterUI.amount(expected, 3) in book._impact.text, "hit armor " + book._title.text)
+	_check(book._max_shot.disabled, "rifle has no ranks")
+	book._projectile.select(6)
+	book._projectile.item_selected.emit(6)
+	var standard: AsterTurretTuning = book._shot
 	_click(book._max_shot)
-	_check(book._shot != current and book._shot.upgrade_level(AsterRifleTuning.Path.PENETRATION) == AsterTuning.MAX_LEVEL, "probe max")
+	_check(book._shot != standard and book._shot.upgrade_level(AsterTurretTuning.StingerPath.PENETRATION) == AsterTuning.MAX_LEVEL, "probe max")
 	_click(book._max_shot)
 	for i in book._sources.size():
 		var entry: Dictionary = book._sources[i]
 		book._projectile.select(i)
 		book._projectile.item_selected.emit(i)
 		_check(book._shot == entry.tuning, "direct hit " + entry.title)
-		_check(book._max_shot.disabled == (entry.key == &"knife"), "direct hit upgrade availability " + entry.title)
+		_check(book._max_shot.disabled == (entry.tab < 0), "direct hit upgrade availability " + entry.title)
 	book._projectile.select(0)
 	book._projectile.item_selected.emit(0)
 
@@ -330,12 +347,12 @@ func _match() -> void:
 	if book == null:
 		quit(1)
 		return
-	_click(book._categories[Group.WEAPONS])
+	_click(book._categories[Group.TURRETS])
 	await _settle()
 	_click(book._sheets[1])
 	await _settle()
 	_click(book._action)
-	_check(game.combat_points == 0 and book._tuning.upgrade_level(AsterRifleTuning.Path.ACCURACY) == 1 and game.player.rifle_tuning.upgrade_level(AsterRifleTuning.Path.ACCURACY) == 0, "pause sample independent")
+	_check(game.combat_points == 0 and book._tuning.upgrade_level(book._path) == 1 and book._entry.tuning.upgrade_level(book._path) == 0, "pause sample independent")
 	_key(KEY_ESCAPE)
 	await _settle()
 	_check(paused and hud._pause_card.visible and hud._codex == null, "Esc stays paused")
@@ -368,7 +385,7 @@ func _match() -> void:
 			book.select_entry(index)
 			book._select_sheet(1)
 			await _settle()
-			if book._entry.key in [&"knife", &"frag", &"pulse"]:
+			if book._entry.tab < 0:
 				_check(not book._workshop.visible and not book._purchase, "no purchase path " + book._entry.title)
 				continue
 			var live := book._tuning
@@ -378,19 +395,18 @@ func _match() -> void:
 				var price := live.upgrade_price(path)
 				_check(terminal.accepts(live, path) and price == book._quoted, "terminal accepts " + book._entry.title)
 				var bo: int = game.combat_points
-				var ko: int = game.command_points
 				_click(book._action)
 				book._action.pressed.emit()
 				_check(live.remaining(path) > 0 and not live.upgrade_level(path) and book._action.disabled, "one pending " + book._entry.title)
-				_check(bo - game.combat_points == price and game.command_points - ko == game.balance.command_points_per_combat_upgrade, "only one charge " + book._entry.title)
-				cost += price
+				_check(bo - game.combat_points == price - 1, "only one charge " + book._entry.title)
+				cost += price - 1
 			if book._entry.key == &"dreadnought":
 				await _capture("install")
 			live.advance_upgrades(60)
 			book._process(1)
 			for path: int in book._branches:
 				_check(live.upgrade_level(path) == 1 and book._last_levels[path] == 1, "completed " + book._entry.title)
-			if book._entry.key == &"rifle":
+			if book._entry.key == &"stinger":
 				await _capture("paid")
 	await _transitions()
 	_check(game.combat_points == 500000 - cost, "balanced receipt")
@@ -398,11 +414,13 @@ func _match() -> void:
 	await _settle()
 	_check(game.tuning_open and hud._codex == null and terminal.codex_button.has_focus(), "back to terminal")
 	terminal.select_armory(5)
-	terminal.select_weapon(3)
+	terminal._ammo_panel.buttons[0].pressed.emit()
 	_click(terminal.codex_button)
 	await _settle()
 	book = hud._codex as Book
-	_check(book._entry.key == &"lmg", "same weapon on return")
+	_check(book._contact.text == "Бронебойные патроны", "live ammunition caption under model")
+	await _capture("enhanced")
+	_check(book._entry.key == &"rifle" and book._tuning.stat(AsterRifleTuning.Path.DAMAGE) == 28 and "Бронебойные патроны" in str(book._entry.stats), "active weapon and live ammo from terminal")
 	game.player_died()
 	await _settle()
 	_check(not game.tuning_open and hud._codex == null and not is_instance_valid(book), "forced close on death")

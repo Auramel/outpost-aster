@@ -1,0 +1,104 @@
+Форпост Астер · 21 декабря 2026 года · от eb469dd
+macOS · Apple M4 · Godot 4.7.2-stable · Forward+ Metal
+PCK  626f336516074b021cb95434c8d4d9083bf8b2d6ed473813ed782485c943d42e
+
+ASTER MAP FRAME { "viewport": (3440, 1440), "internal": (3440, 1440), "scale": 100, "upscale": 0, "aa": 6, "screen": (3440, 1440), "window": (3440, 1440), "mode": 1, "presets": "Авто (Высокое)", "anisotropy": 3, "mipmap_bias": 0.0 }
+Подпись проверена командой codesign --verify --deep --strict
+Отдельные проверки на временных копиях PCK через tests/swarm_perf.py
+ASTER CODEX (1920, 1080) checks=1454 failures=0
+ASTER CODEX (3440, 1440) checks=1454 failures=0
+ASTER RECON checks=958 failures=0
+ASTER PRODUCT DISPLAYS (1920, 1080) checks=304 failures=0
+ASTER PRODUCT DISPLAYS (3440, 1440) checks=304 failures=0
+ASTER FULL BASE checks=802 failures=0
+ASTER BIPOD checks=577 failures=0
+ASTER ADS checks=202 failures=0
+ASTER OPERATOR checks=241 failures=0
+KP-12 1 plate=249.0 forward=248.99000120163 flight=1.3866918038922 left=0.39547529940454
+KP-12 1 plate=251.0 forward=249.388316631317 flight=1.38888888888889 left=0.0
+KP-12 2 plate=249.0 forward=248.99000120163 flight=1.38658218542544 left=0.41520662342065
+KP-12 2 plate=251.0 forward=249.315410137177 flight=1.38888888888889 left=0.0
+KP-12 3 plate=249.0 forward=248.990001678467 flight=1.38657146089135 left=0.41713703955744
+KP-12 3 plate=251.0 forward=249.371227264404 flight=1.38888888888889 left=0.0
+KP-12 4 plate=249.0 forward=248.990001678467 flight=1.38688322816131 left=0.36101893096368
+KP-12 4 plate=251.0 forward=249.378398895264 flight=1.38888888888889 left=0.0
+
+Из проекта · контрольный прогон при --fixed-fps 60
+operator_live
+METAL visor (1920.0, 1080.0) 36 frames 111.8 FPS, 8.94 ms
+METAL third (1920.0, 1080.0) 36 frames 111.5 FPS, 8.97 ms
+M75 gallery front [18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 110, 112, 114, 116, 118, 120, 122, 124, 126]
+METAL HMG (1920.0, 1080.0) 36 frames 126.9 FPS, 7.88 ms
+ASTER OPERATOR checks=209 failures=0
+operator_live
+METAL visor (3440.0, 1440.0) 36 frames 61.6 FPS, 16.25 ms
+METAL third (3440.0, 1440.0) 36 frames 64.1 FPS, 15.61 ms
+M75 gallery front [18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 110, 112, 114, 116, 118, 120, 122, 124, 126]
+METAL HMG (3440.0, 1440.0) 36 frames 65.9 FPS, 15.17 ms
+ASTER OPERATOR checks=209 failures=0
+operator_live
+M75 gallery front [18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 108, 110, 112, 114, 116, 118, 120, 122, 124, 126]
+ASTER OPERATOR checks=241 failures=0
+bipod_motion
+ASTER BIPOD checks=502 failures=0
+ads_recoil
+ADS rifle-eye launch=0.81216776236587 after 33ms=0.61984303940055
+ADS sniper-eye launch=1.50251029634384 after 33ms=1.15748233721839
+ADS launcher-eye launch=1.86497757666285 after 33ms=1.43977225175891
+ADS lmg-eye launch=0.71169952165639 after 33ms=0.54159836599264
+ADS shotgun-eye launch=1.17764318072532 after 33ms=0.90447560883352
+ADS burst rifle peak=1.6490380577501
+ADS burst lmg peak=2.08828109961309
+ASTER ADS checks=190 failures=0
+canyon_trajectory
+ASTER TRAJECTORIES checks=1539 failures=0
+weapon_view
+ASTER WEAPON VIEW 459 checks, 0 failures
+full_base
+ASTER FULL BASE checks=802 failures=0
+marked_battery
+ASTER MARKED BATTERY checks=1033 failures=0
+fleet_deck
+ASTER MODEL ksm surfaces=29 distant=3
+ASTER MODEL loader surfaces=19 distant=2
+ASTER MODEL scout surfaces=27 distant=3
+ASTER MODEL orbital_courier surfaces=28 distant=4
+ASTER FLEET checks=170 failures=0
+resupply
+ASTER T3 distance=170.0 max=171.0 shots=12 damage=2.66666666666667
+ASTER T5 flights=3 stock=338 magazines=[6, 6]
+ASTER T5 capacities=[6, 7, 9, 11, 13, 16] stock=0 magazines=[12, 16]
+ASTER RESUPPLY checks=44 failures=0
+armory_supply
+ASTER ARMORY SUPPLY checks=332 failures=0
+audio05_operator
+AUDIO-05 OPERATOR 74 checks, 0 failures, { &"shot": 15, &"throw": 2, &"case": 3, &"bolt": 2, &"pump": 2, &"reload_out": 5, &"reload_in": 4, &"reload_end": 3, &"shell": 3, &"empty": 1, &"slash": 2, &"cut_hit": 1, &"stab": 1, &"stab_hit": 1 }
+fx04_combat
+FX04 PATHS 1745 653d546b100f86ec7f0d2a10217e09eba0fd62e23e783c6c8981bbf4ce31e4e0
+FX04 checks=165 failed=0 frames=0
+fx04_combat
+FX04 PATHS 1745 653d546b100f86ec7f0d2a10217e09eba0fd62e23e783c6c8981bbf4ce31e4e0
+FX04 checks=164 failed=0 frames=0
+smoke
+ASTER CHECKS 615/615
+ASTER RED CANYON LIGHTS 54/54
+ASTER OCCLUSION OK
+AUDIO05 ACOUSTICS 53 checks failed=0 {"active":0,"blocked":113,"budget_skips":142,"checks":137,"hits":2,"misses":61,"peak_rays":18,"rays":481,"usec":3604}
+R4 GUARDS checks=135 failures=0
+PASS default note path matches editor or export
+PASS seed two independent notes
+PASS delete requires confirmation
+PASS canceling the confirmation leaves saved data
+PASS confirming deletion updates world, list and notes
+PASS retained camera still restores
+PASS an unsaved preview only offers save or cancel
+PASS canceling a new mark leaves storage unchanged
+PASS a stale editor cannot erase the retained comment
+PASS default note path matches editor or export
+PASS a separate start restores the one retained note and its exact view
+MAP NOTE PROFILE success=true count=0
+
+Служебные сообщения
+При выходе после автоматического снимка карты осталось три объекта RefCounted.
+В smoke без графики RendererDummy сообщает об отсутствующем материале и при выходе остаются три объекта.
+У тестов без графики в песочнице macOS есть сообщение get_system_ca_certificates.

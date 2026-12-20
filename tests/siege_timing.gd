@@ -19,7 +19,7 @@ var contact := float(args[args.find("--contact")+1]) if "--contact" in args else
 var orbital := "--orbital" in args
 var strike_count := 0
 var impact_time := 0.0
-var strike_reward := Vector2i.ZERO
+var strike_reward := 0
 var failed := false
 
 var focus_losses := 0
@@ -138,8 +138,8 @@ func _run() -> void:
 	await _advance()
 	await _window("approach",approach+16.)
 	if orbital:
-		print("SIEGE STRIKE ",JSON.stringify({"at":impact_time,"count":strike_count,"bo":strike_reward.x,
-			"ko":strike_reward.y,"cost":game.balance.orbital_price,"radius":game.balance.orbital_radius}))
+		print("SIEGE STRIKE ",JSON.stringify({"at":impact_time,"count":strike_count,"bo":strike_reward,
+			"cost":game.balance.orbital_price,"radius":game.balance.orbital_radius}))
 		if not strike_count:
 			failed = true
 	game.queue_free()
@@ -203,7 +203,7 @@ func _sample() -> Dictionary:
 	return {"at":Time.get_ticks_msec(),"clock":assault.elapsed,"active":assault.enemies.size(),"near":near,
 		"units":units,"drones":drones,"engineers":workers,"storm":game.daylight.storm_strength,
 		"eye":str(game.player.eye.global_position),"look":str(-game.player.eye.global_basis.z),"fov":game.player.eye.fov,
-		"kills":game.kills,"bo":game.combat_points,"ko":game.command_points,
+		"kills":game.kills,"bo":game.combat_points,
 		"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,
 		"cpu_ms":RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()),
 		"gpu_ms":RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()),

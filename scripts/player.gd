@@ -353,6 +353,13 @@ func _physics_process(delta: float) -> void:
 	var buttons := DisplayServer.mouse_get_button_state() if _native_mouse else 0
 	var firing := _combat_pressed(&"fire", buttons)
 	var aiming := _combat_pressed(&"aim", buttons)
+	if not using_terminal and not view.remote and Input.is_action_just_pressed(&"thermal"):
+		if operator_tuning.upgrade_level(OperatorPath.THERMAL) > 0:
+			thermal_enabled = not thermal_enabled
+		elif operator_tuning.remaining(OperatorPath.THERMAL) > 0.0:
+			_game.notify("Тепловизор устанавливается")
+		else:
+			_game.notify("Тепловизор · Боевой терминал → Экипировка")
 	if mounted:
 		damage_flash = maxf(0., damage_flash - delta * 1.65)
 		hit_flash = maxf(0., hit_flash - delta)
@@ -407,8 +414,7 @@ func _physics_process(delta: float) -> void:
 		_gun_flash.scale = _flash_size * lerpf(0.62, 1.0, flash_strength)
 		_flash_light.light_energy = _flash_energy * flash_strength * flash_strength
 	_bolt_left = maxf(0.0, _bolt_left - delta)
-	_recoil = move_toward(_recoil, 0.0, delta * 0.64)
-	_set_view_kick(move_toward(_view_kick, 0.0, delta * 0.24))
+	_advance_recoil(delta)
 	_jolt = move_toward(_jolt, 0.0, delta * 0.12)
 	_jolt_phase += delta * 54.0
 	eye.h_offset = _jolt * cos(_jolt_phase * 1.53) * 0.63
@@ -423,13 +429,6 @@ func _physics_process(delta: float) -> void:
 	if using_terminal:
 		_game.effects.gear.release()
 		return
-	if Input.is_action_just_pressed(&"thermal"):
-		if operator_tuning.upgrade_level(OperatorPath.THERMAL) > 0:
-			thermal_enabled = not thermal_enabled
-		elif operator_tuning.remaining(OperatorPath.THERMAL) > 0.0:
-			_game.notify("Тепловизор устанавливается")
-		else:
-			_game.notify("Тепловизор · Боевой терминал → Экипировка")
 	if Input.is_action_just_pressed(&"flashlight"):
 		flashlight.visible = not flashlight.visible
 	if Input.is_action_just_pressed(&"rifle"):
@@ -449,10 +448,13 @@ func _physics_process(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed(&"reload") and tool == 1:
 		reload_rifle()
-	_update_aim(delta, tool == 1 and reload_left <= 0.0 and aiming, false)
+	var ads := tool == 1 and reload_left <= 0.0 and aiming
+	var moving := axis != Vector2.ZERO or Input.is_action_just_pressed(&"jump")
+	bipod.prepare(self, delta, aiming, moving, aim_amount + delta / AIM_TRANSITION if ads else 0.)
+	_update_aim(delta, ads, false)
 	if scoped() and view.third:
 		view.tick(0.)
-	bipod.tick(self, delta, aiming, axis != Vector2.ZERO or Input.is_action_just_pressed(&"jump"))
+	bipod.solve(self)
 	if tool == 2 and (not firing or _await_fire_release):
 		_game.effects.gear.release()
 	if not firing:
@@ -521,13 +523,13 @@ func _can_stand() -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 func has_window() -> bool:
-	return tool == 1 and weapons.primary == Kind.RIFLE and rifle_tuning.upgrade_level(RiflePath.ACCURACY) >= AsterCarbineModel.WINDOW_RANK
+	return tool == 1 and weapons.primary == Kind.RIFLE and roundi(rifle_tuning.visual_rank(RiflePath.ACCURACY)) >= AsterCarbineModel.WINDOW_RANK
 
 func window_mark_alpha() -> float:
 	if aim_amount <= .92 or not has_window() or reload_left > 0.0 or _weapon_retract > 0.0:
 		return 0.0
 	# Camera shake, recoil and sprint recovery can still move a rim over the centre.
-	if not _carbine.window_clear(eye, rifle_tuning.upgrade_level(RiflePath.ACCURACY)):
+	if not _carbine.window_clear(eye, roundi(rifle_tuning.visual_rank(RiflePath.ACCURACY))):
 		return 0.0
 	return smoothstep(.92, 1.0, aim_amount)
 
@@ -535,7 +537,7 @@ func window_lower_edge() -> float:
 	return _carbine.lower_edge(eye)
 
 func scoped() -> bool:
-	return tool == 1 and weapons.primary == Kind.SNIPER and smoothstep(0.0, 1.0, aim_amount) > .85
+	return tool == 1 and weapons.primary == Kind.SNIPER and smoothstep(0.0, 1.0, bipod.sight(aim_amount)) > .85
 
 func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	if advance_clock:
@@ -548,7 +550,7 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 			_weapon_slot.position.y += sin(_walk_phase) * .007
 		return
 	aim_amount = move_toward(aim_amount, 1.0 if aiming else 0.0, delta / AIM_TRANSITION)
-	var blend := smoothstep(0.0, 1.0, aim_amount)
+	var blend := smoothstep(0.0, 1.0, bipod.sight(aim_amount))
 	var sway := lerpf(1.0, 0.07, blend)
 	var hip_position := HIP_POSITION if tool == 1 else REPAIR_POSITION
 	var custom := weapons.item(tool) > Kind.RIFLE
@@ -562,14 +564,16 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	if tool == 1 and weapons.primary == Kind.LAUNCHER:
 		pose = pose.lerp(weapon_view.launcher_reload_position, inspection)
 		rotation = rotation.lerp(weapon_view.launcher_reload_angles, inspection)
-	_place_tool(pose, rotation, delta)
+	_place_tool(pose + bipod.offset, rotation + bipod.tilt, delta)
+	if not custom:
+		bipod.guide(_support_hand)
 	if custom:
 		if weapon_view.visible and scoped():
 			_game.effects.clear_operator_gas()
 		weapon_view.visible = not scoped()
 		weapon_view.set_load(magazine, reserve)
 		var previous_age := weapon_view._age
-		weapon_view.animate(delta, blend, progress, false)
+		weapon_view.animate(delta, blend, progress, false, bipod)
 		if tool == 1:
 			weapon_audio.cycle(Catalog.IDS[weapons.primary], previous_age, weapon_view._age)
 		var permitted := _fire_fx_visible and alive and weapon_view.visible
@@ -578,7 +582,7 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 		weapon_view.set_fire_fx_visible(permitted, _game.daylight.moonlight)
 	# Offset only the presentation rig. The camera and gameplay coordinates stay put.
 	var lift := CARBINE_SIGHT_LIFT
-	var rank := rifle_tuning.upgrade_level(RiflePath.ACCURACY)
+	var rank := roundi(rifle_tuning.visual_rank(RiflePath.ACCURACY))
 	if rank == 2:
 		lift = .036
 	elif rank >= AsterCarbineModel.WINDOW_RANK:
@@ -638,18 +642,33 @@ func _update_bolt() -> void:
 		stroke = maxf(stroke, smoothstep(.80, .875, progress) * (1.0 - smoothstep(.89, .99, progress)))
 	_bolt.position.z = BOLT_SEAT.z + stroke * .022
 
+func _advance_recoil(delta: float) -> void:
+	if _view_kick == 0.0 and _recoil == 0.0:
+		return
+	var weapon := move_toward(_recoil, 0.0, delta * 0.64)
+	var pitch := move_toward(_view_kick, 0.0, delta * 0.24)
+	if aim_amount > 0.0:
+		# The sights settle after the gun. Offset exponentials reach zero in
+		# finite time, leaving a controlled climb between automatic shots.
+		var blend := smoothstep(0.0, 1.0, aim_amount)
+		var stock := (_recoil + .012) * exp(-Catalog.ADS_WEAPON_RETURN * delta) - .012
+		var sight := (_view_kick + .001) * exp(-Catalog.ADS_VIEW_RETURN * delta) - .001
+		weapon = lerpf(weapon, maxf(0.0, stock), blend)
+		pitch = lerpf(pitch, maxf(0.0, sight), blend)
+	_recoil = weapon
+	_set_view_kick(pitch)
+
 func _set_view_kick(value: float) -> void:
-	var resting_pitch := eye.rotation.x - _view_kick
-	eye.rotation.x = clampf(resting_pitch + value, -1.51, 1.51)
-	_view_kick = eye.rotation.x - resting_pitch
+	var resting_pitch := clampf(eye.rotation.x - _view_kick, -1.51, 1.51)
+	_view_kick = clampf(value, 0.0, 1.51 - resting_pitch)
+	eye.rotation.x = resting_pitch + _view_kick
 
 func barrage_jolt(strength: float) -> void:
 	_jolt = maxf(_jolt, strength * 0.18 * AsterSettings.barrage_shake)
 	_jolt_phase = 0.0
 
 func clear_aim() -> void:
-	bipod.release(true)
-	bipod.root.hide()
+	bipod.reset()
 	_set_view_kick(0.0)
 	_jolt = 0.0
 	eye.h_offset = 0.0
@@ -762,9 +781,20 @@ func fire_rifle() -> void:
 			weapon_audio.empty()
 		return
 	magazine -= 1
-	if weapons.primary != Kind.RIFLE:
+	if weapons.primary == Kind.RIFLE:
+		_fire_carbine()
+	else:
 		weapons.fire()
+	# One impulse per cartridge, after every projectile has left the muzzle.
+	if bipod.active:
 		return
+	var kick_scale: float = Catalog.KICK[weapons.primary] * (1.0 - weapons.active().stat(RiflePath.RECOIL))
+	var kick := lerpf(.022, Catalog.ADS_KICK, aim_amount)
+	var limit := lerpf(.046, Catalog.ADS_LIMIT, aim_amount)
+	_recoil = minf(_recoil + .068 * kick_scale, .14 * kick_scale)
+	_set_view_kick(minf(_view_kick + kick * kick_scale, limit * kick_scale))
+
+func _fire_carbine() -> void:
 	_barrel.fired()
 	_carbine.update_heat(_visual_heat(), _fire_fx_visible)
 	weapon_audio.shot(&"rifle")
@@ -814,9 +844,6 @@ func fire_rifle() -> void:
 	var lip := _gun_flash.global_position if origin != from and lip_clear else Vector3.INF
 	_game.fire_round(origin, direction, reach, rifle_tuning.stat(RiflePath.DAMAGE), false, port,
 		_rifle.global_basis.x.normalized(), AsterTurretTuning.Type.THRESHER, self, lip, null, null, Vector3.ZERO, &"rifle")
-	var kick_scale := 0. if bipod.active else 1.0 - rifle_tuning.stat(AsterRifleTuning.Path.RECOIL)
-	_recoil = minf(_recoil + 0.068 * kick_scale, 0.14 * kick_scale)
-	_set_view_kick(minf(_view_kick + lerpf(0.022, 0.015, aim_amount) * kick_scale, 0.046 * kick_scale))
 
 func gear_visible() -> bool:
 	return _fire_fx_visible and alive and not _game.lost and _game.effects.is_visible_in_tree()

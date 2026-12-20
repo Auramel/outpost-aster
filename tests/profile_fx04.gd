@@ -21,7 +21,11 @@ func start(game: Node) -> void:
 	_game = game
 	_player = game.player
 	_magazine = _player.magazine
-	for tuning: AsterTuning in _player.weapons.tunings:
+	for id in Kind.KNIFE:
+		var tuning: AsterTuning = _player.weapons.tunings[id]
+		if "enhanced" in tuning:
+			_player.weapons.enhance(id)
+			continue
 		for path in tuning.path_count():
 			while tuning.upgrade_level(path) < tuning.level_cap(path):
 				if not tuning.apply_upgrade(path):

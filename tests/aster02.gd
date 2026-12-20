@@ -83,7 +83,10 @@ func _art() -> void:
 			var moving := path == Path.MAGAZINE
 			seen[part.first] = true
 			_check(node.get_parent() == (player._rifle_magazine if moving else player._rifle_visual), str(node.name))
-			_check(node.global_transform.is_equal_approx(player._rifle_visual.get_node("carbine").global_transform), "authored transform " + str(node.name))
+			var expected: Transform3D = player._rifle_visual.get_node("carbine").global_transform
+			if path == Path.ACCURACY:
+				expected *= Transform3D(Basis.from_scale(Vector3.ONE * 1.35), AsterCarbineModel.OPTIC_ANCHOR * (1. - 1.35))
+			_check(node.global_transform.is_equal_approx(expected), "authored transform " + str(node.name))
 			_check(node.layers == AsterModels.VIEWMODEL_LAYER and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "layer " + str(node.name))
 			for surface in node.mesh.get_surface_count():
 				var arrays := node.mesh.surface_get_arrays(surface)
@@ -92,11 +95,11 @@ func _art() -> void:
 				_check(not arrays[Mesh.ARRAY_NORMAL].is_empty() and not arrays[Mesh.ARRAY_TANGENT].is_empty() and not arrays[Mesh.ARRAY_TEX_UV].is_empty(), "attributes")
 				_check(mat.normal_enabled and mat.roughness_texture != null and mat.metallic_texture != null and mat.albedo_texture.get_size() == Vector2(2048,2048), "PBR")
 				total += int(arrays[Mesh.ARRAY_INDEX].size() / 3)
-				if part.last == 5:
+				if part.first <= 3 and part.last >= 3:
 					surfaces += 1
-		_check(seen.size() == tuning.level_cap(path), "only active branches have art")
+		_check(seen.size() == (0 if path in [Path.RATE, Path.DAMAGE] else 5), "only active branches have art")
 	_check(total == 156580, "six branches including the sight shields and reserve clips")
-	print("ASTER GEOMETRY ", total, " triangles, ", surfaces, " active surfaces at R5")
+	print("ASTER GEOMETRY ", total, " triangles, ", surfaces, " active surfaces at R3")
 	var lights := 0
 	for mat: BaseMaterial3D in materials:
 		lights += int(mat.emission_enabled)
@@ -108,28 +111,21 @@ func _art() -> void:
 			print("ASTER MAP ", mat.resource_name, " ", img.get_size(), " format ", img.get_format(), " mips ", img.get_mipmap_count())
 	_check(lights == 2, "blue glass and ice light remain on active branches")
 
-func _state(levels: Array) -> void:
-	# Replay completed ranks, including restoring a lower state between test cases.
-	tuning._levels.fill(0)
+func _state() -> void:
 	player._carbine.sync(tuning)
-	for path in levels.size():
-		tuning.visual_rank_changed.emit(path,0.)
-		for i in levels[path]:
-			tuning.apply_upgrade(path)
-	var valid := true
 	for path in player._carbine._branches.size():
+		var grade := 0 if path in [Path.RATE, Path.DAMAGE] else 3
+		_check(tuning.visual_rank(path) == grade and tuning.upgrade_level(path) == 0, "fixed presentation " + str(path))
 		for part: AsterCarbineModel.Layer in player._carbine._branches[path]:
-			valid = valid and part.mesh.visible == (part.first <= levels[path] and levels[path] <= part.last)
-	var active: bool = levels[Path.ACCURACY] >= 3
-	_check(valid and player._carbine._glass.visible == active and player._carbine._open_trim.visible != active, "state " + str(levels))
+			_check(part.mesh.visible == (part.first <= grade and grade <= part.last), "fixed art " + part.mesh.name)
+	_check(player._carbine._glass.visible and not player._carbine._open_trim.visible, "factory optic")
 	player._update_aim(.4, true)
-	_check((player.window_mark_alpha() > 0.0) == active, "mark " + str(levels))
+	_check(player.window_mark_alpha() > 0.0, "factory mark")
 	_check(player.eye.fov == game.balance.aim_fov and player._weapon_slot.position.is_equal_approx(AsterPlayer.AIM_POSITION), "presentation only")
-	_optic(levels[Path.ACCURACY])
+	_optic(3)
 	const LIP_Z := -.998215
 	var lip := player._rifle_visual.to_local(player._gun_flash.global_position)
-	_check(absf(lip.z - LIP_Z) < .00002 and player._gun_flash.position == AsterPlayer.MUZZLE,
-		"factory muzzle is fixed at all ranks " + str(levels))
+	_check(absf(lip.z - LIP_Z) < .00002 and player._gun_flash.position == AsterPlayer.MUZZLE, "factory muzzle")
 	player.clear_aim()
 
 func _optic(rank: int) -> void:
@@ -157,26 +153,24 @@ func _optic(rank: int) -> void:
 func _states() -> void:
 	player.global_position = Vector3(0, AsterTerrain.surface_height(0,26) + .065, 26)
 	player._walk_phase = 0.
-	for rank in range(6):
-		_state([rank,rank,rank,rank,rank,rank,rank,rank])
+	_state()
 	for path in Path.size():
-		for rank in range(1,6):
-			var levels := [0,0,0,0,0,0,0,0]
-			levels[path] = rank
-			_state(levels)
-	for levels in [[2,4,0,3,5,1,1,4],[5,2,3,1,0,4,2,5],[5,5,3,5,5,5,5,0],[5,5,2,5,5,5,5,2]]:
-		_state(levels)
+		_check(not tuning.queue_upgrade(path) and not tuning.apply_upgrade(path), "retired branch " + str(path))
+	_state()
+	tuning.enhanced = true
+	_state()
+	tuning.enhanced = false
 
 func _flight_ranges() -> void:
 	# Fire into open air above the scene. The sight, muzzle and projectile are
 	# those of the active player. Check the last 10 cm and actual expiry.
 	player.global_position = Vector3(0, 400, 0)
 	player.eye.rotation = Vector3.ZERO
-	tuning._levels[Path.RANGE] = 0
-	player._carbine.sync(tuning)
 	var shots: AsterBallistics = game.ballistics
-	for distance: float in [90., 96., 105., 117., 132., 150.]:
-		_check(is_equal_approx(tuning.stat(Path.RANGE), distance), "range stat %s" % distance)
+	for enhanced in [false, true]:
+		tuning.enhanced = enhanced
+		var distance := 120.
+		_check(is_equal_approx(tuning.stat(Path.RANGE), distance), "fixed range, enhanced=" + str(enhanced))
 		player._shot_timer = 0.
 		player.fire_rifle()
 		var bullet: AsterBallistics.Round = shots._rounds.back()
@@ -187,8 +181,7 @@ func _flight_ranges() -> void:
 		shots.tick(1. / 60.)
 		_check(not bullet in shots._rounds and end.distance_to(bullet.position) < .001,
 			"range at expiry %s" % distance)
-		if distance < 150.:
-			_check(tuning.apply_upgrade(Path.RANGE), "next range rank")
+	tuning.enhanced = false
 
 func _lip_cover() -> void:
 	# The stock barrel stays unchanged. Cover at the lip suppresses the flash.
@@ -222,25 +215,15 @@ func _terminal() -> void:
 	_check(game.tuning_open, "reached armory")
 	game.set_test_funds()
 	var panel: AsterTuningPanel = game.hud._tuning
-	# Install three third ranks from the live armory.
-	tuning._levels[Path.MAGAZINE] = 2
-	tuning.visual_rank_changed.emit(Path.MAGAZINE, 2.)
-	player._carbine.sync(tuning)
-	panel.select_armory(5)
+	panel.select_armory(AsterTuningPanel.AMMO_TAB)
 	await _frames(5)
-	for path in [Path.ACCURACY, Path.MAGAZINE, Path.RANGE]:
-		panel.card_for(tuning, path).button.pressed.emit()
-	_check(tuning.remaining(Path.ACCURACY) > 0. and tuning.remaining(Path.MAGAZINE) > 0., "parallel installation")
-	_check(tuning.remaining(Path.RANGE) > 0. and tuning.stat(Path.RANGE) == 105.0 and
-		not player._rifle_visual.get_node("Range_R3").visible, "rangefinder pending")
-	await _frames(15)
-	await _shot("install")
-	_check(not player._carbine._glass.visible and not player.has_window(), "no preview of installed glass")
-	await _frames(ceili(tuning.remaining(Path.ACCURACY) * Engine.physics_ticks_per_second) + 3)
-	_check(tuning.upgrade_level(Path.ACCURACY) == 3 and tuning.upgrade_level(Path.MAGAZINE) == 3, "both timers complete")
-	_check(tuning.stat(Path.RANGE) == 117.0 and player._rifle_visual.get_node("Range_R3").visible, "rangefinder installed")
+	var before: int = game.combat_points
+	for path in Path.size():
+		_check(panel.card_for(tuning, path) == null, "no rifle tuning card " + str(path))
+		_check(not tuning.queue_upgrade(path) and tuning.remaining(path) == 0., "no installation " + str(path))
+	_check(before == game.combat_points and player._rifle_visual.get_node("Range_R3").visible, "factory rangefinder")
 	_check(player._carbine._glass.visible and player.window_mark_alpha() == 0., "no mark on terminal")
-	await _shot("installed")
+	await _shot("ammunition")
 	game.set_tuning(false)
 
 func _play() -> void:
@@ -251,19 +234,16 @@ func _play() -> void:
 	_check(player.alive and player.has_window() and player._carbine._glass.visible, "restored appearance")
 	player.rotation = Vector3.ZERO
 	player.eye.rotation = Vector3.ZERO
+	_state()
 	if not directory.is_empty():
-		for rank in range(6):
-			_state([rank,rank,rank,rank,rank,rank,rank,rank])
-			await _frames(3)
-			await _shot("rank_%d" % rank)
-			if rank in [3, 4]:
-				Input.action_press(&"aim")
-				await _frames(16)
-				_check(player.window_mark_alpha() > .99, "settled ADS R%d" % rank)
-				await _shot("ads_%d" % rank)
-				Input.action_release(&"aim")
-				await _frames(16)
-	_state([5,5,5,5,5,5,5,5])
+		await _frames(3)
+		await _shot("factory")
+		Input.action_press(&"aim")
+		await _frames(16)
+		_check(player.window_mark_alpha() > .99, "settled ADS")
+		await _shot("factory-ads")
+		Input.action_release(&"aim")
+		await _frames(16)
 	await _frames(4)
 	Input.action_press(&"forward")
 	await _frames(8)

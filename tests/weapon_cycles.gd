@@ -32,7 +32,10 @@ func _run() -> void:
 	if console:
 		var size := Vector2i(1920, 1080) if "--hd" in args else Vector2i(3440, 1440)
 		await create_timer(.65).timeout
-		await AsterDisplay.apply(root, AsterDisplay.Mode.WINDOWED if size.x == 1920 else AsterDisplay.Mode.BORDERLESS, size)
+		if DisplayServer.get_name() == "headless":
+			root.size = size
+		else:
+			await AsterDisplay.apply(root, AsterDisplay.Mode.WINDOWED if size.x == 1920 else AsterDisplay.Mode.BORDERLESS, size)
 		await create_timer(.35).timeout
 		_check(root.size == size, "reference viewport " + str(size))
 	game = GAME.instantiate()
@@ -100,7 +103,7 @@ func _console() -> void:
 			break
 		var funds: int = game.combat_points
 		card.button.pressed.emit()
-		_check(game.combat_points == funds - Prices[rank] and tuning.remaining(Support.RELOAD) == Times[rank]
+		_check(game.combat_points == funds - Prices[rank] + 1 and tuning.remaining(Support.RELOAD) == Times[rank]
 			and not game.purchase_tuning(tuning, Support.RELOAD), "one purchase at standard battery price")
 		tuning.advance_upgrades(Times[rank] - .1)
 		panel.refresh()
@@ -114,7 +117,7 @@ func _console() -> void:
 	_check(card.button.disabled and not game.purchase_tuning(tuning, Support.RELOAD), "sixth purchase blocked")
 	var prior: int = game.combat_points
 	technology.button.pressed.emit()
-	_check(game.combat_points == prior - 10000 and tuning.remaining(Support.SPECIAL_AMMO) == 15.0
+	_check(game.combat_points == prior - 10000 + 1 and tuning.remaining(Support.SPECIAL_AMMO) == 15.0
 		and tuning.damage() == 440.0 and is_equal_approx(tuning.stat(Support.BLAST_RADIUS), 5.6)
 		and not game.purchase_tuning(tuning, Support.SPECIAL_AMMO), "HE only charges once and waits for installation")
 	tuning.advance_upgrades(15.01)
@@ -160,7 +163,7 @@ func _console() -> void:
 	for rank in 5:
 		var price_before: int = game.combat_points
 		ammo_card.button.pressed.emit()
-		_check(tuning.remaining(Support.CAPACITY) == Times[rank] and game.combat_points == price_before - Prices[rank],
+		_check(tuning.remaining(Support.CAPACITY) == Times[rank] and game.combat_points == price_before - Prices[rank] + 1,
 			"paid magazine installation " + str(rank + 1))
 		tuning.advance_upgrades(Times[rank] + .01)
 		panel.refresh()

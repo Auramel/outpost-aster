@@ -72,6 +72,9 @@ func capacity() -> int:
 func ammo_point() -> Vector3:
 	return to_global(Vector3(0, 3.2, -1.4))
 
+func drone_stock() -> Vector2i:
+	return Vector2i(rounds, capacity())
+
 func needs_drone_ammo(payload: int) -> bool:
 	return reload_left <= 0.0 and payload > 0 and capacity() - rounds >= mini(payload, ceili(capacity() * .5))
 

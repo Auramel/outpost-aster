@@ -18,12 +18,12 @@ const ONBOARD_TRIM := -14.0
 const SOUND_SPEED := 343.0
 const PATROL_TIME := 120.0
 const REFUEL_TIME := 18.0
-const PATROL_RADIUS := 48.0
+const PATROL_RADIUS := 96.0
 # Keep the focus inside the orbit, clear of the straight-down camera pole.
 const PAN_RADIUS := 28.0
 const PATROL_HEIGHT := 58.0
 const TRAVEL_SPEED := 44.0
-const PATROL_SPEED := 15.0
+const PATROL_SPEED := 6.0
 const CLIMB_SPEED := 10.0
 const RECALL_IN_STORM := true
 const AIRSPACE := Rect2(-88, -30, 176, 680)

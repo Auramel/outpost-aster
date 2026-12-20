@@ -29,7 +29,7 @@ func setup(session: Node) -> void:
 	var heading := AsterUI.label(header, "Арсенал склада", 36, AsterUI.INK, &"UIHeading")
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	funds = AsterUI.label(header, "", 26, AsterUI.INK, &"UIValue")
-	AsterUI.label(body, "Цена указана за одну смену оружия. %s выдаётся бесплатно. Патроны и тюнинг сохраняются за каждым стволом." % Catalog.NAMES[Kind.RIFLE], 19, AsterUI.MUTED)
+	AsterUI.label(body, "Цена указана за одну смену оружия. %s выдаётся бесплатно. Запас и тип патронов сохраняются за каждым стволом." % Catalog.NAMES[Kind.RIFLE], 19, AsterUI.MUTED)
 	var grid := GridContainer.new()
 	body.add_child(grid)
 	grid.columns = 4

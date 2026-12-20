@@ -13,7 +13,11 @@ var panel := preload("res://scripts/recon_panel.gd").new()
 var feed := preload("res://scripts/recon_feed.gd").new()
 var active := false
 var scouting := false
-var thermal := false
+var _scout_thermal := false
+var _station_thermal := false
+var thermal: bool:
+	get:
+		return _scout_thermal if scouting else _station_thermal
 var _zoom_step := 0
 var zoom: float:
 	get:
@@ -22,7 +26,6 @@ var channel := 0
 var camera := Camera3D.new()
 var sensor := Camera3D.new()
 var _previous: Camera3D
-var _target := ShaderMaterial.new()
 var _captured := Input.MOUSE_MODE_VISIBLE
 var _hud_visible := true
 var _refresh := 0.0
@@ -44,7 +47,6 @@ func setup(match_node: Node) -> void:
 	layer.add_child(feed)
 	feed.setup(self)
 	feed.hide()
-	_target.shader = preload("res://assets/art/thermal_target.gdshader")
 
 func build_panel(parent: VBoxContainer, start_pick: Callable, cancel_pick: Callable) -> void:
 	panel.setup(self, parent, start_pick, cancel_pick)
@@ -138,14 +140,18 @@ func switch_to(index: int) -> void:
 	feed.update_status()
 
 func toggle_thermal() -> void:
-	if active and scouting:
-		thermal = not thermal
-		_apply_thermal()
-		feed.update_status()
+	if not active:
+		return
+	if scouting:
+		_scout_thermal = not _scout_thermal
+	else:
+		_station_thermal = not _station_thermal
+	_apply_thermal()
+	feed.update_status()
 
 func _apply_thermal() -> void:
-	feed.thermal.visible = active and scouting and thermal
-	game.assault.set_thermal(_target if feed.thermal.visible else null)
+	feed.thermal.visible = active and thermal
+	game.hud.sync_thermal()
 
 func zoom_by(direction: int) -> void:
 	_zoom_step = clampi(_zoom_step + direction, 0, Config.ZOOM_STEPS.size() - 1)
@@ -175,7 +181,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		close()
-	elif scouting and event.is_action_pressed(&"thermal"):
+	elif event.is_action_pressed(&"thermal"):
 		toggle_thermal()
 	elif not scouting and event.is_action_pressed(&"interact"):
 		close()

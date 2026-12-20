@@ -4,7 +4,6 @@ extends RefCounted
 signal upgraded(path: int, level: int)
 signal visual_rank_changed(path: int, rank: float)
 
-enum Currency { COMBAT, COMMAND }
 const MAX_LEVEL := 5
 
 var _balance: AsterBalance
@@ -25,9 +24,6 @@ func path_count() -> int:
 
 func upgrade_level(path: int) -> int:
 	return _levels[path] if path >= 0 and path < path_count() else -1
-
-func upgrade_currency(_path: int) -> Currency:
-	return Currency.COMBAT
 
 func stat(_path: int, _preview_level := -1) -> float:
 	return 0.0

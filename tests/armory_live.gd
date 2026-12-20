@@ -204,7 +204,7 @@ func _rack() -> void:
 			if id == Kind.PULSE and i == 0:
 				await _capture("02-exchange")
 		_check(ui.buttons[id].disabled and not game.purchase_weapon(id), "pouch limit")
-	_check(game.command_points == 0 and not game.purchase_weapon(Kind.RIFLE), "rack uses combat currency only")
+	_check(not game.purchase_weapon(Kind.RIFLE), "equipped weapon cannot be purchased again")
 	var ammo := AsterSupply.Ammo.SNIPER
 	var removed: int = game.warehouse.take(ammo, game.warehouse.stock(ammo))
 	_check(not game.purchase_weapon(Kind.SNIPER), "no charge for unavailable caliber")
@@ -216,8 +216,8 @@ func _rack() -> void:
 	var cost: int = game.combat_points
 	ui.buttons[Kind.SNIPER].pressed.emit()
 	_check(not game.tuning_open and game.combat_points == cost - Catalog.PRICES[Kind.SNIPER] and player.tool == 1, "click replaces rifle")
-	_check(not player._rifle.visible and player.weapon_view.visible and player.magazine == 6 and player.reserve == 36, "new model and ammunition")
-	_check(game.warehouse.stock(ammo) == removed - 42, "warehouse debit")
+	_check(not player._rifle.visible and player.weapon_view.visible and player.magazine == 10 and player.reserve == 50, "new model and ammunition")
+	_check(game.warehouse.stock(ammo) == removed - 60, "warehouse debit")
 	_check(not game.purchase_weapon(Kind.LMG), "no second click outside menu")
 
 func _combat() -> void:
@@ -259,9 +259,9 @@ func _combat() -> void:
 		var round_: AsterBallistics.Round = game.ballistics._rounds.back()
 		_check(round_.source == player and is_equal_approx(round_.damage, player.weapons.active().stat(P.DAMAGE)), "player credit and damage")
 		if id == Kind.SNIPER:
-			_check(round_.gauss and round_.penetration == game.balance.turret_penetration[1], "stinger penetration")
+			_check(round_.gauss and round_.penetration == 68., "sniper penetration")
 		if id == Kind.LAUNCHER:
-			_check(round_.blast_radius == 4., "launcher splash")
+			_check(round_.blast_radius == 5.25, "launcher splash")
 			await _launcher_hit()
 			total -= 1 # Extra live shot for the hit marker check.
 		if id == Kind.SHOTGUN:
@@ -284,11 +284,11 @@ func _combat() -> void:
 	await _approach()
 	await _open()
 	var original: int = game.combat_points
-	_check(game.purchase_weapon(Kind.RIFLE) and player.magazine == 100 and player.reserve == 500, "return default")
+	_check(game.purchase_weapon(Kind.RIFLE) and player.magazine == 150 and player.reserve == 750, "return default")
 	_check(game.combat_points == original and game.warehouse.stock(AsterSupply.Ammo.RIFLE) == game.warehouse.capacity(AsterSupply.Ammo.RIFLE), "no duplicate ammo")
 	await _open()
 	_check(game.purchase_weapon(Kind.SNIPER), "reequip")
-	_check(game.warehouse.stock(AsterSupply.Ammo.SNIPER) == game.warehouse.capacity(AsterSupply.Ammo.SNIPER)-43, "only top off missing rounds")
+	_check(game.warehouse.stock(AsterSupply.Ammo.SNIPER) == game.warehouse.capacity(AsterSupply.Ammo.SNIPER)-61, "only top off missing rounds")
 	player.position = game.SPAWN
 	player.rotation.y = 0.
 	player.eye.rotation.x = -.55
@@ -314,7 +314,7 @@ func _combat() -> void:
 		_check(launched, "in-flight grenade carries fixed midpoint stats and stock shell")
 		await _wait(31)
 		_check(game.kills == previous + 1, "grenade inflicts damage %d" % id)
-		_check(player.tool == 1 and player.weapons.grenades[id - Kind.FRAG] == Catalog.GRENADE_LIMIT - 1 and player.magazine == 6, "throw once and return to weapon")
+		_check(player.tool == 1 and player.weapons.grenades[id - Kind.FRAG] == Catalog.GRENADE_LIMIT - 1 and player.magazine == 10, "throw once and return to weapon")
 	Input.action_press(&"aim")
 	await _press(&"knife")
 	_check(player._shot_timer <= 0., "switching while aiming does not stab")
@@ -333,7 +333,7 @@ func _combat() -> void:
 	await _wait(30)
 	await _press(&"aim")
 	_check(target.hp < hp and player.weapon_view._stabbing, "stab damage")
-	_check(player.aim_amount == 0. and player.eye.fov == game.balance.hip_fov and player.magazine == 6, "stab without zoom or ammo use")
+	_check(player.aim_amount == 0. and player.eye.fov == game.balance.hip_fov and player.magazine == 10, "stab without zoom or ammo use")
 	await _wait(30)
 	hp = target.hp
 	Input.action_press(&"aim")
@@ -374,61 +374,67 @@ func _station(page: int) -> void:
 func _tuning() -> void:
 	_station(Page.ARMORY)
 	var panel: AsterTuningPanel = game.hud._tuning
-	panel.select_armory(5)
-	_check(panel.weapon_tab == Kind.SNIPER and panel._weapon_tabs.size() == 5, "active weapon tab")
-	game.set_test_funds()
+	var weapons := player.weapons
+	game.combat_points = 1999
+	_check(not game.purchase_personal_ammo(Kind.SNIPER), "wrong tab")
+	panel.select_armory(panel.AMMO_TAB)
+	var buttons := panel._ammo_panel.buttons
+	_check(buttons.size() == Kind.KNIFE and panel._cards.is_empty() and panel._groups.is_empty(), "single ammo page")
+	_check(buttons[Kind.SNIPER].disabled and not game.purchase_personal_ammo(Kind.SNIPER) and game.combat_points == 1999, "insufficient funds")
+	game.combat_points = 10000
 	panel.refresh()
-	await _capture("05-tuning")
-	for id in Kind.size():
-		if id >= Kind.KNIFE:
-			var current := panel.weapon_tab
-			panel.select_weapon(id)
-			var gear := player.weapons.tunings[id]
-			_check(panel.weapon_tab == current and gear not in game._tunings, "fixed gear has no workshop")
-			var wallet := Vector2i(game.combat_points, game.command_points)
-			for path in gear.path_count():
-				_check(gear.level_cap(path) == 0 and gear.upgrade_price(path) == 0 and panel.card_for(gear, path) == null
-					and not game.purchase_tuning(gear, path) and not gear.queue_upgrade(path) and not gear.apply_upgrade(path),
-					"fixed gear rejects every upgrade %d/%d" % [id, path])
-			_check(wallet == Vector2i(game.combat_points, game.command_points), "no payment for fixed gear")
-			continue
-		panel._weapon_tabs[id].pressed.emit()
-		var tuning := player.weapons.tunings[id]
-		var count := 6 if id == Kind.RIFLE else (Catalog.STATS[id] as Dictionary).size()
-		_check(panel._cards.size() == count and panel._groups.size() == 1, "correct tuning grid %d" % id)
-		_check(not game.purchase_tuning(player.weapons.tunings[(id+1) % Kind.size()], P.PENETRATION), "hidden purchase rejected")
-		panel.refresh()
-		var group := panel._groups[0]
-		var price := group.price
-		var before := Vector2i(game.combat_points, game.command_points)
-		group.button.pressed.emit()
-		_check(game.combat_points == before.x-price and game.command_points == before.y+count, "bulk price %d" % id)
-		_check(tuning.remaining(P.PENETRATION) > 0., "pending install")
-		for fixed in [P.RATE, P.DAMAGE]:
-			_check(not game.purchase_tuning(tuning, fixed) and tuning.remaining(fixed) == 0.
-				and panel.card_for(tuning, fixed) == null, "fixed stat hidden and unavailable")
-	await _wait(125)
-	for id in Kind.size():
-		var expected := 0 if id >= Kind.KNIFE else 1
-		var tuning := player.weapons.tunings[id]
-		_check(tuning.upgrade_level(P.PENETRATION) == expected, "parallel upgrades")
-		var rates := [11.5, 1.425, 1.275, 18., 2.1, 2., 0., 0.]
-		var damage := [24., 115., 135., 19., 16., 72., 165., 145.]
-		for preview in [0, AsterTuning.MAX_LEVEL]:
-			_check(is_equal_approx(tuning.stat(P.RATE, preview), rates[id]) and tuning.stat(P.DAMAGE, preview) == damage[id],
-				"fixed cadence and damage %d" % id)
-			if id >= Kind.FRAG:
-				var blast := Vector2(tuning.stat(P.PENETRATION, preview), tuning.stat(Catalog.RADIUS, preview))
-				_check(blast == (Vector2(10, 6.75) if id == Kind.FRAG else Vector2(72.5, 5)), "fixed grenade blast")
-	panel.select_weapon(Kind.LAUNCHER)
-	await _capture("06-launcher-upgrades")
-	_check(player.magazine == 6 and player.magazine_capacity() == 7, "upgrade increases capacity only")
+	for bad_id in [-1, Kind.KNIFE, Kind.FRAG, Kind.PULSE, Kind.size()]:
+		_check(not game.purchase_personal_ammo(bad_id), "invalid ammunition")
 	var rig := player.weapon_view._model
-	_check(rig.find_children("sniper_*_R1", "MeshInstance3D", true, false).size() == 6, "six completed first ranks on equipped S-12")
+	var rounds := Vector2i(player.magazine, player.reserve)
+	var rates := [11.5, 1.425, 1.275, 18., 2.1, 2., 0., 0.]
+	var damage := [24., 115., 135., 19., 16., 72., 165., 145.]
+	var upgraded := [28., 135., 155., 22., 19.]
+	var penetration := [12.5, 80., 27., 9.5, 9.]
+	await _wait(3)
+	await _capture("05-ammunition")
+	for id in Kind.size():
+		var gear := weapons.tunings[id]
+		_check(gear not in game._tunings and not weapons.has_ammo_upgrade(id), "no weapon workshop")
+		for path in gear.path_count():
+			_check(gear.level_cap(path) == 0 and gear.upgrade_price(path) == 0 and panel.card_for(gear, path) == null
+				and not game.purchase_tuning(gear, path) and not gear.queue_upgrade(path) and not gear.apply_upgrade(path),
+				"fixed gear rejects every upgrade %d/%d" % [id, path])
+		for preview in [0, AsterTuning.MAX_LEVEL]:
+			_check(is_equal_approx(gear.stat(P.RATE, preview), rates[id]) and gear.stat(P.DAMAGE, preview) == damage[id], "base stats")
+		if id >= Kind.KNIFE:
+			continue
+		var button := buttons[id]
+		var rect := button.get_global_rect()
+		_check(not button.disabled and panel._scroll.get_global_rect().encloses(rect), "visible purchase %d" % id)
+		button.pressed.emit()
+		await _wait(2)
+		_check(button.disabled and button.get_global_rect() == rect and not game.purchase_personal_ammo(id), "stable one-time purchase")
+		_check(game.combat_points == 10000 - (id + 1) * 2000, "exact charge")
+		_check(gear.stat(P.DAMAGE) == upgraded[id] and gear.stat(P.PENETRATION) == penetration[id]
+			and is_equal_approx(gear.stat(P.RATE), rates[id]), "upgraded stats")
+		if id == Kind.LAUNCHER:
+			_check(gear.stat(Catalog.RADIUS) == 6., "larger blast")
+			await _capture("06-ammunition-active")
+		if id == Kind.LMG:
+			_check(gear.stat(P.RANGE) == 157.5, "extended range")
+	_check(rounds == Vector2i(player.magazine, player.reserve) and rig == player.weapon_view._model, "same ammo count and model")
 	game.set_tuning(false)
-	await _press(&"knife")
-	await _press(&"rifle")
-	_check(player.weapon_view._model == rig and rig.find_children("sniper_*_R1", "MeshInstance3D", true, false).size() == 6, "no duplicate modules")
+	_check(not game.purchase_personal_ammo(Kind.RIFLE), "closed terminal")
+	game.set_test_funds()
+	await _approach()
+	await _open()
+	_check(game.purchase_weapon(Kind.LAUNCHER), "switch to upgraded launcher")
+	player.position = game.SPAWN
+	player.eye.rotation.x = .33
+	await _wait(8)
+	player._shot_timer = 0.
+	player.fire_rifle()
+	var rocket: AsterBallistics.Round = game.ballistics._rounds.back()
+	_check(rocket.damage == 155. and rocket.blast_radius == 6. and rocket.penetration == 27., "live enhanced projectile")
+	await _approach()
+	await _open()
+	_check(game.purchase_weapon(Kind.SNIPER) and weapons.active().stat(P.DAMAGE) == 135., "switch back retains enhanced ammo")
 
 func _supplies() -> void:
 	_station(Page.COMMANDER)
@@ -449,6 +455,7 @@ func _death() -> void:
 	var pouches := player.weapons.grenades.duplicate()
 	player.respawn(game.SPAWN)
 	_check(player.weapons.grenades == pouches, "no free grenade refill on respawn")
+	_check(player.weapons.has_ammo_upgrade(Kind.SNIPER) and player.weapons.active().stat(P.DAMAGE) == 135., "ammo survives respawn")
 	_check(player.weapons.primary == Kind.SNIPER and game.warehouse.stock(AsterSupply.Ammo.SNIPER) == stock - player.magazine - player.reserve, "respawn draws own caliber")
 	await _key(KEY_4)
 	await _key(KEY_F3)

@@ -130,20 +130,21 @@ func _groups() -> void:
 	for id in Kind.KNIFE:
 		player.weapons.issue(id)
 		var tuning := player.weapons.tunings[id]
-		var single_radius := INF
+		var baseline := {}
+		var grouping := Vector2(tuning.stat(Path.ACCURACY), tuning.stat(Path.RECOIL))
 		for loadout in 2:
-			if loadout:
-				for path in tuning.path_count():
-					for rank in tuning.level_cap(path):
-						tuning.apply_upgrade(path)
+			tuning.set("enhanced", loadout == 1)
+			_check(grouping == Vector2(tuning.stat(Path.ACCURACY), tuning.stat(Path.RECOIL)), "ammo retains spread and recoil")
 			var modes := ["single", "burst"]
 			if id in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]:
 				modes.append("supported")
+			var single_height := 0.
 			for mode: String in modes:
 				var single := mode == "single"
 				seed(723)
 				player._set_view_kick(0.)
 				player._recoil = 0.
+				player.magazine = player.magazine_capacity()
 				player._update_aim(.4, true)
 				# Isolate recoil and spread from stance acquisition.
 				player.bipod.active = mode == "supported"
@@ -153,8 +154,7 @@ func _groups() -> void:
 				var pellets := Catalog.PELLETS if id == Kind.SHOTGUN else 1
 				for count in 48:
 					var decay := 1. if single else 1. / tuning.stat(Path.RATE)
-					player._set_view_kick(move_toward(player._view_kick, 0., decay * .24))
-					player._recoil = move_toward(player._recoil, 0., decay * .64)
+					player._advance_recoil(decay)
 					player.magazine = player.magazine_capacity()
 					player._shot_timer = 0.
 					player.fire_rifle()
@@ -171,16 +171,30 @@ func _groups() -> void:
 				if player.bipod.active:
 					_check(player._recoil == 0. and is_zero_approx(player._view_kick), "bipod suppresses recoil")
 					player.bipod.release()
+				if id in [Kind.RIFLE, Kind.LMG]:
+					var height := 0.
+					for impact in points:
+						height += impact.y / points.size()
+					if single:
+						single_height = height
+					elif mode == "burst":
+						_check(height - single_height > .3 and height - single_height < 1.4, "controlled climb at 50 m " + Catalog.IDS[id])
+					else:
+						_check(absf(height - single_height) < .001, "no climb on bipod " + Catalog.IDS[id])
 				var radius := _stats(points, Catalog.IDS[id], loadout, mode, distance)
 				if pellets > 1:
 					_stats(centers, &"pellet center", loadout, mode, distance)
-				if single:
-					if tuning.level_cap(Path.ACCURACY) > 0:
-						_check(radius < single_radius, "accuracy reduces radius " + Catalog.IDS[id])
-					single_radius = radius
+				if loadout == 0:
+					baseline[mode] = radius
+				elif id == Kind.LMG:
+					# The longer range moves the point where muzzle and camera rays meet.
+					_check(tuning.stat(Path.RANGE) == 157.5 and absf(radius - baseline[mode]) < .001, "LMG grouping at 50 m " + mode)
+				else:
+					_check(is_equal_approx(radius, baseline[mode]), "same dispersion for both ammo types " + Catalog.IDS[id] + " " + mode)
 				_check(radius > .001, "nonzero spread " + Catalog.IDS[id])
+		tuning.set("enhanced", false)
 
-func _stats(points: PackedVector2Array, key: StringName, rank: int, mode: String, distance: float) -> float:
+func _stats(points: PackedVector2Array, key: StringName, loadout: int, mode: String, distance: float) -> float:
 	var mean := Vector2.ZERO
 	for point in points:
 		mean += point
@@ -188,7 +202,7 @@ func _stats(points: PackedVector2Array, key: StringName, rank: int, mode: String
 	var radius := 0.
 	for point in points:
 		radius = maxf(radius, mean.distance_to(point))
-	print("GROUP ", key, " rank=", rank * 5, " mode=", mode, " m=", distance, " n=", points.size(),
+	print("GROUP ", key, " enhanced=", loadout == 1, " mode=", mode, " m=", distance, " n=", points.size(),
 		" mean=", mean, " radius=", snappedf(radius, .0001))
 	return radius
 

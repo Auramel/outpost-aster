@@ -93,16 +93,16 @@ func _build_all() -> void:
 	_check(game.tuning_open, "base terminal opens")
 	for site: AsterTurretSite in game.turret_sites:
 		if site.can_order():
-			var points: int = game.command_points
+			var points: int = game.combat_points
 			_check(game.purchase_site(site.slot) and not game.purchase_site(site.slot)
-				and points - game.command_points == game.balance.construction_prices[site.type], site.name + " paid once")
+				and points - game.combat_points == game.balance.construction_prices[site.type], site.name + " paid once")
 	game.set_tuning(false)
 	_check(game.active_sites.size() == 17, "17 simultaneous orders including the two T-5 positions")
 	for index in range(5):
-		_check(game.engineering.enqueue(game.command_points), "engineer order")
+		_check(game.engineering.enqueue(game.combat_points), "engineer order")
 	for index in range(8):
-		_check(game.ammo_fleet.enqueue(game.command_points), "loader order")
-	_check(not game.engineering.enqueue(game.command_points) and not game.ammo_fleet.enqueue(game.command_points), "fleet limits")
+		_check(game.ammo_fleet.enqueue(game.combat_points), "loader order")
+	_check(not game.engineering.enqueue(game.combat_points) and not game.ammo_fleet.enqueue(game.combat_points), "fleet limits")
 	for frame in range(360 * 60):
 		if game.active_sites.is_empty():
 			break

@@ -108,11 +108,15 @@ func _run() -> void:
 	await _wait(12)
 	_test(first == player.magazine+1,"single")
 	for level in [0,3,5]:
-		for path in [Rank.ACCURACY,Rank.DAMAGE]:
-			while tuning.upgrade_level(path)<level:
-				if not tuning.apply_upgrade(path):
-					failed = true
-					break
+		if "enhanced" in tuning:
+			# Preserve the comparison timeline across archived and current packs.
+			tuning.set("enhanced", level == 5)
+		else:
+			for path in [Rank.ACCURACY,Rank.DAMAGE]:
+				while tuning.upgrade_level(path) < mini(level, tuning.level_cap(path)):
+					if not tuning.apply_upgrade(path):
+						failed = true
+						break
 		Input.action_press("aim")
 		await _wait(22)
 		player.fire_rifle()

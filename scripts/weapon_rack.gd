@@ -109,8 +109,6 @@ func _stow(key: String, x: float, heel: float, factor: float, upright := false) 
 	var bounds := AABB()
 	var round_mesh: MeshInstance3D
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		part.visibility_range_end = RANGE_END
 		if part.name == &"Round":
 			# The launcher comes with a separate round. Rest it in its own trough.
 			round_mesh = part
@@ -126,6 +124,13 @@ func _stow(key: String, x: float, heel: float, factor: float, upright := false) 
 		var scale_basis := Basis.IDENTITY.scaled(Vector3.ONE * .69)
 		var center := scale_basis * round_mesh.get_aabb().get_center()
 		round_mesh.transform = model.transform.affine_inverse() * Transform3D(scale_basis, cradle - center)
+	if key == "carbine":
+		AsterCarbineModel.dress_display(model)
+	else:
+		preload("res://scripts/weapon_modules.gd").sync(model, key)
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.visibility_range_end = RANGE_END
 	preload("res://scripts/factory_marks.gd").weapon(model, "rifle" if key == "carbine" else key)
 	add_child(model)
 

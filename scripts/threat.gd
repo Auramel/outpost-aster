@@ -74,7 +74,7 @@ func estimate(game: Node) -> float:
 		defense += tuning.threat_support_weight
 	if not game.daylight.storm_active() and (game.orbital.point.is_finite() or (game.orbital.cooldown <= 0.0 and game.combat_points >= tuning.orbital_price)):
 		defense += tuning.threat_support_weight
-	if game.recovery_left <= 0.0 and game.command_points >= tuning.recovery_price:
+	if game.recovery_left <= 0.0 and game.combat_points >= tuning.recovery_price:
 		defense += tuning.threat_support_weight * 0.5
 	return clampf(enemy_force / (enemy_force + defense), 0.0, 1.0)
 

@@ -38,7 +38,7 @@ def siege(path):
     return dict(name=path.stem, mounts=setup["mounts"], peak=end["peak"], mix=end["mix"], event=end["horde"],
                 visible=len(points), at=seen["t"]/hz, spans=spans, z60=crossings, z39=sum(u["z39"]>=0 for u in ground),
                 contacts=len(contacts), first=min(contacts, default=None), breaches=last["breaches"], repairs=end["wall_repair"],
-                work=end["work_seconds"], shots=spend, kills=last["kills"], bo=last["bo"], ko=last["ko"],
+                work=end["work_seconds"], shots=spend, kills=last["kills"], bo=last["bo"],
                 lost=end["lost"], seconds=end["clock"])
 
 

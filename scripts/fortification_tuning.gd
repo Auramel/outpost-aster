@@ -14,9 +14,6 @@ func _init(balance: AsterBalance) -> void:
 static func branch(kind: Kind, field: Path) -> int:
 	return kind * Path.size() + field
 
-func upgrade_currency(_path: int) -> Currency:
-	return Currency.COMMAND
-
 func upgrade_price(path: int) -> int:
 	var price := super.upgrade_price(path)
 	return maxi(1, roundi(price * _balance.fortification_price_share)) if price > 0 else 0

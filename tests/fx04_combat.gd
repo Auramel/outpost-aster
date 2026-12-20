@@ -86,14 +86,17 @@ func _run() -> void:
 	var before := target.hp
 	for id in range(Kind.KNIFE):
 		var tuning := player.weapons.tunings[id]
-		if id == Kind.RIFLE:
+		if id == Kind.RIFLE and not "enhanced" in tuning:
+			# Preserve the original setup when driving the archived pre-FX04 pack.
 			for i in 5:
 				tuning.apply_upgrade(Catalog.P.PENETRATION)
 				tuning.apply_upgrade(Catalog.P.ACCURACY)
-		else:
+		elif id != Kind.RIFLE:
 			player.weapons.issue(id)
 		for mode in 2:
-			if id == Kind.LMG and mode == 1:
+			if "enhanced" in tuning:
+				tuning.set("enhanced", mode == 1)
+			elif id == Kind.LMG and mode == 1:
 				for i in 5:
 					tuning.apply_upgrade(Catalog.P.RECOIL)
 			var aimed := mode == 1
@@ -201,7 +204,7 @@ func _run() -> void:
 	impacts.update(var_to_bytes(game.events))
 	print("FX04 CONTACTS ", game.events.size(), " ", impacts.finish().hex_encode())
 	print("FX04 PATHS ", game.step, " ", paths.finish().hex_encode())
-	print("FX04 END hp=", target.hp, " kills=", game.kills, " rewards=", [game.combat_points, game.command_points], " rng=", randi())
+	print("FX04 END hp=", target.hp, " kills=", game.kills, " rewards=", game.combat_points, " rng=", randi())
 	if not folder.is_empty():
 		_check(saved == 18, "all frames")
 	print("FX04 checks=", checks, " failed=", failed, " frames=", saved)
@@ -246,8 +249,12 @@ func _tick(aimed: bool) -> void:
 		paths.update(var_to_bytes([casing.position, casing.velocity, casing.life, casing.audio_pending]))
 	player.hit_flash = maxf(0., player.hit_flash - DT)
 	player._shot_timer = maxf(-DT, player._shot_timer - DT)
-	player._recoil = move_toward(player._recoil, 0., DT * .64)
-	player._set_view_kick(move_toward(player._view_kick, 0., DT * .24))
+	if player.has_method(&"_advance_recoil"):
+		player.call(&"_advance_recoil", DT)
+	else:
+		# Archived pre-FX04 packs had only the linear return.
+		player._recoil = move_toward(player._recoil, 0., DT * .64)
+		player._set_view_kick(move_toward(player._view_kick, 0., DT * .24))
 	player._firing_visual = maxf(0., player._firing_visual - DT)
 	player._gun_flash.visible = player._fire_fx_visible and player._firing_visual > 0.
 	player._flash_light.visible = player._gun_flash.visible
@@ -303,7 +310,7 @@ func _repair() -> void:
 				player._repair_effect_left = maxf(0., player._repair_effect_left - DT)
 				player.repair_target(DT)
 				_tick(false)
-			_check(game.command_points == 1 and site.turret.hp == site.turret.max_hp, "repair reward")
+			_check(game.combat_points == 1 and site.turret.hp == site.turret.max_hp, "repair reward")
 			if fx04:
 				_check(not game.effects.get("gear").repairing(), "full health releases the beam")
 			player.set_tool(1)

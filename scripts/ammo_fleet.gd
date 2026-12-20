@@ -120,11 +120,13 @@ func _collect_demand(mounts: Array, demand: Dictionary[Node3D, float]) -> void:
 		if is_instance_valid(turret.delivery_drone):
 			continue
 		var kind: AsterTurretTuning.Type = turret.tuning.type
-		var payload: int = mini(_game.drone_tuning.payload_for(kind), turret.capacity())
+		# Current and maximum in the receiving store (belt reserve for KP-12).
+		var stock: Vector2i = turret.drone_stock()
+		var payload: int = mini(_game.drone_tuning.payload_for(kind), stock.y)
 		var available: int = mini(payload, _game.warehouse.stock(kind))
 		if not turret.needs_drone_ammo(available):
 			continue
-		demand[turret] = float(turret.rounds) / turret.capacity()
+		demand[turret] = float(stock.x) / stock.y
 
 func _next_delivery(drone: AsterAmmoDrone, demand: Dictionary[Node3D, float]) -> Node3D:
 	var chosen: Node3D

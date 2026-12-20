@@ -1,0 +1,208 @@
+extends SceneTree
+# --fixed-fps 60 --script tests/bipod_motion.gd -- --automated [--capture-dir DIR] [--wide]
+
+const GAME := preload("res://scenes/outpost.tscn")
+const Catalog := preload("res://scripts/weapon_tuning.gd")
+const Kind := Catalog.Kind
+const Mode := preload("res://scripts/operator_view.gd").Mode
+
+const GALLERY := Vector3(-15, 12.324, 5.72)
+const DECK := Vector3(31.3, 16.193, 7.28)
+
+var game: Node
+var player: AsterPlayer
+var checks := 0
+var failures := 0
+var output := ""
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("FAIL ", label)
+
+func _frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+func _capture(label: String, side: bool) -> void:
+	if output.is_empty():
+		return
+	# Keep the side view on the same physics tick as the normal game camera.
+	var current := root.get_camera_3d()
+	var reverse: Camera3D
+	var hud_visible: bool = game.hud.visible
+	if side:
+		if player.scoped() or not player.view.third:
+			return
+		reverse = Camera3D.new()
+		game.add_child(reverse)
+		reverse.cull_mask = player.view.chase.cull_mask
+		reverse.fov = 43.
+		reverse.global_position = player.to_global(Vector3(-1.21, 1.35, -1.35))
+		reverse.look_at(player.to_global(Vector3(0, 1.10, -.45)))
+		reverse.make_current()
+		reverse.force_update_transform()
+		game.hud.hide()
+	RenderingServer.force_draw(false)
+	var image := root.get_texture().get_image()
+	if side:
+		_check(image.get_pixel(image.get_width() / 2, image.get_height() / 2).get_luminance() != image.get_pixel(10, image.get_height() / 2).get_luminance(), "side camera clear " + label)
+		current.make_current()
+		game.hud.visible = hud_visible
+		reverse.free()
+	_check(image.get_size() == root.content_scale_size and image.save_jpg(output.path_join(label + ".jpg"), .95) == OK, label)
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not "--automated" in args:
+		quit(2)
+		return
+	if "--settings-file" in args:
+		AsterSettings.config_path = args[args.find("--settings-file") + 1]
+	if "--capture-dir" in args and DisplayServer.get_name() != "headless":
+		output = args[args.find("--capture-dir") + 1]
+		DirAccess.make_dir_recursive_absolute(output)
+		root.content_scale_size = Vector2i(3440,1440) if "--wide" in args else Vector2i(1920,1080)
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		AsterSettings.graphics_quality = AsterGraphics.Quality.HIGH
+		RenderingServer.render_loop_enabled = false
+	game = GAME.instantiate()
+	root.add_child(game)
+	current_scene = game
+	game.set_physics_process(false)
+	game.assault.set_physics_process(false)
+	game.daylight.set_clock(72., true)
+	player = game.player
+	await _frames(5)
+	for mode in [Mode.FIRST, Mode.FOLLOW]:
+		for id in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]:
+			await _cycle(id, mode)
+	await _interrupt()
+	current_scene = null
+	game.free()
+	for i in 6:
+		await process_frame
+		OS.delay_msec(15)
+	print("ASTER BIPOD checks=%d failures=%d" % [checks, failures])
+	quit(int(failures > 0))
+
+func _prepare(id: int, mode: int) -> void:
+	player.weapons.issue(id)
+	player.clear_aim()
+	player.global_position = (DECK if mode == Mode.FOLLOW else GALLERY) + Vector3.UP * .014
+	player.rotation.y = PI
+	player.eye.rotation.x = 0.
+	player.velocity = Vector3.ZERO
+	player.view.select(mode)
+	await _frames(6)
+	_check(player.view.third == (mode == Mode.FOLLOW), "starting camera")
+	_check(not player.bipod.active and player.bipod._blend == 0., "starts folded")
+
+func _contact(feet: PackedVector3Array, label: String) -> void:
+	var rest := player.bipod
+	_check(rest.active and feet.size() == 2 and rest.feet == feet, "fixed supports " + label)
+	if player.scoped():
+		return
+	for i in feet.size():
+		var target := feet[i] + Vector3.UP * .0125
+		_check(rest._shoes[i].global_position.distance_to(target) < .001, "shoe %d " % i + label)
+
+func _cycle(id: int, mode: int) -> void:
+	await _prepare(id, mode)
+	var side := mode == Mode.FOLLOW
+	var label := "%s-%s" % [Catalog.IDS[id], "side" if side else "eye"]
+	var hand := player._support_hand if id == Kind.RIFLE else player.weapon_view._support
+	var carry := hand.position
+	var rest := player.bipod
+	_capture(label + "-0-ready", side)
+	Input.action_press(&"aim")
+	var first := 0
+	var settled := 0
+	var raised: Vector3
+	var feet: PackedVector3Array
+	for frame in range(1, 31):
+		var previous := rest._blend
+		await physics_frame
+		_check(rest._blend >= previous and rest._blend - previous < .12, "smooth unfold %s %d" % [label, frame])
+		if first == 0 and rest._blend > 0.:
+			first = frame
+		if settled == 0 and rest._blend == 1.:
+			settled = frame
+		if frame == 12:
+			raised = player._weapon_slot.position
+			_check(hand.position.z < carry.z - .08, "left hand reaches the catch " + label)
+		if frame == 19:
+			_check(rest.active and rest._blend > 0. and rest._blend < 1., "deploying " + label)
+			_check(player.scoped() == (id == Kind.SNIPER), "optic " + label)
+			_check(player.view.third == (side and not player.scoped()), "aim camera " + label)
+		if frame == 26:
+			feet = rest.feet.duplicate()
+			_check(hand.position.is_equal_approx(carry), "support grip restored " + label)
+		if frame >= 26:
+			_contact(feet, label)
+		if frame in [7, 11, 15, 26]:
+			_capture(label + "-1-down-%02d" % frame, side)
+	_check(first > 0 and (settled - first) in range(18, 24), "unfold time " + label)
+	if not player.scoped():
+		_check(player._weapon_slot.position.distance_to(raised) > .001, "weapon settles after ADS " + label)
+	var yaw := player.rotation.y
+	player.look(Vector2(50., -8.))
+	await _frames(3)
+	_check(absf(angle_difference(player.rotation.y, yaw)) > .001, "pivot " + label)
+	_contact(feet, label)
+	player.look(Vector2(-50., 8.))
+	await _frames(3)
+	Input.action_release(&"aim")
+	var folded := 0
+	for frame in range(1, 25):
+		var previous := rest._blend
+		await physics_frame
+		_check(not rest.active and rest._blend <= previous and previous - rest._blend < .12, "smooth fold %s %d" % [label, frame])
+		if folded == 0 and rest._blend == 0.:
+			folded = frame
+		if frame == 5:
+			_check(rest.offset.y > .025 and rest.offset.z > .02, "unload pads and draw back " + label)
+		if frame in [5, 9, 12, 22]:
+			_capture(label + "-2-up-%02d" % frame, side)
+	_check(folded in range(17, 24), "fold time " + label)
+	_check(player.view.third == side, "camera restored " + label)
+	if id == Kind.LMG:
+		for arm in rest._trusses:
+			_check(arm.transform.is_equal_approx(Transform3D.IDENTITY), "truss locked back against barrel")
+	print("BIPOD ", label, " start=", first, " settled=", settled, " folded=", folded)
+
+func _interrupt() -> void:
+	await _prepare(Kind.LMG, Mode.FIRST)
+	var rest := player.bipod
+	Input.action_press(&"aim")
+	await _frames(12)
+	var partial := rest._blend
+	var before := player._weapon_slot.position
+	var fov := player.eye.fov
+	Input.action_release(&"aim")
+	await _frames(1)
+	_check(not rest.active and partial < 1. and rest._blend > 0. and rest._blend < partial, "early reversal")
+	_check(player._weapon_slot.position.distance_to(before) < .09 and absf(player.eye.fov - fov) < 6., "no snap on reversal")
+	await _frames(23)
+	_check(rest._blend == 0., "cancelled before touchdown")
+	Input.action_press(&"aim")
+	await _frames(30)
+	_check(rest.active and rest._blend == 1., "redeploy after cancellation")
+	var pads := rest.feet.duplicate()
+	for index in 2:
+		var arm: Node3D = rest._trusses[index]
+		_check(not arm.transform.is_equal_approx(Transform3D.IDENTITY), "M-75 truss rotates")
+	_contact(pads, "M-75")
+	player.fire_rifle()
+	_check(player._recoil == 0. and player._view_kick == 0., "supported shot")
+	player.reload_rifle()
+	await _frames(5)
+	_check(player.reload_left > 0. and not rest.active and rest._blend > 0. and rest._blend < 1., "reload folds legs")
+	await _frames(20)
+	_check(player.reload_left > 0. and not rest.active and rest._blend == 0., "folded during reload")
+	Input.action_release(&"aim")

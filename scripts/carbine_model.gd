@@ -16,6 +16,8 @@ const WINDOW_RANK := 3
 # Keep the exposed forward end behind the rangefinder's rear lens.
 const OPTIC_ANCHOR := Vector3(.110, .088, 0)
 const OPTIC_SCALE := 1.35
+const WINDOW_SIZE := Vector2(.034, .024)
+const WINDOW_CENTER := Vector3(.173, .1195, 0)
 
 class Layer:
 	var mesh: MeshInstance3D
@@ -68,7 +70,7 @@ func attach(rifle: Node3D, magazine: Node3D, bolt: Node3D, tuning: AsterRifleTun
 		var fields := mesh.name.split("_")
 		var path := PREFIXES.find(fields[0])
 		assert(path >= 0)
-		if tuning.level_cap(path) == 0:
+		if tuning.visual_rank(path) == 0:
 			continue
 		var layer := Layer.new()
 		layer.first = fields[1].trim_prefix("R").to_int()
@@ -78,22 +80,50 @@ func attach(rifle: Node3D, magazine: Node3D, bolt: Node3D, tuning: AsterRifleTun
 		_branches[path].append(layer)
 	art.free()
 
+	_glass = _make_glass()
+	_glass.layers = AsterModels.VIEWMODEL_LAYER
+	rifle.add_child(_glass)
+	sync(tuning)
+
+# The rack and portrait generator use the unscaled glTF chassis. Reuse the
+# exact factory layer selection, seat and glass of the first-person model.
+static func dress_display(model: Node3D) -> void:
+	var trim := model.find_child("OpenTrim", true, false) as MeshInstance3D
+	trim.visible = false
+	var art := LAYERS.instantiate()
+	for mesh: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
+		var fields := mesh.name.split("_")
+		var path := PREFIXES.find(fields[0])
+		var rank := AsterRifleTuning.model_rank(path)
+		if rank < fields[1].trim_prefix("R").to_int() or (fields.size() > 2 and rank > fields[2].trim_prefix("Until").to_int()):
+			continue
+		mesh.owner = null
+		mesh.reparent(model, false)
+		mesh.transform = trim.transform * (_optic_frame() if path == Path.ACCURACY else Transform3D.IDENTITY)
+	art.free()
+	var window := _make_glass()
+	var pane := window.mesh as QuadMesh
+	pane.size = WINDOW_SIZE * OPTIC_SCALE
+	window.transform = trim.transform * Transform3D(Basis(Vector3.UP, PI * .5), _optic_frame() * WINDOW_CENTER)
+	model.add_child(window)
+
+static func _optic_frame() -> Transform3D:
+	return Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * OPTIC_SCALE), OPTIC_ANCHOR * (1.0 - OPTIC_SCALE))
+
+static func _make_glass() -> MeshInstance3D:
 	var pane := QuadMesh.new()
 	var coating := ShaderMaterial.new()
 	coating.shader = GLASS
 	pane.material = coating
-	_glass = MeshInstance3D.new()
-	_glass.mesh = pane
-	_glass.name = "WindowGlass"
-	_glass.layers = AsterModels.VIEWMODEL_LAYER
-	_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rifle.add_child(_glass)
-	tuning.upgraded.connect(_show_rank)
-	sync(tuning)
+	var window := MeshInstance3D.new()
+	window.mesh = pane
+	window.name = "WindowGlass"
+	window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return window
 
 func sync(tuning: AsterRifleTuning) -> void:
 	for path in PREFIXES.size():
-		_show_rank(path, tuning.upgrade_level(path))
+		_show_rank(path, roundi(tuning.visual_rank(path)))
 
 func _show_rank(path: int, installed: int) -> void:
 	for layer: Layer in _branches[path]:
@@ -106,15 +136,14 @@ func _show_rank(path: int, installed: int) -> void:
 		# every sync so upgrades and respawns never compound the magnification.
 		var frame := _open_trim.transform
 		if _glass.visible:
-			frame *= Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * OPTIC_SCALE), OPTIC_ANCHOR * (1.0 - OPTIC_SCALE))
+			frame *= _optic_frame()
 		for layer: Layer in _branches[path]:
 			layer.mesh.transform = frame
 		if _glass.visible:
-			var compact := installed == WINDOW_RANK
 			# Dimensions and centre in the unscaled glTF frame, X along the model.
 			var pane := _glass.mesh as QuadMesh
-			pane.size = (Vector2(.034, .024) if compact else Vector2(.042, .023)) * SCALE * OPTIC_SCALE
-			_glass.position = frame * Vector3(.173, .1195 if compact else .1305, 0)
+			pane.size = WINDOW_SIZE * SCALE * OPTIC_SCALE
+			_glass.position = frame * WINDOW_CENTER
 
 func optic_lift(sight_height: float) -> float:
 	return sight_height - _glass.position.y

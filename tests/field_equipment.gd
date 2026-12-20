@@ -86,9 +86,12 @@ func _run() -> void:
 		await _table()
 		await _night()
 	print("ASTER FIELD checks=%d failures=%d" % [checks, failures])
-	game.queue_free()
-	await process_frame
-	await process_frame
+	current_scene = null
+	game.free()
+	# Give the mixer time to release the death and last-hit voices at fixed FPS.
+	for frame in 6:
+		await process_frame
+		OS.delay_msec(20)
 	quit(int(failures != 0))
 
 func _full_roster() -> void:
@@ -144,7 +147,7 @@ func _equipment() -> void:
 	_check(panel._cards.size() == 7 and panel._page_body.size.y <= panel._scroll.size.y, "seven cards fit on the equipment screen")
 	await _capture("equipment")
 	card.button.pressed.emit()
-	_check(tuning.remaining(THERMAL) > 0.0 and game.combat_points == 0, "button charges once and starts installation")
+	_check(tuning.remaining(THERMAL) > 0.0 and game.combat_points == 1, "thermal purchase grants one point and starts installation")
 	game.set_tuning(false)
 	await _press(&"thermal")
 	_check(not player.thermal_enabled, "N is locked during installation")

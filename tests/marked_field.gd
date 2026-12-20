@@ -103,7 +103,7 @@ func _run() -> void:
 	_check(player.eye.current,"first")
 	game.set_test_funds()
 	await _key(KEY_F6)
-	_check(game.combat_points == 500000 and game.command_points == 500000,"F6 funds")
+	_check(game.combat_points == 500000,"F6 funds")
 	await _wait(155)
 	await _reload("upgraded")
 	await _key(KEY_F3)

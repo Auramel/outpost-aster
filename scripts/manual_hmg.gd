@@ -15,7 +15,9 @@ const BODY_MASK := MASK | AsterArt.OPERATOR_BARRIER | AsterArt.TANK | AsterArt.E
 
 var tuning := {"type": AMMO}
 var delivery_drone: Node3D
-var rounds := 0
+# Issued with the emplacement. Only subsequent deliveries draw from T-1 stock.
+var rounds := Config.HMG_CAPACITY
+var reserve := Config.HMG_RESERVE
 var reload_left := 0.
 var occupied := false
 var supported := true
@@ -64,7 +66,7 @@ func setup(game: Node, player: CharacterBody3D, socket: Vector3) -> void:
 	belt = gun.get_node("Belt")
 	_cassette = gun.get_node("Cassette")
 	_sleeve = gun.get_node("Sleeve")
-	belt.hide()
+	belt.show()
 	for i in _sleeve.mesh.get_surface_count():
 		var mat := _sleeve.mesh.surface_get_material(i) as StandardMaterial3D
 		if mat and mat.resource_name == "steel":
@@ -105,34 +107,49 @@ func ammo_point() -> Vector3:
 	return to_global(Vector3(-.84, 1.35, .29))
 
 
+func drone_stock() -> Vector2i:
+	# Couriers replenish the reserve. Only the gunner changes the belt.
+	return Vector2i(reserve, Config.HMG_RESERVE)
+
+
 func needs_drone_ammo(available: int) -> bool:
-	# Leave the defensive turrets' supply alone until an operator takes a seat.
-	return occupied and supported and reload_left <= 0. and available > 0 and rounds <= capacity() / 3.
+	return occupied and supported and available > 0 and reserve * 3 <= Config.HMG_RESERVE
 
 
 func fill_for_test() -> void:
 	reload_left = 0.
 	_pending = 0
 	rounds = capacity()
+	reserve = Config.HMG_RESERVE
 	_animate()
 
 
 func start_drone_reload(amount: int) -> int:
-	if not supported or amount <= 0 or reload_left > 0.:
+	if not supported or amount <= 0:
 		return 0
-	_pending = mini(capacity() - rounds, amount)
-	if _pending > 0:
-		reload_left = Config.HMG_RELOAD
-	return _pending
+	var received := mini(Config.HMG_RESERVE - reserve, amount)
+	reserve += received
+	return received
 
 
 func load_from_stock() -> int:
 	if not occupied or not supported or reload_left > 0. or rounds == capacity():
 		return 0
-	var count: int = _game.warehouse.take(AMMO, capacity() - rounds)
-	if count == 0:
-		_game.notify("%s · На складе нет БК %s" % [Products.code(&"hmg"), Products.code(Products.TURRETS[AMMO])])
-	return start_drone_reload(count)
+	var missing := capacity() - rounds
+	if reserve > 0:
+		_pending = mini(reserve, missing)
+		reserve -= _pending
+	elif is_instance_valid(delivery_drone):
+		_game.notify("%s · Курьер в пути" % Products.code(&"hmg"))
+		return 0
+	else:
+		# Keep manual supply available when the fleet is down or busy.
+		_pending = _game.warehouse.take(AMMO, missing)
+		if _pending == 0:
+			_game.notify("%s · На складе нет БК %s" % [Products.code(&"hmg"), Products.code(Products.TURRETS[AMMO])])
+			return 0
+	reload_left = Config.HMG_RELOAD
+	return _pending
 
 
 func standing_spot(offset: Vector3) -> Vector3:

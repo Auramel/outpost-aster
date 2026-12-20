@@ -73,9 +73,36 @@ class CornerScreen:
         return -z, y, x
 
 
+def remove_telemetry(assets):
+    """Clear the retired four-bay cabinet behind the live camera station."""
+    for key in ("static", "collision"):
+        for name in ("OpsRoom_Telemetry", "OpsRoom_TelemetrySeats"):
+            del assets[key].nodes[name]
+    del assets["static"].nodes["OpsRoom_Telemetry.001"]  # Local lamp
+
+    # Each rear case, vent backing, 15 slats and 9 indicators were baked
+    # into the bridge. The indicator faces extend out to x = 9.797 m.
+    for key, name in (("r5", "BridgeStructure"), ("r5_collision", "BridgeStructureCollision_Shape01")):
+        removed = []
+
+        def keep(part):
+            x0, y0, z0 = part.low
+            x1, y1, z1 = part.high
+            if (9.79 < x0 and x1 < 10.52 and 16.18 < y0 and y1 < 17.86
+                    and .89 < z0 and z1 < 5.72):
+                removed.append(sum(len(faces) // 3 for faces in part.faces.values()))
+                return False
+            return True
+
+        retain(assets[key], name, keep)
+        if sorted(removed) != [12] * (4 * (1 + 15 + 9)) + [28] * 4:
+            raise ValueError(f"Unexpected telemetry cabinet layout in {name}")
+
+
 def command_landing(assets):
     static, collision = assets["static"], assets["collision"]
     finish_openings(assets)
+    remove_telemetry(assets)
     # Retain the L-shaped flight landing and its underside, returns, guides
     # and end screen. The six linked ramps shared a single collision island.
     name = "BridgeAccessStairs"

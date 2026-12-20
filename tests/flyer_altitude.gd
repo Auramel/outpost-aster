@@ -77,7 +77,7 @@ func _cruise_and_storm() -> void:
 		_check(not AsterBugMovementAudio._can_fly(bug) and not AsterBugMovementAudio._can_step(bug),
 			"silenced wings and no steps for species %d" % bug.kind)
 	_check(assault.flyer_count == 0 and assault.enemies.is_empty() and game.kills == 0
-		and game.combat_points == 0 and game.command_points == 0, "storm frees every slot without a reward")
+		and game.combat_points == 0, "storm frees every slot without a reward")
 	for tick in 90:
 		await physics_frame
 	_check(not is_instance_valid(group[1]), "detonated kamikaze is removed")

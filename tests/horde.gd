@@ -409,14 +409,14 @@ func _awards() -> void:
 	assault.elapsed = assault.horde._ground_start
 	await _frames(2)
 	assault.bug_defeated.emit(Vector3.ZERO, Kind.GROUND, null)
-	_expect(assault.horde.active and game.kills == 10 and game.combat_points == 325 and game.command_points == 160,
+	_expect(assault.horde.active and game.kills == 10 and game.combat_points == 485,
 		"the tenth award carries over into the horde")
 	for i in 9:
 		assault.bug_defeated.emit(Vector3.ZERO, Kind.GROUND, null)
 	assault.elapsed = CONTACT + game.balance.horde_duration
 	await _frames(2)
 	assault.bug_defeated.emit(Vector3.ZERO, Kind.GROUND, null)
-	_expect(not assault.horde.active and game.kills == 20 and game.combat_points == 650 and game.command_points == 320,
+	_expect(not assault.horde.active and game.kills == 20 and game.combat_points == 970,
 		"the twentieth award carries over into the regular siege")
 
 func _cost() -> void:
@@ -450,7 +450,7 @@ func _cost() -> void:
 	var begin := Time.get_ticks_usec()
 	game.orbital.tick(AsterOrbitalStrike.FLIGHT_TIME)
 	var elapsed := Time.get_ticks_usec() - begin
-	_expect(assault.enemies.is_empty() and game.kills == 500 and game.combat_points == 17630 and game.command_points == 8426,
+	_expect(assault.enemies.is_empty() and game.kills == 500 and game.combat_points == 26056,
 		"mass defeat, HUD and actual reward signals on the impact tick")
 	print("HORDE CPU us median/p95 audio=", priorities[39], "/", priorities[75],
 		" effect=", blasts[39], "/", blasts[75], " orbital=", elapsed)

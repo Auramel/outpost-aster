@@ -118,7 +118,11 @@ func _stand(point: Vector3, focus: Vector3) -> void:
 
 func _cctv() -> void:
 	var rack = recon.station
+	_check(game.find_child("OpsRoom_Telemetry*", true, false) == null, "old cabinet, stools and collision bodies removed")
 	_check(rack.previews.size() == 6 and not recon.open_station(), "six feeds and no remote access from spawn")
+	for z in [1.47, 2.69, 3.91, 5.13]:
+		var hit := AsterArt.ray(game.get_world_3d(), Vector3(11, 17.2, z), Vector3(9.7, 17.2, z), AsterArt.SOLID)
+		_check(hit.is_empty(), "old telemetry rear case and vent removed at z=%.2f" % z)
 	_stand(Vector3(14.8, 16.23, 3.98), rack.global_position)
 	await physics_frame
 	var previous := root.get_camera_3d()
@@ -128,9 +132,17 @@ func _cctv() -> void:
 	_check(rack.frames == 6, "one staggered refresh per interval")
 	_check(pilot.interaction.usable == rack, "station wins at display under reticle")
 	await _capture("rack")
+	if not _dir.is_empty():
+		_stand(Vector3(14.8, 16.23, 1.0), rack.global_position)
+		await _capture("rack_side")
+		_stand(Vector3(10.60, 16.23, .95), Vector3(9.81, 16.97, 3.25))
+		await _capture("rack_back")
+		_stand(Vector3(14.8, 16.23, 3.98), rack.global_position)
 	await _measure("rack_frozen", false)
 	await _measure("rack_live", true)
 	var frame_total: int = rack.frames
+	var bug: AsterBug = game.assault.spawn_enemy(Vector3(0, 0, 28))
+	bug.set_physics_process(false)
 	pilot.interaction.start()
 	pilot.interaction.tick(.10)
 	_check(recon.active and not recon.scouting and not game.paused and pilot.view.remote, "E opens full screen without pausing")
@@ -140,6 +152,21 @@ func _cctv() -> void:
 		_check(root.get_camera_3d() == recon.camera and recon.channel == index, "one live viewport, channel %d" % index)
 		await _capture("camera_%d" % (index + 1))
 	await _measure("full_field", true)
+	_check(not recon.thermal and recon.feed._optics.is_visible_in_tree() and not bug._thermal, "base cameras start in optical mode")
+	recon.feed._optics.pressed.emit()
+	for index in 6:
+		recon.switch_to(index)
+		await process_frame
+		_check(recon.feed.thermal.is_visible_in_tree() and bug._thermal and not pilot.thermal_enabled
+			and recon.feed._optics.text.begins_with("Оптика"), "thermal follows base channel %d without a visor upgrade" % index)
+		if index == 4:
+			await _capture("camera_thermal")
+	var thermal_key := InputEventAction.new()
+	thermal_key.action = &"thermal"
+	thermal_key.pressed = true
+	root.push_input(thermal_key)
+	_check(not recon.thermal and not bug._thermal and not recon.feed.thermal.visible, "base hotkey restores ordinary materials")
+	recon.feed._optics.pressed.emit()
 	_check(rack.frames == frame_total, "rack sleeps while full view is active")
 	var esc := InputEventKey.new()
 	esc.keycode = KEY_ESCAPE
@@ -147,14 +174,27 @@ func _cctv() -> void:
 	root.push_input(esc)
 	await process_frame
 	_check(not recon.active and not pilot.view.remote and not game.tuning_open and root.get_camera_3d() == previous, "Esc restores camera")
+	_check(not bug._thermal and not pilot.thermal_enabled, "leaving a hot feed preserves a cold visor")
 	pilot.eye.look_at(pilot.eye.global_position + Vector3.RIGHT)
 	recon.tick(.16)
 	_check(rack.frames == frame_total, "looking away disables miniature feeds")
 	pilot.view.toggle()
 	await physics_frame
 	var before := root.get_camera_3d()
+	pilot.operator_tuning.apply_upgrade(AsterPlayerTuning.Path.THERMAL)
+	pilot.thermal_enabled = true
+	await process_frame
 	_check(recon.open_station(), "station accepts the shoulder view")
+	await process_frame
+	_check(recon.thermal and bug._thermal and not game.hud._thermal_view.visible, "station retains its mode with a hot visor")
+	recon.feed._optics.pressed.emit()
+	_check(not bug._thermal and pilot.thermal_enabled, "ordinary station picture independent of a hot visor")
 	game.set_tuning(false)
+	await process_frame
+	await process_frame
+	_check(game.hud._thermal_view.is_visible_in_tree() and bug._thermal, "visor restored after closing ordinary station feed")
+	pilot.thermal_enabled = false
+	bug.damage(99999., Vector3.INF, Vector3.UP, 99999.)
 	_check(not recon.active and root.get_camera_3d() == before and not pilot.view.remote, "external close restores chosen view")
 	pilot.view.toggle()
 
@@ -184,37 +224,63 @@ func _patrol() -> void:
 	recon.tick(3)
 	game.set_paused(false)
 	_check(ship.position == before, "pause freezes flight")
+	var transit := 0.
 	for i in 110:
 		recon.tick(.1)
+		if ship.phase == Phase.TRANSIT:
+			transit = maxf(transit, ship.motion.length())
+		elif ship.phase == Phase.PATROL:
+			break
+	# Measure a full patrol step after the approach ends at the orbit boundary.
+	recon.tick(.1)
+	recon.tick(.1)
+	_check(is_equal_approx(transit, 44.), "transit remains 44 m/s")
+	_check(absf(ship.motion.length() - 6.) < .001, "patrol remains 6 m/s")
 	_check(ship.phase == Phase.PATROL and ship.position.y == Config.PATROL_HEIGHT, "flies autonomously after map exit")
 	var range_m := Vector2(ship.position.x, ship.position.z).distance_to(POINT)
 	_check(absf(range_m - Config.PATROL_RADIUS) < .02, "orbital radius")
 	_open_map()
 	await _capture("scout_map")
 	_check(recon.open_scout(), "map to sensor")
+	_check(not recon.thermal and not recon.feed.thermal.visible, "scout still starts in optical mode")
 	await process_frame
 
 func _optics() -> void:
 	var lens: Camera3D = recon.sensor
-	_check(Config.PATROL_RADIUS == 48. and Config.PATROL_HEIGHT == 58., "wider patrol, same altitude")
+	_check(Config.PATROL_RADIUS == 96. and Config.PATROL_HEIGHT == 58., "wider patrol, same altitude")
 	_check(recon.zoom == .5 and is_equal_approx(lens.fov, 86.00614), "wide field at initial 0.5x")
 	_check(recon.feed._zoom_out.disabled and recon.feed._title.text.contains("×0,5"), "wide zoom readout")
 	await _capture("scout_wide")
 	var period := TAU * Config.PATROL_RADIUS / Config.PATROL_SPEED
+	_check(absf(period - 100.531) < .001 and period < ship.fuel, "one full orbit before refuelling")
+	var start_position := ship.position
 	var focus := Vector3(POINT.x, AsterTerrain.surface_height(POINT.x, POINT.y), POINT.y)
 	for sample in 240:
 		recon.tick(period / 240.)
 		var basis := lens.global_basis
 		_check(basis.is_finite() and basis.y.y > 0. and absf(basis.x.y) < .0001, "level horizon %d" % sample)
 		_check((-basis.z).dot(lens.global_position.direction_to(focus)) > .99999, "stationary center %d" % sample)
-		_check(absf(Vector2(ship.position.x, ship.position.z).distance_to(POINT) - 48.) < .02, "circle %d" % sample)
+		_check(absf(Vector2(ship.position.x, ship.position.z).distance_to(POINT) - 96.) < .02, "circle %d" % sample)
 		if sample % 60 == 0:
 			await _capture("scout_quarter_%d" % (sample / 60))
+	_check(ship.phase == Phase.PATROL and ship.position.distance_to(start_position) < .01, "orbit closes after 100.53 s")
+	# The second full orbit now needs a second sortie. Follow the real fuel cycle.
+	for step in 850:
+		recon.tick(.1)
+		if ship.phase == Phase.REFUEL:
+			break
+	_check(ship.phase == Phase.REFUEL and game.map_open(), "fuel exhaustion returns the sensor to the map")
+	for step in 350:
+		recon.tick(.1)
+		if ship.phase == Phase.PATROL:
+			break
+	_check(ship.phase == Phase.PATROL and ship.destination == POINT and recon.open_scout(), "automatic patrol after refuel")
 	recon.pan(Vector2(45., -30.))
 	_check(ship.offset.length() > 0. and ship.offset.length() <= Config.PAN_RADIUS + .001, "wide pan")
 	for sample in 120:
 		recon.tick(period / 120.)
 		_check(lens.global_basis.y.y > 0. and absf(lens.global_basis.x.y) < .0001, "panned horizon %d" % sample)
+	_check(ship.phase == Phase.PATROL and ship.position.distance_to(start_position) < 1.3, "second complete orbit with pan")
 	recon.feed._reset.pressed.emit()
 	_check(ship.offset.is_zero_approx(), "restore patrol center")
 	var previous := lens.fov
@@ -271,7 +337,7 @@ func _track() -> void:
 	game.hud._command_panel.refresh_map()
 	await _capture("tracked_route")
 	var at: Vector2 = info.last_position
-	var obstacle := AsterArt.collider(game, Vector3(10, .4, 10), bug.global_position + Vector3.UP * 5, AsterArt.SOLID)
+	var obstacle := AsterArt.collider(game, Vector3(10, .4, 10), bug.hit_point().lerp(recon.sensor.global_position, .1), AsterArt.SOLID)
 	await physics_frame
 	recon.tick(.12)
 	bug.position.x += .2

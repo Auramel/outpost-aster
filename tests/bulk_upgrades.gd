@@ -78,18 +78,22 @@ func _armory() -> void:
 	panel.refresh()
 	await _layout(1)
 	await _capture("01-t1")
-	var funds := Vector2i(game.combat_points, game.command_points)
+	var funds: int = game.combat_points
 	_click(group.button)
 	group.button.pressed.emit()
-	_check(game.combat_points == funds.x - 10400 and game.command_points == funds.y + 5 * game.balance.command_points_per_combat_upgrade
+	_check(game.combat_points == funds - 10400 + 5
 		and t1._pending.size() == 5 and t1.remaining(Path.SPECIAL_AMMO) == 15.0 and t1.remaining(Path.RATE) == 2.0
 		and group.button.disabled and "00:02" in group.button.text, "one charge and ordinary concurrent timers after double click")
 	_check(game.turret_tunings[Type.STINGER]._pending.is_empty(), "other families untouched")
 	t1.advance_upgrades(2.0)
 	panel.refresh()
 	_check(group.price == 1000 and group.available.size() == 4, "skip ongoing technology")
+	var prior: int = game.combat_points
 	panel.card_for(t1, Path.RATE).button.pressed.emit()
-	_check(group.price == 750, "single purchase immediately updates group quote")
+	_check(group.price == 750 and game.combat_points == prior - 250 + 1,
+		"single purchase immediately updates group quote and returns one combat point")
+	_check(not game.purchase_tuning(t1, Path.RATE) and game.combat_points == prior - 249,
+		"an active branch cannot collect a second rebate")
 	t1.advance_upgrades(3.0)
 	var before: int = game.combat_points
 	group.button.pressed.emit()
@@ -102,15 +106,15 @@ func _armory() -> void:
 		_check(tuning._pending.size() == panel._cards.size() and tuning.remaining(Path.SPECIAL_AMMO) > 0.0,
 			"all supported upgrades including technology for T%d" % (family + 1))
 	panel.select_armory(5)
-	await _layout(1)
+	await _layout(0)
 	var rifle: AsterRifleTuning = game.player.rifle_tuning
-	var range_card := panel.card_for(rifle, AsterRifleTuning.Path.RANGE)
-	_check(panel._cards.size() == 6 and range_card.caption.text == "Дальность стрельбы (м)"
-		and range_card.readout[0].text == "90" and range_card.readout[2].text == "150", "sixth rifle card in meters")
-	panel._scroll.scroll_vertical = 10000
-	await _capture("02-rifle-range")
-	_click(panel._groups[0].button)
-	_check(rifle._pending.size() == 6 and rifle.remaining(range_card.index) > 0.0, "all rifle upgrades")
+	_check(panel._ammo_panel.buttons.size() == 5 and panel._groups.is_empty() and panel._cards.is_empty(),
+		"ammunition has no bulk tuning")
+	await _capture("02-ammunition")
+	prior = game.combat_points
+	_click(panel._ammo_panel.buttons[0])
+	_check(game.combat_points == prior - 2000, "direct ammunition orders receive no tuning rebate")
+	_check(rifle._pending.is_empty() and rifle.enhanced, "ammunition installs immediately")
 	panel.select_armory(6)
 	await _layout(1)
 	await _capture("02-equipment")
@@ -126,17 +130,17 @@ func _base() -> void:
 		await _layout(2)
 		var drones: AsterTuning = game.drone_tuning if tab == Drone.RELOAD else game.engineering.robot_tuning
 		var station: AsterTuning = game.ammo_fleet.station_tuning if tab == Drone.RELOAD else game.engineering.station_tuning
-		var funds: int = game.command_points
+		var funds: int = game.combat_points
 		var cost := panel._groups[0].price
 		await _capture("03-drones-%d" % tab)
 		_click(panel._groups[0].button)
-		_check(game.command_points == funds - cost and drones._pending.size() == drones.path_count()
+		_check(game.combat_points == funds - cost and drones._pending.size() == drones.path_count()
 			and station._pending.is_empty() and game.fleet_tuning._pending.is_empty(), "independent machines %d" % tab)
 		panel._scroll.scroll_vertical = 10000
 		await _capture("04-station-%d" % tab)
 		cost += panel._groups[1].price
 		_click(panel._groups[1].button)
-		_check(game.command_points == funds - cost and station._pending.size() == station.path_count()
+		_check(game.combat_points == funds - cost and station._pending.size() == station.path_count()
 			and game.fleet_tuning._pending.is_empty(), "independent station %d" % tab)
 	panel.select_drone(Drone.ORBITAL)
 	await _layout(1)

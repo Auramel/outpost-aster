@@ -266,6 +266,9 @@ func _show_upgrade(path: int, rank: float) -> void:
 func capacity() -> int:
 	return roundi(tuning.stat(AsterTurretTuning.Path.CAPACITY))
 
+func drone_stock() -> Vector2i:
+	return Vector2i(rounds, capacity())
+
 func needs_drone_ammo(payload: int) -> bool:
 	return not rebuilding and reload_left <= 0.0 and payload > 0 and capacity() - rounds >= payload and not _game.support.reserved(self)
 

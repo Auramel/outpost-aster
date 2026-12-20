@@ -24,9 +24,9 @@ func _run() -> void:
 	await _start()
 	await _check_shortcuts()
 	await _prepare_orders()
-	await _maximize(Vector2i(12_347, 67_891), Kind.SNIPER)
+	await _maximize(12_347, Kind.SNIPER)
 	var installed := _units()
-	await _maximize(Vector2i(12_347, 67_891), Kind.SNIPER)
+	await _maximize(12_347, Kind.SNIPER)
 	_check(_units() == installed, "second press preserves the installed guns and both fleets")
 	game.defeat("F6")
 	game.core.damage(100.0)
@@ -37,7 +37,7 @@ func _run() -> void:
 	game.free()
 
 	await _start()
-	await _maximize(Vector2i.ZERO, Kind.RIFLE, true)
+	await _maximize(0, Kind.RIFLE, true)
 	current_scene = null
 	game.free()
 	for frame in 6:
@@ -72,7 +72,7 @@ func _press(code: Key, echo := false) -> void:
 
 func _check_shortcuts() -> void:
 	await _press(KEY_F5)
-	_check(game.combat_points == 500_000 and game.command_points == 500_000 and game.turrets.size() == 7, "F5 only supplies funds")
+	_check(game.combat_points == 500_000 and game.turrets.size() == 7, "F5 only supplies funds")
 	await _press(KEY_F6, true)
 	_check(game.turrets.size() == 7, "held F6 ignored")
 	game.set_paused(true)
@@ -99,6 +99,8 @@ func _check_shortcuts() -> void:
 func _prepare_orders() -> void:
 	game.player.weapons.issue(Kind.SNIPER)
 	game.player.magazine = 0
+	game.player.emplacements[0].rounds = 10
+	game.player.emplacements[0].reserve = 6
 	game.player.hp -= 10.0
 	game.ammo_fleet.drones[0].damage(5.0, INF)
 	game.engineering.robots[0].damage(5.0, INF)
@@ -113,7 +115,7 @@ func _prepare_orders() -> void:
 	game.warehouse.advance_orders(.5)
 	game.cargo_drops.tick(.5)
 	_check(game.cargo_drops._courier.visible, "delivery already airborne")
-	_check(game.player.rifle_tuning.queue_upgrade(AsterRifleTuning.Path.MAGAZINE)
+	_check(game.player.weapons.enhance(Kind.RIFLE)
 		and game.warehouse.queue_upgrade(AsterSupply.Path.CAPACITY)
 		and game.turret_tuning.queue_upgrade(AsterTurretTuning.Path.SPECIAL_AMMO), "partial upgrades")
 	for tuning: AsterTuning in game._tunings:
@@ -124,7 +126,7 @@ func _prepare_orders() -> void:
 func _units() -> Array:
 	return game.turrets + game.dreadnoughts + game.ammo_fleet.drones + game.engineering.robots
 
-func _maximize(points: Vector2i, primary: int, occupy_breach := false) -> void:
+func _maximize(points: int, primary: int, occupy_breach := false) -> void:
 	var wall: AsterStructure = game.get_node("THRESHER_01").wall
 	var empty: AsterTurretSite = game.get_node("THRESHER_09")
 	var occupant: Node3D
@@ -138,10 +140,9 @@ func _maximize(points: Vector2i, primary: int, occupy_breach := false) -> void:
 		game.player.global_position = wall.to_global(Vector3(0, .1, AsterStructure.WALL_CENTER))
 		await physics_frame
 		_check(not wall._volume_clear(), "player is inside the breach")
-	game.combat_points = points.x
-	game.command_points = points.y
+	game.combat_points = points
 	await _press(KEY_F6)
-	_check(Vector2i(game.combat_points, game.command_points) == points, "F6 preserves BO and KO %s" % points)
+	_check(game.combat_points == points, "F6 preserves BO %s" % points)
 	if occupy_breach:
 		var installed := _units()
 		await _press(KEY_F6)
@@ -172,7 +173,7 @@ func _maximize(points: Vector2i, primary: int, occupy_breach := false) -> void:
 	_check(not game.recon.active and not game.orbital.point.is_finite() and game.support.fields.is_empty(), "no tactical abilities triggered")
 	game._tick_supply(.6)
 	game._tick_fleet(.6)
-	_check(Vector2i(game.combat_points, game.command_points) == points, "no deferred purchases")
+	_check(game.combat_points == points, "no deferred purchases")
 
 func _check_upgrades() -> void:
 	# List the catalogs independently of the game's queue scheduler.
@@ -182,7 +183,8 @@ func _check_upgrades() -> void:
 	for type in AsterTurretTuning.Type.size():
 		tunings.append(game.turret_tunings[type])
 	for id in Kind.KNIFE:
-		tunings.append(game.player.weapons.tunings[id])
+		_check(game.player.weapons.has_ammo_upgrade(id) and game.player.weapons.tunings[id] not in game._tunings,
+			"free ammunition upgrade %d" % id)
 	for tuning: AsterTuning in tunings:
 		for path in tuning.path_count():
 			var cap := tuning.level_cap(path)
@@ -209,6 +211,8 @@ func _check_fortress() -> void:
 				and gun._target_box.collision_layer == AsterArt.TARGET, site.name + " operational")
 	for gun in game.turrets + game.dreadnoughts + game.player.emplacements:
 		_check(gun.rounds == gun.capacity() and gun.reload_left == 0.0, gun.name + " fully loaded")
+	for gun in game.player.emplacements:
+		_check(gun.reserve == 1000 and gun.rounds == 250 and gun.belt.visible, gun.name + " full reserve")
 
 func _check_supply() -> void:
 	var warehouse: AsterSupply = game.warehouse

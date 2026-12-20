@@ -125,7 +125,7 @@ func _armor() -> void:
 	t2.apply_upgrade(Path.SPECIAL_AMMO)
 	_check(t2.penetration() > balance.super_tank_zone_armor[Zone.BODY]
 		and t2.penetration() < balance.super_tank_zone_armor[Zone.HEAD], "only some plates defeated")
-	_check(sniper.stat(AsterRifleTuning.Path.PENETRATION) == 48. and sniper.stat(AsterRifleTuning.Path.DAMAGE) == 115., "S12 independent")
+	_check(sniper.stat(AsterRifleTuning.Path.PENETRATION) == 68. and sniper.stat(AsterRifleTuning.Path.DAMAGE) == 115., "S12 independent")
 	for kind in [Kind.TANK, Kind.SUPER_TANK]:
 		var hp := balance.tank_hp if kind == Kind.TANK else balance.super_tank_hp
 		for profile in [Vector2(83., 48.), Vector2(83., 88.), Vector2(83., 72.), Vector2(83., 112.),

@@ -387,7 +387,7 @@ func _sample() -> Dictionary:
 		"goal_g":assault.target_population(assault.ground_cap()),"goal_a":assault.target_population(assault.flyer_cap(),true),
 		"near_g":near[0],"near_a":near[1],"band":band.size(),"visible":seen.size(),"raw":_group(band),"group":_group(seen),
 		"mouth":mouths.values().max() if mouths else 0,"breaches":breaches,"down":down,"wall":wall_loss,"turret":turret_loss,
-		"core":game.core.hp,"points":game.points,"kills":game.kills,"bo":game.combat_points,"ko":game.command_points,
+		"core":game.core.hp,"points":game.points,"kills":game.kills,"bo":game.combat_points,
 		"shots":shots,"rounds":rounds,"stock":Array(game.warehouse._stock)}
 	if swarm:
 		result.walkers = walkers

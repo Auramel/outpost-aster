@@ -1,11 +1,10 @@
 class_name AsterEconomyTuning
 extends AsterTuning
 
-func _init(balance: AsterBalance) -> void:
-	configure(balance, Currency.size())
+enum Path { BASE, BOUNTY }
 
-func upgrade_currency(_path: int) -> Currency:
-	return Currency.COMMAND
+func _init(balance: AsterBalance) -> void:
+	configure(balance, Path.size())
 
 func upgrade_price(path: int) -> int:
 	var rank := upgrade_level(path)
@@ -13,5 +12,5 @@ func upgrade_price(path: int) -> int:
 
 func income_bonus(path: int, preview_level := -1) -> int:
 	var level := upgrade_level(path) if preview_level < 0 else preview_level
-	var bonuses := _balance.command_income_percents if path == Currency.COMMAND else _balance.economy_income_percents
+	var bonuses := _balance.bounty_income_percents if path == Path.BOUNTY else _balance.economy_income_percents
 	return bonuses[mini(level, MAX_LEVEL) - 1] if level > 0 else 0

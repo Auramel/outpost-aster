@@ -2,6 +2,7 @@ extends RefCounted
 
 const Catalog = preload("res://scripts/weapon_tuning.gd")
 const Kind = Catalog.Kind
+const Ammo = preload("res://scripts/personal_ammo.gd")
 const P = Catalog.P
 const MASK := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.ENEMY
 
@@ -21,6 +22,15 @@ func setup(player: CharacterBody3D, game: Node) -> void:
 	tunings.append(player.rifle_tuning)
 	for id in range(1, Kind.size()):
 		tunings.append(Catalog.new(game.balance, id))
+
+func has_ammo_upgrade(id: int) -> bool:
+	return id >= 0 and id < Kind.KNIFE and tunings[id].enhanced
+
+func enhance(id: int) -> bool:
+	if id < 0 or id >= Kind.KNIFE or has_ammo_upgrade(id):
+		return false
+	tunings[id].enhanced = true
+	return true
 
 func active() -> AsterTuning:
 	return tunings[primary]
@@ -128,9 +138,6 @@ func fire() -> void:
 		_game.ballistics.fire(start, direction, reach, tuning.stat(P.DAMAGE), false, port, eye.global_basis.x,
 			tuning.stat(Catalog.RADIUS), sniper, tuning.stat(P.PENETRATION), payload, _player, index == 0,
 			false, origin if start == origin else Vector3.INF, Vector3.ZERO, Catalog.IDS[primary])
-	var kick: float = 0. if _player.bipod.active else Catalog.KICK[primary] * (1.0 - tuning.stat(P.RECOIL))
-	_player._recoil = minf(_player._recoil + .068 * kick, .14 * kick)
-	_player._set_view_kick(minf(_player._view_kick + lerpf(.022, .015, aimed) * kick, .046 * kick))
 
 func strike(stab: bool) -> void:
 	var tuning := tunings[Kind.KNIFE]

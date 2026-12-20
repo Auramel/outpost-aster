@@ -109,9 +109,7 @@ func _health() -> void:
 	_check(hud._damage_vignette.visible, "ordinary impact survives")
 	await _frames(48)
 	_check(not hud._damage_vignette.visible, "no persistent red at high HP")
-	for path in player.rifle_tuning.path_count():
-		for i in 5:
-			player.rifle_tuning.apply_upgrade(path)
+	_check(player.weapons.enhance(AsterPlayer.Kind.RIFLE), "rifle with enhanced rounds")
 	await _frames(6)
 	await _snap("02-max")
 	var mild := await _pulse(.32)

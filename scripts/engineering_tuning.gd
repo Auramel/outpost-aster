@@ -12,9 +12,6 @@ func _init(balance: AsterBalance, is_station := false, reloader := false) -> voi
 	_reloader = reloader
 	configure(balance, (Station.size() if reloader else Station.LOADING) if station else Robot.size())
 
-func upgrade_currency(_path: int) -> Currency:
-	return Currency.COMMAND
-
 func upgrade_price(path: int) -> int:
 	if _reloader and path == Station.LOADING:
 		var level := upgrade_level(path)

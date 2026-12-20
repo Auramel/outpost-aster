@@ -145,12 +145,11 @@ func _inspect(gun: Node3D, label: String, offset: Vector3) -> void:
 	beam.free()
 
 func _build() -> void:
-	var before := Vector2i(12347, 67891)
+	var before := 12347
 	var weapon := player.weapons.primary
-	game.combat_points = before.x
-	game.command_points = before.y
+	game.combat_points = before
 	await _press(KEY_F6)
-	_check(Vector2i(game.combat_points, game.command_points) == before, "F6 preserves funds")
+	_check(game.combat_points == before, "F6 preserves funds")
 	_check(player.weapons.primary == weapon, "F6 preserves weapon")
 	_check(game.turrets.size() == 22 and game.dreadnoughts.size() == 2, "all gun sites")
 	_check(not game.recon.active and game.support.fields.is_empty(), "orders remain idle")
@@ -295,12 +294,14 @@ func _emplacements() -> void:
 		var magnification := tan(deg_to_rad(game.balance.hip_fov * .5)) / tan(deg_to_rad(gun.camera.fov * .5))
 		_check(is_equal_approx(magnification, 3.), "3x collimator " + label)
 		var stock: int = game.warehouse.stock(gun.AMMO)
+		_check(gun.rounds == 250 and gun.reserve == 1000 and gun.belt.visible, "issued belt and reserve " + label)
+		gun.rounds = 0
 		var loaded: int = gun.load_from_stock()
 		_check(loaded == Config.HMG_CAPACITY and not gun.trigger(true), "manual loading " + label)
 		gun._physics_process(Config.HMG_RELOAD * .5)
 		_check(plate.transform == fixed and plate.get_parent() == gun.gun, "plate independent of box " + label)
 		gun._physics_process(Config.HMG_RELOAD * .5)
-		_check(game.warehouse.stock(gun.AMMO) + gun.rounds == stock, "shared T1 stock " + label)
+		_check(gun.rounds + gun.reserve == 1000 and game.warehouse.stock(gun.AMMO) == stock, "local reserve " + label)
 		gun.look(Vector2(0, 130), player.sensitivity)
 		if i == 2:
 			await _capture("hmg-sight")
@@ -313,8 +314,11 @@ func _emplacements() -> void:
 			game.ballistics.tick(.1)
 			_check(killer == player, "emplacement kill credited to operator " + label)
 		gun.trigger(false)
-		gun.rounds = 0
-		game.ammo_fleet.tick(.25)
+		gun.reserve = 333
+		for tick in 600:
+			game.ammo_fleet.tick(.1)
+			if gun.delivery_drone != null:
+				break
 		var courier: AsterAmmoDrone = gun.delivery_drone
 		_check(courier != null, "dispatched " + label)
 		if courier:
@@ -322,11 +326,11 @@ func _emplacements() -> void:
 			var title := courier.title
 			for tick in 600:
 				game.ammo_fleet.tick(.1)
-				if gun.reload_left > 0.:
+				if courier.flights_completed > count:
 					break
 			_check(courier.flights_completed == count + 1 and title == courier.title, "same courier delivered " + label)
-			gun._physics_process(Config.HMG_RELOAD)
-			_check(gun.rounds > 0 and game.warehouse.stock(gun.AMMO) == stock - loaded - gun.rounds, "finite handoff " + label)
+			_check(gun.reload_left == 0. and gun.rounds == loaded - 1, "delivery preserves mounted belt " + label)
+			_check(gun.reserve > 333 and game.warehouse.stock(gun.AMMO) + gun.reserve == stock + 333, "finite handoff " + label)
 		for direction: float in [-1., 1.]:
 			gun.look(Vector2(2700. * direction, -2600.), player.sensitivity)
 			_check(plate.transform == fixed and plate.is_visible_in_tree(), "aim retains plate " + label)

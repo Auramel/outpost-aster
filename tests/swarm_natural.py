@@ -200,7 +200,7 @@ def main():
                             capture=int(bool(setup["capture"])))
             tags = dict(**identity, seed=seed)
             origin = [setup["fov"]] + [samples[0][key] for key in
-                                       ("ground", "air", "rounds", "stock", "core", "points", "bo", "ko", "kills", "dark", "storm")]
+                                       ("ground", "air", "rounds", "stock", "core", "points", "bo", "kills", "dark", "storm")]
             if origins.setdefault((fixture, seed), origin) != origin:
                 raise ValueError("initial state mismatch")
             prior_end, prior_weather = climates.get(seed, (0, []))

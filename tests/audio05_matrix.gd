@@ -109,7 +109,11 @@ func _run() -> void:
 
 func _series(scene: String, rank: int, id: int) -> void:
 	var tune: AsterTuning = player.weapons.tunings[id]
-	if rank:
+	var factory := "enhanced" in tune
+	if factory:
+		tune.set("enhanced", rank != 0)
+	elif rank:
+		# Retain the former loadout for the archived Audio-05 baseline.
 		for path in tune.path_count():
 			for level in tune.level_cap(path):
 				tune.apply_upgrade(path)
@@ -124,6 +128,8 @@ func _series(scene: String, rank: int, id: int) -> void:
 	var full := scene == "battle" and id == 3
 	var limit: int = player.magazine if full else [5,1,1,10,1][id]
 	var label := "%s-r%d-%s" % [scene,rank,FAMILY[id]]
+	if factory:
+		label = "%s-%s-%s" % [scene, "enhanced" if rank else "standard", FAMILY[id]]
 	await create_timer(.09).timeout
 	for tap: AudioEffectCapture in [pre,post] + taps.values():
 		tap.clear_buffer()

@@ -15,13 +15,14 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var sprint_speed_factor: float = 1.54
 @export var crouch_speed_factor: float = 0.56
 @export var jump_speed: float = 5.5
-@export var rifle_magazine: int = 100
-@export var rifle_reserve: int = 500
-@export var rifle_reserve_gain: int = 500
+@export var rifle_magazine: int = 150
+@export var rifle_reserve: int = 750
 @export var rifle_damage: float = 24.0
 @export var rifle_rate: float = 11.5
-@export var rifle_range: float = 90.0
+@export var rifle_range: float = 120.0
 @export var rifle_reload: float = 1.25
+@export var rifle_accuracy_gain: float = 0.35
+@export var rifle_recoil_reduction: float = 0.325
 @export_range(40.0, 105.0, 1.0) var hip_fov: float = 79.0
 @export_range(30.0, 79.0, 1.0) var aim_fov: float = 55.0
 @export_range(0.3, 1.0, 0.01) var aim_speed_factor: float = 0.78
@@ -57,12 +58,6 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var tuning_effects: Array[float] = [0.10, 0.25, 0.45, 0.70, 1.0]
 @export var tuning_times: Array[float] = [2.0, 3.0, 5.0, 7.0, 10.0]
 @export var turret_price_factors: Array[float] = [1.0, 1.5, 1.5, 2.0, 3.0]
-@export var rifle_price_factors: Array[float] = [0.0, 0.0, 0.9, 0.95, 1.15, 1.0, 1.0, 1.0]
-@export var rifle_range_gain: float = 60.0
-@export var rifle_accuracy_gain: float = 0.70
-@export var rifle_recoil_reduction: float = 0.65
-@export var rifle_penetration_gain: float = 1.0
-@export var rifle_magazine_gain: float = 1.0
 
 @export_group("Экипировка игрока")
 @export var operator_hp_gain: float = 0.50
@@ -207,6 +202,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var respawn_delay: float = 5.0
 
 @export_group("Экономика")
+## Two BO components per kill. X is base pay, Y the additional bounty.
 @export var ground_reward := Vector2i(15, 4)
 @export var flyer_reward := Vector2i(15, 5)
 @export var kamikaze_reward := Vector2i(20, 4)
@@ -217,12 +213,11 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var tank_reward := Vector2i(100, 20)
 @export var super_tank_reward := Vector2i(2000, 450)
 @export var kill_bonus_interval := 10
-@export var kill_bonus_combat_points := 100
-@export var kill_bonus_command_points := 100
-@export var command_points_per_combat_upgrade := 1
+@export var kill_bonus_combat_points := 200
+@export var combat_upgrade_rebate := 1
 @export var economy_prices: Array[int] = [65, 145, 300, 640, 1250]
 @export var economy_income_percents: Array[int] = [5, 12, 22, 35, 50]
-@export var command_income_percents: Array[int] = [25, 45, 65, 85, 100]
+@export var bounty_income_percents: Array[int] = [25, 45, 65, 85, 100]
 
 @export_group("Броня и бронепробитие")
 @export var player_armor := 2.0
@@ -230,7 +225,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var wall_armor := 2.0
 @export var gate_armor := 3.0
 @export var core_armor := 4.0
-@export var rifle_penetration := 5.0
+@export var rifle_penetration := 7.5
 ## Порядок Т-1, Т-2, Т-3, Т-4, Т-5.
 @export var turret_penetration := PackedFloat32Array([4, 48, 6, 10, 30])
 @export var melee_penetration := 2.0
@@ -269,7 +264,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 ## AsterSupply.Ammo order: T-1–T-5, rifle, sniper, launcher, LMG, shotgun.
 ## Each personal caliber starts with twenty standard reserves in the depot.
 @export var supply_capacity := PackedInt32Array([100000, 5000, 100000, 1000, 360, 10000, 720, 160, 6000, 960])
-## Milli-command-points per round. The price of an order rounds up once.
+## Milli-combat-points per round. The price of an order rounds up once.
 @export var ammo_unit_milli := PackedInt32Array([15, 140, 19, 950, 4000, 45, 600, 3000, 70, 450])
 @export var ammo_lots: Array[Vector4i] = [
 	Vector4i(1000, 5000, 10000, 50000), Vector4i(50, 250, 500, 2500),
@@ -334,8 +329,8 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export_range(0.0, 0.95) var service_cost_reduction := 0.40
 @export var fleet_auto_price := 2000
 @export var fleet_auto_time := 15.0
-@export var manual_construction_command_points := 8
-@export var repair_hp_per_command_point := 150.0
+@export var manual_construction_points := 8
+@export var repair_hp_per_point := 150.0
 ## Perimeter walls, perimeter gate, bunker door.
 @export var fortification_hp_gain := PackedFloat32Array([1.0, 0.9, 0.75])
 @export var fortification_armor_gain := PackedFloat32Array([12.0, 14.0, 20.0])

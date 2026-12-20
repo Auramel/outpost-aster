@@ -135,9 +135,9 @@ func _shipment_timeline() -> void:
 	warehouse.take(Ammo.THRESHER, start)
 	var ordered := 95000
 	var quote := warehouse.booking_delay(Ammo.THRESHER, ordered)
-	game.command_points = 3500
+	game.combat_points = 3500
 	var cost := warehouse.price(Ammo.THRESHER, ordered)
-	_check(game._order_ammo(Ammo.THRESHER, ordered) and game.command_points == 3500 - cost, "large order pays for its whole quantity once")
+	_check(game._order_ammo(Ammo.THRESHER, ordered) and game.combat_points == 3500 - cost, "large order pays for its whole quantity once")
 	var flights := warehouse.shipments()
 	_check(flights.size() == 2 and flights[0].quantity == 50000 and flights[1].quantity == 45000
 		and warehouse.reserved(Ammo.THRESHER) == ordered and is_equal_approx(quote, warehouse.time_until(flights[1])),
@@ -153,7 +153,7 @@ func _shipment_timeline() -> void:
 	_hold_ship("return and queued shipment")
 	game._tick_supply(24.0)
 	_check(warehouse.reserved(Ammo.THRESHER) == 0 and warehouse.physical_stock(Ammo.THRESHER) == ordered
-		and game.command_points == 3500 - cost, "the second flight resumes without repricing or losing any stock")
+		and game.combat_points == 3500 - cost, "the second flight resumes without repricing or losing any stock")
 	var load_tuning := warehouse.transport
 	var capacity := load_tuning.load_limit(Ammo.THRESHER)
 	var transit := load_tuning.stat(AsterOrbitalTuning.Path.FLIGHT)
@@ -164,12 +164,12 @@ func _shipment_timeline() -> void:
 func _hold_ship(phase: String) -> void:
 	var warehouse: AsterSupply = game.warehouse
 	var clock := warehouse._clock
-	var funds: int = game.command_points
+	var funds: int = game.combat_points
 	var stock := warehouse.physical_stock(Ammo.THRESHER)
 	game.daylight._storm_left = 4.0
 	game._tick_supply(18.0)
 	_check(not warehouse.fleet_ready and warehouse._clock == clock and warehouse.physical_stock(Ammo.THRESHER) == stock
-		and not game._order_ammo(Ammo.THRESHER, 1) and game.command_points == funds, "storm freezes %s without duplicate debits" % phase)
+		and not game._order_ammo(Ammo.THRESHER, 1) and game.combat_points == funds, "storm freezes %s without duplicate debits" % phase)
 	game.daylight._storm_left = 0.0
 
 func _orbital_impact() -> void:
@@ -199,17 +199,17 @@ func _fleet_priorities() -> void:
 	warehouse.apply_upgrade(AsterSupply.Path.AUTOMATION)
 	game.fleet_tuning.apply_upgrade(0)
 	warehouse.take(Ammo.DREADNOUGHT, 90)
-	game.command_points = warehouse.price(Ammo.DREADNOUGHT, 90)
+	game.combat_points = warehouse.price(Ammo.DREADNOUGHT, 90)
 	game._tick_supply(1.0)
 	game._tick_fleet(1.0)
-	_check(game.command_points == 0 and warehouse.reserved(Ammo.DREADNOUGHT) == 90
+	_check(game.combat_points == 0 and warehouse.reserved(Ammo.DREADNOUGHT) == 90
 		and game.ammo_fleet.orders.is_empty() and game.engineering.orders.is_empty(),
 		"automatic munitions use available points before new machines")
 	game.daylight._storm_left = 2.0
-	game.command_points = game.balance.engineer_price + game.balance.drone_price
+	game.combat_points = game.balance.engineer_price + game.balance.drone_price
 	game._tick_supply(1.0)
 	game._tick_fleet(1.0)
-	_check(game.command_points == 0 and game.ammo_fleet.orders.size() == 1 and game.engineering.orders.size() == 1,
+	_check(game.combat_points == 0 and game.ammo_fleet.orders.size() == 1 and game.engineering.orders.size() == 1,
 		"ordinary paid fleet production works during the storm")
 	var reloader: AsterAmmoDrone = game.ammo_fleet.drones[0]
 	reloader.damage(25.0, INF)
@@ -218,23 +218,18 @@ func _fleet_priorities() -> void:
 	_check(reloader.servicing() and reloader.hp > hp, "the reload drone station repairs parked drones at the configured rate")
 	game.ammo_fleet.tick(15.0)
 	game.engineering.tick(15.0)
-	_check(game.ammo_fleet.drones.size() == 3 and game.engineering.robots.size() == 2 and game.command_points == 0,
+	_check(game.ammo_fleet.drones.size() == 3 and game.engineering.robots.size() == 2 and game.combat_points == 0,
 		"both internal factories deliver their reserved machine without charging again")
 	game.daylight._storm_left = 0.0
 	game._tick_supply(0.0)
 
 func _rifle() -> void:
 	var player: AsterPlayer = game.player
-	var ratios := [500, 550, 625, 725, 850, 1000]
-	for level in range(ratios.size()):
-		_check(player.reserve_capacity() == ratios[level], "rifle reserve matches approved rank %d" % level)
-		player.rifle_tuning.apply_upgrade(Rifle.RESERVE)
-	var reserve := player.reserve
-	_check(reserve == 500, "reserve retrofitting grants capacity without granting ammunition")
+	_check(player.reserve_capacity() == 750 and not player.rifle_tuning.apply_upgrade(Rifle.RESERVE), "fixed rifle reserve")
 	var stock: int = game.warehouse.stock(Ammo.RIFLE)
 	player.respawn(Vector3(0, .09, 7.9))
-	_check(player.reserve == 1000 and game.warehouse.stock(Ammo.RIFLE) == stock - 1000 - player.magazine,
-		"respawn fills the upgraded reserve from physical rifle stock")
+	_check(player.reserve == 750 and game.warehouse.stock(Ammo.RIFLE) == stock - 750 - player.magazine,
+		"respawn fills the fixed reserve from physical rifle stock")
 
 func _threat() -> void:
 	var threat: AsterThreat = game.threat

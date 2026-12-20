@@ -4,9 +4,6 @@ extends AsterTuning
 func _init(balance: AsterBalance) -> void:
 	configure(balance, 1)
 
-func upgrade_currency(_path: int) -> Currency:
-	return Currency.COMMAND
-
 func level_cap(_path: int) -> int:
 	return 1
 

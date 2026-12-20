@@ -35,6 +35,10 @@ func _render() -> void:
 		if item == "rifle":
 			path = "res://assets/art/models/aster-02/carbine.glb"
 		var model := (load(path) as PackedScene).instantiate() as Node3D
+		if item == "rifle":
+			AsterCarbineModel.dress_display(model)
+		else:
+			preload("res://scripts/weapon_modules.gd").sync(model, item)
 		viewport.add_child(model)
 		model.rotation_degrees = Vector3(12, 19, -4)
 		var bounds := AABB()

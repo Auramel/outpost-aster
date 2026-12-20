@@ -80,10 +80,10 @@ func _run() -> void:
 	if DisplayServer.get_name() != "headless" and args.has("--capture-dir"):
 		capture_dir = args[args.find("--capture-dir") + 1]
 		DirAccess.make_dir_recursive_absolute(capture_dir)
-		if args.has("--hd"):
+		if args.has("--hd") or args.has("--wide"):
 			root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 			root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-			root.content_scale_size = Vector2i(1920, 1080)
+			root.content_scale_size = Vector2i(3440, 1440) if args.has("--wide") else Vector2i(1920, 1080)
 	game = load("res://scenes/outpost.tscn").instantiate()
 	root.add_child(game)
 	current_scene = game
@@ -95,6 +95,9 @@ func _run() -> void:
 	await _shelter()
 	await _rests()
 	await _emplacements()
+	await _thermal_at_post()
+	await _reserve_and_courier()
+	await _flight_limit()
 	await _support_loss()
 	print("ASTER OPERATOR checks=", checks, " failures=", failures)
 	current_scene = null
@@ -298,7 +301,7 @@ func _rests() -> void:
 		player.weapons.issue(kind)
 		await _warp(Vector3(-15, 12.324, 5.72))
 		Input.action_press(&"aim")
-		await _frames(19)
+		await _frames(26)  # Sample ballistics after the stock has settled.
 		var capable: bool = kind in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]
 		_check(player.bipod.active == capable, "gallery support eligibility %d" % kind)
 		if capable:
@@ -323,10 +326,10 @@ func _rests() -> void:
 	player.view.toggle()
 	await _warp(Vector3(31.3, 16.193, 7.28))
 	Input.action_press(&"aim")
-	await _frames(19)
+	await _frames(26)
 	_check(player.bipod.active and player.view.third, "flight deck height and third person rest")
 	await _capture("07-chase-ads")
-	await _angle("07-legs",Vector3(-1.81,1.11,-.72), Vector3(0,1.,-.3))
+	await _angle("07-legs",Vector3(-1.14,1.52,-.65), Vector3(0,1.245,-.41))
 	player.view.toggle()
 	Input.action_release(&"aim")
 	await _warp(Vector3(31.3, 16.193, 3.28))
@@ -377,7 +380,7 @@ func _trajectories(gun: Node3D, index: int) -> void:
 		gun.fork.rotation.y = deg_to_rad(turn)
 		var heading: Vector3 = -gun.fork.global_basis.z
 		var distances := PackedInt32Array()
-		for metres in range(10, 127, 2):
+		for metres in range(10, int(Config.HMG_RANGE) + 1, 2):
 			var target: Vector3 = gun.global_position + heading * metres
 			target.y = AsterTerrain.surface_height(target.x, target.z) + .75
 			var start: Vector3 = gun.gun.to_global(gun.MUZZLE)
@@ -419,11 +422,9 @@ func _emplacements() -> void:
 		_trajectories(gun, index)
 		_check(gun._heat != null, "barrel material %d" % index)
 		var stock: int = game.warehouse.stock(gun.AMMO)
-		var used: int = gun.load_from_stock()
-		_check(used == gun.capacity() and gun.start_drone_reload(10) == 0, "exclusive loading %d" % index)
-		_check(not gun.trigger(true) and gun.rounds == 0, "loading prevents fire %d" % index)
-		gun._physics_process(Config.HMG_RELOAD)
-		_check(gun.rounds + game.warehouse.stock(gun.AMMO) == stock, "finite pool %d" % index)
+		var used: int = gun.rounds
+		_check(used == 250 and gun.reserve == 1000 and gun.belt.visible, "issued belt and reserve %d" % index)
+		_check(gun.load_from_stock() == 0 and not gun.needs_drone_ammo(80), "no resupply at full load %d" % index)
 		var magazine := player.magazine
 		player.fire_rifle()
 		_check(magazine == player.magazine, "handheld blocked %d" % index)
@@ -438,12 +439,15 @@ func _emplacements() -> void:
 		if fired:
 			var round_: AsterBallistics.Round = game.ballistics._rounds.back()
 			_check(round_.operator_id == &"hmg" and round_.launch.is_equal_approx(origin)
-				and round_.initial_velocity.length() > 179. and round_.damage == Config.HMG_DAMAGE,
+				and round_.initial_velocity.length() > 179. and round_.damage == Config.HMG_DAMAGE
+				and round_.remaining == 250. and is_equal_approx(round_.duration, 250. / round_.speed),
 				"muzzle and profile %d" % index)
 		_check(not gun.trigger(true), "fire interval %d" % index)
-		_check(gun.start_drone_reload(10) == 1 and gun.load_from_stock() == 0, "drone partial delivery %d" % index)
+		gun.trigger(false)
+		_check(gun.load_from_stock() == 1 and gun.reserve == 999, "one spent round %d" % index)
+		_check(not gun.trigger(true) and gun.load_from_stock() == 0, "exclusive reload %d" % index)
 		gun._physics_process(Config.HMG_RELOAD)
-		_check(gun.rounds == gun.capacity(), "drone keeps capacity %d" % index)
+		_check(gun.rounds == gun.capacity() and game.warehouse.stock(gun.AMMO) == stock, "local belt change %d" % index)
 		# Keep the same traverse angle as the original 2x grip inspection.
 		gun.look(Vector2(525., 135.), player.sensitivity)
 		_check(is_equal_approx(gun.fork.rotation.y, -525. * player.sensitivity / 3.), "3x aim sensitivity %d" % index)
@@ -459,6 +463,153 @@ func _emplacements() -> void:
 	_check(not player.mounted and not player.alive and not one.occupied, "death clears seat")
 	player.respawn(Vector3(31.3, 16.193, 5.96))
 	_check(player.eye.current and player._weapon_slot.visible and not player.bipod.active, "respawn resets view")
+
+
+func _thermal_key() -> void:
+	Input.action_press(&"thermal")
+	await _frames(2)
+	Input.action_release(&"thermal")
+	await _frames(4)
+
+
+func _thermal_at_post() -> void:
+	var gun := player.emplacements[2]
+	await _warp(gun.to_global(Vector3(0, 0, 1.65)))
+	if not gun.board():
+		_check(false, "board before fitting thermal visor")
+		return
+	await _thermal_key()
+	_check(not player.thermal_enabled and not game.hud._thermal_view.visible, "mounted visor locked before upgrade")
+	gun.leave()
+	# Advance the locked-visor notification through its normal fade before fitting the upgrade.
+	game.hud._update_feed(AsterHUD.NOTICE_TIME + .1)
+	_check(game.hud._events.is_empty(), "purchase prompt has expired")
+	game.ballistics.tick(1.)
+	_check(player.operator_tuning.apply_upgrade(Path.THERMAL), "install visor")
+	await _thermal_key()
+	_check(player.thermal_enabled and game.hud._thermal_view.is_visible_in_tree(), "visor active before boarding")
+	if not gun.board():
+		_check(false, "board with hot visor")
+		return
+	await _frames()
+	_check(gun.camera.current and game.hud._thermal_view.is_visible_in_tree(), "boarding retains thermal postprocess")
+	var at := gun.global_position + Vector3.BACK * 36.
+	at.y = AsterTerrain.surface_height(at.x, at.z)
+	var bug: AsterBug = game.assault.spawn_enemy(at)
+	bug.set_physics_process(false)
+	bug.global_position = at
+	for i in 2:
+		gun.cradle.rotation.x = asin(gun.camera.global_position.direction_to(at + Vector3.UP * .78).y)
+	_check(bug._thermal, "new target has a thermal signature at the gun")
+	await _thermal_key()
+	_check(not bug._thermal and not player.thermal_enabled and not game.hud._thermal_view.visible, "switch off at the gun")
+	await _thermal_key()
+	_check(bug._thermal and player.thermal_enabled and game.hud._weapon.text.ends_with("ИК"), "switch on at the gun")
+	await _capture("09-hmg-thermal")
+	var health := bug.hp
+	_check(gun.trigger(true) and player.hit_flash == 0., "no confirmation until contact")
+	gun.trigger(false)
+	game.ballistics.tick(.30)
+	_check(bug.hp < health and player.hit_flash > 0., "actual mounted impact confirms damage")
+	await _capture("09-hmg-hit")
+	await _frames(12)
+	_check(player.hit_flash == 0., "mounted hit confirmation expires")
+	gun.leave()
+	await _frames()
+	_check(player.thermal_enabled and game.hud._thermal_view.is_visible_in_tree(), "leaving retains active visor")
+	await _thermal_key()
+
+
+func _reserve_and_courier() -> void:
+	var gun := player.emplacements[0]
+	await _warp(gun.to_global(Vector3(0, 0, 1.65)))
+	if not gun.board():
+		_check(false, "board for supply check")
+		return
+	var personal := Vector2i(player.magazine, player.reserve)
+	var stock: int = game.warehouse.stock(gun.AMMO)
+	gun.rounds = 220
+	gun.reserve = 17
+	Input.action_press(&"reload")
+	await _frames(2)
+	Input.action_release(&"reload")
+	_check(gun.reload_left > 0. and gun.rounds == 220 and gun.reserve == 0, "R takes the remaining reserve once")
+	gun.leave()
+	gun._physics_process(Config.HMG_RELOAD)
+	_check(gun.rounds == 237 and not gun.needs_drone_ammo(100), "partial belt completes unattended")
+	_check(gun.board() and gun.reserve == 0 and gun.rounds == 237, "no refill on re-entry")
+	_check(game.warehouse.stock(gun.AMMO) == stock, "no depot draw while using the reserve")
+	game.ammo_fleet.tick(.25)
+	var courier: AsterAmmoDrone = gun.delivery_drone
+	_check(courier != null, "low reserve requests courier")
+	if courier:
+		for tick in 600:
+			courier.tick(.1)
+			if courier.payload > 0:
+				break
+		_check(courier.payload > 0 and gun.load_from_stock() == 0, "no double loading during delivery")
+		_check(game.warehouse.stock(gun.AMMO) == stock - courier.payload, "exact pickup")
+		courier.cancel_delivery()
+		_check(game.warehouse.stock(gun.AMMO) == stock and gun.delivery_drone == null, "cancel returns cargo")
+	_check(gun.load_from_stock() == 13 and gun.load_from_stock() == 0, "emergency draw for partial belt")
+	gun._physics_process(Config.HMG_RELOAD)
+	_check(game.warehouse.stock(gun.AMMO) == stock - 13 and gun.rounds == 250 and gun.reserve == 0,
+		"emergency draw spends only missing cartridges")
+	# A full belt must not prevent a delivery. Even a maximum-payload courier
+	# takes only the amount missing from the reserve.
+	gun.reserve = 334
+	_check(not gun.needs_drone_ammo(100), "above request threshold")
+	gun.reserve = 333
+	for level in AsterTuning.MAX_LEVEL:
+		game.drone_tuning.apply_upgrade(AsterDroneTuning.Path.PAYLOAD)
+	for tick in 600:
+		game.ammo_fleet.tick(.1)
+		if gun.reserve > 333:
+			break
+	_check(gun.reserve == 1000 and gun.rounds == 250 and gun.reload_left == 0., "courier fills reserve only")
+	_check(game.warehouse.stock(gun.AMMO) == stock - 13 - 667, "depot accounts for both sources")
+	gun.leave()
+	_check(Vector2i(player.magazine, player.reserve) == personal, "personal ammunition untouched")
+
+
+func _flight_limit() -> void:
+	# Two plates on the actual bore path, just inside and outside range.
+	# Position them after trigger() so dispersion cannot turn a range check
+	# into a lateral miss. The projectile, gravity and collision code are live.
+	var ammo: AsterBallistics = game.ballistics
+	ammo.tick(3.)
+	for index in player.emplacements.size():
+		var gun := player.emplacements[index]
+		await _warp(gun.to_global(Vector3(0, 0, 1.65)))
+		if not gun.board():
+			_check(false, "range seat %d" % index)
+			continue
+		gun.cradle.rotation.x = deg_to_rad(4.)
+		for distance: float in [249., 251.]:
+			await _frames(6)
+			if not gun.trigger(true):
+				_check(false, "range shot %d" % index)
+				break
+			gun.trigger(false)
+			var round_: AsterBallistics.Round = ammo._rounds.back()
+			var center := round_.point_at(distance / round_.initial_velocity.z)
+			var plate := AsterArt.collider(game, Vector3(.3, .3, .02), center, AsterArt.SOLID)
+			await _frames(2)
+			ammo.tick(126. / 180.)
+			_check(ammo._rounds.has(round_) and round_.position.z - round_.launch.z > 125., "past old flight limit")
+			ammo.tick(122. / 180.)
+			_check(ammo._rounds.has(round_) and absf(round_.remaining - 2.) < .001, "two metres left")
+			ammo.tick(3. / 180.)
+			_check(not ammo._rounds.has(round_), "round retired")
+			if distance == 249.:
+				_check(round_.position.distance_to(center) < .02 and round_.remaining > 0., "hit at 249 m")
+			else:
+				_check(round_.position.z < center.z - 1. and round_.remaining == 0.
+					and absf(round_.flight_age - 250. / 180.) < .00001, "expired before 251 m")
+			print("KP-12 ", index + 1, " plate=", distance, " forward=", round_.position.z - round_.launch.z,
+				" flight=", round_.flight_age, " left=", round_.remaining)
+			plate.free()
+		gun.leave()
 
 
 func _support_loss() -> void:

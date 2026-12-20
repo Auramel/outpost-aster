@@ -60,6 +60,10 @@ func _wait() -> void:
 
 func _capture(id: String, panel: Control, expected: String) -> void:
 	await _wait()
+	if panel == game.hud:
+		# Saving the previous frame can batch several physics ticks before
+		# the next _process. Allow two real 60 ms HUD refreshes to elapse.
+		await create_timer(.13).timeout
 	var found := false
 	for label: Label in panel.find_children("*", "Label", true, false):
 		if not label.is_visible_in_tree() or label.text.is_empty():
@@ -96,10 +100,20 @@ func _hmg() -> void:
 	_check(player.mounted == gun, "manned mount")
 	if not player.mounted:
 		return
-	_check(gun.load_from_stock() == gun.capacity(), "shared stock")
+	await _capture("loaded", game.hud, "КП-12 ЗАСЛОН")
+	_check(game.hud._rifle.text == "250  /  %s" % AsterUI.count(1000), "belt and local reserve")
+	_check(gun.trigger(true), "first shot with the issued belt")
+	gun.trigger(false)
+	_check(gun.load_from_stock() == 1 and gun.reserve == 999, "one round from reserve")
 	await _capture("reload", game.hud, "ПЕРЕЗАРЯДКА")
-	gun._physics_process(preload("res://scripts/operator_config.gd").HMG_RELOAD)
+	# Let the belt finish in the normal game loop.
+	for step in range(ceil(Engine.physics_ticks_per_second * preload("res://scripts/operator_config.gd").HMG_RELOAD)):
+		if gun.reload_left <= 0.:
+			break
+		await physics_frame
+	_check(gun.reload_left <= 0. and gun.rounds == 250 and gun.reserve == 999, "belt change complete")
 	await _capture("optic", game.hud, "КП-12 ЗАСЛОН")
+	_check(game.hud._rifle.text == "250  /  %s" % AsterUI.count(999), "reloaded belt and reserve")
 	_check(game.hud._weapon.text.ends_with("×3"), "HUD restores 3x magnification after reload")
 	gun.leave()
 
@@ -119,7 +133,6 @@ func _shops() -> void:
 	_open(Page.ARMORY)
 	var terminal: AsterTuningPanel = game.hud._tuning
 	terminal.select_armory(5)
-	terminal.select_weapon(1)
 	await _capture("sniper", terminal, "СВ-12 «Копьё»")
 	terminal.select_armory(6)
 	await _capture("equipment", terminal, "РМ-4 «Лекарь»")

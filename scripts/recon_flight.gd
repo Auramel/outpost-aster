@@ -92,6 +92,8 @@ func tick(delta: float, in_storm: bool) -> void:
 			phase = Phase.DESCENT if phase == Phase.CLIMB else Phase.HOME
 	var base := Config.SCOUT_BERTH
 	var overhead := Vector3(base.x, Config.PATROL_HEIGHT, base.z)
+	if phase == Phase.PATROL:
+		_angle = fposmod(_angle + delta * Config.PATROL_SPEED / Config.PATROL_RADIUS, TAU)
 	var orbit := destination + Vector2.from_angle(_angle) * Config.PATROL_RADIUS
 	var route := Vector3(orbit.x, Config.PATROL_HEIGHT, orbit.y)
 	_turn = 0.0
@@ -106,7 +108,6 @@ func tick(delta: float, in_storm: bool) -> void:
 			if _fly_to(route, Config.TRAVEL_SPEED, delta):
 				phase = Phase.PATROL
 		Phase.PATROL:
-			_angle = fposmod(_angle + delta * Config.PATROL_SPEED / Config.PATROL_RADIUS, TAU)
 			_fly_to(route, Config.PATROL_SPEED, delta)
 		Phase.HOME:
 			if _fly_to(overhead, Config.TRAVEL_SPEED, delta):

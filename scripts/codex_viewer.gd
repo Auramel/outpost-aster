@@ -336,7 +336,6 @@ func _weapon(key: StringName) -> Node3D:
 	if key == &"rifle":
 		var tuning := AsterRifleTuning.new()
 		tuning.setup(balance)
-		_install(tuning)
 		AsterCarbineModel.new().attach(holder, _joint(holder), _joint(holder), tuning)
 	elif key == &"repair":
 		var tool := AsterModels.attach(holder, &"repair")
@@ -350,9 +349,7 @@ func _weapon(key: StringName) -> Node3D:
 		assembly.rotation.y = -PI * .5
 		holder.add_child(assembly)
 		preload("res://scripts/factory_marks.gd").weapon(assembly, key)
-		var tuning := preload("res://scripts/codex_weapons.gd").make_tuning(key, balance)
-		_install(tuning)
-		preload("res://scripts/weapon_modules.gd").sync(assembly, key, tuning)
+		preload("res://scripts/weapon_modules.gd").sync(assembly, key)
 	return holder
 
 func _turret(kind: AsterTurretTuning.Type) -> Node3D:

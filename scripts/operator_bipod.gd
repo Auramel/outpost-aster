@@ -8,6 +8,19 @@ const RUBBER := Color("#21242a")
 const STEEL := Color("#545b60")
 const SAND := Color("#b49b72")
 
+# Pivot coordinates from art_source/arsenal/src/lmg.py, after GLB export.
+const TRUNNION := Vector3(-.32643, .02403, 0)
+var offset := Vector3.ZERO
+var tilt := Vector3.ZERO
+var grip := 0.
+var _tracking := false
+var _present := false
+var _lift_from := 0.
+var _recover := 0.
+var _seat := 0.
+var _mount: Array[Node3D] = []
+var _trusses: Array[Node3D] = []
+var _targets := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var active := false
 var feet := PackedVector3Array()
 var root := Node3D.new()
@@ -25,7 +38,7 @@ var _kind := -1
 func setup(slot: Node3D) -> void:
 	root.name = "Bipod"
 	slot.add_child(root)
-	AsterArt.box(root, Vector3(.104, .03, .061), Vector3.ZERO, RUBBER)
+	_mount.append(AsterArt.box(root, Vector3(.104, .03, .061), Vector3.ZERO, RUBBER))
 	for side: float in [-1., 1.]:
 		var leg := Node3D.new()
 		root.add_child(leg)
@@ -35,6 +48,7 @@ func setup(slot: Node3D) -> void:
 		AsterArt.primitive(leg, "cylinder", Vector3(.036, .064, .036), Vector3.DOWN * .554, SAND)
 		var pin := AsterArt.primitive(root, "cylinder", Vector3(.039, .026, .039), Vector3(.048 * side, 0, 0), SAND)
 		pin.rotation.z = PI / 2
+		_mount.append(pin)
 		_shoes.append(AsterArt.box(root, Vector3(.057, .025, .058), Vector3.ZERO, RUBBER))
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		mesh.layers = AsterModels.VIEWMODEL_LAYER
@@ -43,9 +57,26 @@ func setup(slot: Node3D) -> void:
 
 
 func release(wait_for_trigger := false) -> void:
+	if _tracking:
+		_lift_from = _blend
+	_tracking = false
 	active = false
 	_held = wait_for_trigger
 	_delay = 0.
+
+
+func reset() -> void:
+	release(true)
+	_blend = 0.
+	_lift_from = 0.
+	_recover = 0.
+	_present = false
+	offset = Vector3.ZERO
+	tilt = Vector3.ZERO
+	grip = 0.
+	for truss in _trusses:
+		truss.transform = Transform3D.IDENTITY
+	root.hide()
 
 
 func constrain(player: CharacterBody3D) -> void:
@@ -56,39 +87,152 @@ func constrain(player: CharacterBody3D) -> void:
 			_pitch + deg_to_rad(Config.BIPOD_UP))
 
 
-func tick(player: CharacterBody3D, delta: float, aiming: bool, moving: bool) -> void:
+# Track a viable pair of contacts from the first aiming frame. The gameplay
+# latch still engages at the existing ADS threshold, independent of the clip.
+func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, aim: float) -> void:
 	var kind: int = player.weapons.primary
-	var allowed: bool = player.tool == 1 and SEATS.has(kind)
-	root.visible = allowed and not player.scoped()
 	if not aiming:
 		_held = false
-	if not aiming or not allowed or moving or player.reload_left > 0. or not player.is_on_floor():
+	if player.tool != 1 or not SEATS.has(kind):
+		if _blend > 0. or _tracking:
+			reset()
+		return
+	if not aiming or moving or player.reload_left > 0. or not player.is_on_floor():
 		release(aiming and (moving or _held))
-	elif not active and not _held and player.aim_amount > .65:
+	elif not _tracking and not _held:
 		_delay -= delta
 		if _delay <= 0.:
 			_delay = .18
 			_find_support(player)
-	if not allowed:
-		_blend = 0.
+			# Don't pull a settled sight off target if a ledge comes into
+			# reach while the operator is already looking through the glass.
+			if _tracking:
+				_present = _present or player.aim_amount < .65
+	if _tracking and not active and aim > .65:
+		player._recoil = 0.
+		player._set_view_kick(0.)
+		_yaw = player.rotation.y
+		_pitch = player.eye.rotation.x
+		active = true
+	_blend = move_toward(_blend, 1. if _tracking else 0., delta / (Config.BIPOD_SET if _tracking else Config.BIPOD_LIFT))
+	if _blend == 0.:
+		_present = false
+		_recover = 0.
+		tilt = Vector3.ZERO
+		offset = Vector3.ZERO
+		grip = 0.
 		return
-	var seat: float = SEATS[kind]
-	if active:
-		seat = clampf(root.get_parent_node_3d().to_local((feet[0] + feet[1]) * .5).z, seat, -.245)
-	root.position = Vector3(0, -.048, seat)
+	if not _tracking and not aiming:
+		_present = true
+	# On a sidestep keep looking down the sights while the legs retract.
+	_recover = move_toward(_recover, 1. if not _tracking and aiming and not player.reload_left else 0., delta * 8.)
+	_pose(player.reload_left > 0.)
+
+
+func _pose(reloading: bool) -> void:
+	# Roll the fore-end out to work the catch, drive it forward, then
+	# load the springs against the pads and let the stock settle once.
+	var load_up := smoothstep(.08, .45, _blend) * (1. - smoothstep(.49, .85, _blend))
+	var settle := smoothstep(.73, .85, _blend) * (1. - smoothstep(.85, 1., _blend))
+	var draw := smoothstep(.04, .34, _blend) * (1. - smoothstep(.40, .79, _blend))
+	var reach := smoothstep(.12, .39, _blend) * (1. - smoothstep(.55, .81, _blend))
+	# Lift off the rest before drawing the stock back. An interrupted
+	# deployment starts its pickup at the current phase, without a jump.
+	var lift := smoothstep(0., .20, _lift_from - _blend) * smoothstep(.19, .67, _blend) if not _tracking else 0.
+	grip = 0. if reloading else maxf(reach, lift * .55)
+	var weight := 1. - _recover if _present else 0.
+	offset = Vector3(.047 * load_up, .042 * load_up - .012 * settle + .052 * lift,
+		.055 * draw - .038 * reach + .072 * lift) * weight
+	tilt = Vector3(.068 * load_up - .016 * settle + .045 * lift,
+		-.032 * draw, -.22 * load_up + .085 * lift) * weight
+
+
+func sight(aim: float) -> float:
+	if not _present:
+		return aim
+	# Keep the muzzle and hand in view until the cheek meets the stock.
+	var raised := smoothstep(.07, .88, _blend)
+	return lerpf(raised, aim, _recover)
+
+
+func guide(hand: MeshInstance3D) -> void:
+	if grip > 0.:
+		hand.position += grip * Vector3(-.037, .025, -.104)
+		hand.rotation += grip * Vector3(-.24, -.1, .34)
+
+
+func solve(player: CharacterBody3D) -> void:
+	var kind: int = player.weapons.primary
+	root.visible = player.tool == 1 and SEATS.has(kind) and not player.scoped()
+	if not root.visible and not _tracking:
+		return
+	var slot := root.get_parent_node_3d()
+	var rail: float = SEATS[kind]
+	var strut := kind == Kind.LMG
+	if strut:
+		# The M-75's two trusses are individual meshes in the source GLB.
+		# Turn those meshes about their pins instead of drawing a second pair.
+		if _trusses.is_empty():
+			for part in ["LegL", "LegR"]:
+				_trusses.append(player.weapon_view._model.find_child(part, true, false))
+		root.position = player.weapon_view._model.transform * TRUNNION
+	else:
+		if _tracking:
+			_seat = clampf(slot.to_local((feet[0] + feet[1]) * .5).z, rail, -.245)
+		var lift: float = player._rifle_visual.position.y if kind == Kind.RIFLE else 0.
+		root.position = Vector3(0, -.048 + lift, lerpf(rail, _seat, smoothstep(.05, .69, _blend)))
+	for part in _mount:
+		part.visible = not strut
 	if active and (player.global_position.distance_to(_anchor) > .05 or kind != _kind or not _intact(player)):
 		release(true)
-	_blend = move_toward(_blend, 1. if active else 0., delta * 9.)
-	for index in 2:
-		var hinge := Vector3(-.043 if index == 0 else .043, 0, 0)
-		var shoe := hinge + Vector3(hinge.x * .21, -.029, -.295)
-		if _blend > 0. and feet.size() == 2:
-			shoe = shoe.lerp(root.to_local(feet[index] + Vector3.UP * .0125), _blend)
-		var leg := _legs[index]
-		leg.transform = Transform3D(Basis(Quaternion(Vector3.DOWN, hinge.direction_to(shoe)))
-			* Basis.from_scale(Vector3(1, hinge.distance_to(shoe), 1)), hinge)
-		_shoes[index].position = shoe
-		_shoes[index].global_basis = Basis(Vector3.UP, player.rotation.y) if active else root.global_basis
+	var flat := root.global_basis.orthonormalized().inverse() * Basis(Vector3.UP, player.rotation.y)
+	for i in 2:
+		var side := -1. if i == 0 else 1.
+		var hinge := Vector3(side * (.0679 if strut else .043), 0, 0)
+		var rest := Vector3(-side * .01944, .057915, -.33014) if strut else Vector3(hinge.x * .21, -.029, -.295)
+		if _tracking:
+			_targets[i] = root.to_local(feet[i] + Vector3.UP * .0125) - hinge
+		var axis := rest
+		var swing := smoothstep(.16 + .025 * i, .67 + .025 * i, _blend)
+		if swing > 0.:
+			# Swing through an arc while short. Extend only after clearing
+			# the handguard. Keep the last local direction when walking away.
+			var target: Vector3 = _targets[i]
+			var extension := smoothstep(.43, .77, _blend)
+			var length := lerpf(minf(rest.length(), target.length()), target.length(), extension)
+			length = lerpf(rest.length(), length, swing)
+			axis = rest.normalized().slerp(target.normalized(), swing) * length
+		var shoe := hinge + axis
+		var start := hinge
+		if strut:
+			start = _swing_truss(player.weapon_view._model, i, hinge, rest, axis)
+		var leg := _legs[i]
+		var distance := start.distance_to(shoe)
+		leg.visible = distance > .001
+		if leg.visible:
+			leg.transform = Transform3D(Basis(Quaternion(Vector3.DOWN, start.direction_to(shoe)))
+				* Basis.from_scale(Vector3(1, distance, 1)), start)
+		var pad := _shoes[i]
+		pad.position = shoe
+		pad.visible = not strut or swing > 0.
+		pad.basis = Basis.IDENTITY.slerp(flat, swing)
+
+
+func _swing_truss(model: Node3D, i: int, hinge: Vector3, rest: Vector3, axis: Vector3) -> Vector3:
+	var truss := _trusses[i]
+	if _blend <= .16:
+		truss.transform = Transform3D.IDENTITY
+		return hinge + rest
+	var mount := model.transform.affine_inverse() * (root.position + hinge)
+	var from := model.basis.inverse() * rest
+	var to := model.basis.inverse() * axis
+	var turn := Basis(Quaternion(from.normalized(), to.normalized()))
+	# Slide the inner section into the jacket on shallow rests.
+	var ratio := minf(1., to.length() / from.length())
+	var frame := Basis.looking_at(from.normalized())
+	var basis := turn * frame * Basis.from_scale(Vector3(1, 1, ratio)) * frame.transposed()
+	truss.transform = Transform3D(basis, mount - basis * mount)
+	return hinge + axis.normalized() * minf(rest.length(), axis.length())
 
 
 func _find_support(player: CharacterBody3D) -> void:
@@ -117,21 +261,22 @@ func _find_support(player: CharacterBody3D) -> void:
 		# The hinge slides along the fore-end rail for close parapets.
 		feet = PackedVector3Array([point - step, point + step])
 		_anchor = player.global_position
-		_yaw = player.rotation.y
 		_kind = player.weapons.primary
-		player._recoil = 0.
-		player._set_view_kick(0.)
-		_pitch = player.eye.rotation.x
-		active = true
+		_tracking = true
 		return
 
 
 func _intact(player: CharacterBody3D) -> bool:
 	var world := player.get_world_3d()
+	# Reach is measured on the sliding rail, independent of the cosmetic
+	# lift, and of the fixed external truss pins on the M-75.
+	var slot := root.get_parent_node_3d()
+	var rail := clampf(slot.to_local((feet[0] + feet[1]) * .5).z, SEATS[_kind], -.245)
+	var joint := slot.to_global(Vector3(0, -.048, rail))
 	for foot in feet:
 		if not _contact(world, foot):
 			return false
-		if root.global_position.distance_to(foot) > Config.BIPOD_MAX_LENGTH or root.global_position.y <= foot.y + .065:
+		if joint.distance_to(foot) > Config.BIPOD_MAX_LENGTH or joint.y <= foot.y + .065:
 			return false
 	return true
 

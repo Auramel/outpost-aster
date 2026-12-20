@@ -64,9 +64,13 @@ func setup(game: Node, key: int, lmg: bool) -> void:
 	_lmg = lmg
 	if lmg:
 		var tuning: AsterTuning = _player.weapons.tunings[Catalog.Kind.LMG]
-		for path in tuning.path_count():
-			for rank in tuning.level_cap(path):
-				tuning.apply_upgrade(path)
+		if "enhanced" in tuning:
+			tuning.set("enhanced", true)
+		else:
+			# The original Audio-05 pack had rank upgrades.
+			for path in tuning.path_count():
+				for rank in tuning.level_cap(path):
+					tuning.apply_upgrade(path)
 		_player.weapons.issue(Catalog.Kind.LMG)
 
 func _group(name: String, voice: Node) -> String:

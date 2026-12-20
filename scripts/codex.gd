@@ -105,7 +105,9 @@ func open(game: Node = null, station := false) -> void:
 	set_process(_station)
 
 func _matches_tab(record: Dictionary, tab: int) -> bool:
-	return record.tab == tab and (tab != 5 or record.kind == _game.hud._tuning.weapon_tab)
+	if tab == AsterTuningPanel.AMMO_TAB:
+		return record.kind == _game.player.weapons.primary
+	return record.tab == tab
 
 func _fit() -> void:
 	# The normal game uses a 1080-unit canvas. Keep the three columns together
@@ -284,7 +286,7 @@ func _make_inspector(parent: Control) -> void:
 	_fixed.custom_minimum_size.y = _sheets[0].custom_minimum_size.y
 	for edge in 2:
 		if edge == 1:
-			_text(_fixed, "Без улучшений", 20, STEEL, &"UIHeading")
+			_text(_fixed, "Паспорт изделия", 20, STEEL, &"UIHeading")
 		var line := _rule(_fixed)
 		line.size_flags_horizontal = SIZE_EXPAND_FILL
 		line.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -410,8 +412,6 @@ func _sync_terminal() -> void:
 	var panel: AsterTuningPanel = _game.hud._tuning
 	if panel.armory_tab != _entry.tab:
 		panel.select_armory(_entry.tab)
-	if _entry.tab == 5 and panel.weapon_tab != _entry.kind:
-		panel.select_weapon(_entry.kind)
 
 func _select_sheet(index: int) -> void:
 	if index == 1 and not _sheets[0].get_parent().visible:
@@ -460,7 +460,9 @@ func _on_contact(words: String) -> void:
 	for p in current.size():
 		installed += current[p]
 		total += _tuning.level_cap(p)
-	if total == 0:
+	if _group == Group.WEAPONS and _entry.kind >= 0 and _entry.kind < Catalog.Weapons.Kind.KNIFE:
+		_contact.text = Catalog.Weapons.Ammo.NAMES[_entry.kind] if _tuning.enhanced else "Штатные боеприпасы"
+	elif total == 0:
 		_contact.text = "Штатное снаряжение"
 	elif _max_button.button_pressed:
 		_contact.text = "Максимальная комплектация   ·   Предпросмотр"
@@ -593,8 +595,7 @@ func _refresh_order() -> void:
 		_branch_note.text = _entry.details.back()[1]
 	var remaining := _tuning.remaining(_path)
 	_quoted = _tuning.upgrade_price(_path)
-	var currency := "КО" if _tuning.upgrade_currency(_path) == AsterTuning.Currency.COMMAND else "БО"
-	var cost := "%s %s" % [AsterUI.count(_quoted), currency]
+	var cost := "%s БО" % AsterUI.count(_quoted)
 	var shortfall: bool = _purchase and _quoted > int(_game.combat_points)
 	_action.disabled = remaining > 0 or _quoted == 0 or shortfall
 	_price.text = ""

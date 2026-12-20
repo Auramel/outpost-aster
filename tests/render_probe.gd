@@ -130,6 +130,8 @@ func _measure() -> void:
 		for tuning: AsterTurretTuning in game.turret_tunings:
 			tuning.apply_upgrade(AsterTurretTuning.Path.SPECIAL_AMMO)
 	if "--equipment" in arguments:
+		if "enhanced" in game.player.rifle_tuning:
+			game.player.weapons.enhance(game.player.weapons.primary)
 		for tuning: AsterTuning in [game.player.rifle_tuning, game.player.operator_tuning, game.player.repair_tuning]:
 			for path in range(tuning.path_count()):
 				for level in range(tuning.level_cap(path)):
