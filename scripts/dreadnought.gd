@@ -5,6 +5,7 @@ const Charge = preload("res://assets/fx03/kit/charge.gd")
 const Heat = preload("res://assets/fx01/kit/heat.gd")
 const MUZZLE := Vector3(0.73, 0.0, -4.70)
 const BARRELS := 2
+const SPEED := AsterBallistics.ARTILLERY_SPEED
 const Support = AsterTurretTuning.SupportPath
 const KIND := AsterTurretTuning.Type.DREADNOUGHT
 
@@ -17,6 +18,7 @@ var cooldown := 0.0
 var shots_fired := 0
 var _reload_rounds := 0
 var aim_point := Vector3.INF
+var _path_query := PhysicsRayQueryParameters3D.new()
 var _game: Node
 var _head := Node3D.new()
 var _elevation := Node3D.new()
@@ -31,6 +33,7 @@ var ordinal: int
 
 func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 	_game = game
+	_path_query.collision_mask = AsterArt.SOLID
 	tuning = upgrades
 	title = "%s №%02d" % [AsterTurretTuning.TITLES[KIND], ordinal]
 	rounds = _game.warehouse.take(KIND, capacity())
@@ -70,6 +73,11 @@ func ammo_point() -> Vector3:
 
 func needs_drone_ammo(payload: int) -> bool:
 	return reload_left <= 0.0 and payload > 0 and capacity() - rounds >= mini(payload, ceili(capacity() * .5))
+
+func fill_for_test() -> void:
+	reload_left = 0.0
+	_reload_rounds = 0
+	rounds = capacity()
 
 func start_drone_reload(amount: int) -> int:
 	if amount <= 0 or reload_left > 0.0:
@@ -120,14 +128,14 @@ func tick(delta: float, alert: float) -> void:
 		if elevation != _elevation.rotation:
 			_elevation.rotation = elevation
 	else:
-		var direction := _elevation.global_position.direction_to(aim_point)
+		var direction := _aim_direction(_elevation.global_position, aim_point)
 		_head.rotation.y = rotate_toward(_head.rotation.y, atan2(-direction.x, -direction.z), delta * 0.72)
 		_elevation.rotation.x = move_toward(_elevation.rotation.x, asin(direction.y), delta * 0.56)
 
 func aligned() -> bool:
 	if not aim_point.is_finite():
 		return false
-	var direction := _elevation.global_position.direction_to(aim_point)
+	var direction := _aim_direction(_elevation.global_position, aim_point)
 	return absf(angle_difference(_head.rotation.y, atan2(-direction.x, -direction.z))) < 0.031 \
 		and absf(_elevation.rotation.x - asin(direction.y)) < 0.027
 
@@ -138,24 +146,56 @@ func in_detection_range(point: Vector3) -> bool:
 	var reach := detection_range()
 	return global_position.distance_squared_to(point) <= reach * reach
 
+func _muzzle() -> Vector3:
+	var muzzle := MUZZLE
+	if shots_fired % BARRELS == 0:
+		muzzle.x = -muzzle.x
+	return muzzle
+
+func _aim_direction(pivot: Vector3, point: Vector3) -> Vector3:
+	return pivot.direction_to(AsterBallistics.intercept(pivot, point, Vector3.ZERO, SPEED, MUZZLE.z))
+
+func _pivot(point: Vector3) -> Vector3:
+	# The pitch joint sits ahead of the yaw axis. Project it into the
+	# intended orientation to keep the roof parapet stable during slewing.
+	var forward := AsterArt.horizontal(point - _head.global_position).normalized()
+	return _head.global_position + Vector3.UP * _elevation.position.y - forward * _elevation.position.z
+
+func _tip(pivot: Vector3, point: Vector3) -> Vector3:
+	var direction := _aim_direction(pivot, point)
+	return pivot + Basis.looking_at(direction) * (_muzzle() + _barrels.position)
+
+func predict(point: Vector3, velocity: Vector3) -> Vector3:
+	var ground := AsterTerrain.surface_height(point.x, point.z)
+	var height := clampf(point.y - ground, .40, 1.8)
+	var tip := _tip(_pivot(point), point)
+	var aim := AsterBallistics.intercept(tip, point, AsterArt.horizontal(velocity), SPEED)
+	var predicted := point + velocity * (tip.distance_to(aim) / SPEED)
+	predicted.y = AsterTerrain.surface_height(predicted.x, predicted.z) + height
+	return predicted
+
+func _clear_path(pivot: Vector3, tip: Vector3, aim: Vector3) -> bool:
+	var world := get_world_3d()
+	return AsterArt.ray(world, pivot, tip, AsterArt.SOLID).is_empty() \
+		and AsterBallistics.clear_path(world, _path_query, tip, aim, SPEED)
+
 func can_hit(point: Vector3) -> bool:
 	if point.z <= AsterTerrain.FRONT_APPROACH_Z + 7.0 or not in_detection_range(point):
 		return false
-	# The pitch joint is forward of the yaw axis. On the command roof, checking
-	# its current position during rotation can alternate targets at the parapet.
-	var forward := AsterArt.horizontal(point - _head.global_position).normalized()
-	var pivot := _head.global_position + Vector3.UP * _elevation.position.y - forward * _elevation.position.z
-	return AsterArt.ray(get_world_3d(), pivot, point, AsterArt.SOLID).is_empty()
+	var pivot := _pivot(point)
+	var tip := _tip(pivot, point)
+	var aim := AsterBallistics.intercept(tip, point, Vector3.ZERO, SPEED)
+	return _clear_path(pivot, tip, aim)
 
 func fire() -> void:
 	if not ready_to_fire() or not aligned():
 		return
-	var muzzle := MUZZLE
-	if shots_fired % BARRELS == 0:
-		muzzle.x = -muzzle.x
-	var tip := _barrels.to_global(muzzle)
+	var tip := _barrels.to_global(_muzzle())
+	var aim := AsterBallistics.intercept(tip, aim_point, Vector3.ZERO, SPEED)
+	if not _clear_path(_elevation.global_position, tip, aim):
+		return
 	var radius := tuning.stat(Support.BLAST_RADIUS)
-	_game.fire_artillery(tip, tip.direction_to(aim_point), tuning.damage(), radius, tip.distance_to(aim_point) + 1.1, self, tip)
+	_game.fire_artillery(tip, tip.direction_to(aim), tuning.damage(), radius, tip.distance_to(aim), self, tip)
 	_game.turret_audio.play_shot(KIND, self, tip)
 	_game.player.barrage_jolt(effect_strength(_game.player.global_position))
 	_kick = 1.05

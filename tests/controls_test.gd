@@ -67,7 +67,7 @@ func _click(point: Vector2, index: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 func _layout(panel: AsterSettingsPanel) -> void:
 	var editor := panel.controls
 	var area := panel._pages[1].get_global_rect()
-	_check(editor.buttons.size() == 19 and root.get_visible_rect().encloses(panel.get_global_rect()), "settings fit")
+	_check(editor.buttons.size() == 22 and root.get_visible_rect().encloses(panel.get_global_rect()), "settings fit")
 	for action: StringName in Controls.DEFAULTS:
 		var button := editor.buttons[action]
 		_check(button.is_visible_in_tree() and area.encloses(button.get_global_rect()), "button inside page " + action)
@@ -75,8 +75,8 @@ func _layout(panel: AsterSettingsPanel) -> void:
 
 
 func _defaults() -> void:
-	var expected := {&"knife": "1", &"repair": "2", &"rifle": "3", &"frag": "G",
-		&"pulse": "4", &"binoculars": "5", &"fire": "ЛКМ", &"aim": "ПКМ"}
+	var expected := {&"view": "V", &"knife": "1", &"repair": "2", &"rifle": "3", &"grenade": "4",
+		&"view_first": "F1", &"view_follow": "F2", &"view_free": "F3", &"binoculars": "5", &"fire": "ЛКМ", &"aim": "ПКМ"}
 	for action: StringName in expected:
 		_check(AsterSettings.binding_name(action) == expected[action], "new default " + action)
 	for action: StringName in Controls.DEFAULTS:
@@ -85,6 +85,9 @@ func _defaults() -> void:
 		_check(Controls.supported(code), "valid code " + action)
 		_check(events.size() == 1 and (events[0].physical_keycode == code if code > 0 else events[0].button_index == -code),
 			"InputMap " + action)
+	var legacy := Controls.read({&"frag": KEY_G, &"pulse": KEY_4, &"knife": KEY_K})
+	_check(legacy[&"grenade"] == KEY_4 and not legacy.values().has(KEY_G) and legacy[&"knife"] == KEY_K,
+		"legacy quick throws removed without losing other assignments")
 	var seen := {}
 	var repaired := Controls.read({"wrong": 12, "forward": KEY_ESCAPE, "back": KEY_U,
 		"left": KEY_U, "right": -MOUSE_BUTTON_WHEEL_UP, "reload": "unknown", "crouch": 0})
@@ -141,7 +144,7 @@ func _run() -> void:
 	_click(editor.buttons[&"reload"].get_global_rect().get_center())
 	_check(AsterSettings.capturing_binding(), "capture started by click")
 	await _capture("02-key")
-	_press(KEY_F3)
+	_press(KEY_F4)
 	_check(AsterSettings.capturing_binding() and AsterSettings.binding_name(&"reload") == "R", "reserved key blocked")
 	_press(KEY_ESCAPE)
 	_check(not AsterSettings.capturing_binding() and settings.visible, "escape cancels capture")
@@ -162,9 +165,9 @@ func _run() -> void:
 	editor.buttons[&"aim"].pressed.emit()
 	_click(Vector2(50, 50), MOUSE_BUTTON_XBUTTON1)
 	_check(AsterSettings.mouse_mask(&"aim") == (1 << (MOUSE_BUTTON_XBUTTON1 - 1)), "mouse side button")
-	editor.buttons[&"frag"].pressed.emit()
+	editor.buttons[&"grenade"].pressed.emit()
 	_click(Vector2(50, 50), MOUSE_BUTTON_LEFT)
-	_check(AsterSettings.mouse_mask(&"frag") == MOUSE_BUTTON_MASK_LEFT, "physical left click")
+	_check(AsterSettings.mouse_mask(&"grenade") == MOUSE_BUTTON_MASK_LEFT, "physical left click")
 	editor.buttons[&"jump"].pressed.emit()
 	_press(KEY_SHIFT)
 	_check(editor._prompt == Editor.Prompt.SWAP, "modifier can be rebound")
@@ -193,9 +196,12 @@ func _run() -> void:
 	await _capture("04-pause")
 	await _measure("pause")
 	editor = settings.controls
-	editor.buttons[&"pulse"].pressed.emit()
+	editor.buttons[&"grenade"].pressed.emit()
 	_press(KEY_F5)
 	_check(game.combat_points == 0, "F5 blocked during capture")
+	_press(KEY_F6)
+	_check(not Controls.supported(KEY_F6) and AsterSettings.capturing_binding()
+		and game.warehouse.upgrade_level(AsterSupply.Path.CAPACITY) == 0, "F6 reserved and blocked during capture")
 	_press(KEY_ESCAPE)
 	_check(settings.visible and paused and not AsterSettings.capturing_binding(), "capture cancelled on pause")
 	editor.reset.pressed.emit()

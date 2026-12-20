@@ -34,7 +34,7 @@ func _run() -> void:
 	await _inspect(&"repair")
 	booth.free()
 	print("ASTER APPEARANCE ", checks, " rank changes, ", failures, " failures")
-	quit(int(failures > 0 or checks != 231))
+	quit(int(failures > 0 or checks != 151))
 
 func _render(angle: Vector2) -> Image:
 	booth._orbit = angle
@@ -92,7 +92,7 @@ func _inspect(key: StringName) -> void:
 		failures += 1
 	_capture(base[0], key + "-base")
 	_capture(base[1], key + "-back-base")
-	if key == &"knife":
+	if key in [&"knife", &"frag", &"pulse"]:
 		return
 	for path in tuning.path_count():
 		ranks.fill(0)

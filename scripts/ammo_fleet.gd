@@ -1,6 +1,8 @@
 class_name AsterAmmoFleet
 extends Node3D
 
+const Config := preload("res://scripts/fleet_config.gd")
+const Models := preload("res://scripts/fleet_models.gd")
 const Station = AsterEngineeringTuning.Station
 
 var station_tuning: AsterEngineeringTuning
@@ -10,19 +12,29 @@ var drones: Array[AsterAmmoDrone] = []
 var _game: Node
 var _next_number := 1
 var _dispatch_left := 0.0
-var _assembly: MeshInstance3D
+var _assembly: Node3D
 
 func setup(game: Node) -> void:
 	_game = game
 	station_tuning = AsterEngineeringTuning.new(game.balance, true, true)
-	_assembly = AsterModels.attach(self, &"drone", AsterTerrain.DRONE_STRIP + Vector3(0, .13, -2.45), Vector3.ONE, false)
+	_assembly = Node3D.new()
+	add_child(_assembly)
+	var rig := Models.build(_assembly, Models.Kind.LOADER)
+	Models.bind(rig, Models.Kind.LOADER, game.drone_tuning)
+	rig.position.y = Config.LOADER_PITCH.y
+	_assembly.position = AsterTerrain.DRONE_STRIP + Vector3(0, .04, -2.45)
 	_assembly.hide()
-	AsterOperatorSurface.equipment(_assembly)
+	AsterOperatorSurface.charger(rig)
+	Models.lamp(self, Vector3(26.65, 16.25, -3.76), Vector3.RIGHT, 8.)
+	Models.lamp(self, Vector3(35.94, 16.25, .66), Vector3.LEFT, 9.)
+	game.daylight.add_fixtures(self)
+	for index in game.balance.drone_limit:
+		Models.berth(self, AsterAmmoDrone.parking(index) - Vector3.UP * .42, 1.37, .82)
 	for index in range(game.balance.drone_initial_count):
 		add_drone()
 
 func add_drone() -> bool:
-	if drones.size() >= _game.balance.drone_limit:
+	if population() >= _game.balance.drone_limit:
 		return false
 	var parking := 0
 	while drones.any(func(drone: AsterAmmoDrone) -> bool: return drone.parking_slot == parking):
@@ -43,6 +55,17 @@ func _lost_drone(drone: AsterAmmoDrone) -> void:
 
 func population() -> int:
 	return drones.size() + orders.size()
+
+func complete_for_test() -> void:
+	orders.clear()
+	production_left = 0.0
+	_assembly.hide()
+	for drone in drones:
+		if is_instance_valid(drone.turret):
+			drone.cancel_delivery()
+		drone.repair(drone.max_hp)
+	for slot in range(drones.size(), _game.balance.drone_limit):
+		add_drone()
 
 func enqueue(available_funds: int) -> bool:
 	if population() >= _game.balance.drone_limit or available_funds < station_tuning.stat(Station.PRICE):
@@ -83,6 +106,7 @@ func tick(delta: float) -> void:
 		if not planned:
 			_collect_demand(_game.turrets, demand)
 			_collect_demand(_game.dreadnoughts, demand)
+			_collect_demand(_game.player.emplacements, demand)
 			planned = true
 		if demand.is_empty():
 			break

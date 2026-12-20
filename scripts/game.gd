@@ -22,6 +22,8 @@ var environment_audio := AsterEnvironmentAudio.new()
 var dust := AsterBattleDust.new()
 var barrage := AsterDreadnoughtBattery.new()
 var orbital := AsterOrbitalStrike.new()
+var support := preload("res://scripts/field_support.gd").new()
+var recon := preload("res://scripts/recon.gd").new()
 var recovery_left := 0.0
 var cargo_drops := AsterCargoDrops.new()
 var engineering := AsterEngineering.new()
@@ -32,6 +34,7 @@ var combat_points := 0
 var command_points := 0
 var economy_tuning: AsterEconomyTuning
 var _reward_remainder := Vector2i.ZERO
+var last_kill_income := Vector2i.ZERO
 var _tunings: Array[AsterTuning] = []
 var kills := 0
 var _table_left := 0.0
@@ -76,6 +79,8 @@ func _ready() -> void:
 	barrage.setup(self, dreadnoughts)
 	add_child(orbital)
 	orbital.game = self
+	add_child(support)
+	support.game = self
 	effects.daylight = daylight
 	add_child(effects)
 	add_child(bug_fx)
@@ -112,7 +117,7 @@ func _ready() -> void:
 	economy_tuning = AsterEconomyTuning.new(balance)
 	fleet_tuning = AsterFleetTuning.new(balance)
 	_tunings.assign(turret_tunings)
-	_tunings.append_array(player.weapons.tunings)
+	_tunings.append_array(player.weapons.tunings.slice(0, AsterPlayer.Kind.KNIFE))
 	_tunings.append(player.operator_tuning)
 	_tunings.append(player.repair_tuning)
 	_tunings.append(economy_tuning)
@@ -132,6 +137,8 @@ func _ready() -> void:
 	hud = AsterHUD.new()
 	hud.game = self
 	interface.add_child(hud)
+	add_child(recon)
+	recon.setup(self)
 	opening_surfaces.finish()
 	if not automated and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -178,9 +185,15 @@ func _physics_process(delta: float) -> void:
 		wall.tick(delta)
 	core.tick(delta)
 	_rocket_launch_wait = maxf(0.0, _rocket_launch_wait - delta)
+	if recon:
+		recon.tick(delta)
+	support.tick(delta)
 	ballistics.tick(delta)
-	dust.march(delta, assault.enemies, player.eye.global_position)
-	dust.storm(delta, player.eye)
+	var observer := get_viewport().get_camera_3d()
+	if not observer:
+		observer = player.eye
+	dust.march(delta, assault.enemies, observer.global_position)
+	dust.storm(delta, observer)
 	# All rounds fired below are resolved by ballistics on the next step.
 	_target_scan.prepared = false
 	for turret in turrets:
@@ -204,12 +217,15 @@ func _award_kill(point: Vector3, kind: AsterBug.Kind, source: Node3D) -> void:
 		return
 	kills += 1
 	var reward := balance.kill_reward(kind)
+	var scale := balance.kill_income_scale
+	var multiplier := 3 if source is AsterPlayer else 2
+	var denominator := 200 * scale.y
 	for currency in AsterTuning.Currency.values():
-		# Keep fractions until they can be paid, including odd-numbered rifle rewards.
-		var multiplier := 3 if source is AsterPlayer else 2
-		var scaled: int = reward[currency] * multiplier * (100 + economy_tuning.income_bonus(currency)) + _reward_remainder[currency]
-		reward[currency] = floori(scaled / 200.0)
-		_reward_remainder[currency] = scaled % 200
+		var scaled: int = reward[currency] * multiplier * (100 + economy_tuning.income_bonus(currency)) * scale.x
+		scaled += _reward_remainder[currency]
+		@warning_ignore("integer_division")
+		reward[currency] = scaled / denominator
+		_reward_remainder[currency] = scaled % denominator
 	combat_points += reward.x
 	command_points += reward.y
 	var bonus := Vector2i.ZERO
@@ -217,10 +233,13 @@ func _award_kill(point: Vector3, kind: AsterBug.Kind, source: Node3D) -> void:
 		bonus = Vector2i(balance.kill_bonus_combat_points, balance.kill_bonus_command_points)
 		combat_points += bonus.x
 		command_points += bonus.y
+	last_kill_income = reward + bonus
 	hud.report_kill(reward, bonus, kind, source)
 	dust.defeated(point)
 
 func set_tuning(opening: bool, page := TerminalPage.ARMORY) -> void:
+	if not opening and recon and recon.active:
+		recon.close(false)
 	if opening == tuning_open:
 		return
 	if opening:
@@ -248,6 +267,34 @@ func set_test_funds() -> void:
 	const TEST_FUNDS := 500_000
 	combat_points = TEST_FUNDS
 	command_points = TEST_FUNDS
+
+func set_test_base() -> void:
+	if lost or paused or tuning_open or not player.alive:
+		return
+	# Rank changes drive both the visuals and the incremental HP increases.
+	# Avoid purchase callbacks, including the КО bonus for spending БО.
+	for tuning in _tunings:
+		tuning.advance_upgrades(INF)
+		for path in tuning.path_count():
+			for rank in range(tuning.upgrade_level(path), tuning.level_cap(path)):
+				tuning.apply_upgrade(path)
+	for structure: AsterStructure in [core] + walls:
+		structure.repair(structure.max_hp)
+		if not structure.blocking:
+			# Restore the foundation only when its collision volume is clear.
+			structure.tick(0.0)
+	for site in turret_sites:
+		site.complete_for_test()
+	for gun in player.emplacements:
+		gun.fill_for_test()
+	player.hp = player.max_hp
+	player.weapons.fill_for_test()
+	engineering.complete_for_test()
+	ammo_fleet.complete_for_test()
+	# Installations and deliveries can draw stock. Fill last so automation
+	# does not immediately spend points replenishing the new equipment.
+	cargo_drops.fill_for_test()
+	notify("Форпост улучшен до максимума · Без затрат БО и КО")
 
 func funds(currency: AsterTuning.Currency) -> int:
 	return command_points if currency == AsterTuning.Currency.COMMAND else combat_points

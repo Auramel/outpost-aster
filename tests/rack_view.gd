@@ -34,6 +34,23 @@ func _capture(label: String) -> void:
 	_check(image.save_png(captures.path_join(label + ".png")) == OK, label)
 
 
+func _sweep(rack: Node3D, reach: float, stage: String) -> void:
+	var pose := player.global_transform
+	for z in [-8.6155, -9.573, -10.5305]:
+		player.global_position = Vector3(2.44, 7.116, z)
+		_check(rack.can_use(player.eye, reach), "both cells and seam usable " + stage + str(z))
+		_check(AsterRedCanyonDepot.ISSUE_ZONE.has_point(game.to_local(player.global_position)), "stock access " + stage)
+		var rear := AsterArt.ray(game.get_world_3d(), Vector3(-2.,8.42,z), Vector3(.5,8.42,z), AsterArt.SOLID)
+		_check(not rear.is_empty() and AsterArt.hit_target(rear.collider) != rack, "outside wall intact " + stage)
+		for y in [7.64, 8.44, 9.31]:
+			# Start below the canopy on the wall side of the overhead loader (X=.9495).
+			var hit := AsterArt.ray(game.get_world_3d(), Vector3(.9,y,z), Vector3(-1.,y,z), AsterArt.SOLID)
+			if not hit.is_empty() and AsterArt.hit_target(hit.collider) != rack:
+				printerr("Unexpected surface ", hit.collider.get_path(), " at ", hit.position)
+			_check(not hit.is_empty() and AsterArt.hit_target(hit.collider) == rack
+				and absf(hit.position.x - rack.anchor().x) < .002, "no protruding carrier " + stage + str(Vector2(y,z)))
+	player.global_transform = pose
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not "--automated" in args:
@@ -64,10 +81,17 @@ func _run() -> void:
 	var shell := local_rack * round_mesh.global_transform * round_mesh.get_aabb()
 	for part: MeshInstance3D in rack.get_node("knife").find_children("*", "MeshInstance3D", true, false):
 		var bounds := local_rack * part.global_transform * part.get_aabb()
-		_check(bounds.end.y < shell.position.y and bounds.position.x > -.72, "K-9 clear of shell and side panel")
-	player.global_position = Vector3(2.44, 7.116, -8.6155)
+		_check(bounds.end.y < shell.position.y and bounds.position.x > -rack.SIZE.x * .5, "K-9 clear of shell and side panel")
+	var inset := local_rack * rack.get_node("WallMounts").global_transform * rack.get_node("WallMounts").get_aabb() as AABB
+	_check(inset.size.x > 3.30 and rack.anchor().x < -.08, "two bays, inside structural face")
+	for part: MeshInstance3D in rack.find_children("*", "MeshInstance3D", true, false):
+		var bounds := local_rack * part.global_transform * part.get_aabb()
+		_check(bounds.position.x > -1.662 and bounds.end.x < 1.662
+			and bounds.position.z >= -.001 and bounds.end.z <= rack.SIZE.z + .001,
+			"inside the wall " + str(part.name))
+	player.global_position = Vector3(2.44, 7.116, -9.573)
 	player.rotation.y = PI*.5
-	player.eye.rotation.x = -.208
+	player.eye.rotation.x = -.098
 	await _wait(8)
 	_check(rack.can_use(player.eye, reach), "front interaction")
 	player.interaction.refresh()
@@ -86,24 +110,38 @@ func _run() -> void:
 		for frame in 30:
 			await RenderingServer.frame_post_draw
 		print("Rack close-up, mean wall time ms per frame (30 rendered frames): ", (Time.get_ticks_usec() - started)/30000.)
+	_sweep(rack, reach, "base")
 	for path in AsterSupply.Path.size():
 		for level in game.warehouse.level_cap(path):
 			_check(game.warehouse.apply_upgrade(path), "upgrade %d" % path)
+			if path == AsterSupply.Path.CAPACITY:
+				await _wait(3)
+				_sweep(rack, reach, "capacity %d" % (level + 1))
+				if level == 2:
+					await _capture("rack-rank3")
 	game.daylight.set_clock(384., true)
 	await _wait(7)
 	_check(rack.can_use(player.eye, reach), "max rank")
 	await _capture("rack-max")
+	_sweep(rack, reach, "max")
 	player.position = Vector3(1.7, 7.12, -6.94)
-	player.rotation.y = .827
-	player.eye.rotation.x = -.186
+	player.rotation.y = .639
+	player.eye.rotation.x = -.077
 	await _wait(6)
+	_check(rack.can_use(player.eye, reach), "accessible from the entrance at full capacity")
 	await _capture("rack-door")
+	player.position = Vector3(.37, 7.12, -7.08)
+	player.rotation.y = .325
+	player.eye.rotation.x = -.235
+	await _wait(6)
+	await _capture("rack-side")
 	var hit := AsterArt.ray(game.get_world_3d(), Vector3(1.56, 8.5, -6.67), Vector3(1.56, 8.5, -12.21), AsterArt.SOLID)
 	_check(hit.is_empty(), "central aisle")
 	player.position = Vector3(1.9, 7.12, -8.616)
 	player.rotation.y = PI*.5
 	await _wait(5)
-	_check(player.test_move(player.global_transform, Vector3.LEFT*1.6), "collider blocks player")
+	_check(not player.test_move(player.global_transform, Vector3.LEFT*1.52), "former locker footprint is clear")
+	_check(player.test_move(player.global_transform, Vector3.LEFT*2.15), "wall stops player at the recessed rack")
 	_check(not player.test_move(player.global_transform, Vector3.FORWARD*2.), "free passage to counter")
 	var transform := rack.global_transform
 	current_scene = null

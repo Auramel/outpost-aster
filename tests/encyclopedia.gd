@@ -29,6 +29,10 @@ func _settle() -> void:
 func _click(button: Button) -> void:
 	_check(button.is_visible_in_tree() and not button.disabled, "action visible " + button.text)
 	var point := button.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion, true)
 	for down in [true, false]:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
@@ -97,8 +101,8 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 func _browse() -> void:
-	_check(book._catalog.groups.size() == 3, "three categories")
-	var counts := [AsterBug.Kind.size(), Book.Catalog.Weapons.Kind.size() + 1, AsterTurretTuning.Type.size()]
+	_check(book._catalog.groups.size() == 4, "four categories")
+	var counts := [AsterBug.Kind.size(), Book.Catalog.Weapons.Kind.size() + 1, AsterTurretTuning.Type.size(), 7]
 	var unique := {}
 	for group in counts.size():
 		_click(book._categories[group])
@@ -119,10 +123,18 @@ func _browse() -> void:
 				if index in [0, 7]:
 					await _capture(entry.key)
 				continue
-			if entry.key == &"knife":
-				_check(not book._sheets[1].is_visible_in_tree() and not book._max_button.is_visible_in_tree(), "knife has fixed stats")
-				_check(entry.tuning.stat(AsterRifleTuning.Path.DAMAGE) == 72.0 and entry.tab == -1, "standard issue knife")
-				await _capture("knife")
+			if group == Group.EQUIPMENT and not entry.has("tuning"):
+				_check(not book._sheets[1].is_visible_in_tree(), "fixed equipment " + entry.title)
+				await _capture(entry.key)
+				continue
+			if entry.key in [&"knife", &"frag", &"pulse"]:
+				_check(not book._sheets[1].is_visible_in_tree() and not book._max_button.is_visible_in_tree(), "fixed stats " + entry.title)
+				var fixed := {&"knife": 72., &"frag": 165., &"pulse": 145.}
+				_check(entry.tuning.stat(AsterRifleTuning.Path.DAMAGE) == fixed[entry.key] and entry.tab == -1, "fixed damage " + entry.title)
+				if entry.key != &"knife":
+					var stats := str(entry.stats)
+					_check(("10 ед." in stats and "6,75 м" in stats) if entry.key == &"frag" else ("72,5 ед." in stats and "5 м" in stats), "grenade values " + entry.title)
+				await _capture(entry.key)
 				continue
 			var start := Book.Catalog.levels(entry.tuning)
 			_click(book._max_button)
@@ -130,7 +142,7 @@ func _browse() -> void:
 			_check(book._max_button.button_pressed and book._maximum != entry.tuning, "detached maximum " + entry.title)
 			for path in book._maximum.path_count():
 				_check(book._maximum.upgrade_level(path) == book._maximum.level_cap(path), "rank cap " + entry.title)
-			if group == Group.WEAPONS or entry.key in [&"bulba", &"dreadnought"]:
+			if group in [Group.WEAPONS, Group.EQUIPMENT] or entry.key in [&"bulba", &"dreadnought"]:
 				await _capture(entry.key)
 			_click(book._sheets[1])
 			await _settle()
@@ -147,7 +159,7 @@ func _browse() -> void:
 			_click(book._reset)
 			_check(Book.Catalog.levels(book._tuning) == start, "reset " + entry.title)
 			await _settle()
-	_check(unique.size() == 23, "all exhibits")
+	_check(unique.size() == 30, "all exhibits")
 	_click(book._spin)
 	var yaw := book._viewer._orbit.x
 	await _settle()
@@ -156,7 +168,7 @@ func _browse() -> void:
 	_key(KEY_PAGEDOWN)
 	_check(book._index == 0, "next wraps")
 	_key(KEY_PAGEUP)
-	_check(book._index == 4, "previous wraps")
+	_check(book._index == 6, "previous wraps")
 
 func _inspect_bug() -> void:
 	var viewer := book._viewer
@@ -178,7 +190,7 @@ func _inspect_bug() -> void:
 	var expected := AsterDamage.after_armor(dmg, viewer.contact_armor, pierce)
 	_check(AsterUI.amount(expected, 3) in book._impact.text, "hit armor " + book._title.text)
 	_click(book._max_shot)
-	_check(book._shot != current and book._shot.upgrade_level(AsterRifleTuning.Path.DAMAGE) == AsterTuning.MAX_LEVEL, "probe max")
+	_check(book._shot != current and book._shot.upgrade_level(AsterRifleTuning.Path.PENETRATION) == AsterTuning.MAX_LEVEL, "probe max")
 	_click(book._max_shot)
 	for i in book._sources.size():
 		var entry: Dictionary = book._sources[i]
@@ -228,7 +240,7 @@ func _match() -> void:
 	_click(book._sheets[1])
 	await _settle()
 	_click(book._action)
-	_check(game.combat_points == 0 and book._tuning.upgrade_level(0) == 1 and game.player.rifle_tuning.upgrade_level(0) == 0, "pause sample independent")
+	_check(game.combat_points == 0 and book._tuning.upgrade_level(AsterRifleTuning.Path.ACCURACY) == 1 and game.player.rifle_tuning.upgrade_level(AsterRifleTuning.Path.ACCURACY) == 0, "pause sample independent")
 	_key(KEY_ESCAPE)
 	await _settle()
 	_check(paused and hud._pause_card.visible and hud._codex == null, "Esc stays paused")
@@ -261,8 +273,8 @@ func _match() -> void:
 			book.select_entry(index)
 			book._select_sheet(1)
 			await _settle()
-			if book._entry.key == &"knife":
-				_check(not book._workshop.visible and not book._purchase, "knife has no purchase path")
+			if book._entry.key in [&"knife", &"frag", &"pulse"]:
+				_check(not book._workshop.visible and not book._purchase, "no purchase path " + book._entry.title)
 				continue
 			var live := book._tuning
 			_check(live in game._tunings and live == book._entry.tuning and book._purchase, "live binding " + book._entry.title)

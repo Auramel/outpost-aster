@@ -74,9 +74,12 @@ func _run() -> void:
 	root.add_child(booth)
 	for key: StringName in Modules.SUPPORTED:
 		await _exercise(key)
-	var knife := Catalog.new(BALANCE, Catalog.Kind.KNIFE)
-	view.equip(&"knife", knife)
-	_check(not view._model.has_node("WeaponModules"), "knife remains stock")
+	for id in [Catalog.Kind.KNIFE, Catalog.Kind.FRAG, Catalog.Kind.PULSE]:
+		var key: StringName = Catalog.IDS[id]
+		view.equip(key, Catalog.new(BALANCE, id))
+		_check(not view._model.has_node("WeaponModules"), key + " remains stock")
+		for part in Modules._meshes:
+			_check(not String(part).begins_with(String(key) + "_"), key + " has no cached modules")
 	game.environment_audio.stop_all()
 	current_scene = null
 	booth.free()
@@ -144,7 +147,8 @@ func _exercise(key: StringName) -> void:
 	_check(_count(view._model, key) == 0, key + " stock after rebind")
 	view.equip(key, tuning)
 	_check(_count(view._model, key) == count, key + " no duplicates on re-equip")
-	empty.apply_upgrade(AsterRifleTuning.Path.DAMAGE)
+	_check(not empty.apply_upgrade(AsterRifleTuning.Path.DAMAGE) and not empty.queue_upgrade(AsterRifleTuning.Path.RATE), key + " fixed stats")
+	empty.apply_upgrade(AsterRifleTuning.Path.PENETRATION)
 	_check(_count(view._model, key) == count, key + " old signals disconnected")
 	view.equip(key)
 	_check(_count(view._model, key) == 0, key + " reset")

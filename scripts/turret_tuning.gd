@@ -46,9 +46,11 @@ func upgrade_time(path: int) -> float:
 func payload() -> Payload:
 	return SPECIAL_PAYLOADS[type] if upgrade_level(Path.SPECIAL_AMMO) == 1 else Payload.STANDARD
 
-func damage() -> float:
+func damage(preview_level := -1) -> float:
 	match type:
-		Type.STINGER: return _balance.stinger_damage
+		Type.STINGER:
+			var rank := upgrade_level(StingerPath.PENETRATION) if preview_level < 0 else preview_level
+			return _balance.stinger_damage + _balance.stinger_damage_gain * _balance.tuning_gain(rank)
 		Type.DRAGONFLY: return _balance.dragonfly_damage
 		Type.BULBA: return _balance.bulba_damage
 		Type.DREADNOUGHT:

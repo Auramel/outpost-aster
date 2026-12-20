@@ -33,6 +33,8 @@ const FALL_TIME := 0.42
 
 var hp: float
 var max_hp: float
+var generation := 0
+var motion_goal := Vector3.INF
 var kind: Kind
 var transport: AsterFlyingBug
 var awards_kill := true
@@ -103,6 +105,8 @@ var _last_seen_player := Vector3.INF
 var _player_search_left := 0.0
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
+	generation += 1
+	motion_goal = Vector3.INF
 	_game = game
 	_balance = game.balance
 	kind = enemy_kind
@@ -985,9 +989,11 @@ func _hit(target_node: Node) -> void:
 	_attack = maxf(_balance.bug_attack_period, WINDUP_TIME + STRIKE_TIME)
 
 func _stop(delta: float) -> void:
+	motion_goal = Vector3.INF
 	_walk(global_position, delta)
 
 func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -> bool:
+	motion_goal = point
 	var at := global_position
 	var offset := point - at
 	offset.y = 0.0

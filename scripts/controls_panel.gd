@@ -6,12 +6,14 @@ const Controls := preload("res://scripts/controls.gd")
 const MOVEMENT := {
 	&"forward": "Вперёд", &"back": "Назад", &"left": "Влево", &"right": "Вправо",
 	&"jump": "Прыжок", &"sprint": "Спринт вперёд", &"crouch": "Присесть",
-	&"interact": "Взаимодействие", &"flashlight": "Фонарик", &"thermal": "Тепловизор после покупки",
+	&"view_first": "Вид из шлема", &"view_follow": "Вид из-за плеча",
+	&"view_free": "Осмотр вокруг бойца", &"view": "Шлем / плечо",
 }
 const EQUIPMENT := {
-	&"fire": "Огонь, взмах, ремонт, зум", &"aim": "Прицеливание или укол", &"reload": "Перезарядка",
+	&"interact": "Взаимодействие", &"flashlight": "Фонарик", &"thermal": "Тепловизор после покупки",
+	&"fire": "Огонь, бросок, взмах, ремонт, зум", &"aim": "Прицеливание или укол", &"reload": "Перезарядка",
 	&"knife": "Боевой нож", &"repair": "Ремкомплект", &"rifle": "Основное оружие",
-	&"binoculars": "Бинокль", &"frag": "Бросить F-3 или P-8", &"pulse": "Бросить P-8",
+	&"grenade": "Достать или сменить гранату", &"binoculars": "Бинокль",
 }
 enum Prompt { NONE, LISTEN, SWAP, RESET }
 
@@ -31,8 +33,8 @@ func setup(settings: Control, reset_button: Button) -> void:
 	reset = reset_button
 	reset.pressed.connect(_show_reset)
 	add_theme_constant_override(&"separation", 38)
-	_section("Движение и действия", MOVEMENT)
-	_section("Оружие и снаряжение", EQUIPMENT)
+	_section("Движение и обзор", MOVEMENT)
+	_section("Действия и снаряжение", EQUIPMENT)
 	_build_prompt(settings)
 	visibility_changed.connect(_check_visibility)
 	get_window().focus_exited.connect(cancel)
@@ -60,9 +62,6 @@ func _section(caption: String, actions: Dictionary) -> void:
 		button.accessibility_name = title.text
 		button.pressed.connect(_listen.bind(action))
 		buttons[action] = button
-	if actions == EQUIPMENT:
-		var help := AsterUI.label(column, "Если F-3 нет, боец бросит P-8.", 16, AsterUI.MUTED)
-		help.custom_minimum_size.y = 34
 
 
 func refresh() -> void:

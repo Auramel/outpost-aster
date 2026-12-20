@@ -35,6 +35,8 @@ var _ground_left := 0
 var _shooters_left := 0
 var _air_left := 0
 var _warned := false
+var _alarm_at := INF
+var _sounding := false
 var _alive := 0
 var _lanes: Array[Vector2] = []
 var _recovery := -INF
@@ -72,6 +74,8 @@ func tick() -> void:
 		_begin()
 	if now >= contact + _balance.horde_duration:
 		active = false
+		_alarm_at = INF
+		_sounding = false
 		_assault._game.environment_audio.set_horde_alert(false)
 		_recovery = now
 		contact += _interval()
@@ -82,7 +86,10 @@ func tick() -> void:
 		_warned = true
 		if _alive > 0:
 			_assault._game.notify("Орда на подходе! До штурма около %d с" % roundi(contact - now))
-			_assault._game.environment_audio.set_horde_alert(true)
+	# Count from an actual departure, not the scheduled attack or a blocked exit.
+	if not _sounding and _alive > 0 and now + .000001 >= _alarm_at:
+		_sounding = true
+		_assault._game.environment_audio.set_horde_alert(true)
 	if _ground_left > 0 and now < _ground_start + _balance.horde_ground_window:
 		_release_ground(now)
 	if now + .000001 >= _air_next and now < _air_start + _balance.horde_air_window:
@@ -148,6 +155,8 @@ func _begin() -> void:
 	number += 1
 	active = true
 	_warned = false
+	_alarm_at = INF
+	_sounding = false
 	_alive = 0
 	launched = Vector3i.ZERO
 	_lanes.clear()
@@ -197,6 +206,8 @@ func _release_ground(now: float) -> void:
 	_register(bug)
 
 func _register(bug: AsterBug) -> void:
+	if _alive == 0:
+		_alarm_at = _assault.elapsed + _balance.horde_alert_delay
 	bug.horde_number = number
 	_alive += 1
 	released.emit(bug)
@@ -205,8 +216,11 @@ func removed(bug: AsterBug) -> void:
 	if not active or bug.horde_number != number:
 		return
 	_alive -= 1
-	if _alive == 0 and _warned:
-		_assault._game.environment_audio.set_horde_alert(false)
+	if _alive == 0:
+		_alarm_at = INF
+		if _sounding:
+			_sounding = false
+			_assault._game.environment_audio.set_horde_alert(false)
 
 func _branch(mouth: Mouth, target: float) -> int:
 	# Spread each pocket around the neighbouring lanes' predicted Z60

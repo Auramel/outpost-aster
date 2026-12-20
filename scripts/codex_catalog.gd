@@ -12,10 +12,11 @@ const TACTICS := [
 	"Прикрывает стену от Стрелков и обычных жуков. Если на земле нет целей, переключается на летунов.",
 	"Бьёт дротиком по самой толстой броне на земле. Голубая вспышка выдаёт выстрел. Оставьте прямой обзор и прикройте от мелких жуков.",
 	"Сначала сбивает Камикадзе, затем носителей с десантом. Четыре ствола быстро расходуют патроны. Нагрев не снижает темп.",
-	"Бьёт по Катапультам и группам по дуге. Ракеты выходят из двух блоков поочерёдно. Точка удара задаётся в начале залпа.",
+	"Бьёт по Катапультам и группам по дуге. Ракеты выходят из двух блоков поочерёдно. По приказу с карты каждая готовая установка расходует 12 ракет.",
 	"Бьёт по Сверхтанкам, группам и тяжёлым целям. Стволы стреляют по очереди и откатываются вместе. У каждого орудия своя перезарядка."
 ]
-enum Group { BUGS, WEAPONS, TURRETS }
+const Equipment = preload("res://scripts/codex_equipment.gd")
+enum Group { BUGS, WEAPONS, TURRETS, EQUIPMENT }
 
 var groups: Array
 var balance: AsterBalance
@@ -37,14 +38,22 @@ func _init(game: Node) -> void:
 				["Эффект", _payload_effect(kind)]
 			]
 		})
-	groups = [Fauna.entries(balance), Weapons.entries(balance, game), turrets]
+	groups = [Fauna.entries(balance), Weapons.entries(balance, game), turrets, Equipment.entries(balance, game)]
 
 # Rebuild an independent configuration using the same purchase limits and stat
 # functions as the game. It has no bindings to gameplay meshes, wallet or queue.
 func build(entry: Dictionary, maximum: bool) -> AsterTuning:
 	var source: AsterTuning = entry.tuning
 	var copy: AsterTuning
-	if source is AsterTurretTuning:
+	if source is AsterPlayerTuning:
+		copy = Equipment.outfit(balance)
+	elif source is AsterDroneTuning:
+		copy = AsterDroneTuning.new(balance)
+	elif source is AsterEngineeringTuning:
+		copy = AsterEngineeringTuning.new(balance)
+	elif source is AsterOrbitalTuning:
+		copy = AsterOrbitalTuning.new(balance)
+	elif source is AsterTurretTuning:
 		copy = AsterTurretTuning.new(balance, source.type)
 	else:
 		copy = Weapons.make_tuning(entry.key, balance)
@@ -62,11 +71,16 @@ static func levels(tuning: AsterTuning) -> Array:
 	return result
 
 func stats(entry: Dictionary, tuning: AsterTuning) -> Array:
+	if tuning and entry.has("equipment"):
+		var rows := []
+		for i in tuning.path_count():
+			rows.append([entry.fields[i][0], figure(tuning, i, tuning.upgrade_level(i), entry.fields[i][1])])
+		return rows
 	if tuning is AsterTurretTuning:
 		return _turret_stats(tuning)
 	if tuning:
 		return Weapons.stats(entry, tuning, balance)
-	return entry.stats
+	return entry.get("stats", [["Назначение", entry.role]])
 
 func _turret_stats(t: AsterTurretTuning) -> Array:
 	var kind := t.type
@@ -115,7 +129,7 @@ static func _turret_fields(kind: int) -> Array:
 			["Стабилизация, %", 100.0], ["Спецбоеприпас", 1.0]]
 	match kind:
 		Type.STINGER:
-			fields[0] = ["Бронепробитие", 1.0]
+			fields[0] = ["Пробитие / урон", 1.0]
 		Type.BULBA:
 			fields[0] = ["Пауза залпа, с", 1.0]
 			fields[3] = ["Радиус взрыва, м", 1.0]
@@ -127,11 +141,14 @@ static func _turret_fields(kind: int) -> Array:
 	return fields
 
 static func figure(t: AsterTuning, path: int, level: int, factor: float) -> String:
+	if t is AsterPlayerTuning and path in [AsterPlayerTuning.Path.THERMAL, AsterPlayerTuning.Path.STORM]:
+		return "Да" if level > 0 else "Нет"
 	if t is AsterTurretTuning:
 		if path == Path.SPECIAL_AMMO:
 			return "Да" if level > 0 else "Нет"
 		if t.type == Type.BULBA and path == Salvo.BLAST_RADIUS:
 			return AsterUI.amount(t.rocket_radius(level), 3)
 		if t.type == Type.STINGER and path == AsterTurretTuning.StingerPath.PENETRATION:
-			return AsterUI.amount(t.stat(path, level) + (t.penetration() - t.stat(path)))
+			var penetration: float = t.stat(path, level) + (t.penetration() - t.stat(path))
+			return "%s/%s" % [AsterUI.amount(penetration), AsterUI.amount(t.damage(level))]
 	return AsterUI.amount(t.stat(path, level) * factor, 3)

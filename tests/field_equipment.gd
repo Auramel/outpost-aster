@@ -141,7 +141,7 @@ func _equipment() -> void:
 	game.combat_points += 1
 	panel.refresh()
 	await _frames(8)
-	_check(panel._cards.size() == 6 and panel._page_body.size.y <= panel._scroll.size.y, "six cards fit on the equipment screen")
+	_check(panel._cards.size() == 7 and panel._page_body.size.y <= panel._scroll.size.y, "seven cards fit on the equipment screen")
 	await _capture("equipment")
 	card.button.pressed.emit()
 	_check(tuning.remaining(THERMAL) > 0.0 and game.combat_points == 0, "button charges once and starts installation")

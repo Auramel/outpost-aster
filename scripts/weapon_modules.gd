@@ -1,9 +1,9 @@
 extends Node
-## Cumulative, independently mounted weapon upgrades for the player, throw and preview.
+## Cumulative, independently mounted weapon upgrades for the player and preview.
 ## A cached weapon keeps one mount across loadout and tuning changes.
 
 const SCENE := "res://assets/art/models/arsenal/operator_tuning.glb"
-const SUPPORTED := [&"sniper", &"launcher", &"lmg", &"shotgun", &"frag", &"pulse"]
+const SUPPORTED := [&"sniper", &"launcher", &"lmg", &"shotgun"]
 # In AsterRifleTuning.Path order with the area branch added by weapon_tuning.gd.
 const BRANCHES := ["Rate", "Damage", "Accuracy", "Recoil", "Penetration", "Magazine", "Reserve", "Range", "Radius"]
 
@@ -51,7 +51,9 @@ func _mount(path: int, rank: int) -> MeshInstance3D:
 	if _meshes.is_empty():
 		var art := (load(SCENE) as PackedScene).instantiate()
 		for item: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
-			_meshes[item.name] = item.mesh
+			var branch := String(item.name).get_slice("_", 1)
+			if StringName(String(item.name).get_slice("_", 0)) in SUPPORTED and branch not in ["Damage", "Rate"]:
+				_meshes[item.name] = item.mesh
 		art.free()
 	# The DK-12 extension sits on the fixed tube. The two detachable cassettes
 	# carry their own bottom plates through the existing reload animation.

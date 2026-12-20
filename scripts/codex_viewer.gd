@@ -201,6 +201,7 @@ func exhibit(group: int, key: StringName, ranks: Array) -> void:
 		0: _specimen = _beetle(AsterFaunaModels.FAMILIES.find(String(key)))
 		1: _specimen = _weapon(key)
 		2: _specimen = _turret(AsterTurretMeshes.FLEET.find(String(key)))
+		3: _specimen = preload("res://scripts/codex_equipment.gd").specimen(key, ranks)
 	_pivot.add_child(_specimen)
 	_frame_model()
 	if changed:
@@ -233,6 +234,10 @@ func _frame_model() -> void:
 	_specimen.scale *= scale_factor
 	_specimen.position -= bounds.get_center() * scale_factor
 	_home = Vector2(PI - .79, .31)
+	if _key == &"operator":
+		_home = Vector2(PI - .30, .08)
+	elif _key == &"mine":
+		_home.y = .55
 	_frame = Vector2(3.55, 3.12 if _key == &"thresher" else 2.62)
 	if _group == 0:
 		_home = Vector2(PI - .93, .26)
@@ -262,6 +267,8 @@ func _frame_model() -> void:
 			_frame.y = 2.17
 			_home = Vector2(PI * .5 + .42, .34)
 			_specimen.position.z += .12
+	elif _group == 3:
+		_frame = Vector2(3.88, 3.64 if _key == &"operator" else 3.14)
 	else:
 		_specimen.position.y += .14
 		if _key in [&"bulba", &"dragonfly"]:

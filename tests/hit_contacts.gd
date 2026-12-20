@@ -170,6 +170,10 @@ func _player_shot(label: String, kind: int, offset: Vector3, distance := 8.0, wa
 
 func _trigger(label: String, bug: AsterBug, offset: Vector3, moving := false, capture := false, cover: CollisionObject3D = null) -> void:
 	var aim := bug.global_position + offset
+	# Hold over at the two long-range stations, leaving the short-range
+	# fixtures and the spread of the actual weapon unchanged.
+	if label in ["edge", "wall-edge", "outside"]:
+		aim = AsterBallistics.intercept(player.eye.global_position, aim, Vector3.ZERO, AsterBallistics.RIFLE_SPEED)
 	_aim(aim)
 	_check(player.aim_amount == 1.0 and player.is_on_floor(), label + " stance")
 	if capture:
@@ -240,7 +244,6 @@ func _flight(label: String, bug: AsterBug, source: Node3D, record: Dictionary, c
 	shots += 1
 	var shot := ammo._rounds[0]
 	_check(shot.source == source and shot.blast_radius == 0.0, label + " source")
-	var speed := AsterBallistics.GAUSS_SPEED if shot.gauss else AsterBallistics.TURRET_SPEED if shot.heavy else AsterBallistics.RIFLE_SPEED
 	var mask := AsterArt.SOLID if shot.heavy else AsterArt.SOLID | AsterArt.ACCESS
 	var origin := shot.position
 	var hp := bug.hp
@@ -255,7 +258,7 @@ func _flight(label: String, bug: AsterBug, source: Node3D, record: Dictionary, c
 	var target: AsterBug
 	var start := bug.global_position
 	while not ammo._rounds.is_empty() and ticks < 100:
-		var end := shot.position + shot.direction * minf(shot.remaining, speed * DT)
+		var end := shot.point_at(minf(shot.duration, shot.flight_age + DT))
 		if first.is_empty():
 			first = _surface(shot.position, end)
 		hit = AsterBallistics.trace(root.world_3d, shot.position, end, mask | AsterArt.ENEMY)
@@ -379,7 +382,7 @@ func _turret_shot(model: int, opposite := false) -> void:
 		var count := ammo._rounds.size()
 		_check(count == 1, label + " rounds")
 		for shot in ammo._rounds:
-			_check(shot.blast_radius > 0 and shot.velocity.is_zero_approx() == (gun == null), label + " trajectory")
+			_check(shot.blast_radius > 0 and (shot.projectile == AsterBallistics.Projectile.ROCKET) == (gun != null), label + " trajectory")
 		for frame in 360:
 			ammo.tick(DT)
 			if ammo._rounds.is_empty():

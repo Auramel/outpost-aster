@@ -256,6 +256,7 @@ func _lifecycle() -> void:
 		"occupied mouths do not create visible or overlapping spawns")
 	_expect(assault.ground_cap() == 400 and assault.flyer_cap() == 100 and assault.active_cap() == 500,
 		"temporary event quotas")
+	_expect(not game.environment_audio._alert and horde._alarm_at == INF, "blocked exits never start the siren timer")
 	var opened := blockers.pop_back() as AsterBug
 	var exit := opened.global_position
 	opened.damage(1e6)
@@ -265,6 +266,14 @@ func _lifecycle() -> void:
 	await _frames(120)
 	_expect(not game.player.alive and horde.launched.x + horde.launched.y > 0 and origins.size() == 1 and origins.has(exit),
 		"available exit continues operating during respawn")
+	_expect(not game.environment_audio._alert and horde._alarm_at > assault.elapsed,
+		"no siren before two seconds from the first released bug")
+	for frame in 120:
+		if game.environment_audio._alert:
+			break
+		await _frames(1)
+	_expect(game.environment_audio._alert and absf(assault.elapsed - horde._alarm_at) <= .017,
+		"siren starts at first live departure plus two seconds")
 	for blocker in blockers:
 		blocker.damage(1e6)
 	await _frames(840)
@@ -279,14 +288,14 @@ func _lifecycle() -> void:
 		and clip.loop_begin == 76800 and clip.loop_end == 2121600 and pcm.size() == clip.loop_end * 2 \
 		and pcm.decode_s16(pcm.size() - 2) == pcm.decode_s16(clip.loop_begin * 2 - 2),
 		"horde recording loops into its original rising tone")
-	_expect(not siren.playing and not audio._alert, "no alarm during hidden departures")
+	_expect(siren.playing and audio._alert, "alarm precedes the final HUD countdown")
 	assault.elapsed = CONTACT - 30.05
 	await _frames(24)
 	var warnings := 0
 	for event in game.hud._events:
 		warnings += int("Орда" in event.text)
 	_expect(warnings == 1, "one existing HUD notice 30 seconds before impact")
-	_expect(siren.playing and audio._alert and audio._siren_gain == 1.0, "the notice starts the base siren")
+	_expect(siren.playing and audio._alert and audio._siren_gain == 1.0, "the notice keeps the existing siren")
 	var warning_clock := assault.elapsed
 	game.set_paused(true)
 	for frame in 4:
@@ -360,7 +369,7 @@ func _weather() -> void:
 	assault.elapsed = CONTACT - game.balance.horde_warning
 	await _frames(3)
 	_expect(horde._warned and game.hud._events.all(func(event) -> bool: return not "Орда" in event.text) \
-		and not game.environment_audio.metrics.cues.has(&"horde_siren"), "no false alert after a complete wipe")
+		and not game.environment_audio._alert, "no false alert after a complete wipe")
 
 func _partial_strike() -> void:
 	await _fresh()
@@ -400,14 +409,14 @@ func _awards() -> void:
 	assault.elapsed = assault.horde._ground_start
 	await _frames(2)
 	assault.bug_defeated.emit(Vector3.ZERO, Kind.GROUND, null)
-	_expect(assault.horde.active and game.kills == 10 and game.combat_points == 250 and game.command_points == 140,
+	_expect(assault.horde.active and game.kills == 10 and game.combat_points == 325 and game.command_points == 160,
 		"the tenth award carries over into the horde")
 	for i in 9:
 		assault.bug_defeated.emit(Vector3.ZERO, Kind.GROUND, null)
 	assault.elapsed = CONTACT + game.balance.horde_duration
 	await _frames(2)
 	assault.bug_defeated.emit(Vector3.ZERO, Kind.GROUND, null)
-	_expect(not assault.horde.active and game.kills == 20 and game.combat_points == 500 and game.command_points == 280,
+	_expect(not assault.horde.active and game.kills == 20 and game.combat_points == 650 and game.command_points == 320,
 		"the twentieth award carries over into the regular siege")
 
 func _cost() -> void:
@@ -441,7 +450,7 @@ func _cost() -> void:
 	var begin := Time.get_ticks_usec()
 	game.orbital.tick(AsterOrbitalStrike.FLIGHT_TIME)
 	var elapsed := Time.get_ticks_usec() - begin
-	_expect(assault.enemies.is_empty() and game.kills == 500 and game.combat_points == 13420 and game.command_points == 7284,
+	_expect(assault.enemies.is_empty() and game.kills == 500 and game.combat_points == 17630 and game.command_points == 8426,
 		"mass defeat, HUD and actual reward signals on the impact tick")
 	print("HORDE CPU us median/p95 audio=", priorities[39], "/", priorities[75],
 		" effect=", blasts[39], "/", blasts[75], " orbital=", elapsed)

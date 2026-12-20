@@ -4,6 +4,7 @@ extends SceneTree
 const Page = AsterTuningPanel.Page
 const Catalog = preload("res://scripts/weapon_tuning.gd")
 const Kind = Catalog.Kind
+const Grenade = preload("res://scripts/operator_weapons.gd").Grenade
 const P = Catalog.P
 var game: Node
 var player: AsterPlayer
@@ -27,8 +28,13 @@ func _wait(count: int) -> void:
 func _capture(label: String) -> void:
 	if captures.is_empty():
 		return
-	for frame in 4:
+	# Observe transient feedback on the first frame after the hit. Waiting
+	# for a static pose can let the 160 ms indicator expire between draws.
+	var hit := label == "04-launcher-hit"
+	for frame in (1 if hit else 4):
 		await RenderingServer.frame_post_draw
+	if hit:
+		_check(player.hit_flash > 0., "hit marker still active on the sampled frame")
 	var image := root.get_texture().get_image()
 	_check(image.get_size() == root.content_scale_size, "resolution " + label)
 	if label == "04-launcher-hit":
@@ -106,33 +112,46 @@ func _loadout() -> void:
 	game.hud._update()
 	_check(game.hud._weapon_icon.texture == load("res://assets/ui/codex/repair.png"), "RM-4 portrait")
 	await _key(KEY_G)
-	_check(player.weapons.throw_left > 0. and player.tool == 3 and player.weapons.grenades[0] == 1, "G starts throw before release")
-	await _key(KEY_G)
+	_check(player.tool == 2 and player.weapons.throw_left == 0., "G does not select or throw")
+	await _key(KEY_4, 42)
+	_check(player.tool == 3 and player.weapon_view.visible and player.weapons.throw_left == 0., "holding 4 draws F-3 once")
+	await _key(KEY_4)
+	_check(player.tool == 4 and player.weapons.grenades == [1, 1] and player.weapons.throw_left == 0., "4 cycles to P-8 without throwing")
+	await _key(KEY_4)
+	_check(player.tool == 3 and player.weapons.grenades == [1, 1], "4 cycles back to F-3")
+	await _press(&"fire")
+	_check(player.weapons.throw_left > 0. and player.weapons.grenades[0] == 1, "fire starts the throw before release")
+	await _key(KEY_4)
 	await _key(KEY_3)
-	await _wait(27)
-	_check(player.tool == 2 and player.weapons.grenades == [0, 1], "repeated G and switching blocked, repair tool restored")
+	await _wait(28)
+	_check(player.tool == 2 and player.weapons.grenades == [0, 1], "switching blocked during throw, original repair tool restored")
 	await _key(KEY_3)
 	_check(player.tool == 1 and player.weapons.primary == Kind.RIFLE, "3 returns to primary")
 	game.hud._update()
 	_check(game.hud._weapon_icon.texture == game.hud._rack.portraits[Kind.RIFLE], "Aster-02 portrait")
-	await _key(KEY_G, 42)
-	_check(player.weapons.grenades == [0, 0] and player.tool == 1, "G falls back to pulse without repeated throw")
-	await _key(KEY_G)
+	await _key(KEY_4)
+	await _key(KEY_4)
+	_check(player.tool == 4 and player.weapons.grenades == [0, 1], "empty pouch skipped when selecting or cycling")
+	await _press(&"fire", 42)
+	_check(player.weapons.grenades == [0, 0] and player.tool == 1, "held fire throws once and restores the rifle")
+	await _key(KEY_4)
 	_check(player.tool == 1 and player.weapons.throw_left == 0. and player.magazine == player.magazine_capacity(), "empty pouches never switch or fire")
 	var old := AsterSettings.bindings
 	AsterSettings.bindings = old.duplicate()
 	AsterSettings.bindings[&"knife"] = KEY_K
 	AsterSettings.bindings[&"interact"] = KEY_I
+	AsterSettings.bindings[&"grenade"] = KEY_J
 	AsterSettings.configure_input()
 	await _key(KEY_1)
 	_check(player.tool == 1, "old binding inactive")
 	await _key(KEY_K)
 	game.hud._update()
-	_check(player.tool == AsterPlayer.KNIFE_SLOT and game.hud._weapon.text.begins_with("K"), "custom knife binding and HUD")
+	_check(player.tool == AsterPlayer.KNIFE_SLOT and game.hud._weapon.text == "НОЖ К-9", "custom knife binding leaves the HUD name unchanged")
 	await _approach()
 	_check(player.interaction.action_hint().begins_with("I ·"), "rebound interaction prompt")
 	await _key(KEY_I, 6)
 	_check(game.tuning_open and game.hud._rack._keys[Kind.KNIFE].text == "K", "custom key opens rack with rebound labels")
+	_check(game.hud._rack._keys[Kind.FRAG].text == "J" and game.hud._rack._keys[Kind.PULSE].text == "J", "one rebound grenade key")
 	game.set_tuning(false)
 	AsterSettings.bindings = old
 	AsterSettings.configure_input()
@@ -170,8 +189,8 @@ func _rack() -> void:
 	ui.refresh()
 	_check(not game.purchase_weapon(Kind.RIFLE), "equipped")
 	_check(ui.buttons[Kind.KNIFE].disabled and not game.purchase_weapon(Kind.KNIFE), "knife is personal gear")
-	_check(ui._keys[Kind.RIFLE].text == "3" and ui._keys[Kind.FRAG].text == "G", "default keys restored")
-	await _key(KEY_G)
+	_check(ui._keys[Kind.RIFLE].text == "3" and ui._keys[Kind.FRAG].text == "4" and ui._keys[Kind.PULSE].text == "4", "default keys restored")
+	await _key(KEY_4)
 	_check(player.weapons.throw_left == 0.0, "no throw while shopping")
 	player.rotation.y = -PI*.5
 	_check(not game.purchase_weapon(Kind.FRAG), "look away")
@@ -275,13 +294,25 @@ func _combat() -> void:
 	player.eye.rotation.x = -.55
 	await _wait(8)
 	for id in [Kind.FRAG, Kind.PULSE]:
-		await _key(KEY_G if id == Kind.FRAG else KEY_4)
-		_check(player.tool == 3 + id - Kind.FRAG and player.weapons.throw_left > 0., "quick throw")
+		await _key(KEY_4)
+		if id == Kind.PULSE:
+			await _key(KEY_4)
+		_check(player.tool == 3 + id - Kind.FRAG and player.weapons.throw_left == 0., "selected grenade waits for fire")
+		await _press(&"fire", 3)
+		_check(player.weapons.throw_left > 0., "fire starts grenade throw")
 		var nearby: AsterBug = game.assault.spawn_enemy(game.SPAWN + Vector3.FORWARD * 2.5)
 		nearby.set_physics_process(false)
 		nearby.hp = 1.0
 		var previous: int = game.kills
-		await _wait(40)
+		await _wait(9)
+		var launched := false
+		for child in game.get_children():
+			if child is Grenade:
+				var actual := Vector3(child.power, child.penetration, child.radius)
+				var expected := Vector3(165, 10, 6.75) if id == Kind.FRAG else Vector3(145, 72.5, 5)
+				launched = actual == expected and not child.model.has_node("WeaponModules")
+		_check(launched, "in-flight grenade carries fixed midpoint stats and stock shell")
+		await _wait(31)
 		_check(game.kills == previous + 1, "grenade inflicts damage %d" % id)
 		_check(player.tool == 1 and player.weapons.grenades[id - Kind.FRAG] == Catalog.GRENADE_LIMIT - 1 and player.magazine == 6, "throw once and return to weapon")
 	Input.action_press(&"aim")
@@ -344,39 +375,60 @@ func _tuning() -> void:
 	_station(Page.ARMORY)
 	var panel: AsterTuningPanel = game.hud._tuning
 	panel.select_armory(5)
-	_check(panel.weapon_tab == Kind.SNIPER and panel._weapon_tabs.size() == Kind.size(), "active weapon tab")
+	_check(panel.weapon_tab == Kind.SNIPER and panel._weapon_tabs.size() == 5, "active weapon tab")
 	game.set_test_funds()
 	panel.refresh()
 	await _capture("05-tuning")
 	for id in Kind.size():
-		if id == Kind.KNIFE:
-			_check(not panel._weapon_tabs[id].visible and not game.purchase_tuning(player.weapons.tunings[id], P.DAMAGE), "no knife workshop")
+		if id >= Kind.KNIFE:
+			var current := panel.weapon_tab
+			panel.select_weapon(id)
+			var gear := player.weapons.tunings[id]
+			_check(panel.weapon_tab == current and gear not in game._tunings, "fixed gear has no workshop")
+			var wallet := Vector2i(game.combat_points, game.command_points)
+			for path in gear.path_count():
+				_check(gear.level_cap(path) == 0 and gear.upgrade_price(path) == 0 and panel.card_for(gear, path) == null
+					and not game.purchase_tuning(gear, path) and not gear.queue_upgrade(path) and not gear.apply_upgrade(path),
+					"fixed gear rejects every upgrade %d/%d" % [id, path])
+			_check(wallet == Vector2i(game.combat_points, game.command_points), "no payment for fixed gear")
 			continue
 		panel._weapon_tabs[id].pressed.emit()
 		var tuning := player.weapons.tunings[id]
-		var count := 8 if id == Kind.RIFLE else (Catalog.STATS[id] as Dictionary).size()
+		var count := 6 if id == Kind.RIFLE else (Catalog.STATS[id] as Dictionary).size()
 		_check(panel._cards.size() == count and panel._groups.size() == 1, "correct tuning grid %d" % id)
-		_check(not game.purchase_tuning(player.weapons.tunings[(id+1) % Kind.size()], P.DAMAGE), "hidden purchase rejected")
+		_check(not game.purchase_tuning(player.weapons.tunings[(id+1) % Kind.size()], P.PENETRATION), "hidden purchase rejected")
 		panel.refresh()
 		var group := panel._groups[0]
 		var price := group.price
 		var before := Vector2i(game.combat_points, game.command_points)
 		group.button.pressed.emit()
 		_check(game.combat_points == before.x-price and game.command_points == before.y+count, "bulk price %d" % id)
-		_check(tuning.remaining(P.DAMAGE) > 0., "pending install")
+		_check(tuning.remaining(P.PENETRATION) > 0., "pending install")
+		for fixed in [P.RATE, P.DAMAGE]:
+			_check(not game.purchase_tuning(tuning, fixed) and tuning.remaining(fixed) == 0.
+				and panel.card_for(tuning, fixed) == null, "fixed stat hidden and unavailable")
 	await _wait(125)
 	for id in Kind.size():
-		var expected := 0 if id == Kind.KNIFE else 1
-		_check(player.weapons.tunings[id].upgrade_level(P.DAMAGE) == expected, "parallel upgrades")
+		var expected := 0 if id >= Kind.KNIFE else 1
+		var tuning := player.weapons.tunings[id]
+		_check(tuning.upgrade_level(P.PENETRATION) == expected, "parallel upgrades")
+		var rates := [11.5, 1.425, 1.275, 18., 2.1, 2., 0., 0.]
+		var damage := [24., 115., 135., 19., 16., 72., 165., 145.]
+		for preview in [0, AsterTuning.MAX_LEVEL]:
+			_check(is_equal_approx(tuning.stat(P.RATE, preview), rates[id]) and tuning.stat(P.DAMAGE, preview) == damage[id],
+				"fixed cadence and damage %d" % id)
+			if id >= Kind.FRAG:
+				var blast := Vector2(tuning.stat(P.PENETRATION, preview), tuning.stat(Catalog.RADIUS, preview))
+				_check(blast == (Vector2(10, 6.75) if id == Kind.FRAG else Vector2(72.5, 5)), "fixed grenade blast")
 	panel.select_weapon(Kind.LAUNCHER)
 	await _capture("06-launcher-upgrades")
 	_check(player.magazine == 6 and player.magazine_capacity() == 7, "upgrade increases capacity only")
 	var rig := player.weapon_view._model
-	_check(rig.find_children("sniper_*_R1", "MeshInstance3D", true, false).size() == 8, "eight completed first ranks on equipped S-12")
+	_check(rig.find_children("sniper_*_R1", "MeshInstance3D", true, false).size() == 6, "six completed first ranks on equipped S-12")
 	game.set_tuning(false)
 	await _press(&"knife")
 	await _press(&"rifle")
-	_check(player.weapon_view._model == rig and rig.find_children("sniper_*_R1", "MeshInstance3D", true, false).size() == 8, "no duplicate modules")
+	_check(player.weapon_view._model == rig and rig.find_children("sniper_*_R1", "MeshInstance3D", true, false).size() == 6, "no duplicate modules")
 
 func _supplies() -> void:
 	_station(Page.COMMANDER)
@@ -398,3 +450,29 @@ func _death() -> void:
 	player.respawn(game.SPAWN)
 	_check(player.weapons.grenades == pouches, "no free grenade refill on respawn")
 	_check(player.weapons.primary == Kind.SNIPER and game.warehouse.stock(AsterSupply.Ammo.SNIPER) == stock - player.magazine - player.reserve, "respawn draws own caliber")
+	await _key(KEY_4)
+	await _key(KEY_F3)
+	await _press(&"fire", 5)
+	_check(not player.view.inspecting and player.tool == 3 and player.weapons.throw_left == 0., "exit orbit without releasing grenade")
+	await _key(KEY_F1)
+	await _key(KEY_3)
+	_check(player.tool == 1 and player.weapons.grenades == pouches, "stowing a selected grenade costs nothing")
+	var defaults := AsterSettings.bindings
+	AsterSettings.bindings = defaults.duplicate()
+	AsterSettings.bindings[&"grenade"] = KEY_J
+	AsterSettings.bindings[&"fire"] = KEY_H
+	AsterSettings.configure_input()
+	await _key(KEY_4)
+	_check(player.tool == 1, "old grenade key inactive after rebind")
+	await _key(KEY_J)
+	await _key(KEY_J)
+	game.hud._update()
+	_check(player.tool == 4 and game.hud._weapon.text == "P-8 ×%d" % pouches[1] and game.hud._pouches.text == "F-3 ×%d" % pouches[0], "rebound keys cycle without adding prompts to HUD")
+	await _key(KEY_H)
+	_check(player.weapons.throw_left > 0., "rebound fire starts throw")
+	AsterSettings.bindings = defaults
+	AsterSettings.configure_input()
+	player.damage(10000.)
+	player.respawn(game.SPAWN)
+	await _wait(38)
+	_check(player.tool == 1 and player.weapons.throw_left == 0. and player.weapons.grenades == pouches, "death before release cancels pending throw")

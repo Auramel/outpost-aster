@@ -2,6 +2,7 @@ class_name AsterStructure
 extends Node3D
 
 signal destroyed(structure: AsterStructure)
+signal foundation_ready
 
 const Fortification = AsterFortificationTuning.Kind
 
@@ -55,6 +56,7 @@ var _gate_leaf_depth := 0.0
 var _gate_fraction := 0.0
 var _gate_motion := 0.0
 var _cladding: Array[MeshInstance3D] = []
+var _defense := preload("res://scripts/defense_kit.gd").new()
 var _fortification: AsterFortificationTuning
 var _fortification_kind: AsterFortificationTuning.Kind
 
@@ -80,7 +82,7 @@ func setup(settings: AsterBalance, label: String, direction: Vector3 = Vector3.Z
 		_build_gate()
 	else:
 		_build_wall()
-	_damage_stages = AsterWallDamage.build(_damage_visual, is_gate or is_core)
+	_damage_stages = AsterWallDamage.build(_damage_visual, is_gate or is_core, is_gate or not authored_section.is_empty())
 	if not is_core:
 		_damage_visual.scale.y = ceiling / OUTWORK_HEIGHT
 	if authored_section.is_empty() and not is_core and not is_gate:
@@ -96,6 +98,7 @@ func setup(settings: AsterBalance, label: String, direction: Vector3 = Vector3.Z
 func setup_fortification(profile: AsterFortificationTuning) -> void:
 	_fortification = profile
 	_fortification_kind = Fortification.CORE if is_core else Fortification.GATE if is_gate else Fortification.WALL
+	_defense.install_wall(self, profile, _fortification_kind)
 	profile.upgraded.connect(_upgrade_fortification)
 	profile.visual_rank_changed.connect(_show_fortification)
 
@@ -426,9 +429,12 @@ func _refresh() -> void:
 			damage_stage = 2
 		elif fraction <= 0.83:
 			damage_stage = 1
+	_defense.condition(fraction)
 	_damage_visual.visible = blocking and damage_stage > 0 and _gate_motion == 0.0
 	for index in range(_damage_stages.size()):
 		_damage_stages[index].visible = index < damage_stage
+	if supports_turret():
+		foundation_ready.emit()
 
 func toggle_gate() -> bool:
 	if not is_gate or _gate_motion != 0.0 or (not gate_open and not blocking):

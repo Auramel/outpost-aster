@@ -28,6 +28,15 @@ func active() -> AsterTuning:
 func ammo_kind() -> int:
 	return Catalog.caliber(primary)
 
+func fill_for_test() -> void:
+	_player.reload_left = 0.0
+	_player.magazine = _player.magazine_capacity()
+	_player.reserve = _player.reserve_capacity()
+	grenades.fill(Catalog.GRENADE_LIMIT)
+	for id in _stored.size():
+		if id != primary:
+			_stored[id] = roundi(tunings[id].stat(P.MAGAZINE)) + roundi(tunings[id].stat(P.RESERVE))
+
 func available(id: int) -> int:
 	var on_hand: int = _player.magazine + _player.reserve if id == primary else _stored[id]
 	return on_hand + _game.warehouse.stock(Catalog.caliber(id))
@@ -79,7 +88,8 @@ func view_item(slot: int) -> StringName:
 func fire() -> void:
 	var eye: Camera3D = _player.eye
 	var origin: Vector3 = _player._weapon_slot.to_global(_player.weapon_view.muzzle())
-	var clear := AsterArt.ray(_player.get_world_3d(), eye.global_position, origin, _player.WEAPON_COVER).is_empty()
+	var obstruction := AsterArt.ray(_player.get_world_3d(), eye.global_position, origin, _player.WEAPON_COVER)
+	var clear := obstruction.is_empty()
 	var tuning := active()
 	var aimed: float = _player.aim_amount
 	var spread: Vector2 = Catalog.SPREAD[primary]
@@ -90,7 +100,7 @@ func fire() -> void:
 	var sniper := primary == Kind.SNIPER
 	var payload := AsterTurretTuning.Payload.PIERCING if sniper else AsterTurretTuning.Payload.STANDARD
 	# Capture the loaded tube before fire() advances the cassette and recoil moves the eye.
-	var axis: Vector3 = -_player.weapon_view.global_basis.z
+	var axis: Vector3 = -_player.weapon_view.global_basis.z.normalized()
 	var show_flash: bool = clear and _player._fire_fx_visible and not _player.scoped() and _player.weapon_view.is_visible_in_tree()
 	_player.weapon_view.set_fire_fx_visible(show_flash, _game.daylight.moonlight)
 	_player.weapon_view.fire(show_flash, _player.magazine)
@@ -108,14 +118,17 @@ func fire() -> void:
 		if not hit.is_empty():
 			end = hit.position
 		var start := origin
-		if not clear or eye.global_position.distance_squared_to(end) <= eye.global_position.distance_squared_to(origin):
+		if not clear and _player.view.third:
+			direction = eye.global_position.direction_to(origin)
+			start = obstruction.position - direction * .016
+		elif not clear or eye.global_position.distance_squared_to(end) <= eye.global_position.distance_squared_to(origin):
 			start = eye.global_position
 		else:
 			direction = origin.direction_to(end)
 		_game.ballistics.fire(start, direction, reach, tuning.stat(P.DAMAGE), false, port, eye.global_basis.x,
 			tuning.stat(Catalog.RADIUS), sniper, tuning.stat(P.PENETRATION), payload, _player, index == 0,
 			false, origin if start == origin else Vector3.INF, Vector3.ZERO, Catalog.IDS[primary])
-	var kick: float = Catalog.KICK[primary] * (1.0 - tuning.stat(P.RECOIL))
+	var kick: float = 0. if _player.bipod.active else Catalog.KICK[primary] * (1.0 - tuning.stat(P.RECOIL))
 	_player._recoil = minf(_player._recoil + .068 * kick, .14 * kick)
 	_player._set_view_kick(minf(_player._view_kick + lerpf(.022, .015, aimed) * kick, .046 * kick))
 
@@ -139,16 +152,23 @@ func strike(stab: bool) -> void:
 	if _player.gear_visible():
 		_game.effects.gear.blade(hit.position, hit.normal, eye.global_basis.x, stab, _player.hit_armored)
 
-func quick_throw(pulse_only: bool) -> void:
-	if throw_left > 0.0:
+func select_grenade() -> void:
+	if throw_left > 0.0 or not _player.alive:
 		return
-	var pouch := 1 if pulse_only or grenades[0] == 0 else 0
-	if grenades[pouch] <= 0:
-		var empty := "Нет P-8" if pulse_only else "Нет гранат"
-		_game.notify("%s · Пополните запас у стойки на складе" % empty)
+	if _player.tool in [3, 4]:
+		var other := 1 if _player.tool == 3 else 0
+		if grenades[other] > 0:
+			_player.set_tool(3 + other)
+		return
+	if grenades[0] <= 0 and grenades[1] <= 0:
+		_game.notify("Нет гранат · Пополните запас у стойки на складе")
 		return
 	_return_slot = _player.tool
-	_player.set_tool(3 + pouch)
+	_player.set_tool(3 if grenades[0] > 0 else 4)
+
+func throw_grenade() -> void:
+	if throw_left > 0.0 or not _player.alive or _player.tool not in [3, 4] or grenades[_player.tool - 3] <= 0:
+		return
 	throw_left = Catalog.THROW_TIME
 	_player.weapon_view.fire(false)
 
@@ -186,7 +206,6 @@ class Grenade extends Node3D:
 		velocity = -eye.global_basis.z * Catalog.THROW_SPEED + Vector3.UP * Catalog.THROW_LIFT
 		model = (load("res://assets/art/models/arsenal/%s.glb" % Catalog.IDS[id]) as PackedScene).instantiate()
 		add_child(model)
-		preload("res://scripts/weapon_modules.gd").sync(model, Catalog.IDS[id], tuning)
 		model.find_child("Pin", true, false).hide()
 		model.find_child("Lever", true, false).hide()
 		model.hide()

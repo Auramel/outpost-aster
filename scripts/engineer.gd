@@ -4,11 +4,8 @@ extends CharacterBody3D
 signal destroyed(robot: AsterEngineer)
 
 const RB = AsterEngineeringTuning.Robot
-const MODULES := [&"turret_platform", &"stinger_barrel", &"turret_emitters", &"turret_cartridge", &"bulba_head"]
-const MODULE_LOCATIONS := [Vector3(0, 0.01, 0.06), Vector3(-0.26, 0.54, -0.23),
-	Vector3(0.24, 0.54, -0.22), Vector3(0, 0.41, 0.36), Vector3(0, 0.68, 0.12)]
-const MODULE_SCALES := [Vector3(0.30, 0.10, 0.16), Vector3(0.20, 0.21, 0.19),
-	Vector3(0.18, 0.22, 0.20), Vector3(0.69, 0.69, 0.72), Vector3(0.56, 0.35, 0.55)]
+const Config := preload("res://scripts/fleet_config.gd")
+const Models := preload("res://scripts/fleet_models.gd")
 
 var number: int
 var parking_slot: int
@@ -23,29 +20,17 @@ var _tuning: AsterEngineeringTuning
 var _route := PackedVector3Array()
 var _step := 0
 var _operator: Node3D
-var _upgrade_parts: Dictionary[int, MeshInstance3D] = {}
+var _boom: Node3D
+var _claw: Node3D
 var _work_left := 0.0
-var _rotors: Array[Node3D] = []
+var _reach := 0.0
 var _stuck := 0.0
 
 static func build_model(parent: Node3D) -> Node3D:
 	var model := Node3D.new()
 	parent.add_child(model)
-	AsterModels.attach(model, &"stinger_base", Vector3.UP * 0.035, Vector3(0.36, 0.32, 0.37), false)
-	AsterModels.attach(model, &"bulba_head", Vector3(0, 0.50, -0.02), Vector3(0.54, 0.51, 0.58), false)
-	AsterModels.attach(model, &"drone", Vector3(0, 0.71, -0.15), Vector3(0.78, 0.48, 0.75), false)
-	for side: float in [-1.0, 1.0]:
-		AsterModels.attach(model, &"turret_cartridge", Vector3(side * 0.31, 0.17, 0.03), Vector3(0.50, 0.72, 2.30), false)
-		AsterArt.box(model, Vector3(.39, .11, .72), Vector3(side * .39, .61, 0), AsterArt.DARK)
-		for end: float in [-1.0, 1.0]:
-			var at := Vector3(side * .58, .64, end * .39)
-			AsterArt.primitive(model, "cylinder", Vector3(.34, .11, .34), at, AsterArt.METAL)
-			var rotor := Node3D.new()
-			rotor.name = "Rotor"
-			rotor.position = at + Vector3.UP * .079
-			model.add_child(rotor, true)
-			AsterArt.box(rotor, Vector3(.51, .019, .043), Vector3.ZERO, AsterArt.PALE, false)
-			AsterArt.box(rotor, Vector3(.043, .019, .51), Vector3.ZERO, AsterArt.DARK)
+	var rig := Models.build(model, Models.Kind.KSM)
+	rig.position.y = .48
 	return model
 
 func setup(game: Node, tuning: AsterEngineeringTuning, id: int) -> void:
@@ -68,17 +53,11 @@ func setup(game: Node, tuning: AsterEngineeringTuning, id: int) -> void:
 	add_child(body)
 	_operator = build_model(self)
 	AsterOperatorSurface.engineer(_operator)
-	for part in _operator.get_children():
-		if String(part.name).begins_with("Rotor"):
-			_rotors.append(part)
-	var tag := AsterArt.lettering(self, title, Vector3.UP * 0.97, 24, AsterArt.CYAN, true)
-	tag.visibility_range_end = 8.5
+	var rig := _operator.get_child(0) as Node3D
+	_boom = rig.get_node("Boom")
+	_claw = _boom.get_node("Claw")
+	Models.bind(rig, Models.Kind.KSM, tuning)
 	tuning.upgraded.connect(_upgrade)
-	tuning.visual_rank_changed.connect(_show_upgrade)
-	for path in range(tuning.path_count()):
-		var rank := tuning.visual_rank(path)
-		if rank > 0.0:
-			_show_upgrade(path, rank)
 
 func _upgrade(path: int, level: int) -> void:
 	if hp <= 0:
@@ -87,14 +66,6 @@ func _upgrade(path: int, level: int) -> void:
 		var updated := _tuning.stat(RB.HP)
 		hp += updated - max_hp
 		max_hp = updated
-
-func _show_upgrade(path: int, rank: float) -> void:
-	if hp <= 0.0:
-		return
-	if not _upgrade_parts.has(path):
-		_upgrade_parts[path] = AsterModels.attach(_operator, MODULES[path], MODULE_LOCATIONS[path], MODULE_SCALES[path], false)
-	var installed := lerpf(0.78, 1.16, rank / AsterTuning.MAX_LEVEL)
-	_upgrade_parts[path].scale = MODULE_SCALES[path] * lerpf(0.27, installed, smoothstep(0.0, 1.0, rank))
 
 func set_task(target: Node3D, service: bool, route: PackedVector3Array) -> void:
 	assignment = target
@@ -134,10 +105,10 @@ func attack_position() -> Vector3:
 func tick(delta: float) -> void:
 	if hp <= 0.0:
 		return
-	var flying := is_traveling() or working or global_position.distance_squared_to(_game.engineering._parking_spot(parking_slot)) > .05
-	for rotor in _rotors:
-		if flying:
-			rotor.rotate_y(delta * 22.0)
+	_reach = move_toward(_reach, 1.0 if working else 0.0, delta * 4.0)
+	_boom.rotation.x = -.87 * _reach
+	_claw.rotation.x = .99 * _reach
+	_operator.position.y = .29 * _reach
 	working = false
 	if _step < _route.size():
 		_follow_path(delta)
@@ -146,10 +117,14 @@ func tick(delta: float) -> void:
 		var rate: float = _game.balance.engineer_work if assignment is AsterTurretSite else _tuning.stat(RB.REPAIR)
 		working = _game.engineering.work(assignment, rate * delta, false)
 		if working:
+			var contact: Vector3 = _game.engineering.work_contact(self, assignment)
+			var direction := contact - global_position
+			if AsterArt.horizontal(direction).length_squared() > .001:
+				rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), delta * 6.0)
 			_work_left -= delta
 			if _work_left <= 0.0:
 				_work_left = 0.26
-				_game.effects.repair_beam(attack_position(), _game.engineering.work_contact(self, assignment))
+				_game.effects.repair_beam(_claw.to_global(Vector3(0, -.16, .594)), contact)
 	elif servicing and global_position.distance_squared_to(_game.engineering._parking_spot(parking_slot)) < .25:
 		repair(_game.engineering.station_tuning.stat(AsterEngineeringTuning.Station.HEAL) * delta)
 

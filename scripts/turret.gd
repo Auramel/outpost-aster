@@ -1,7 +1,6 @@
 class_name AsterTurret
 extends Node3D
 
-const MUZZLE := Vector3(0.410, 0.014, -1.617)
 const THRESHER_VISUAL_PIVOT := Vector3(0.0, 0.0, -0.3575)
 const THRESHER_VISUAL_MUZZLE := Vector3(0.14465, 0.0, -1.2529)
 const STINGER_MUZZLE := Vector3(0, 0.015, -2.61)
@@ -101,6 +100,7 @@ var _salvo: Salvo
 var _fire_fx_visible := true
 var _complete := Node3D.new()
 var _wreck := Node3D.new()
+var _defense := preload("res://scripts/defense_kit.gd").new()
 var _damage_light: MeshInstance3D
 var _damage_heavy: MeshInstance3D
 var _search := 0.0
@@ -239,6 +239,7 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 	_muzzle_query.collision_mask = _tracking_query.collision_mask
 	_tracking_query.exclude = tracking_exclusions
 	_muzzle_query.exclude = muzzle_exclusions
+	_defense.install_turret(self, game.fortification_tuning)
 	_refresh_visual()
 
 func _setup_visual_pivots(offset: Vector3) -> void:
@@ -265,10 +266,17 @@ func capacity() -> int:
 	return roundi(tuning.stat(AsterTurretTuning.Path.CAPACITY))
 
 func needs_drone_ammo(payload: int) -> bool:
-	return not rebuilding and reload_left <= 0.0 and payload > 0 and capacity() - rounds >= payload
+	return not rebuilding and reload_left <= 0.0 and payload > 0 and capacity() - rounds >= payload and not _game.support.reserved(self)
+
+func fill_for_test() -> void:
+	reload_left = 0.0
+	_reload_rounds = 0
+	rounds = capacity()
+	has_box = true
+	_refresh_visual()
 
 func start_drone_reload(amount: int) -> int:
-	if amount <= 0 or rebuilding or reload_left > 0.0:
+	if amount <= 0 or rebuilding or reload_left > 0.0 or _game.support.reserved(self):
 		return 0
 	_reload_rounds = clampi(capacity() - rounds, 0, amount)
 	if _reload_rounds > 0:
@@ -308,12 +316,14 @@ func _upgrade_fortification(path: int, _level: int) -> void:
 	max_hp = site.fortified_health()
 	if hp > 0.0 and not rebuilding:
 		hp += max_hp - previous
+		_defense.condition(hp / max_hp)
 
 func damage(amount: float, penetration := 0.0) -> void:
 	if hp <= 0.0 or amount <= 0.0:
 		return
 	var armor: float = _game.fortification_tuning.turret_armor()
 	hp = maxf(0.0, hp - AsterDamage.after_armor(amount, armor, penetration))
+	_defense.condition(hp / max_hp)
 	if hp == 0.0:
 		destroy()
 
@@ -355,6 +365,7 @@ func repair(amount: float) -> bool:
 	if hp >= max_hp or (rebuilding and not _mount_ready()):
 		return false
 	hp = minf(max_hp, hp + amount)
+	_defense.condition(hp / max_hp)
 	if rebuilding and hp >= max_hp:
 		rebuilding = false
 		if _fire_cover != null:
@@ -390,6 +401,16 @@ func _update_barrel_heat(index: int) -> void:
 	_barrel_heat[index].update(_barrel_states[index].heat * gain, _fire_fx_visible)
 
 func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
+	# Physics normally runs at 60 Hz. Keep cadence if a simulation step
+	# spans several shots, including heat, recoil and barrel selection.
+	if tuning.type in [Type.THRESHER, Type.DRAGONFLY] and delta > 1.0 / 48.0 and not enemies.is_empty():
+		var count := ceili(delta * tuning.firing_rate())
+		for i in count:
+			_tick_mount(delta / count, enemies, scan)
+	else:
+		_tick_mount(delta, enemies, scan)
+
+func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 	if _salvo != null:
 		_salvo.set_view(_fire_fx_visible, _game.daylight.moonlight)
 		_salvo.tick(delta)
@@ -415,6 +436,8 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 			_set_barrel_travel(index, move_toward(travel, 0.0, delta * 1.12))
 	_advance_reload(delta)
 	_refresh_visual()
+	if tuning.type == Type.BULBA and _game.support.guide(self, delta):
+		return
 	if tuning.type == Type.DRAGONFLY and is_instance_valid(target) and not target.is_airborne():
 		target = null
 		_search = 0.0
@@ -464,9 +487,10 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 		_salvo_aim = intercept
 		_launch_bulba(detection)
 		return
-	# A Dragonfly marker follows the pitched, sliding gondola. Re-read it
-	# after turning, just before both the projectile and the flash are emitted.
+	# Sample the actual muzzle after aiming, before kicking the carriage.
+	# Switching barrels changes the flight time and the cleared arc.
 	var tip := _carriage.to_global(_muzzle(side))
+	intercept = _intercept(tip, target.hit_point(), target.velocity, 0.0)
 	var world := get_world_3d()
 	if not _clear_shot_path(world, pivot, tip, intercept):
 		if tuning.type == Type.STINGER:
@@ -474,6 +498,7 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 			return
 		side = -side
 		tip = _carriage.to_global(_muzzle(side))
+		intercept = _intercept(tip, target.hit_point(), target.velocity, 0.0)
 		if not _clear_shot_path(world, pivot, tip, intercept):
 			_search = 0.0
 			return
@@ -507,11 +532,10 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 		_pose_recoil(_visual_carriage, minf(_kick + recoil * steadiness, 0.21))
 		_set_barrel_travel(index, lerpf(.052, .095, steadiness))
 		exit_point = _head.to_global(_kit.case_port(side))
-	# Air defence can lose its lock in flight. The shell still follows its original ray.
+	# Air defence can lose its lock in flight. The shell still follows its original arc.
 	var travel_range: float = _balance.dragonfly_round_range if tuning.type == Type.DRAGONFLY else detection + 3.0
-	var visual := _carriage.to_global(_visual_muzzle(side))
 	_game.fire_round(tip, aim, travel_range, tuning.damage(), true, exit_point,
-		ejection, tuning.type, self, visual, barrel, _salvo, case_axis)
+		ejection, tuning.type, self, tip, barrel, _salvo, case_axis)
 	_record_shot(steadiness, recoil)
 	if _kit != null:
 		_kit.set_loaded(has_box, float(rounds) / capacity())
@@ -581,18 +605,13 @@ func _record_shot(steadiness: float, recoil: float) -> void:
 		_pose_recoil(_visual_carriage, _kick)
 
 func _muzzle(side: float) -> Vector3:
-	match tuning.type:
-		Type.STINGER:
-			return STINGER_MUZZLE
-		Type.DRAGONFLY:
-			return _visual_muzzle(side)
-		Type.BULBA:
-			var cell := (shots_fired / 2) % 6
-			return Vector3(side * BULBA_MUZZLE.x + (0.12 if cell % 2 == 0 else -0.12), BULBA_MUZZLE.y - 0.24 * float(cell / 2), BULBA_MUZZLE.z)
-	return Vector3(side * MUZZLE.x, MUZZLE.y, MUZZLE.z)
+	if tuning.type == Type.BULBA:
+		var cell := (shots_fired / 2) % 6
+		return Vector3(side * BULBA_MUZZLE.x + (0.12 if cell % 2 == 0 else -0.12), BULBA_MUZZLE.y - 0.24 * float(cell / 2), BULBA_MUZZLE.z)
+	return _visual_muzzle(side)
 
 func _visual_muzzle(side: float) -> Vector3:
-	# Dragonfly uses the same four markers for clearance, launch and flash.
+	# Direct-fire mounts use the same markers for clearance, launch and flash.
 	match tuning.type:
 		Type.THRESHER:
 			var barrel := _barrels[0 if side < 0.0 else 1]
@@ -611,7 +630,7 @@ func _visual_muzzle(side: float) -> Vector3:
 
 func _clear_shot_path(world: World3D, pivot: Vector3, tip: Vector3, point: Vector3) -> bool:
 	return (_unobstructed(world, _tracking_query, pivot, tip)
-		and _unobstructed(world, _muzzle_query, tip, point))
+		and AsterBallistics.clear_path(world, _muzzle_query, tip, point, _speed()))
 
 func _unobstructed(world: World3D, query: PhysicsRayQueryParameters3D, start: Vector3, end: Vector3) -> bool:
 	query.from = start
@@ -646,8 +665,13 @@ func _intercept(pivot: Vector3, point: Vector3, velocity: Vector3, muzzle_z: flo
 		aim.z = maxf(aim.z, AsterTerrain.FRONT_APPROACH_Z)
 		aim.y = AsterTerrain.surface_height(aim.x, aim.z) + 0.20
 		return aim
-	var speed := AsterBallistics.GAUSS_SPEED if tuning.type == Type.STINGER else AsterBallistics.TURRET_SPEED
-	return point + velocity * (maxf(0.0, pivot.distance_to(point) + muzzle_z) / speed)
+	return AsterBallistics.intercept(pivot, point, velocity, _speed(), muzzle_z)
+
+func _speed() -> float:
+	match tuning.type:
+		Type.STINGER: return AsterBallistics.GAUSS_SPEED
+		Type.DRAGONFLY: return AsterBallistics.DRAGONFLY_SPEED
+	return AsterBallistics.TURRET_SPEED
 
 func _priority(enemy: AsterBug, airborne: bool) -> float:
 	match tuning.type:
@@ -761,7 +785,11 @@ func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detect
 				continue
 			if _clear_arc(world, tip, point):
 				return enemy
-		elif _clear_shot_path(world, pivot, tip, point) or (tuning.type != Type.STINGER
-				and _clear_shot_path(world, pivot, pivot + aim * alternate, point)):
+			continue
+		if _clear_shot_path(world, pivot, tip, _intercept(tip, points[index], enemy.velocity, 0.0)):
 			return enemy
+		if tuning.type != Type.STINGER:
+			tip = pivot + aim * alternate
+			if _clear_shot_path(world, pivot, tip, _intercept(tip, points[index], enemy.velocity, 0.0)):
+				return enemy
 	return null

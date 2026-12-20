@@ -1,6 +1,8 @@
 class_name AsterMachineAudio
 extends Node3D
 
+const Fleet := preload("res://scripts/fleet_config.gd")
+const SCOUT_LOOP := preload("res://assets/audio/scout/scout-engine.wav")
 const BUS := &"Machines"
 const EVENT_VOICES := 12
 const LOOP_VOICES := 8
@@ -76,6 +78,13 @@ func _make_voice(label: String) -> AudioStreamPlayer3D:
 	add_child(voice)
 	return voice
 
+func _listener() -> Vector3:
+	var viewport := get_viewport()
+	var ear: Node3D = viewport.get_audio_listener_3d()
+	if ear == null:
+		ear = viewport.get_camera_3d()
+	return ear.global_position if ear else _eye.global_position
+
 func play_event(source: Node3D, bank: Dictionary, cue: StringName) -> void:
 	metrics.count(&"events")
 	if not can_process() or not is_instance_valid(_eye):
@@ -83,7 +92,7 @@ func play_event(source: Node3D, bank: Dictionary, cue: StringName) -> void:
 	metrics.count(&"requests")
 	var at := source.global_position
 	var profile: Vector3 = EVENT_PROFILES[cue]
-	if _eye.global_position.distance_squared_to(at) >= profile.z * profile.z:
+	if _listener().distance_squared_to(at) >= profile.z * profile.z:
 		metrics.count(&"distance")
 		return
 	var voice := _event_voice(cue, at)
@@ -157,6 +166,12 @@ func _physics_process(delta: float) -> void:
 		if voice.key != 0 and not is_instance_valid(voice.source):
 			_release(voice)
 		if voice.key != 0:
+			if voice.player.stream == SCOUT_LOOP:
+				# This is the live equivalent of the approach and recession in the approved fly-by.
+				var direction := _listener().direction_to(voice.source.global_position)
+				var radial: float = voice.source.motion.dot(direction)
+				var pitch := Fleet.SOUND_SPEED / (Fleet.SOUND_SPEED + radial)
+				voice.player.pitch_scale = move_toward(voice.player.pitch_scale, pitch, delta * .78)
 			voice.player.global_position = voice.source.global_position
 		var fade := FADE_IN if voice.key != 0 else FADE_OUT
 		voice.gain = move_toward(voice.gain, float(voice.key != 0), delta / fade)
@@ -176,7 +191,7 @@ func _update_worker_transition(worker: AsterEngineer) -> void:
 	play_event(worker, AsterAudio03Bank.KSM, &"launch" if off_home else &"dock")
 
 func _select_loops() -> void:
-	var ear := _eye.global_position
+	var ear := _listener()
 	var candidates: Array[Cue] = []
 	for worker: AsterEngineer in _game.engineering.robots:
 		if worker.hp <= 0.0:
@@ -198,6 +213,9 @@ func _select_loops() -> void:
 	if _game.cargo_drops.audio_in_flight:
 		_add_candidate(candidates, ear, _game.cargo_drops._courier, 0,
 			AsterAudio03Bank.CARGO[&"engine_loop"][0], CARGO_ENGINE, 0.0)
+	if _game.recon and _game.recon.flight.engine_running():
+		var trim := Fleet.ONBOARD_TRIM if _game.recon.active and _game.recon.scouting else 0.0
+		_add_candidate(candidates, ear, _game.recon.flight, 0, SCOUT_LOOP, Fleet.ENGINE_PROFILE, trim)
 	candidates.sort_custom(func(a: Cue, b: Cue) -> bool: return a.score < b.score)
 	var selected: Dictionary[int, bool] = {}
 	var active := mini(candidates.size(), LOOP_VOICES)
@@ -247,6 +265,7 @@ func _start_loop(candidate: Cue, crowd_trim: float) -> void:
 		voice.player.unit_size = candidate.profile.y
 		voice.player.max_distance = candidate.profile.z
 		voice.player.global_position = candidate.source.global_position
+		voice.player.pitch_scale = 1.0
 		voice.player.stream = candidate.clip
 		_set_level(voice.player, -80.0, candidate.source)
 		voice.player.play(_rng.randf_range(0.0, candidate.clip.get_length() * 0.95))

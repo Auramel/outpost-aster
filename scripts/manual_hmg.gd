@@ -1,0 +1,292 @@
+extends Node3D
+## A player-controlled emplacement. The 'tuning' property is only an ammunition
+## identifier for the shared fleet. No T-1 upgrade changes this weapon.
+const Config := preload("res://scripts/operator_config.gd")
+const MODEL := preload("res://assets/art/models/canyon23/operator/hmg.glb")
+const Burst := preload("res://assets/fx01/kit/burst.gd")
+const AMMO := AsterTurretTuning.Type.THRESHER
+const PIVOT := Vector3(0, .98, .03)
+const MUZZLE := Vector3(0, 1.06, -1.52)
+const PORT := Vector3(.144, 1.009, .415)
+const BORE := Vector3(0, 1.06, -.134)
+const MASK := AsterArt.SOLID | AsterArt.ACCESS
+const BODY_MASK := MASK | AsterArt.OPERATOR_BARRIER | AsterArt.TANK | AsterArt.ENEMY
+
+var tuning := {"type": AMMO}
+var delivery_drone: Node3D
+var rounds := 0
+var reload_left := 0.
+var occupied := false
+var supported := true
+var camera := Camera3D.new()
+var fork := Node3D.new()
+var cradle := Node3D.new()
+var gun := Node3D.new()
+var belt: MeshInstance3D
+var _game: Node
+var _player: CharacterBody3D
+var _collider: CollisionObject3D
+var _cassette: MeshInstance3D
+var _sleeve: MeshInstance3D
+var _heat: StandardMaterial3D
+var _flash: MeshInstance3D
+var _light := OmniLight3D.new()
+var _barrel := Burst.Barrel.new()
+var _timer := 0.
+var _flash_left := 0.
+var _support_left := 0.
+var _pending := 0
+var _empty_click := false
+var _check := PhysicsShapeQueryParameters3D.new()
+
+
+func setup(game: Node, player: CharacterBody3D, socket: Vector3) -> void:
+	_game = game
+	_player = player
+	position = socket
+	rotation.y = PI
+	var mesh := MODEL.instantiate() as Node3D
+	add_child(mesh)
+	add_child(fork)
+	fork.position = PIVOT
+	fork.add_child(cradle)
+	cradle.add_child(gun)
+	gun.position = -PIVOT
+	for part: MeshInstance3D in mesh.get_children():
+		part.lod_bias = .58
+		match part.name:
+			&"Pedestal": continue
+			&"Fork": part.reparent(fork)
+			_: part.reparent(gun)
+	belt = gun.get_node("Belt")
+	_cassette = gun.get_node("Cassette")
+	_sleeve = gun.get_node("Sleeve")
+	belt.hide()
+	for i in _sleeve.mesh.get_surface_count():
+		var mat := _sleeve.mesh.surface_get_material(i) as StandardMaterial3D
+		if mat and mat.resource_name == "steel":
+			_heat = mat.duplicate()
+			_heat.emission_enabled = true
+			_heat.emission = Color("#d35219")
+			_heat.emission_energy_multiplier = 0.
+			_sleeve.set_surface_override_material(i, _heat)
+			break
+	camera.name = "Collimator"
+	camera.cull_mask &= ~Config.BODY_LAYER
+	camera.position = Vector3(0, 1.30, .783) - PIVOT
+	camera.near = .035
+	camera.fov = rad_to_deg(2. * atan(tan(deg_to_rad(game.balance.hip_fov * .5)) / Config.HMG_MAGNIFICATION))
+	cradle.add_child(camera)
+	_collider = AsterArt.collider(self, Vector3(.52, 1.10, .50), Vector3(0, .55, .03), AsterArt.SOLID, self)
+	_collider.set_meta(AsterArt.FOOTSTEP_SURFACE, &"metal")
+	var shape := CapsuleShape3D.new()
+	shape.radius = player.BODY_RADIUS
+	shape.height = player.STAND_HEIGHT
+	_check.shape = shape
+	_check.collision_mask = BODY_MASK
+	_check.exclude = [player.get_rid()]
+	_flash = AsterEffects.rifle_flash(gun, MUZZLE)
+	_flash.hide()
+	_light.position = MUZZLE + Vector3.FORWARD * .1
+	_light.light_color = Color("#ffc18a")
+	_light.omni_range = 2.4
+	_light.hide()
+	gun.add_child(_light)
+
+
+func capacity() -> int:
+	return Config.HMG_CAPACITY
+
+
+func ammo_point() -> Vector3:
+	return to_global(Vector3(-.84, 1.35, .29))
+
+
+func needs_drone_ammo(available: int) -> bool:
+	# Leave the defensive turrets' supply alone until an operator takes a seat.
+	return occupied and supported and reload_left <= 0. and available > 0 and rounds <= capacity() / 3.
+
+
+func fill_for_test() -> void:
+	reload_left = 0.
+	_pending = 0
+	rounds = capacity()
+	_animate()
+
+
+func start_drone_reload(amount: int) -> int:
+	if not supported or amount <= 0 or reload_left > 0.:
+		return 0
+	_pending = mini(capacity() - rounds, amount)
+	if _pending > 0:
+		reload_left = Config.HMG_RELOAD
+	return _pending
+
+
+func load_from_stock() -> int:
+	if not occupied or not supported or reload_left > 0. or rounds == capacity():
+		return 0
+	var count: int = _game.warehouse.take(AMMO, capacity() - rounds)
+	if count == 0:
+		_game.notify("Пулемёт · На складе нет БК Т-1")
+	return start_drone_reload(count)
+
+
+func standing_spot(offset: Vector3) -> Vector3:
+	var at := to_global(offset)
+	var floor_hit := AsterArt.ray(get_world_3d(), at + Vector3.UP * .32, at + Vector3.DOWN * .34, MASK | AsterArt.OPERATOR_BARRIER)
+	if floor_hit.is_empty() or floor_hit.normal.y < .8:
+		return Vector3.INF
+	at.y = floor_hit.position.y + .012
+	_check.transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * (_player.STAND_HEIGHT * .5))
+	return at if get_world_3d().direct_space_state.intersect_shape(_check, 1).is_empty() else Vector3.INF
+
+
+func support_present() -> bool:
+	var hit := AsterArt.ray(get_world_3d(), global_position + Vector3.UP * .115,
+		global_position + Vector3.DOWN * .136, MASK, false, [_collider.get_rid()])
+	return not hit.is_empty() and hit.normal.y > .83 and hit.collider.is_visible_in_tree()
+
+
+func board() -> bool:
+	if not supported or not support_present() or occupied or _player.mounted != null:
+		return false
+	var spot := standing_spot(Vector3(0, 0, 1.27))
+	if not spot.is_finite():
+		_game.notify("У пулемёта недостаточно места")
+		return false
+	occupied = true
+	_empty_click = false
+	_player.mount(self, spot)
+	fork.rotation.y = 0.
+	cradle.rotation.x = 0.
+	camera.make_current()
+	return true
+
+
+func leave() -> void:
+	if not occupied:
+		return
+	occupied = false
+	var spot := Vector3.INF
+	for offset: Vector3 in [Vector3(0, 0, 1.48), Vector3(.78, 0, 1.16), Vector3(-.78, 0, 1.16),
+			Vector3(0, 0, 1.27), Vector3(.96, 0, .59), Vector3(-.96, 0, .59)]:
+		spot = standing_spot(offset)
+		if spot.is_finite():
+			break
+	_player.dismount(spot)
+
+
+func look(relative: Vector2, sensitivity: float) -> void:
+	var angle := deg_to_rad(Config.HMG_YAW)
+	var motion := relative * sensitivity / Config.HMG_MAGNIFICATION
+	var yaw := clampf(fork.rotation.y - motion.x, -angle, angle)
+	var pitch := clampf(cradle.rotation.x - motion.y, -deg_to_rad(Config.HMG_DOWN), deg_to_rad(Config.HMG_UP))
+	# Barrel at the crest, including its radius. Raising the gun always
+	# permits traversing away from a blocked corner or a railing.
+	var previous := fork.rotation.y
+	fork.rotation.y = yaw
+	var old_pitch := cradle.rotation.x
+	cradle.rotation.x = pitch
+	if not clear_bore():
+		cradle.rotation.x = old_pitch
+		if not clear_bore():
+			fork.rotation.y = previous
+	if occupied and not is_equal_approx(previous, fork.rotation.y):
+		var spot := standing_spot(fork.transform * Vector3(0, -PIVOT.y, 1.24))
+		if spot.is_finite():
+			_player.global_position = spot
+			_player.rotation.y = fork.global_rotation.y
+		else:
+			fork.rotation.y = previous
+
+
+func clear_bore() -> bool:
+	var start := gun.to_global(BORE + Vector3.DOWN * .058)
+	var end := gun.to_global(MUZZLE + Vector3.DOWN * .058)
+	return AsterArt.ray(get_world_3d(), start, end, MASK, false, [_collider.get_rid()]).is_empty()
+
+
+func trigger(down: bool) -> bool:
+	if not down:
+		_empty_click = false
+		_player.weapon_audio.release_trigger()
+		return false
+	if not occupied or not supported or _player.mounted != self or not _player.alive or _game.lost or _game.paused:
+		return false
+	if reload_left > 0. or _timer > 0. or not support_present() or not clear_bore():
+		return false
+	if rounds == 0:
+		if not _empty_click:
+			_player.weapon_audio.empty()
+			_empty_click = true
+		return false
+	var origin := gun.to_global(MUZZLE)
+	var direction := -camera.global_basis.z
+	var end := camera.global_position + direction * Config.HMG_RANGE
+	var hit := AsterBallistics.trace(get_world_3d(), camera.global_position, end, MASK | AsterArt.ENEMY)
+	if not hit.is_empty():
+		end = hit.position
+	if (end - origin).dot(direction) <= 0.:
+		return false
+	var disk := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * Config.HMG_SPREAD
+	direction = (origin.direction_to(end) + camera.global_basis.x * disk.x + camera.global_basis.y * disk.y).normalized()
+	rounds -= 1
+	_timer += 1. / Config.HMG_RATE
+	_game.ballistics.fire(origin, direction, Config.HMG_RANGE, Config.HMG_DAMAGE, false, gun.to_global(PORT),
+		gun.global_basis.x, 0., false, Config.HMG_PENETRATION, AsterTurretTuning.Payload.STANDARD, _player,
+		true, false, origin, Vector3.ZERO, &"hmg")
+	_player.weapon_audio.shot(&"lmg")
+	_barrel.fired()
+	_flash_left = .043
+	_flash.mesh = Burst.select(_barrel.variant)
+	_game.effects.rifle_gas(_barrel, origin, -gun.global_basis.z, true)
+	_animate()
+	return true
+
+
+func _animate() -> void:
+	var phase := clampf(_flash_left / .043, 0., 1.)
+	_flash.visible = _flash_left > 0. and _player._fire_fx_visible
+	_light.visible = _flash.visible
+	_light.light_energy = phase * 3.8
+	gun.position.z = -PIVOT.z + .032 * phase
+	belt.visible = rounds > 0 or _pending > 0 and reload_left < .66
+	belt.position = Vector3(.028, .009, 0) * phase
+	_cassette.position.y = -.21 * sin(PI * reload_left / Config.HMG_RELOAD)
+	if _heat:
+		_heat.emission_energy_multiplier = pow(_barrel.heat, 2.) * 1.12
+
+
+func _physics_process(delta: float) -> void:
+	if _game.lost:
+		if occupied:
+			leave()
+		_flash.hide()
+		_light.hide()
+		return
+	_support_left -= delta
+	if _support_left <= 0. or occupied:
+		_support_left = .31
+		supported = support_present()
+		if not supported and occupied:
+			leave()
+		if visible != supported:
+			visible = supported
+			_collider.set_deferred(&"collision_layer", AsterArt.SOLID if supported else 0)
+	_timer = maxf(-minf(delta, .5 / Config.HMG_RATE), _timer - delta)
+	if _flash_left <= 0. and _barrel.heat <= 0. and reload_left <= 0.:
+		return
+	_flash_left = maxf(0., _flash_left - delta)
+	if _barrel.tick(delta) and supported and _player._fire_fx_visible:
+		_game.effects.rifle_gas(_barrel, gun.to_global(MUZZLE), -gun.global_basis.z, true, true)
+	if reload_left > 0.:
+		var previous := 1. - reload_left / Config.HMG_RELOAD
+		reload_left = maxf(0., reload_left - delta)
+		if occupied:
+			_player.weapon_audio.reload_progress(previous, 1. - reload_left / Config.HMG_RELOAD, &"lmg")
+		if reload_left <= .00001:
+			reload_left = 0.
+			rounds += _pending
+			_pending = 0
+	_animate()

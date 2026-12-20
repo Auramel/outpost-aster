@@ -187,9 +187,8 @@ func _fly_through() -> void:
 	if shots._rounds.is_empty():
 		return
 	var bullet := shots._rounds[0]
-	var origin := bullet.position
 	var direction := bullet.direction
-	far.global_position += origin + direction * 106.0 - far.hit_point()
+	far.global_position += bullet.point_at(106.0 / bullet.speed) - far.hit_point()
 	await physics_frame
 	shots.tick(1.0 / 60.0)
 	near.damage(near._organs[0].hp, Vector3.INF, Vector3.UP, INF, 0)
@@ -203,7 +202,7 @@ func _fly_through() -> void:
 		clear = clear and mount.target == null and mount.shots_fired == 1 and is_equal_approx(mount._elevation.rotation.x, pitch)
 		shots.tick(1.0 / 60.0)
 		if not shots._rounds.is_empty() and bullet.traveled > 80.0:
-			past = bullet.direction == direction
+			past = bullet.direction.y < direction.y and bullet.position == bullet.point_at(bullet.flight_age)
 	_check(clear, "no tracking, downward pitch or fire at the falling body")
 	_check(past and far.hp < hp and shots._rounds.is_empty(), "the original bullet passes the dead flyer, exceeds detection range and hits a second flyer")
 	print("ASTER T3 line shots=", mount.shots_fired, " beyond_80m=", past, " damage=", hp - far.hp, " stopped=", clear)
@@ -226,7 +225,7 @@ func _sustained_fire(mix: bool) -> void:
 		_check(is_equal_approx(tuning.firing_rate(), Rates[rank]), "T3 rate rank " + str(rank))
 	tuning.apply_upgrade(Path.SPECIAL_AMMO)
 	_check(Engine.physics_ticks_per_second == 60 and mounts.size() == 4 and tuning.penetration() == 9.0
-		and tuning.damage() == 7.0 and tuning.stat(Path.RANGE) == 64.0, "four FRAG mounts, stock range, damage and penetration")
+		and is_equal_approx(tuning.damage(), 7.0 / 1.5) and tuning.stat(Path.RANGE) == 64.0, "four FRAG mounts, stock range, damage and penetration")
 	var flyer := _stationary_target()
 	for tick in 100:
 		await physics_frame

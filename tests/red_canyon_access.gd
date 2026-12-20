@@ -202,7 +202,8 @@ func _firing_positions() -> void:
 			var hp := bug.hp
 			await _frames(4)
 			var count := player.magazine
-			var direction := player.eye.global_position.direction_to(bug.hit_point())
+			var aim := AsterBallistics.intercept(player.eye.global_position, bug.hit_point(), Vector3.ZERO, AsterBallistics.RIFLE_SPEED)
+			var direction := player.eye.global_position.direction_to(aim)
 			player.rotation.y = atan2(-direction.x, -direction.z)
 			player.eye.rotation.x = asin(direction.y)
 			await _frames(4)
@@ -322,6 +323,11 @@ func _jump(label: String, start: Vector3, end: Vector3) -> void:
 	Input.action_press(&"forward")
 	Input.action_press(&"sprint")
 	for tick in range(175):
+		# Keep pushing against the sides of the notch. A fixed heading slides
+		# along the rail until the next jump tests the open chamfer instead.
+		if label.begins_with("Flight notch") and inside and player.is_on_wall():
+			var offset := end - player.global_position
+			player.rotation.y = atan2(-offset.x, -offset.z)
 		if tick in [9, 55, 103]:
 			Input.action_press(&"jump")
 		if tick in [10, 56, 104]:

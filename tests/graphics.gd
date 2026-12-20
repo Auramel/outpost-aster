@@ -222,17 +222,17 @@ func _in_game_controls(menu: Node) -> void:
 			and is_equal_approx(game.player.eye.far, AsterCargoDrops.ORBIT_DRAW_DISTANCE),
 			"clear R5 fog and orbital far plane at distance %d" % distance)
 	var event := InputEventKey.new()
-	event.keycode = KEY_F3
+	event.keycode = KEY_F4
 	event.pressed = true
 	game.hud._input(event)
 	await _settle(15)
 	var stats: Label = game.hud._fps
 	var desktop := DisplayServer.screen_get_size(AsterDisplay.screen_id(root))
 	_check(root.size == desktop and stats.visible and stats.text.contains(AsterGraphics.size_text(root.size))
-		and stats.text.contains("Пользовательская"), "F3 reports the active native resolution and profile")
+		and stats.text.contains("Пользовательская"), "F4 reports the active native resolution and profile")
 	_capture_ui("paused-with-render-stats")
 	game.hud._input(event)
-	_check(not stats.visible, "F3 hides the render statistics")
+	_check(not stats.visible, "F4 hides the render statistics")
 	game.return_to_main_menu()
 	await get_tree().scene_changed
 	await _settle(3)

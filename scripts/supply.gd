@@ -65,6 +65,14 @@ func stat(path: int, preview_level := -1) -> float:
 		Path.PRICE: return gain * _balance.ammo_discount
 	return 0.0
 
+func fill_for_test() -> void:
+	_orders.clear()
+	_reserved.fill(0)
+	_next_takeoff = _clock
+	_returned_at = _clock
+	for kind in Ammo.size():
+		_stock[kind] = capacity(kind)
+
 func physical_stock(kind: int) -> int:
 	return _stock[kind]
 

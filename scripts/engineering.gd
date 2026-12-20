@@ -1,6 +1,8 @@
 class_name AsterEngineering
 extends Node3D
 
+const Config := preload("res://scripts/fleet_config.gd")
+const Models := preload("res://scripts/fleet_models.gd")
 const Robot = AsterEngineeringTuning.Robot
 const Station = AsterEngineeringTuning.Station
 const DOCK := AsterTerrain.ENGINEER_STRIP
@@ -52,6 +54,9 @@ func setup(game: Node) -> void:
 	_assembly.position = DOCK + Vector3(0, 0.075, -1.77)
 	_assembly.hide()
 	AsterOperatorSurface.engineer(_assembly)
+	Models.bind(_assembly.get_child(0), Models.Kind.KSM, robot_tuning)
+	for slot in _balance.engineer_limit:
+		Models.berth(self, _parking_spot(slot) - Vector3.UP * .084, 1.29, 1.10)
 	for index in range(_balance.engineer_initial_count):
 		_spawn()
 
@@ -84,10 +89,20 @@ func _lost_robot(robot: AsterEngineer) -> void:
 	_plan_left = 0.0
 
 func _parking_spot(slot: int) -> Vector3:
-	return DOCK + Vector3((float(slot) - float(_balance.engineer_limit - 1) * .5) * AsterTerrain.ENGINEER_PAD_SPACING, .09, 0)
+	return DOCK + Vector3((float(slot) - float(_balance.engineer_limit - 1) * .5) * Config.ENGINEER_PITCH, .09, 0)
 
 func population() -> int:
 	return robots.size() + orders.size()
+
+func complete_for_test() -> void:
+	orders.clear()
+	production_left = 0.0
+	_assembly.hide()
+	for robot in robots:
+		robot.repair(robot.max_hp)
+	for slot in range(robots.size(), _balance.engineer_limit):
+		_spawn()
+	_plan_left = 0.0
 
 func enqueue(available_funds: int) -> bool:
 	if population() >= _balance.engineer_limit or available_funds < station_tuning.stat(Station.PRICE):

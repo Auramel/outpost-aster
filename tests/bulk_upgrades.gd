@@ -105,16 +105,17 @@ func _armory() -> void:
 	await _layout(1)
 	var rifle: AsterRifleTuning = game.player.rifle_tuning
 	var range_card := panel.card_for(rifle, AsterRifleTuning.Path.RANGE)
-	_check(panel._cards.size() == 8 and range_card.caption.text == "Дальность стрельбы (м)"
-		and range_card.readout[0].text == "90" and range_card.readout[2].text == "150", "eighth rifle card in meters")
+	_check(panel._cards.size() == 6 and range_card.caption.text == "Дальность стрельбы (м)"
+		and range_card.readout[0].text == "90" and range_card.readout[2].text == "150", "sixth rifle card in meters")
 	panel._scroll.scroll_vertical = 10000
 	await _capture("02-rifle-range")
 	_click(panel._groups[0].button)
-	_check(rifle._pending.size() == 8 and rifle.remaining(range_card.index) > 0.0, "all rifle upgrades")
+	_check(rifle._pending.size() == 6 and rifle.remaining(range_card.index) > 0.0, "all rifle upgrades")
 	panel.select_armory(6)
 	await _layout(1)
+	await _capture("02-equipment")
 	_click(panel._groups[0].button)
-	_check(game.player.operator_tuning._pending.size() == 3 and game.player.repair_tuning._pending.size() == 3,
+	_check(game.player.operator_tuning._pending.size() == 4 and game.player.repair_tuning._pending.size() == 3,
 		"equipment includes the operator and repair tool together")
 
 func _base() -> void:

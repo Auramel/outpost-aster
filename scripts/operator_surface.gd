@@ -180,22 +180,28 @@ static func turret_guns(carriage: Node3D, kind: int) -> void:
 
 static func charger(drone: Node3D) -> void:
 	var support := _carrier(drone)
-	_box(support, Vector3(.54, .26, .57), Vector3(0, .03, -.01))
-	for x: float in [-.30, .30]:
-		for z: float in [-.27, .27]:
-			_box(support, Vector3(.28, .12, .28), Vector3(x, .09, z))
+	_box(support, Vector3(.74, .40, .54), Vector3(0, .185, -.01))
+	for side: float in [-1, 1]:
+		_box(support, Vector3(.283, .80, .49), Vector3(side * .465, 0, -.01))
 
 
 static func engineer(drone: Node3D) -> void:
 	var support := _carrier(drone)
-	_box(support, Vector3(.81, .73, .82), Vector3(0, .38, 0))
+	_box(support, Vector3(.53, .59, .87), Vector3(0, .44, 0))
+	_box(support, Vector3(.18, .19, .20), Vector3(0, .824, 0))
 	for side: float in [-1, 1]:
-		_box(support, Vector3(.37, .15, 1.11), Vector3(side * .54, .64, 0))
+		_box(support, Vector3(.31, .307, .67), Vector3(side * .37, .536, .092))
 
 
 static func courier(drone: Node3D) -> void:
 	var support := _carrier(drone)
-	_box(support, Vector3(1.44, .99, 2.04), Vector3(0, .50, 0))
-	for x: float in [-.98, .98]:
-		for z: float in [-.62, .62]:
-			_box(support, Vector3(.56, .63, .63), Vector3(x, .46, z))
+	_box(support, Vector3(.86, 1.17, 3.48), Vector3(0, .875, 0))
+	for side: float in [-1, 1]:
+		_box(support, Vector3(1.37, .55, 1.88), Vector3(side * 1.04, .79, .29))
+
+
+static func scout(drone: Node3D) -> void:
+	var support := _carrier(drone)
+	_box(support, Vector3(1.49, 1.02, 4.07), Vector3(0, .211, 0))
+	for side: float in [-1, 1]:
+		_box(support, Vector3(1.27, .79, 2.35), Vector3(side * 1.38, .108, .38))

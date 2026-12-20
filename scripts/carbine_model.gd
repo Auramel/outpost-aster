@@ -24,7 +24,6 @@ class Layer:
 
 var _branches: Array[Array] = []
 var _skins: Array[Heat] = []
-var _front_x: Dictionary[MeshInstance3D, float] = {}
 var muzzle_offset := Node3D.new()
 var _open_trim: MeshInstance3D
 var _glass: MeshInstance3D
@@ -33,12 +32,12 @@ func _mount_heat(parent: MeshInstance3D, label: String) -> void:
 	var skin := Heat.new()
 	skin.mount(parent, load(MASKS + label + ".res"))
 	_skins.append(skin)
-	# Surface 0 is metal. At Damage R5 the new rim projects past the heat skin.
+	# Keep the flash at the fixed factory lip.
 	var points: PackedVector3Array = parent.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var front := skin.piece.get_aabb().position.x
 	for point in points:
 		front = minf(front, point.x)
-	_front_x[parent] = front
+	muzzle_offset.position.z = minf(0.0, ORIGIN.z + SCALE * front - AsterPlayer.MUZZLE.z)
 
 func update_heat(temperature: float, permitted: bool) -> void:
 	for skin in _skins:
@@ -68,14 +67,14 @@ func attach(rifle: Node3D, magazine: Node3D, bolt: Node3D, tuning: AsterRifleTun
 		var fields := mesh.name.split("_")
 		var path := PREFIXES.find(fields[0])
 		assert(path >= 0)
+		if tuning.level_cap(path) == 0:
+			continue
 		var layer := Layer.new()
 		layer.first = fields[1].trim_prefix("R").to_int()
 		layer.last = fields[2].trim_prefix("Until").to_int() if fields.size() > 2 else AsterTuning.MAX_LEVEL
 		var moving := path == Path.MAGAZINE
 		layer.mesh = _mount(mesh, magazine if moving else rifle, mesh.name, magazine.position if moving else Vector3.ZERO)
 		_branches[path].append(layer)
-		if path == Path.DAMAGE:
-			_mount_heat(layer.mesh, layer.mesh.name)
 	art.free()
 
 	var pane := QuadMesh.new()
@@ -98,12 +97,6 @@ func sync(tuning: AsterRifleTuning) -> void:
 func _show_rank(path: int, installed: int) -> void:
 	for layer: Layer in _branches[path]:
 		layer.mesh.visible = layer.first <= installed and installed <= layer.last
-	if path == Path.DAMAGE:
-		var lip := AsterPlayer.MUZZLE.z
-		for part in _front_x:
-			if part.visible:
-				lip = minf(lip, ORIGIN.z + SCALE * _front_x[part])
-		muzzle_offset.position.z = lip - AsterPlayer.MUZZLE.z
 	if path == Path.ACCURACY:
 		_open_trim.visible = installed < WINDOW_RANK
 		_glass.visible = installed >= WINDOW_RANK
@@ -138,8 +131,8 @@ func window_clear(eye: Camera3D, rank: int) -> bool:
 
 # Project the raised front trim into the HUD during recoil. Only occlude ink
 # below that edge, so a clear centre never blinks when the lower arc is covered.
-func lower_edge(eye: Camera3D, high_trim: bool) -> float:
-	var top := Vector3(0, .11716, -.315) if high_trim else Vector3(0, .10801, -.37)
+func lower_edge(eye: Camera3D) -> float:
+	var top := Vector3(0, .10801, -.37)
 	var point := eye.get_camera_transform().affine_inverse() * _glass.get_parent_node_3d().to_global(ORIGIN + top * SCALE)
 	return point.y / (point.z * 2.0 * tan(deg_to_rad(eye.fov * .5)))
 

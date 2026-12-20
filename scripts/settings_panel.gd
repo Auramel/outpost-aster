@@ -100,7 +100,7 @@ func _make_controls(body: VBoxContainer) -> void:
 	)
 	body.add_child(controls)
 	controls.setup(self, reset)
-	var note := AsterUI.label(body, "Мышь · Обзор         Esc · Пауза         F3 · Статистика         F5 · Тестовые очки         F11 · Режим экрана", 17, AsterUI.MUTED)
+	var note := AsterUI.label(body, "Мышь · Обзор     Esc · Пауза     F4 · Статистика     F5 · Тестовые очки     F6 · База на максимум     F11 · Режим экрана", 17, AsterUI.MUTED)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _sensitivity_text(value: float) -> String:

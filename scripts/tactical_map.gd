@@ -16,6 +16,8 @@ const CONTOURS := preload("res://assets/art/models/red_canyon/tactical_contours.
 var game: Node
 var contacts: Array[AsterBug] = []
 var designation := Vector2.INF
+var designation_radius := 0.0
+var mine_area := false
 var targeting := false
 var zoom := 1.0
 var marker_scale := 1.0
@@ -124,6 +126,10 @@ func _draw() -> void:
 	var fort := _pixel(Vector2(-AsterTerrain.FRONT_HALF_WIDTH - 6, -30), plot)
 	draw_string(AsterUI.font(&"UIHeading"), fort, "ФОРПОСТ АСТЕР", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, BASE)
 	_draw_units(plot)
+	if game.get("support") != null:
+		game.support.draw_map(self, plot)
+	if game.get("recon") != null:
+		game.recon.draw_map(self, plot)
 	if designation.is_finite():
 		_draw_designation(plot)
 
@@ -150,7 +156,7 @@ func _draw_bounds(bounds: Rect2, plot: Rect2, fill: Color, edge: Color) -> void:
 func _build_outlines() -> void:
 	var fortress := game.get_node_or_null("RedCanyonFortress")
 	if fortress != null:
-		for part_name in ["R5/R5Depot_Room", "Clinic • Ward lining", "CargoPad", "FlightDeck", "Spire_West", "Spire_Rear"]:
+		for part_name in ["R5/R5Depot_Room", "Clinic • Ward lining", "FlightDeck", "Spire_West", "Spire_Rear"]:
 			var part := fortress.get_node_or_null(NodePath(part_name)) as MeshInstance3D
 			if part != null:
 				var outline := part.global_transform * part.get_aabb()
@@ -214,7 +220,7 @@ func _draw_enemy(bug: AsterBug, at: Vector2) -> void:
 
 func _draw_designation(plot: Rect2) -> void:
 	var center := _pixel(designation, plot)
-	var radius: float = game.balance.orbital_radius * pixels_per_metre()
+	var radius: float = (designation_radius if designation_radius > 0. else game.balance.orbital_radius) * pixels_per_metre()
 	var disk := PackedVector2Array()
 	for index in range(97):
 		disk.append(center + Vector2.from_angle(index * TAU / 96.0) * radius)

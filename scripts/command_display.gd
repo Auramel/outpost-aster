@@ -2,7 +2,7 @@ class_name AsterCommandDisplay
 extends Control
 
 const PIXELS := Vector2i(264, 172)
-const TITLES := ["СКЛАД", "ЗАРЯЖАЮЩИЕ", "ТЕХНИЧЕСКИЕ", "УГРОЗА", "ФЛОТИЛИЯ", "БУРЯ", AsterDaylight.LIGHT_NIGHT_TITLE]
+const TITLES := ["СКЛАД", "КУРЬЕРЫ", "ТЕХНИЧЕСКИЕ", "УГРОЗА", "ФЛОТИЛИЯ", "БУРЯ", AsterDaylight.LIGHT_NIGHT_TITLE]
 
 var _title: Label
 var _ring: AsterStatusRing

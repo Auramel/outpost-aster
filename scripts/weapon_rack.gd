@@ -1,30 +1,28 @@
 extends Node3D
-## Floor-mounted weapons locker in the first west bay of the R5 depot.
-## The whole assembly stays between the lane stripe and the rank-five carrier.
+## Open weapons bay between the R5 depot's existing west wall uprights.
 
 const Catalog := preload("res://scripts/weapon_tuning.gd")
 const Kind := Catalog.Kind
-const POSITION := Vector3(.13, 7.116, -8.6155)
-const SIZE := Vector3(1.61, 2.26, .378)
-const FACE := Vector3(0, 1.26, SIZE.z)
+const POSITION := Vector3(-.452, 7.477, -9.573)
+const SIZE := Vector3(3.314, 1.996, .36)
+const FACE := Vector3(0, 1.01, SIZE.z)
 const RANGE_END := 6.5
-const STEEL := Color("#8295a1")
-const GRAPHITE := Color("#374753")
-const GASKET := Color("#15202b")
-const ENAMEL := Color("#adc1c9")
-const OCHRE := Color("#f39735")
-const ICE := Color("#90eaff")
+const STEEL := Color("#9d8b72")
+const GRAPHITE := Color("#3d4447")
+const GASKET := Color("#1d2328")
+const ENAMEL := Color("#efe2cc")
+const OCHRE := Color("#ba854c")
 # Each weapon stands muzzle up. The sockets and heel stops follow its own silhouette.
 # [asset, catalog id, axis X, heel Y, display scale, clamp offset X, clamp Y, half span]
 const SLOTS := [
-	["carbine", Kind.RIFLE, -.586, .765, .98, .043, 1.392, .079],
-	["sniper", Kind.SNIPER, -.309, .57, .93, -.004, 1.392, .068],
-	["launcher", Kind.LAUNCHER, .015, .789, .9, -.012, 1.392, .129],
-	["lmg", Kind.LMG, .344, .625, .91, .041, 1.298, .053],
-	["shotgun", Kind.SHOTGUN, .593, .765, .9, .027, 1.392, .086],
+	["carbine", Kind.RIFLE, -1.278, .674, 1.04, .046, 1.34, .084],
+	["sniper", Kind.SNIPER, -.638, .454, .91, -.004, 1.258, .067],
+	["launcher", Kind.LAUNCHER, 0., .681, 1.09, -.015, 1.411, .156],
+	["lmg", Kind.LMG, .635, .513, 1., .045, 1.253, .058],
+	["shotgun", Kind.SHOTGUN, 1.275, .653, 1.1, .033, 1.42, .105],
 ]
 
-static var _cabinet: ArrayMesh
+static var _mounts: ArrayMesh
 var _metal: SurfaceTool
 var _light: SurfaceTool
 
@@ -53,26 +51,27 @@ func mount(map: Node3D) -> void:
 	map.add_child(self)
 	var body := AsterArt.collider(self, SIZE, Vector3(0, SIZE.y, SIZE.z) * .5, AsterArt.SOLID, self)
 	body.set_meta(AsterArt.FOOTSTEP_SURFACE, &"metal")
-	if not _cabinet:
+	if not _mounts:
 		_build_frame()
-	var cabinet := MeshInstance3D.new()
-	cabinet.name = "Cabinet"
-	cabinet.mesh = _cabinet
-	cabinet.visibility_range_end = 17.
-	add_child(cabinet)
-	_stamp("АРСЕНАЛ", 0., 2.135, .354, .0022, Color("#ffe4b4"))
-	var sign := _stamp("АРСЕНАЛ", -.811, 1.51, .201, .002, Color("#ffcf82"))
-	sign.rotation = Vector3(0, -PI * .5, PI * .5)
+	var mounts := MeshInstance3D.new()
+	mounts.name = "WallMounts"
+	mounts.mesh = _mounts
+	mounts.visibility_range_end = 17.
+	add_child(mounts)
+	_stamp("АРСЕНАЛ", 0., 1.925, .352, .00166, Color("#ffe4b4"))
 	for slot: Array in SLOTS:
 		_stow(slot[0], slot[2], slot[3], slot[4], true)
 		var stamp: String = Catalog.NAMES[slot[1]]
-		_stamp(stamp.to_upper(), slot[2], slot[3] - .051, .349, .00076, Color("#e3f2f8"))
-	_stow("knife", -.271, .337, 1.)
-	_stow("frag", .397, .337, 1.)
-	_stow("pulse", .582, .337, 1.)
-	# Fixed task light over the shelf. Distance fade also removes its cost in the courtyard.
-	_lamp("TaskLight", Vector3(-.15, 1.66, 1.04), Color("#e0edff"), 1.4, 1.8)
-	_lamp("TrayLight", Vector3(.26, .565, .715), Color("#ffdfb4"), .47, 1.28)
+		_stamp(stamp.to_upper(), slot[2], slot[3] - .051, .349, .0009, Color("#e3f2f8"))
+	_stow("knife", -.996, .072, 1.)
+	_stow("frag", .929, .072, 1.)
+	_stow("pulse", 1.156, .072, 1.)
+	_stamp(Catalog.NAMES[Kind.KNIFE], -.996, .029, .362, .00067, Color("#e3f2f8"))
+	_stamp(Catalog.NAMES[Kind.FRAG], .929, .029, .362, .00067, Color("#e3f2f8"))
+	_stamp(Catalog.NAMES[Kind.PULSE], 1.156, .029, .362, .00067, Color("#e3f2f8"))
+	# Both bays share one cutoff, outside the aisle.
+	_lamp("TaskLight", Vector3(-.82, 1.33, .91), Color("#ffefd8"), 1.36, 1.92)
+	_lamp("TaskLightRight", Vector3(.82, 1.33, .91), Color("#ffefd8"), 1.36, 1.92)
 
 
 func _lamp(id: String, at: Vector3, tint: Color, strength: float, reach: float) -> void:
@@ -120,10 +119,10 @@ func _stow(key: String, x: float, heel: float, factor: float, upright := false) 
 		bounds = bounds.merge(box) if bounds.has_volume() else box
 	model.transform = Transform3D(pose, Vector3(x - bounds.get_center().x, heel - bounds.position.y, .209))
 	if key == "knife":
-		model.position.z = .314
+		model.position.z = .283
 	if round_mesh:
 		# A smaller display round fits between the two heel stops, above the K-9.
-		var cradle := Vector3(.016, .6, .206)
+		var cradle := Vector3(.016, .334, .206)
 		var scale_basis := Basis.IDENTITY.scaled(Vector3.ONE * .69)
 		var center := scale_basis * round_mesh.get_aabb().get_center()
 		round_mesh.transform = model.transform.affine_inverse() * Transform3D(scale_basis, cradle - center)
@@ -135,56 +134,45 @@ func _build_frame() -> void:
 	_light = SurfaceTool.new()
 	_metal.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_light.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_plate(0, 1.13, .036, 1.604, 2.26, .07, GRAPHITE, .055)
-	_plate(0, 1.11, .073, 1.52, 1.938, .03, ENAMEL, .036)
-	for row in 19:
-		_plate(0, .45 + row * .086, .09, 1.49, .009, .007, STEEL, .003)
+	# The stock R5 posts, sill and lintel form the outline. Keep the hardware
+	# behind the front of the bay, without a second freestanding enclosure.
+	_plate(0, .998, .026, SIZE.x, SIZE.y, .049, GRAPHITE, .022)
+	_plate(0, .98, .055, 3.282, 1.854, .018, GASKET)
+	for row in 21:
+		_plate(0, .18 + row * .08, .066, 3.245, .009, .008, GRAPHITE, .003)
 	for s in [-1.,1.]:
-		_plate(s*.765, 1.14, .195, .078, 2.19, .29, GRAPHITE, .036)
-		_plate(s*.764, 1.22, .341, .06, 1.86, .026, STEEL)
-		_plate(s*.764, 1.344, .357, .035, 1.14, .016, GASKET)
-		_plate(s*.764, 1.484, .366, .014, .77, .006, ICE, .006, true)
-		_plate(s*.801, 1.504, .201, .016, .725, .15, GASKET)
-		for y in [.96,1.015,1.07,1.931,1.986,2.041]:
-			_plate(s*.801, y, .201, .016, .029, .15, OCHRE)
-		for y in [.34,.54,1.98]:
-			_plate(s*.764, y, .36, .033, .033, .019, GASKET)
-			_plate(s*.764, y, .371, .019, .019, .01, ENAMEL)
-		_plate(s*.752, .178, .194, .106, .356, .36, STEEL, .035)
-		_plate(s*.752, .195, .368, .072, .165, .019, OCHRE)
-	# Deep hood, stamped header and narrow lamp behind its lower lip.
-	_plate(0, 2.127, .187, 1.61, .266, .319, GRAPHITE, .057)
-	_plate(0, 2.135, .343, 1.49, .194, .017, GASKET, .04)
-	_plate(0, 1.998, .276, 1.409, .024, .128, ENAMEL, .01, true)
-	for s in [-1.,1.]:
-		for i in 3:
-			_plate(s * (.492 + .075*i), 2.135, .354, .045, .088, .017, OCHRE)
-	# Raised shelves leave a channel for the blade, loose round and grenade pair.
-	_plate(0, .146, .185, 1.5, .286, .355, GRAPHITE, .037)
-	_plate(0, .299, .193, 1.469, .04, .361, STEEL)
-	_plate(0, .254, .364, 1.416, .03, .014, OCHRE)
-	for x in [-.48,0.,.48]:
-		_plate(x, .127, .365, .41, .166, .012, GASKET, .025)
-		for i in 6:
-			_plate(x + (i-2.5)*.056, .127, .374, .024, .096, .007, GRAPHITE)
-	for x in [.397,.582]:
-		_plate(x, .328, .212, .051, .02, .16, GASKET, .007)
-	# Support the heel of the blade and the pommel on the front lip.
-	for x in [-.438,.087]:
-		_plate(x, .341, .311, .054, .047, .084, GRAPHITE, .006)
-		_plate(x, .368, .313, .054, .013, .081, GASKET, .004)
-	# Upper saddle for the display round, fixed to the slotted backboard.
+		_plate(s*1.647, .995, .143, .017, 1.99, .246, GRAPHITE, .006)
+		_plate(s*1.647, 1.015, .27, .019, 1.736, .014, STEEL, .007)
+	# Recess the strip light behind a narrow, stencilled cross-member.
+	_plate(0, 1.926, .194, 3.309, .134, .31, GRAPHITE, .018)
+	_plate(0, 1.847, .241, 3.11, .014, .096, ENAMEL, .004, true)
+	for s in [-1., 1.]:
+		_plate(s*.961, 1.925, .349, 1.10, .009, .006, STEEL, .003)
+		for y in [1.894,1.956]:
+			_plate(s*1.609, y, .35, .018, .018, .007, GASKET, .008)
+	# The original wall sill carries the knife, the round and both grenades.
+	_plate(0, .027, .187, 3.309, .053, .339, STEEL)
+	_plate(0, .029, .357, 3.222, .048, .006, GASKET)
+	for x in [.929,1.156]:
+		_plate(x, .065, .212, .131, .022, .16, GASKET, .007)
+		for s in [-1.,1.]:
+			_plate(x + s*.056, .087, .209, .019, .042, .129, OCHRE, .008)
+	for x in [-1.163,-.638]:
+		_plate(x, .076, .28, .054, .047, .084, GRAPHITE, .006)
+		_plate(x, .103, .282, .054, .013, .081, GASKET, .004)
+	_plate(.016, .334, .078, .52, .143, .024, GRAPHITE)
+	_plate(.016, .334, .092, .49, .113, .015, GASKET)
 	for x in [-.085,.121]:
-		_plate(x, .57, .143, .036, .037, .172, STEEL, .006)
-		_plate(x, .575, .221, .04, .047, .03, GASKET, .006)
+		_plate(x, .304, .143, .036, .037, .172, STEEL, .006)
+		_plate(x, .309, .221, .04, .047, .03, GASKET, .006)
 	for slot: Array in SLOTS:
 		var x: float = slot[2]
 		var y: float = slot[3]
-		_plate(x, 1.205, .097, .112, 1.406, .02, STEEL)
-		_plate(x, 1.205, .105, .064, 1.374, .012, GRAPHITE)
-		_plate(x, y-.04, .218, .24, .08, .255, GRAPHITE)
-		_plate(x, y-.05, .34, .215, .055, .013, GASKET)
-		_plate(x, y-.004, .22, .194, .017, .211, GASKET)
+		_plate(x, 1.095, .078, .104, 1.442, .02, GRAPHITE)
+		_plate(x, 1.095, .089, .061, 1.411, .012, GASKET)
+		_plate(x, y-.04, .218, .342, .08, .255, GRAPHITE)
+		_plate(x, y-.05, .34, .319, .055, .013, GASKET)
+		_plate(x, y-.004, .22, .299, .017, .211, GASKET)
 		# Two short jaws straddle the handguard, clear of the optics and folded bipod.
 		var cx: float = x + slot[5]
 		var cy: float = slot[6]
@@ -195,7 +183,7 @@ func _build_frame() -> void:
 			_plate(jaw, cy, .198, .024, .065, .16, STEEL)
 			_plate(jaw, cy, .271, .027, .067, .036, OCHRE)
 			_plate(jaw, cy, .29, .017, .017, .003, GRAPHITE, .006)
-	_cabinet = ArrayMesh.new()
+	_mounts = ArrayMesh.new()
 	for tool in [_metal, _light]:
 		var finish := StandardMaterial3D.new()
 		finish.vertex_color_use_as_albedo = true
@@ -211,7 +199,7 @@ func _build_frame() -> void:
 		tool.set_material(finish)
 		tool.generate_tangents()
 		tool.index()
-		tool.commit(_cabinet)
+		tool.commit(_mounts)
 		tool.clear()
 	_metal = null
 	_light = null

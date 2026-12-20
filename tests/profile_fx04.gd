@@ -82,8 +82,11 @@ func _step() -> void:
 			_issue(Kind.SHOTGUN)
 		650:
 			_release()
-			_player.weapons.quick_throw(false)
-		690: _player.weapons.quick_throw(true)
+			_player.weapons.select_grenade()
+			_player.weapons.throw_grenade()
+		690:
+			_player.weapons.select_grenade()
+			_player.weapons.throw_grenade()
 		735:
 			_player.set_tool(2)
 			var turret: AsterTurret = _game.turrets[0]

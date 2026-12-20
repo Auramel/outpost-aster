@@ -5,7 +5,7 @@ enum Tab { STATUS, STOCK }
 enum Status { FORTIFICATIONS, TURRETS, RELOAD, TECHNICAL, ORBITAL }
 
 const TABS := ["Состояние базы", "Склад"]
-const STATUS_TABS := ["Укрепления", "Турели", "Заряжающие", "Технические", "Орбитальный"]
+const STATUS_TABS := ["Укрепления", "Турели", "Курьеры", "Технические", "Доставщик"]
 
 class SupportCard:
 	var ring: AsterStatusRing
@@ -28,6 +28,15 @@ var _map: AsterTacticalMap
 var _funds: Label
 var _contact_count: Label
 var _scale: Label
+var _support_tabs: Array[Button]
+var _support_pages: Array[VBoxContainer]
+var _support_index := 0
+var _pick_mode := -1
+var _salvo: SupportCard
+var _mines: SupportCard
+var _cancel_field: Button
+var _readiness: Label
+var _coordinates: Label
 var _strike: SupportCard
 var _recovery: SupportCard
 var _cancel_strike: Button
@@ -106,13 +115,34 @@ func _build_map_page(body: VBoxContainer) -> void:
 	zoom_in.pressed.connect(_map.step_zoom.bind(true))
 	zoom_out.pressed.connect(_map.step_zoom.bind(false))
 	reset.pressed.connect(_map.reset_view)
-	AsterUI.label(plot, "● Наземный   △ Воздушный   ◆ Тяжёлый   ⬡ Сверхтанк   □ Установка   ○ Игрок   + КСМ и дроны", 19, AsterUI.MUTED)
+	AsterUI.label(plot, "● Наземный   △ Воздушный   ◆ Тяжёлый   ⬡ Сверхтанк   □ Установка   ○ Игрок   + КСМ и курьеры", 19, AsterUI.MUTED)
 	AsterUI.label(plot, "Колесо · Масштаб     ЛКМ + движение · Перемещение карты", 17, AsterUI.MUTED)
 	var support := VBoxContainer.new()
-	support.custom_minimum_size.x = 415
+	support.custom_minimum_size.x = 445
 	support.add_theme_constant_override(&"separation", 12)
 	_map_page.add_child(support)
-	AsterUI.label(support, "Поддержка", 25, AsterUI.INK, &"UIHeading")
+	_support_tabs = AsterUI.tabs(support, ["Поддержка", "Оборона", "Разведка"], _switch_support)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	support.add_child(scroll)
+	var pages := AsterUI.column(scroll, 0)
+	for i in 3:
+		var page := AsterUI.column(pages, 10)
+		page.visible = i == 0
+		_support_pages.append(page)
+	_support_tabs[0].set_pressed_no_signal(true)
+	var defense := _support_pages[1]
+	_salvo = _support_card(defense, "Т-4  ·  Залп по точке", "Выбрать точку", _field_action.bind(1))
+	_readiness = AsterUI.label(defense, "", 17, AsterUI.MUTED)
+	_readiness.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mines = _support_card(defense, "Минное поле", "Выбрать точку", _field_action.bind(2))
+	_coordinates = AsterUI.label(defense, "", 18, AsterUI.INK)
+	_cancel_field = AsterUI.button(defense, "Отменить выбор", 38)
+	_cancel_field.pressed.connect(_cancel_targeting)
+	var tip := AsterUI.label(defense, "Т-4 расходуют по 12 своих ракет. Мины реагируют на наземных жуков. Полоса установки перед стеной от 21 до 105 м по Z, до 46 м по X в обе стороны.", 17, AsterUI.MUTED)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	support = _support_pages[0]
 	_strike = _support_card(support, "Орбитальный удар", "Выбрать точку", _strike_action)
 	_cancel_strike = AsterUI.button(_strike.actions, "Отмена", 38)
 	_cancel_strike.pressed.connect(_cancel_targeting)
@@ -187,6 +217,7 @@ func show_menu() -> void:
 	_map_page.visible = game.map_open()
 	_tabs[0].get_parent().visible = not _map_page.visible
 	if _map_page.visible:
+		_switch_support(0)
 		_title.text = "Тактическая карта"
 		_hint.text = "Esc · Закрыть карту"
 		_status_page.hide()
@@ -227,6 +258,72 @@ func select_status(index: int) -> void:
 func _refresh_scale() -> void:
 	_scale.text = "%d%% · %s пикс./м" % [roundi(_map.zoom * 100), AsterUI.amount(_map.pixels_per_metre(), 1)]
 
+func _switch_support(index: int) -> void:
+	_cancel_targeting()
+	_support_index = index
+	for i in _support_pages.size():
+		_support_pages[i].visible = i == index
+		_support_tabs[i].set_pressed_no_signal(i == index)
+	if index == 2 and game.recon != null and _support_pages[2].get_child_count() == 0:
+		game.recon.build_panel(_support_pages[2], _pick.bind(3), _cancel_targeting)
+	_refresh_support()
+
+func _pick(mode: int) -> void:
+	_cancel_targeting()
+	_pick_mode = mode
+	_map.targeting = true
+	_map.mine_area = mode == 2
+	_map.mouse_default_cursor_shape = Control.CURSOR_CROSS
+	_map.designation_radius = [0., game.balance.bulba_stats[3].x, game.support.FIELD_EXTENT, preload("res://scripts/fleet_config.gd").PATROL_RADIUS][mode]
+	_refresh_support()
+
+func _field_action(mode: int) -> void:
+	if _pick_mode != mode:
+		_pick(mode)
+	elif _selection.is_finite():
+		if mode == 1:
+			game.support.order_salvo(_selection)
+		else:
+			game.support.order_mines(_selection)
+		_refresh_support()
+
+func _refresh_defense() -> void:
+	var service = game.support
+	var b: AsterBalance = game.balance
+	var rockets := _pick_mode == 1
+	var mines := _pick_mode == 2
+	var placed := _selection.is_finite()
+	var at := _selection if rockets else Vector2.INF
+	var mounts: Array[AsterTurret] = service.candidates(at)
+	var ready := mounts.size()
+	_readiness.text = service.availability(at, mounts)
+	_coordinates.visible = placed
+	if placed:
+		_coordinates.text = "Цель     X %d м     Z %d м" % [roundi(_selection.x), roundi(_selection.y)]
+	var reason := ""
+	if service.aim.is_finite():
+		reason = "Залп идёт · пусков %d" % service.launched
+	elif ready == 0:
+		reason = "Вне дальности или нет дуги" if rockets and placed and not service.candidates(Vector2.INF).is_empty() else "Нет готовых Т-4 с 12 ракетами"
+	elif game.combat_points < b.salvo_price:
+		reason = "Недостаточно БО"
+	elif rockets and not placed:
+		reason = "Укажите точку перед стеной"
+	_support_state(_salvo, service.salvo_left, b.salvo_cooldown, reason,
+		"Т-4 × %d · %d ракет" % [ready, ready * service.SALVO], b.salvo_price, "БО",
+		"Подтвердить залп" if rockets else "Выбрать точку", service.salvo_left > 0. or not reason.is_empty())
+	reason = ""
+	if service.fields.size() >= b.minefield_limit:
+		reason = "Достигнут лимит полей"
+	elif game.combat_points < b.minefield_price:
+		reason = "Недостаточно БО"
+	elif mines:
+		reason = service.mine_refusal(_selection) if placed else "Укажите участок перед стеной"
+	_support_state(_mines, service.mines_left, b.minefield_cooldown, reason,
+		"+%d мин · на поле %d" % [service.CHARGES, service.mine_count()], b.minefield_price, "БО",
+		"Установить мины" if mines else "Выбрать точку", service.mines_left > 0. or not reason.is_empty())
+	_cancel_field.disabled = not _map.targeting
+
 func _set_point(at: Vector2) -> void:
 	_selection = at
 	_map.designation = at
@@ -237,14 +334,20 @@ func _strike_action() -> void:
 	if _map.targeting and _selection.is_finite():
 		game.purchase_orbital(_selection)
 	elif not _map.targeting:
-		_map.targeting = true
-		_map.mouse_default_cursor_shape = Control.CURSOR_CROSS
+		_pick(0)
 	_refresh_support()
 
 func _cancel_targeting() -> void:
+	_pick_mode = -1
+	_map.mine_area = false
+	_map.designation_radius = 0.
+	_map.designation = game.orbital.point
+	_map.queue_redraw()
 	_map.targeting = false
 	_map.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	_selection = Vector2.INF
+	if visible and _map_page.visible:
+		_refresh_support()
 
 func _process(delta: float) -> void:
 	if not visible:
@@ -266,10 +369,16 @@ func _refresh() -> void:
 func refresh_map() -> void:
 	_map.contacts = game.command_lift.room.plotter.contacts
 	_contact_count.text = "Обнаружено целей · %d" % _map.contacts.size()
-	_map.designation = game.orbital.point if game.orbital.point.is_finite() else _selection
+	_map.designation = _selection if _map.targeting else game.orbital.point
 	_map.queue_redraw()
 
 func _refresh_support() -> void:
+	if _support_index == 1:
+		_refresh_defense()
+		return
+	if _support_index == 2 and game.recon != null:
+		game.recon.refresh_panel(_selection, _map.targeting)
+		return
 	var balance: AsterBalance = game.balance
 	var storm: bool = game.daylight.storm_active()
 	var pending: bool = game.orbital.point.is_finite()

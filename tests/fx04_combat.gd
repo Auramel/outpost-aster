@@ -88,14 +88,14 @@ func _run() -> void:
 		var tuning := player.weapons.tunings[id]
 		if id == Kind.RIFLE:
 			for i in 5:
-				tuning.apply_upgrade(Catalog.P.DAMAGE)
+				tuning.apply_upgrade(Catalog.P.PENETRATION)
 				tuning.apply_upgrade(Catalog.P.ACCURACY)
 		else:
 			player.weapons.issue(id)
 		for mode in 2:
 			if id == Kind.LMG and mode == 1:
 				for i in 5:
-					tuning.apply_upgrade(Catalog.P.RATE)
+					tuning.apply_upgrade(Catalog.P.RECOIL)
 			var aimed := mode == 1
 			game.daylight.storm_strength = .86 if id == Kind.LMG and aimed else 0.
 			game.daylight.set_clock(384. if aimed else 75., true)
@@ -149,7 +149,8 @@ func _run() -> void:
 	player.clear_aim()
 	for pulse: bool in [false, true]:
 		player.eye.rotation.x = -.23
-		player.weapons.quick_throw(pulse)
+		player.weapons.select_grenade()
+		player.weapons.throw_grenade()
 		var contacts := game.events.size()
 		var detonation := -1
 		for i in 90:
@@ -236,8 +237,7 @@ func _tick(aimed: bool) -> void:
 	game.step += 1
 	paths.update(var_to_bytes([game.step, player.tool, player.magazine, player.reserve, player._shot_timer, target.hp]))
 	for bullet in game.ballistics._rounds:
-		var speed := AsterBallistics.GAUSS_SPEED if bullet.gauss else AsterBallistics.RIFLE_SPEED
-		var end := bullet.position + bullet.direction * minf(bullet.remaining, DT * speed)
+		var end := bullet.point_at(minf(bullet.duration, bullet.flight_age + DT))
 		var hit := AsterBallistics.trace(game.get_world_3d(), bullet.position, end, Weapons.MASK, bullet.blast_radius <= 0.)
 		if not hit.is_empty() and bullet.blast_radius <= 0. and hit.has("organ"):
 			game.events.append([game.step, hit.position, hit.normal, hit.get("organ", -1), bullet.damage])

@@ -4,7 +4,18 @@ extends Node3D
 const RIFLE_SPEED := 145.0
 const TURRET_SPEED := 162.0
 const GAUSS_SPEED := 365.0
-# Four fully tuned AA mounts alone can have 384 rounds in flight.
+const DRAGONFLY_SPEED := 190.0
+const ARTILLERY_SPEED := 150.0
+const OPERATOR_SPEEDS := {
+	&"rifle": RIFLE_SPEED, &"sniper": GAUSS_SPEED, &"launcher": 100.0,
+	&"lmg": 158.0, &"shotgun": 115.0, &"hmg": 180.0,
+}
+const GRAVITY := 9.81
+# Bound chord error to 0.35 mm for bullets and 1.46 mm for rockets,
+# even if the caller advances several physics ticks at once.
+const MAX_STEP := 1.0 / 60.0
+enum Projectile { BULLET, SHELL, ROCKET }
+# Four fully tuned AA mounts can have about 330 rounds in flight.
 const MAX_ROUNDS := 640
 # Limit the draw batches independently of the rounds still resolving hits.
 const MAX_TRACERS := 256
@@ -27,6 +38,12 @@ const TRACER_COLORS := [Color("#ffe49b"), Color("#ff9250"), Color("#f8edbc"), Co
 class Round:
 	var position: Vector3
 	var direction: Vector3
+	var projectile := Projectile.BULLET
+	var speed: float
+	var launch: Vector3
+	var initial_velocity: Vector3
+	var duration: float
+	# Nominal metres left in the weapon's range budget. Rockets use duration.
 	var remaining: float
 	var damage: float
 	var penetration: float
@@ -50,9 +67,15 @@ class Round:
 	var operator_visible := false
 	var lip_delta := Vector3.ZERO
 
+	func point_at(time: float) -> Vector3:
+		var g := ROCKET_GRAVITY if projectile == Projectile.ROCKET else GRAVITY
+		var point := launch + initial_velocity * time
+		point.y -= 0.5 * g * time * time
+		return point
+
 	# The visible T-4 tube and the simulated launch point are deliberately distinct.
 	func flight_pose() -> Transform3D:
-		return Flight.pose(velocity != Vector3.ZERO, position, direction, traveled, marker_point, marker_axis)
+		return Flight.pose(projectile == Projectile.ROCKET, position, direction, traveled, marker_point, marker_axis)
 
 class Casing:
 	var position: Vector3
@@ -145,7 +168,6 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 		source: Node3D = null, eject_case := true, dragonfly := false, visual_origin := Vector3.INF,
 		case_axis := Vector3.ZERO, operator_id: StringName = &"") -> void:
 	var bullet := _new_round(origin, direction, distance, damage, heavy, blast_radius, penetration)
-	bullet.velocity = Vector3.ZERO
 	bullet.gauss = gauss
 	bullet.payload = payload
 	bullet.source = source
@@ -170,6 +192,20 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 		bullet.tapered = true
 		if visual_origin.is_finite():
 			bullet.muzzle_delta = visual_origin - origin
+	if operator_id in OPERATOR_SPEEDS:
+		bullet.speed = OPERATOR_SPEEDS[operator_id]
+	elif gauss:
+		bullet.speed = GAUSS_SPEED
+	elif bullet.dragonfly:
+		bullet.speed = DRAGONFLY_SPEED
+	elif heavy and blast_radius > 0.0:
+		bullet.speed = ARTILLERY_SPEED
+	else:
+		bullet.speed = TURRET_SPEED if heavy else RIFLE_SPEED
+	bullet.projectile = Projectile.SHELL if blast_radius > 0.0 else Projectile.BULLET
+	bullet.duration = distance / bullet.speed
+	bullet.velocity = bullet.direction * bullet.speed
+	bullet.initial_velocity = bullet.velocity
 	if eject_case and blast_radius <= 0.0 and not gauss:
 		var kind := CaseKind.LEGACY
 		if bullet.dragonfly:
@@ -180,6 +216,35 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 			kind = CaseKind.THRESHER
 		bullet.tapered = kind != CaseKind.LEGACY
 		_eject(port, ejection, heavy, kind, case_axis, operator_id)
+
+# Return a virtual aim point above the target. Each iteration solves both
+# the changing flight time and the target's displacement during that time.
+# Before a mount finishes turning, muzzle_z accounts for the barrel length.
+static func intercept(origin: Vector3, target: Vector3, velocity: Vector3, speed: float, muzzle_z := 0.0) -> Vector3:
+	var aim := target
+	for i in 4:
+		var time := maxf(0.0, origin.distance_to(aim) + muzzle_z) / speed
+		aim = target + velocity * time
+		aim.y += 0.5 * GRAVITY * time * time
+	return aim
+
+# The targeting pass is within 1 cm of the curve. Flight always sweeps at MAX_STEP.
+static func clear_path(world: World3D, query: PhysicsRayQueryParameters3D, origin: Vector3, aim: Vector3, speed: float) -> bool:
+	var time := origin.distance_to(aim) / speed
+	var segments := maxi(1, ceili(time / .09))
+	var fall := 0.5 * GRAVITY * time * time
+	var space := world.direct_space_state
+	var previous := origin
+	for i in segments:
+		var fraction := float(i + 1) / segments
+		var point := origin.lerp(aim, fraction)
+		point.y -= fall * fraction * fraction
+		query.from = previous
+		query.to = point
+		if not space.intersect_ray(query).is_empty():
+			return false
+		previous = point
+	return true
 
 static func rocket_duration(origin: Vector3, target: Vector3) -> float:
 	var distance := AsterArt.horizontal(target - origin).length()
@@ -193,7 +258,11 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float,
 		payload := Payload.STANDARD, source: Node3D = null, marker_point := Vector3.INF,
 		marker_axis := Vector3.ZERO) -> Vector3:
 	var velocity := rocket_velocity(origin, target)
-	var rocket := _new_round(origin, velocity, rocket_duration(origin, target), damage, true, radius, penetration)
+	var rocket := _new_round(origin, velocity, 0.0, damage, true, radius, penetration)
+	rocket.projectile = Projectile.ROCKET
+	rocket.duration = rocket_duration(origin, target)
+	rocket.initial_velocity = velocity
+	rocket.speed = velocity.length()
 	rocket.velocity = velocity
 	rocket.gauss = false
 	rocket.payload = payload
@@ -209,9 +278,8 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float,
 func rocket_impacts() -> PackedVector3Array:
 	var impacts := PackedVector3Array()
 	for bullet in _rounds:
-		if bullet.velocity != Vector3.ZERO:
-			var time := bullet.remaining
-			impacts.append(bullet.position + bullet.velocity * time - Vector3.UP * (0.5 * ROCKET_GRAVITY * time * time))
+		if bullet.projectile == Projectile.ROCKET:
+			impacts.append(bullet.point_at(bullet.duration))
 	return impacts
 
 func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: float, heavy: bool, blast_radius: float, penetration: float) -> Round:
@@ -223,6 +291,7 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 	else:
 		bullet = _free_rounds.pop_back()
 	bullet.position = origin
+	bullet.launch = origin
 	bullet.traveled = 0.0
 	bullet.fx03 = false
 	bullet.operator_id = &""
@@ -360,48 +429,61 @@ func tick(delta: float) -> void:
 	var world := get_world_3d()
 	for index in range(_rounds.size() - 1, -1, -1):
 		var bullet := _rounds[index]
-		var speed := GAUSS_SPEED if bullet.gauss else TURRET_SPEED if bullet.heavy else RIFLE_SPEED
-		var rocket := bullet.velocity != Vector3.ZERO
-		var step := minf(bullet.remaining, delta if rocket else speed * delta)
-		var endpoint := bullet.position + bullet.direction * step
-		if rocket:
-			endpoint = bullet.position + bullet.velocity * step - Vector3.UP * (0.5 * ROCKET_GRAVITY * step * step)
-			bullet.velocity.y -= ROCKET_GRAVITY * step
-			bullet.direction = bullet.velocity.normalized()
+		var rocket := bullet.projectile == Projectile.ROCKET
 		var mask := AsterArt.SOLID | AsterArt.ENEMY
 		if not bullet.heavy:
 			mask |= AsterArt.ACCESS
-		var hit := trace(world, bullet.position, endpoint, mask, not rocket and bullet.blast_radius <= 0.0)
+		var stop := minf(bullet.duration, bullet.flight_age + delta)
+		var step := stop - bullet.flight_age
+		var hit: Dictionary
+		# Evaluate from launch rather than accumulating integration error.
+		# Every chord is swept, including the last fraction of a tick.
+		while bullet.flight_age < stop:
+			var previous := bullet.flight_age
+			bullet.flight_age = minf(stop, previous + MAX_STEP)
+			var endpoint := bullet.point_at(bullet.flight_age)
+			hit = trace(world, bullet.position, endpoint, mask, bullet.projectile == Projectile.BULLET)
+			if not hit.is_empty():
+				var chord := bullet.position.distance_to(endpoint)
+				var traveled := bullet.position.distance_to(hit.position)
+				var fraction := clampf(traveled / maxf(chord, .000001), 0., 1.)
+				bullet.flight_age = lerpf(previous, bullet.flight_age, fraction)
+				bullet.traveled += traveled
+				bullet.position = hit.position
+				break
+			bullet.traveled += bullet.position.distance_to(endpoint)
+			bullet.position = endpoint
+		bullet.velocity = bullet.initial_velocity
+		bullet.velocity.y -= (ROCKET_GRAVITY if rocket else GRAVITY) * bullet.flight_age
+		bullet.direction = bullet.velocity.normalized()
+		if not rocket:
+			bullet.remaining = (bullet.duration - bullet.flight_age) * bullet.speed
 		if not hit.is_empty():
 			if bullet.blast_radius > 0.0:
 				_detonate(bullet, hit.position, hit.normal, rocket)
 			else:
 				var collider: CollisionObject3D = hit.collider
 				var bug := collider as AsterBug if collider is AsterBug else AsterArt.hit_target(collider) as AsterBug
+				var source := bullet.source if is_instance_valid(bullet.source) else null
 				var glanced := false
 				if bug != null and bug.hp > 0.0:
-					glanced = bug.damage(bullet.damage, hit.position, hit.normal, bullet.penetration, int(hit.get("organ", -1)), false, bullet.source, hit.get("surface"))
+					glanced = bug.damage(bullet.damage, hit.position, hit.normal, bullet.penetration, int(hit.get("organ", -1)), false, source, hit.get("surface"))
 					if not bullet.heavy and _game.player.alive:
 						_game.player.hit_flash = 0.16
 						_game.player.hit_armored = glanced
 				elif bug == null:
 					_game.projectile_impact(hit.position, hit.normal)
 				if bullet.payload != Payload.STANDARD:
-					_game.special_round_impact(bullet.payload, hit.position, hit.normal, bullet.damage, bullet.penetration, bug, glanced, bullet.source)
+					_game.special_round_impact(bullet.payload, hit.position, hit.normal, bullet.damage, bullet.penetration, bug, glanced, source)
 			_free_rounds.append(bullet)
 			_rounds.remove_at(index)
-		else:
-			bullet.traveled += bullet.position.distance_to(endpoint)
-			bullet.position = endpoint
-			bullet.remaining -= step
-			if bullet.remaining <= 0.0:
-				if bullet.blast_radius > 0.0:
-					_detonate(bullet, endpoint, -bullet.direction, rocket)
-				_free_rounds.append(bullet)
-				_rounds.remove_at(index)
-			elif rocket:
-				bullet.flight_age += step
-				_game.effects.rocket_trail(bullet, step)
+		elif bullet.flight_age >= bullet.duration:
+			if bullet.blast_radius > 0.0:
+				_detonate(bullet, bullet.position, -bullet.direction, rocket)
+			_free_rounds.append(bullet)
+			_rounds.remove_at(index)
+		elif rocket:
+			_game.effects.rocket_trail(bullet, step)
 
 	_case_time += delta
 	for index in range(_cases.size() - 1, -1, -1):
@@ -529,7 +611,7 @@ func _draw_rounds(eye: Vector3) -> void:
 		var basis: Basis
 		var tip := bullet.position
 		if bullet.fx03:
-			var rocket := bullet.velocity != Vector3.ZERO
+			var rocket := bullet.projectile == Projectile.ROCKET
 			var special := bullet.payload == (Payload.CLUSTER if rocket else Payload.HIGH_EXPLOSIVE)
 			var shot := bullet.flight_pose()
 			if _flight.push(rocket, special, shot, bullet.traveled, bullet.flight_age, color,
@@ -559,7 +641,7 @@ func _draw_rounds(eye: Vector3) -> void:
 				gauss += 1
 			continue
 		var size := Vector3(4.2, 4.2, 2.5) if bullet.blast_radius > 0.0 else Vector3.ONE if bullet.heavy else Vector3(0.70, 0.70, 0.78)
-		if bullet.velocity != Vector3.ZERO:
+		if bullet.projectile == Projectile.ROCKET:
 			size = Vector3(2.9, 2.9, 1.6)
 		elif bullet.operator_id == &"launcher":
 			size = Vector3(2.1, 2.1, 2.5)

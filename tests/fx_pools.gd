@@ -55,15 +55,13 @@ func _run() -> void:
 	_check_heavy_slots(fx, tip, axis)
 	_check_operator_slots(fx, player, tip, axis)
 	await _check_cover(fx, tip, axis)
-	for rank in 6:
-		if rank > 0:
-			player.rifle_tuning.apply_upgrade(AsterRifleTuning.Path.DAMAGE)
-		player._carbine.update_heat(1.0, true)
-		for skin in player._carbine._skins:
-			_check(skin.piece.visible == skin.piece.get_parent_node_3d().visible
-				and skin.piece.layers == AsterModels.VIEWMODEL_LAYER, "heat follows rank %d" % rank)
-	_check(player._carbine.muzzle_offset.position.z < -.029 and player._gun_flash.position == player.MUZZLE,
-		"R5 muzzle extension")
+	_check(not player.rifle_tuning.apply_upgrade(AsterRifleTuning.Path.DAMAGE), "no damage upgrade")
+	player._carbine.update_heat(1.0, true)
+	var barrel_skin := player._carbine._skins[0]
+	_check(player._carbine._skins.size() == 1 and barrel_skin.piece.visible
+		and barrel_skin.piece.layers == AsterModels.VIEWMODEL_LAYER, "factory barrel heat")
+	_check(absf(player._carbine.muzzle_offset.position.z) < .001 and player._gun_flash.position == player.MUZZLE,
+		"fixed muzzle")
 	for i in 34:
 		player._shot_timer = 0.0
 		player.fire_rifle()
@@ -176,6 +174,7 @@ func _check_heavy_slots(fx: AsterEffects, tip: Vector3, axis: Vector3) -> void:
 	_check(randi() == expected, "one T-4 roll even when hidden, none for T-5")
 	var bullet := AsterBallistics.Round.new()
 	bullet.fx03 = true
+	bullet.projectile = AsterBallistics.Projectile.ROCKET
 	bullet.position = tip
 	bullet.velocity = axis * 50.0
 	bullet.direction = axis

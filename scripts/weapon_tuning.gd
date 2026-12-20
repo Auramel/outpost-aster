@@ -22,27 +22,35 @@ const RELOAD := [0., 2.15, 3.2, 3.5, 1.95]
 const SPREAD := [Vector2.ZERO, Vector2(.022, .0007), Vector2(.009, .002), Vector2(.018, .006), Vector2(.084, .054)]
 const KICK := [1., 1.85, 1.55, .91, 1.45]
 const PITCH := [1., .66, .52, .87, .71]
+# Fixed combat stats are excluded from the equipment grid. Rates are the
+# arithmetic midpoints of the former stock and fully upgraded rates.
+const DAMAGE := {
+	Kind.SNIPER: 115., Kind.LAUNCHER: 135., Kind.LMG: 19., Kind.SHOTGUN: 16.,
+}
+const RATE := {Kind.SNIPER: 1.425, Kind.LAUNCHER: 1.275, Kind.LMG: 18., Kind.SHOTGUN: 2.1}
+# Hand grenades use the midpoint of each former stock-to-maximum interval.
+const FIXED_STATS := {
+	Kind.KNIFE: {P.DAMAGE: 72., P.RATE: 2., P.PENETRATION: 8., P.RANGE: 2.15},
+	Kind.FRAG: {P.DAMAGE: 165., P.PENETRATION: 10., RADIUS: 6.75},
+	Kind.PULSE: {P.DAMAGE: 145., P.PENETRATION: 72.5, RADIUS: 5.},
+}
 # Pairs hold the base value and the gain at maximum rank.
 const STATS := {
 	Kind.SNIPER: {
-		P.DAMAGE: Vector2(115, 100), P.PENETRATION: Vector2(48, 40), P.RANGE: Vector2(185, 115),
-		P.RATE: Vector2(1.05, .75), P.MAGAZINE: Vector2(6, 6), P.RESERVE: Vector2(36, 36),
+		P.PENETRATION: Vector2(48, 40), P.RANGE: Vector2(185, 115),
+		P.MAGAZINE: Vector2(6, 6), P.RESERVE: Vector2(36, 36),
 		P.ACCURACY: Vector2(0, .7), P.RECOIL: Vector2(0, .65)},
 	Kind.LAUNCHER: {
-		P.DAMAGE: Vector2(135, 125), RADIUS: Vector2(4, 2.5), P.PENETRATION: Vector2(15, 24),
-		P.RANGE: Vector2(95, 55), P.RATE: Vector2(.95, .65), P.RESERVE: Vector2(8, 12)},
+		RADIUS: Vector2(4, 2.5), P.PENETRATION: Vector2(15, 24),
+		P.RANGE: Vector2(95, 55), P.RESERVE: Vector2(8, 12)},
 	Kind.LMG: {
-		P.RATE: Vector2(14, 8), P.DAMAGE: Vector2(19, 17), P.MAGAZINE: Vector2(100, 100),
+		P.MAGAZINE: Vector2(100, 100),
 		P.RESERVE: Vector2(300, 400), P.ACCURACY: Vector2(0, .68), P.RECOIL: Vector2(0, .7),
 		P.PENETRATION: Vector2(6, 7), P.RANGE: Vector2(105, 65)},
 	Kind.SHOTGUN: {
-		P.DAMAGE: Vector2(16, 14), P.RATE: Vector2(1.5, 1.2), P.ACCURACY: Vector2(0, .46),
+		P.ACCURACY: Vector2(0, .46),
 		P.PENETRATION: Vector2(4, 6), P.MAGAZINE: Vector2(8, 8), P.RESERVE: Vector2(48, 48),
 		P.RANGE: Vector2(32, 24), P.RECOIL: Vector2(0, .65)},
-	Kind.KNIFE: {
-		P.DAMAGE: Vector2(72, 0), P.PENETRATION: Vector2(8, 0), P.RATE: Vector2(2, 0), P.RANGE: Vector2(2.15, 0)},
-	Kind.FRAG: {P.DAMAGE: Vector2(115, 100), RADIUS: Vector2(5.5, 2.5), P.PENETRATION: Vector2(5, 10)},
-	Kind.PULSE: {P.PENETRATION: Vector2(50, 45), P.DAMAGE: Vector2(95, 100), RADIUS: Vector2(4, 2)},
 }
 const TUBES := 4
 
@@ -57,9 +65,15 @@ static func caliber(weapon: int) -> int:
 	return AsterSupply.Ammo.RIFLE + weapon
 
 func level_cap(path: int) -> int:
-	return MAX_LEVEL if kind != Kind.KNIFE and STATS[kind].has(path) else 0
+	return MAX_LEVEL if STATS.has(kind) and STATS[kind].has(path) else 0
 
 func stat(path: int, preview_level := -1) -> float:
+	if FIXED_STATS.has(kind):
+		return FIXED_STATS[kind].get(path, 0.)
+	if path == P.DAMAGE:
+		return DAMAGE[kind]
+	if path == P.RATE:
+		return RATE.get(kind, 0.)
 	if path == P.MAGAZINE and kind == Kind.LAUNCHER:
 		return TUBES
 	var values: Vector2 = STATS[kind].get(path, Vector2.ZERO)

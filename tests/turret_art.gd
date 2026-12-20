@@ -80,8 +80,8 @@ func _exercise(kind: int) -> void:
 	_check(mount != null, "T-%d is mounted in the outpost" % (kind + 1))
 	if mount == null:
 		return
-	var expected := [14.0, 83.0, 7.0, 67.0, 440.0]
-	_check(is_equal_approx(mount.tuning.damage(), expected[kind]), "T-%d starts with its fixed shot damage" % (kind + 1))
+	var expected := [14.0, 83.0, 7.0 / 1.5, 67.0, 440.0]
+	_check(is_equal_approx(mount.tuning.damage(), expected[kind]), "T-%d starts with its base shot damage" % (kind + 1))
 	_check(mount.find_child("up_damage_*", true, false) == null and mount.find_child("Damage*Recoil", true, false) == null,
 		"T-%d has no damage rank meshes" % (kind + 1))
 	_check_fortress_finish(mount, kind)
@@ -376,7 +376,7 @@ func _exercise_stinger(mount: AsterTurret) -> void:
 	_check_stinger_motion(mount)
 	await _capture(mount, Type.STINGER, "max")
 	_check(mount.tuning.payload() == AsterTurretTuning.Payload.PIERCING, "Stinger still uses AP ammunition at full tuning")
-	_check(is_equal_approx(tuning.damage(), 83.0), "Stinger upgrades preserve fixed shot damage")
+	_check(is_equal_approx(tuning.damage(), 103.0), "Stinger piercing branch raises shot damage")
 	mount.destroy()
 	_check(mount._wreck.is_visible_in_tree() and not mount._head.is_visible_in_tree()
 		and not mount._base_model.is_visible_in_tree(), "the Stinger wreck replaces the moving assembly and base")
@@ -521,7 +521,7 @@ func _exercise_dragonfly(mount: AsterTurret) -> void:
 	_dragonfly_upgrade_to(tuning, pieces, ranks, full)
 	_check_dragonfly_motion(mount)
 	await _capture(mount, Type.DRAGONFLY, "max")
-	_check(is_equal_approx(tuning.damage(), 7.0), "Dragonfly upgrades preserve fixed shot damage")
+	_check(is_equal_approx(tuning.damage(), 7.0 / 1.5), "Dragonfly upgrades preserve fixed shot damage")
 	await _check_dragonfly_fire(mount)
 	var upgraded := _geometry(mount)
 	mount.destroy()
@@ -674,7 +674,7 @@ func _check_dragonfly_fire(mount: AsterTurret) -> void:
 			and -flash.global_basis.z.normalized().dot(bullet.direction) > .9999, "Dragonfly selects one jet for shot %d" % shots)
 		var colors: PackedColorArray = flash.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 		valid_payload = (valid_payload and bullet.source == mount and bullet.payload == AsterTurretTuning.Payload.FRAGMENTATION
-			and is_equal_approx(bullet.damage, 7.0) and not colors.is_empty()
+			and is_equal_approx(bullet.damage, 7.0 / 1.5) and not colors.is_empty()
 			and colors[0].to_html(false) == AsterTurretTuning.PAYLOAD_COLORS[bullet.payload].to_html(false))
 		shots = mount.shots_fired
 		if shots == 12:

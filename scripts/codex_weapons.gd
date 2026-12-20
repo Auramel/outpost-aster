@@ -6,17 +6,17 @@ const Path = AsterRifleTuning.Path
 const Repair = AsterRepairTuning.Path
 
 const TACTICS := {
-	Kind.RIFLE: "Бейте короткими очередями по крыльям и суставам. Раскалённый срез виден после длинной очереди. Темп огня сохраняется.",
+	Kind.RIFLE: "Бейте короткими очередями по крыльям и суставам. Раскалённый срез виден после длинной очереди. На дистанции берите выше цели.",
 	Kind.SNIPER: "Холодную вспышку видно при стрельбе от бедра. Через оптику удобно целиться в открытые органы и крылья.",
-	Kind.LAUNCHER: "Стреляйте с плеча в центр группы. По нагретым срезам видно, какие трубы недавно стреляли. При перезарядке меняется вся кассета.",
-	Kind.LMG: "Перекройте огнём узкий проход. Ствол раскаляется в длинной очереди. Следите за остатком в коробе и перезаряжайтесь между волнами.",
+	Kind.LAUNCHER: "Учитывайте снижение гранаты на дальних выстрелах. По нагретым срезам видно, какие трубы недавно стреляли. При перезарядке меняется вся кассета.",
+	Kind.LMG: "Сошки убирают отдачу. Разброс и снижение пуль сохраняются. Ствол раскаляется в длинной очереди. Следите за остатком в коробе и перезаряжайтесь между волнами.",
 	Kind.SHOTGUN: "Сблизьтесь с целью, чтобы в неё попало больше дробин. У каждой свой след. Гильза вылетает при движении цевья.",
 	Kind.KNIFE: "Режьте с размаха или колите остриём. На броне искры ярче. После удара отступайте из зоны атаки.",
-	Kind.FRAG: "Бросайте в группу у ворот. Осколки расходятся веером тёплых искр. Быстрый бросок расходует сначала F-3, затем P-8.",
+	Kind.FRAG: "Бросайте в группу у ворот. Осколки расходятся веером тёплых искр. Повторное нажатие клавиши гранат меняет тип.",
 	Kind.PULSE: "Бросайте P-8 ближе к бронированной цели. Радиус меньше, чем у F-3. Зона поражения шире голубого кольца.",
 }
 const FIELDS := [
-	["Темп, выстр./с", 1.0], ["Урон, ед.", 1.0], ["Снижение разброса, %", 100.0],
+	[], [], ["Снижение разброса, %", 100.0],
 	["Снижение отдачи, %", 100.0], ["Бронепробитие, ед.", 1.0], ["Магазин, шт.", 1.0],
 	["Резерв, шт.", 1.0], ["Дальность, м", 1.0], ["Радиус взрыва, м", 1.0],
 ]
@@ -27,15 +27,9 @@ static func entries(balance: AsterBalance, game: Node) -> Array:
 		var key: StringName = Weapon.IDS[kind]
 		var tuning: AsterTuning = game.player.weapons.tunings[kind] if game else make_tuning(key, balance)
 		var fields := FIELDS.slice(0, tuning.path_count())
-		if kind == Kind.SHOTGUN:
-			fields[Path.DAMAGE] = ["Урон дробины, ед.", 1.0]
-		elif kind == Kind.KNIFE:
-			fields[Path.RATE] = ["Темп, ударов/с", 1.0]
-		elif tuning.path_count() > Weapon.RADIUS and tuning.level_cap(Weapon.RADIUS) > 0:
-			fields[Path.DAMAGE] = ["Урон в центре, ед.", 1.0]
 		result.append({
 			"key": key, "kind": kind, "title": Weapon.NAMES[kind], "role": Weapon.TITLES[kind],
-			"summary": TACTICS[kind], "tuning": tuning, "fields": fields, "tab": -1 if kind == Kind.KNIFE else 5,
+			"summary": TACTICS[kind], "tuning": tuning, "fields": fields, "tab": -1 if Weapon.FIXED_STATS.has(kind) else 5,
 			"details": _details(kind, balance),
 		})
 	result.append({
@@ -103,7 +97,7 @@ static func stats(entry: Dictionary, tuning: AsterTuning, balance: AsterBalance)
 	rows.append(["Урон/с до брони", "%s ед." % AsterUI.amount(rate * shot_damage)])
 	if kind == Kind.KNIFE:
 		return rows
-	var speed := AsterBallistics.GAUSS_SPEED if kind == Kind.SNIPER else AsterBallistics.RIFLE_SPEED
+	var speed: float = AsterBallistics.OPERATOR_SPEEDS[Weapon.IDS[kind]]
 	rows.append(["Скорость снаряда", "%s м/с" % AsterUI.amount(speed)])
 	rows.append(["Магазин / резерв", "%s / %s" % [AsterUI.amount(tuning.stat(Path.MAGAZINE)), AsterUI.amount(tuning.stat(Path.RESERVE))]])
 	rows.append(["Перезарядка", "%s с" % AsterUI.amount(balance.rifle_reload if kind == Kind.RIFLE else Weapon.RELOAD[kind])])
@@ -126,7 +120,8 @@ static func _details(kind: int, balance: AsterBalance) -> Array:
 	if kind in [Kind.FRAG, Kind.PULSE]:
 		rows[0][0] = "Докупка на складе"
 		rows.append(["Со старта", "%d шт." % Weapon.STARTING_GRENADES])
-		rows.append(["Бросок", AsterSettings.binding_name(&"frag" if kind == Kind.FRAG else &"pulse")])
+		rows.append(["Достать или сменить тип", AsterSettings.binding_name(&"grenade")])
+		rows.append(["Бросок", AsterSettings.binding_name(&"fire")])
 		rows.append(["Подрыв", "При ударе или через %s с" % AsterUI.amount(Weapon.GRENADE_LIFE)])
 	if kind == Kind.SNIPER:
 		rows.append(["Поле зрения в оптике", "%s°" % AsterUI.amount(Weapon.SCOPE_FOV)])

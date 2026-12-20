@@ -5,7 +5,8 @@ signal destroyed(drone: AsterAmmoDrone)
 
 enum Flight { PARKED, OUTBOUND, LOADING, INBOUND, RETURNING }
 
-const CRATE_SCALE := Vector3(0.60, 0.64, 0.68)
+const Config := preload("res://scripts/fleet_config.gd")
+const Models := preload("res://scripts/fleet_models.gd")
 
 var flight := Flight.PARKED
 var payload := 0
@@ -16,8 +17,6 @@ var title: String
 var hp: float
 var max_hp: float
 var _game: Node
-var _armor_panels: Node3D
-var _status_light: MeshInstance3D
 var _supply: Node3D
 var upgrades: AsterDroneTuning
 var _warehouse: AsterSupply
@@ -28,8 +27,9 @@ var _route := PackedVector3Array()
 var _waypoint := 0
 var _side_approach := Vector3.INF
 var _loading := 0.0
-var _rotors: Array[Node3D] = []
 var _crate: MeshInstance3D
+var _kind := 0
+var _handoff := 0.0
 
 func setup(game: Node, index: int, number: int) -> void:
 	_game = game
@@ -37,40 +37,32 @@ func setup(game: Node, index: int, number: int) -> void:
 	upgrades = game.drone_tuning
 	_warehouse = game.warehouse
 	parking_slot = index
-	title = "ЗД-%02d" % number
+	title = "Курьер-%02d" % number
 	max_hp = upgrades.stat(AsterDroneTuning.Path.HP)
 	hp = max_hp
-	AsterArt.collider(self, Vector3(.94, .48, .83), Vector3.ZERO, AsterArt.TARGET, self, true)
-	_altitude = 25.8 + float(index % 8) * 0.31
-	var column := float(index % 4) - 1.5
-	var row := 0.5 - floorf(index / 4.0)
-	_home = AsterTerrain.DRONE_STRIP + Vector3(column * .90, .20, row * .91) * AsterTerrain.AMMO_PAD_SCALE
-	_pickup_offset = Vector3(column * .95, 1.92, 1.74 + row * .75)
-	AsterModels.attach(self, &"drone", Vector3.ZERO, Vector3.ONE, false)
-	for x: float in [-1, 1]:
-		for z: float in [-1, 1]:
-			var wing := Vector3(0.30 * x, 0.025, 0.27 * z)
-			var rotor := Node3D.new()
-			rotor.position = wing + Vector3.UP * 0.085
-			add_child(rotor)
-			_rotors.append(rotor)
-			AsterArt.primitive(rotor, "cylinder", Vector3(0.14, 0.062, 0.14), Vector3.ZERO, AsterArt.METAL)
-			AsterArt.box(rotor, Vector3(0.32, 0.023, 0.055), Vector3.UP * 0.034, AsterArt.PALE, true)
-	_crate = AsterModels.attach(self, &"turret_cartridge", Vector3.DOWN * 0.16, CRATE_SCALE, false)
+	AsterArt.collider(self, Vector3(1.15, .66, .64), Vector3.ZERO, AsterArt.TARGET, self, true)
+	_altitude = 25.8 + float(index) * .31
+	_home = parking(index)
+	_pickup_offset = AsterOutpost.WAREHOUSE_LANDING + port(index)
+	var rig := Models.build(self, Models.Kind.LOADER)
+	AsterOperatorSurface.charger(self)
+	_crate = rig.get_node("Parcel")
 	_crate.hide()
 	global_position = _dock()
 	rotation.y = PI
-	AsterOperatorSurface.charger(self)
-	AsterOperatorSurface.equipment(_crate, true)
-	_armor_panels = Node3D.new()
-	add_child(_armor_panels)
-	for side in [-1.0, 1.0]:
-		AsterArt.box(_armor_panels, Vector3(.13, .19, .51), Vector3(side * .24, .01, .01), AsterArt.METAL)
-	_status_light = AsterArt.box(self, Vector3(.22, .029, .058), Vector3(0, .085, -.15), AsterArt.CYAN, true)
+	Models.bind(rig, Models.Kind.LOADER, upgrades)
 	upgrades.upgraded.connect(_upgrade)
-	upgrades.visual_rank_changed.connect(_show_upgrade)
-	for path in range(upgrades.path_count()):
-		_show_upgrade(path, upgrades.visual_rank(path))
+
+static func _grid(index: int, spacing: Vector3) -> Vector3:
+	var column := float(index % Config.LOADER_COLUMNS) - float(Config.LOADER_COLUMNS - 1) * .5
+	var row := .5 - floorf(float(index) / Config.LOADER_COLUMNS)
+	return Vector3(column, 1, row) * spacing
+
+static func parking(index: int) -> Vector3:
+	return AsterTerrain.DRONE_STRIP + _grid(index, Config.LOADER_PITCH)
+
+static func port(index: int) -> Vector3:
+	return Config.LOADER_PORT + _grid(index, Config.LOADER_BERTH)
 
 func _upgrade(path: int, _level: int) -> void:
 	if path == AsterDroneTuning.Path.HP and hp > 0.0:
@@ -78,26 +70,11 @@ func _upgrade(path: int, _level: int) -> void:
 		max_hp = upgrades.stat(path)
 		hp += max_hp - previous
 
-func _show_upgrade(path: int, rank: float) -> void:
-	var ratio := rank / AsterTuning.MAX_LEVEL
-	match path:
-		AsterDroneTuning.Path.PAYLOAD:
-			_crate.scale = CRATE_SCALE * lerpf(1.0, 1.58, ratio)
-		AsterDroneTuning.Path.SPEED:
-			for rotor in _rotors:
-				rotor.scale.x = lerpf(1.0, 1.23, ratio)
-				rotor.scale.z = rotor.scale.x
-		AsterDroneTuning.Path.ARMOR:
-			_armor_panels.visible = rank > 0.0
-			_armor_panels.scale.y = lerpf(.46, 1.0, ratio)
-		AsterDroneTuning.Path.HP:
-			_status_light.scale.x = lerpf(.45, 1.0, ratio)
-
 func _dock() -> Vector3:
 	return _home
 
 func _turret_dock() -> Vector3:
-	if turret is AsterDreadnought:
+	if turret.has_method(&"ammo_point"):
 		return turret.ammo_point()
 	var pad := AsterTurretKit.DRONE_PAD if turret.tuning.type == AsterTurretTuning.Type.THRESHER else Vector3(1.33, 0.15, -0.96)
 	# Keep the suspended crate clear of the observation cabin's raised rim.
@@ -159,8 +136,8 @@ func _release_target() -> void:
 	turret = null
 
 func cancel_delivery() -> void:
-	if is_instance_valid(turret) and payload > 0:
-		_warehouse.return_rounds(turret.tuning.type, payload)
+	if payload > 0:
+		_warehouse.return_rounds(_kind, payload)
 	payload = 0
 	_crate.hide()
 	_release_target()
@@ -201,8 +178,6 @@ func tick(delta: float) -> void:
 			var rate: float = _game.ammo_fleet.station_tuning.stat(AsterEngineeringTuning.Station.HEAL)
 			repair(rate * delta)
 		return
-	for index in range(_rotors.size()):
-		_rotors[index].rotate_y(delta * (17.0 if index % 2 == 0 else -17.0))
 	if flight != Flight.RETURNING and (not is_instance_valid(turret) or (turret is AsterTurret and turret.rebuilding)):
 		cancel_delivery()
 		return
@@ -220,12 +195,22 @@ func tick(delta: float) -> void:
 				if payload == 0:
 					cancel_delivery()
 					return
+				_kind = kind
+				_handoff = Config.HANDOFF_TIME
+				_crate.position.y = -.1086
 				_crate.show()
 				_game.machine_audio.play_event(self, AsterAudio03Bank.DRONE, &"pickup")
 				_depart(_turret_dock(), Flight.INBOUND)
 		Flight.INBOUND:
-			if _advance(delta):
-				if turret.start_drone_reload(payload) > 0:
+			if _waypoint >= _route.size() or _advance(delta):
+				_handoff = maxf(0.0, _handoff - delta)
+				_crate.position.y = -.1086 - .34 * (1.0 - _handoff / Config.HANDOFF_TIME)
+				if _handoff > 0.0:
+					return
+				var received: int = turret.start_drone_reload(payload)
+				if received < payload:
+					_warehouse.return_rounds(_kind, payload - received)
+				if received > 0:
 					flights_completed += 1
 					_game.machine_audio.play_event(self, AsterAudio03Bank.DRONE, &"handoff")
 				payload = 0

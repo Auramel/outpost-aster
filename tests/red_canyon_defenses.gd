@@ -98,16 +98,16 @@ func _build_all() -> void:
 				and points - game.command_points == game.balance.construction_prices[site.type], site.name + " paid once")
 	game.set_tuning(false)
 	_check(game.active_sites.size() == 17, "17 simultaneous orders including the two T-5 positions")
-	for index in range(4):
+	for index in range(5):
 		_check(game.engineering.enqueue(game.command_points), "engineer order")
-	for index in range(6):
+	for index in range(8):
 		_check(game.ammo_fleet.enqueue(game.command_points), "loader order")
 	_check(not game.engineering.enqueue(game.command_points) and not game.ammo_fleet.enqueue(game.command_points), "fleet limits")
 	for frame in range(360 * 60):
 		if game.active_sites.is_empty():
 			break
 		await physics_frame
-	_check(game.engineering.robots.size() == 5 and game.ammo_fleet.drones.size() == 8, "fleet capacity")
+	_check(game.engineering.robots.size() == 6 and game.ammo_fleet.drones.size() == 10, "fleet capacity")
 	for site: AsterTurretSite in game.turret_sites:
 		var mount: Node3D = site.dreadnought if site.type == AsterTurretTuning.Type.DREADNOUGHT else site.turret
 		_check(is_instance_valid(mount) and mount.tuning.type == site.type

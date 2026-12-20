@@ -1,6 +1,11 @@
 class_name AsterCargoDrops
 extends Node3D
 
+const Models := preload("res://scripts/fleet_models.gd")
+const Config := preload("res://scripts/fleet_config.gd")
+const Deck := preload("res://scripts/freight_deck.gd")
+var _deck := Deck.new()
+var _rig: Node3D
 var _game: Node
 var _warehouse: AsterSupply
 var _display: Label3D
@@ -28,21 +33,26 @@ func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 	_build_fleet(station.global_position + Vector3(66, 390, 253))
 	_release = _cruiser.to_global(Vector3(0, -3.05, 5.2))
 	_landing = station.to_global(AsterOutpost.WAREHOUSE_LANDING)
-	_unload_at = station.to_global(Vector3(0.0, 0.377, 0.54))
+	add_child(_deck)
+	_deck.global_position = _landing
+	_deck.setup(game.balance.drone_limit)
 	_courier.name = "OrbitalCargoDrone"
 	add_child(_courier)
-	AsterModels.attach(_courier, &"cargo_drone", Vector3.ZERO, Vector3.ONE, false)
+	AsterOperatorSurface.courier(_courier)
+	game.daylight.add_fixtures(_deck)
+	_rig = Models.build(_courier, Models.Kind.ORBITAL)
+	_rig.position.y = .833 * Config.HULL_SCALE[Models.Kind.ORBITAL]
+	Models.bind(_rig, Models.Kind.ORBITAL, warehouse.transport)
 	for x: float in [-0.98, 0.98]:
 		for z: float in [-0.62, 0.62]:
-			var jet := AsterEffects.muzzle_sprite(_courier, Vector3(x, 0.18, z))
+			var jet := AsterEffects.muzzle_sprite(_courier, Vector3(x, .774, z))
 			jet.modulate = Color("#a7dcff")
 			jet.scale = Vector3.ONE * 0.32
 			_jets.append(jet)
-	_crate = AsterModels.attach(self, &"turret_cartridge", Vector3.ZERO, Vector3(1.75, 1.42, 1.45), false)
-	_cargo_offset = Vector3.UP * (0.035 - _crate.get_aabb().position.y * _crate.scale.y)
+	_crate = Deck.container(self, Vector3(.355, .171, .942), Vector3.ZERO)
+	_unload_at = _landing + Deck.TRAY + _crate.position
+	_cargo_offset = Vector3.UP * .157 + _crate.position
 	_park_on_ship()
-	AsterOperatorSurface.courier(_courier)
-	AsterOperatorSurface.equipment(_crate, true)
 	# Inset display on the R5 counter, above the price-status modules.
 	_display = AsterArt.lettering(station, "", Vector3(0, 1.69, -5.502), 20, AsterUI.INK)
 	_display.pixel_size = 0.004
@@ -95,6 +105,13 @@ func _update_display(path: int, _level: int) -> void:
 	_display.visible = _warehouse.upgrade_level(AsterSupply.Path.PRICE) > 0
 	_display.text = "СКИДКА %d%%" % roundi(_warehouse.stat(AsterSupply.Path.PRICE) * 100.0)
 
+func fill_for_test() -> void:
+	_warehouse.fill_for_test()
+	_shipment = null
+	_returning = false
+	_touchdown = false
+	_park_on_ship()
+
 func _park_on_ship() -> void:
 	audio_in_flight = false
 	_departure_audio_pending = false
@@ -107,6 +124,7 @@ func _arrive() -> void:
 		return
 	_touchdown = true
 	audio_in_flight = false
+	_rig.get_node("Skids").scale.y = 1.0
 	_courier.global_position = _landing
 	_courier.rotation = Vector3(0, PI, 0)
 	for jet in _jets:
@@ -124,6 +142,7 @@ func _depart(_kind: int, quantity: int) -> void:
 	_returning = true
 
 func tick(delta: float) -> void:
+	_deck.tick(delta, _warehouse)
 	_fleet.visible = _game.daylight.storm_strength < .71
 	if _night != _game.daylight.dark:
 		_night = _game.daylight.dark
@@ -159,14 +178,20 @@ func tick(delta: float) -> void:
 	if remaining > unload_time:
 		var progress := 1.0 - (remaining - unload_time) / (duration - unload_time)
 		_fly(progress, true, delta)
-		_crate.global_position = _courier.global_position + _cargo_offset
+		_crate.global_position = _courier.to_global(_cargo_offset)
 		_crate.rotation = _courier.rotation
 	else:
 		_arrive()
 		var progress := 1.0 - remaining / unload_time
 		var carried := _landing + _cargo_offset
-		var slide := smoothstep(0.15, 1.0, progress)
-		_crate.global_position = carried.lerp(_unload_at, slide) + Vector3.UP * sin(slide * PI) * 0.09
+		var slide := smoothstep(.24, .96, progress)
+		_open_clamps(smoothstep(0, .23, progress))
+		_crate.global_position = carried.lerp(_unload_at, slide)
+		_crate.rotation = Vector3(0, PI, 0)
+
+func _open_clamps(amount: float) -> void:
+	_rig.get_node("PortLock").position.x = -.105 * amount
+	_rig.get_node("StarboardLock").position.x = .105 * amount
 
 func _fly(progress: float, inbound: bool, delta: float) -> void:
 	audio_in_flight = is_instance_valid(_courier) and _courier.visible
@@ -174,7 +199,9 @@ func _fly(progress: float, inbound: bool, delta: float) -> void:
 		_departure_audio_pending = false
 		_game.machine_audio.play_event(_courier, AsterAudio03Bank.CARGO, &"depart")
 	var approach := progress if inbound else 1.0 - progress
-	var overhead := _landing + Vector3.UP * 9.8
+	_open_clamps(0.0 if inbound else smoothstep(.76, 1.0, approach))
+	_rig.get_node("Skids").scale.y = lerpf(.76, 1.0, smoothstep(.57, .905, approach))
+	var overhead := _landing + Vector3.UP * 14.0
 	var next: Vector3
 	if approach < 0.64:
 		var glide := smoothstep(0.0, 1.0, approach / 0.64)

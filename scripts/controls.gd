@@ -5,12 +5,13 @@ extends RefCounted
 const DEFAULTS := {
 	&"forward": KEY_W, &"back": KEY_S, &"left": KEY_A, &"right": KEY_D,
 	&"jump": KEY_SPACE, &"sprint": KEY_SHIFT, &"crouch": KEY_CTRL,
-	&"interact": KEY_E, &"flashlight": KEY_L, &"thermal": KEY_N,
+	&"interact": KEY_E, &"flashlight": KEY_L, &"thermal": KEY_N, &"view": KEY_V,
+	&"view_first": KEY_F1, &"view_follow": KEY_F2, &"view_free": KEY_F3,
 	&"fire": -MOUSE_BUTTON_LEFT, &"aim": -MOUSE_BUTTON_RIGHT, &"reload": KEY_R,
 	&"knife": KEY_1, &"repair": KEY_2, &"rifle": KEY_3,
-	&"frag": KEY_G, &"pulse": KEY_4, &"binoculars": KEY_5,
+	&"grenade": KEY_4, &"binoculars": KEY_5,
 }
-const RESERVED := [KEY_ESCAPE, KEY_F3, KEY_F5, KEY_F11]
+const RESERVED := [KEY_ESCAPE, KEY_F4, KEY_F5, KEY_F6, KEY_F11]
 const MOUSE := {
 	-MOUSE_BUTTON_LEFT: "ЛКМ", -MOUSE_BUTTON_RIGHT: "ПКМ", -MOUSE_BUTTON_MIDDLE: "СКМ",
 	-MOUSE_BUTTON_XBUTTON1: "Мышь 4", -MOUSE_BUTTON_XBUTTON2: "Мышь 5",

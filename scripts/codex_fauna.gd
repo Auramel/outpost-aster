@@ -129,8 +129,8 @@ static func _entry(b: AsterBalance, kind: AsterBug.Kind) -> Dictionary:
 		["Обнаружение игрока", _value(sight, "м")],
 	]
 	stats.append_array(attacks)
-	var reward := b.kill_reward(kind)
-	stats.append(["Базовая награда", "%s БО · %s КО" % [AsterUI.count(reward.x), AsterUI.count(reward.y)]])
+	var reward := Vector2(b.kill_reward(kind)) * b.kill_income_scale.x / b.kill_income_scale.y
+	stats.append(["Базовая награда", "%s БО · %s КО" % [AsterUI.amount(reward.x), AsterUI.amount(reward.y)]])
 	var details := [
 		["Корпус", _value(armor[Zone.BODY], "ед. брони")],
 		["Голова / спина", _pair(armor[Zone.HEAD], armor[Zone.BACK])],

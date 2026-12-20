@@ -12,7 +12,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
-from canyon_mesh_edits import append_attribute
+from canyon_mesh_edits import append_attribute, replace_components
 from command_headroom import fit_room
 from canyon_segments import CollisionWriter, IDENTITY, Source, Transform
 from r4_base import BaseWriter
@@ -155,6 +155,52 @@ def old_body_names(r5_collision, changes):
     return result
 
 
+def fit_arsenal(directory):
+    """Join the two forward west depot bays into one recessed weapons wall."""
+    mid = -9.573
+    # Keep both capacity lights on the original lintel. The actual cartridges
+    # slide back behind the weapon rails, together with their physical shells.
+    stowed = Transform((1., 1., 1.), (-.56, 0., 0.))
+
+    def cassette(part):
+        return True if part.low[1] > 9.60 else stowed
+
+    def frame(part):
+        x, y, z = part.center
+        if x < .33 and abs(z-mid) < .27 and part.high[1] > 7.21:
+            # Remove the middle upright, its braces and the two inner guides.
+            return None
+        return True
+
+    def carriers(part):
+        if frame(part) is None:
+            return None
+        x, y, z = part.center
+        if x < 0 and abs(abs(z-mid)-.9575) < .001 and part.high[2]-part.low[2] > 1.65:
+            # Meet the base, sill and lintel at the centre of the old post.
+            lo, hi = list(part.low), list(part.high)
+            if z > mid:
+                lo[2] = mid
+            else:
+                hi[2] = mid
+            return Transform.from_bounds(part.low, part.high, lo, hi)
+        return True
+
+    for physics in (False, True):
+        path = directory / ("fortress_r5_collision.glb" if physics else "fortress_r5.glb")
+        source = Source(path)
+        source.document.setdefault("materials", [])
+        prefix = "R5Depot_Physics_" if physics else "R5Depot_"
+        edits = {"Shell" if physics else "Room": frame, "Carriers": carriers}
+        for rank in (3, 5):
+            edits[f"Rank{rank}" if physics else f"C{rank}_Carousel"] = cassette
+        for key, select in edits.items():
+            name = prefix + key
+            source.set_primitives(name, list(replace_components(source, name, select)))
+        export_meshes = remove_old_collisions if physics else remove_old_visuals
+        export_meshes(source, set(), path)
+
+
 def export(package, original, destination):
     if destination.resolve() == original.resolve():
         raise ValueError("The output directory must differ from the R4 asset directory")
@@ -172,6 +218,7 @@ def export(package, original, destination):
     write_visual_delta(visual, meshes, lights, destination / "fortress_r5.glb")
     write_collision_delta(collision, shapes, destination / "fortress_r5_collision.glb")
     fit_room(destination)
+    fit_arsenal(destination)
     fit_wall_sockets(original, destination)
     print(f"R5: {len(meshes)} meshes, {len(lights)} lights and {len(shapes)} collision shapes")
 

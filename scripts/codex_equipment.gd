@@ -1,0 +1,50 @@
+extends RefCounted
+
+const Operator = preload("res://scripts/operator_config.gd")
+const Fleet = preload("res://scripts/codex_fleet.gd")
+const FleetModels = preload("res://scripts/fleet_models.gd")
+const Body = preload("res://scripts/operator_body.gd")
+const HMG = preload("res://assets/art/models/canyon23/operator/hmg.glb")
+const Mine = preload("res://scripts/mine_model.gd")
+
+static func outfit(b: AsterBalance) -> AsterPlayerTuning:
+	var t := AsterPlayerTuning.new()
+	t.configure(b, AsterPlayerTuning.Path.size())
+	return t
+
+static func entries(b: AsterBalance, game: Node) -> Array:
+	var result := [
+		{"key": &"operator", "tab": 6, "title": "Оператор", "role": "Снаряжение",
+		 "summary": "Секционная броня снижает урон. На пятом ранге усилены грудь и спина. В бурю укройтесь под крышей или герметизируйте шлем.",
+		 "tuning": game.player.operator_tuning if game else outfit(b),
+		 "fields": [["Здоровье, HP", 1.], ["Броня", 1.], ["Тепловизор", 1.], ["Герметизация", 1.]],
+		 "details": [["Урон бури в секунду", AsterUI.amount(Operator.STORM_DAMAGE / Operator.STORM_TICK)],
+			["Герметизация", "%s БО · %s с" % [AsterUI.count(Operator.STORM_PRICE), AsterUI.amount(Operator.STORM_TIME)]]]},
+		{"key": &"hmg", "tab": -1, "title": "Пулемёт", "role": "Стационарная установка",
+		 "summary": "Займите свободную установку на галерее или палубе дронов. Пулемёт расходует боеприпасы Т-1 со склада.",
+		 "stats": [["Урон", AsterUI.amount(Operator.HMG_DAMAGE)], ["Пробитие", AsterUI.amount(Operator.HMG_PENETRATION)],
+			["Темп, выстр./с", AsterUI.amount(Operator.HMG_RATE)], ["Дальность", "%d м" % Operator.HMG_RANGE]],
+		 "details": [["Короб", "%d патронов" % Operator.HMG_CAPACITY], ["Перезарядка", "%s с" % AsterUI.amount(Operator.HMG_RELOAD)],
+			["Установок", str(Operator.HMG_SOCKETS.size())]]},
+		{"key": &"mine", "tab": -1, "title": "Мина", "role": "Полевая оборона",
+		 "summary": "Откройте на карте вкладку «Оборона». Выберите песчаный участок перед стеной. Каждый заряд взрывается один раз при подходе наземного жука.",
+		 "stats": [["Урон в центре", AsterUI.amount(b.mine_damage)], ["Пробитие", AsterUI.amount(b.mine_penetration)],
+			["Радиус поражения", "%s м" % AsterUI.amount(b.mine_radius)]],
+		 "details": [["Установка", "%s БО" % AsterUI.count(b.minefield_price)], ["Зарядов на поле", str(preload("res://scripts/field_support.gd").CHARGES)],
+			["Лимит полей", str(b.minefield_limit)], ["Подготовка поля", AsterUI.timer(b.minefield_cooldown)]]}]
+	result.append_array(Fleet.entries(b, game))
+	for entry: Dictionary in result:
+		entry.equipment = true
+	return result
+
+static func specimen(key: StringName, ranks: Array) -> Node3D:
+	var root := Node3D.new()
+	match key:
+		&"operator": Body.preview(root, ranks[AsterPlayerTuning.Path.ARMOR], ranks[AsterPlayerTuning.Path.STORM] > 0)
+		&"hmg": root.add_child(HMG.instantiate())
+		&"mine":
+			var charge := MeshInstance3D.new()
+			charge.mesh = Mine.build()
+			root.add_child(charge)
+		_: FleetModels.build(root, FleetModels.KEYS.find(String(key)), ranks)
+	return root

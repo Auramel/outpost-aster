@@ -1,0 +1,89 @@
+shader_type canvas_item;
+render_mode unshaded;
+
+// The two eye wells share one lens. Horizontal arcs follow the user's
+// aspect ratio, while the nearer respirator keeps its physical proportions.
+uniform vec2 canvas_size;
+uniform sampler2D patina : repeat_enable, filter_linear_mipmap;
+uniform vec4 motion; // seal drift x/y, exhalation, available light
+varying vec2 point;
+
+void vertex() {
+	point = VERTEX;
+}
+
+float ridge(float distance_to_edge, float radius) {
+	return 1.0 - smoothstep(0.0, radius, abs(distance_to_edge));
+}
+
+void fragment() {
+	vec2 uv = (point - canvas_size * 0.5) / canvas_size.y;
+	vec2 p = uv - motion.xy;
+	float span = canvas_size.x / canvas_size.y * 0.5;
+	float x = length(vec2(p.x, 0.018));
+	float eye = x / span;
+	float temple = span - x;
+	float arch = abs(eye - 0.49) * 2.0;
+	float top = 0.010 + arch * arch * 0.110 + 0.061 * smoothstep(0.84, 1.03, eye);
+	float nasal = max(0.0, 1.0 - x / 0.296);
+	float nose = 0.154 * nasal * (0.50 + 0.50 * nasal);
+	float cheek = 0.059 * smoothstep(0.23, 0.65, eye) - 0.035 * smoothstep(0.64, 0.98, eye);
+	float chin = 0.041 + max(nose, cheek) + 0.091 * smoothstep(0.92, 1.06, eye);
+	// Occlusion fades completely at ear level where the wraparound glass
+	// extends beyond the field of view.
+	float upper = p.y + 0.5 - top;
+	float lower = 0.5 - p.y - chin;
+	float brow = 1.0 - smoothstep(0.0, 0.29, x);
+	float centre = 1.0 - smoothstep(0.15, 0.30, x);
+	float pad = temple + 0.061 - 0.148 * smoothstep(0.17, 0.47, abs(p.y));
+	float d = min(upper, lower);
+	float light = motion.w;
+	float vig = 1.0 - smoothstep(-0.02, 0.115, min(d, pad));
+	vec2 texcoord = uv + vec2(0.624, 0.413);
+	float mottling = texture(patina, texcoord * 0.70).r;
+	float speck = texture(patina, texcoord * 5.7).r;
+	float grain = texture(patina, texcoord * 18.0).r;
+	float irregular = (mottling - 0.5) * 0.002 + (grain - 0.5) * 0.001;
+	float softness = mix(0.009, 0.019, centre);
+	float seal = 1.0 - smoothstep(-softness, softness, d + irregular);
+	float flank = 1.0 - smoothstep(-0.032, 0.042, pad);
+	// Dark woven liner under the crown. The raised lining and the
+	// outer shell meet at different depths above the eye sockets.
+	float crown = upper + 0.026 + 0.012 * brow;
+	float crease = ridge(crown + irregular, 0.014);
+	float weave = 0.85 + (mottling - 0.5) * 0.38 + (grain - 0.5) * 0.27;
+	float rim = ridge(upper + 0.007, 0.008) * (0.34 + 0.66 * eye);
+	vec3 foam = vec3(0.017, 0.019, 0.021) + vec3(0.036, 0.033, 0.029) * crease;
+	foam += vec3(0.28, 0.218, 0.149) * rim * light;
+	foam += vec3(0.058, 0.053, 0.049) * ridge(upper + 0.017, 0.016);
+	// Faceted nose cup with rolled rubber lip, inset seam and inner folds.
+	float selvedge = lower + irregular + 0.011;
+	float bevel = ridge(selvedge, 0.017);
+	float joint = ridge(lower + 0.032, 0.013);
+	float facing = 0.78 + 0.16 * sin(11.0 * p.x) + 0.15 * cos(19.0 * x);
+	vec3 shell = vec3(0.026, 0.029, 0.033) + vec3(0.30, 0.295, 0.27) * bevel * facing * light;
+	shell += vec3(0.13, 0.114, 0.088) * ridge(lower + 0.024, 0.027) * light;
+	shell *= 1.0 - 0.70 * joint;
+	shell += vec3(0.12, 0.107, 0.091) * ridge(lower + 0.054, 0.014) * light * centre;
+	float cap = lower + 0.070 + 0.021 * smoothstep(0.01, 0.21, x);
+	float grill = (1.0 - smoothstep(-0.012, 0.012, cap)) * centre;
+	float ribs = smoothstep(-0.9, 0.9, cos(224.0 * (x + p.y * 0.2)));
+	shell += grill * vec3(0.041, 0.045, 0.047) * ribs;
+	shell *= mix(1.0, 0.52, smoothstep(0.022, 0.078, -lower));
+	vec3 lining = mix(foam, shell, step(lower, upper)) * weave;
+	// Sand on the outside and a faint, localised breath bloom on the inside.
+	// Keep the focus area optically clear. No background copy or tint there.
+	float damp = (1.0 - smoothstep(0.0, 0.10, lower)) * centre * motion.z;
+	float dirt = smoothstep(0.42, 0.84, mottling + (speck - 0.5) * 0.6);
+	float sand = (0.032 + smoothstep(0.63, 0.82, grain) * 0.48) * dirt * vig;
+	float scatter = ridge(d - 0.009, 0.039) * (0.07 + 0.18 * dirt) * light;
+	float fog = damp * (0.12 + 0.19 * dirt);
+	float reflection = ridge(upper - 0.008, 0.013) * 0.12 * light * mottling;
+	float amount = sand + scatter + fog + reflection;
+	vec3 glass = (vec3(0.79, 0.656, 0.478) * sand * light + vec3(0.57, 0.65, 0.71) * (scatter + fog) + vec3(0.95, 0.80, 0.57) * reflection);
+	float shadow = 0.33 * vig + 0.19 * (1.0 - smoothstep(0.0, 0.112, temple));
+	float cover = max(seal, flank);
+	float alpha = clamp(shadow + amount, 0.0, 1.0);
+	vec3 result = mix(glass, lining, cover);
+	COLOR = vec4(result / max(mix(alpha, 1.0, cover), 0.001), mix(alpha, 1.0, cover));
+}

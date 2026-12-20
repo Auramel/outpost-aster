@@ -137,7 +137,7 @@ func _drone_ride() -> void:
 		await physics_frame
 	var offset := player.global_position - drone.global_position
 	_expect(AsterArt.horizontal(drone.global_position - dock).length() > 3.0 and player.is_on_floor()
-		and AsterArt.horizontal(offset).length() < .36 and absf(offset.y - .15) < .08,
+		and AsterArt.horizontal(offset).length() < .36 and absf(offset.y - .385) < .08,
 		"charger carries player through lift and horizontal flight " + str(offset))
 	Input.action_press(&"jump")
 	await physics_frame
@@ -150,7 +150,7 @@ func _drone_ride() -> void:
 	var fast: AsterAmmoDrone = game.ammo_fleet.drones[0]
 	for rank in AsterTuning.MAX_LEVEL:
 		fast.upgrades.apply_upgrade(AsterDroneTuning.Path.SPEED)
-	await _land(fast.global_position + Vector3.UP * .17)
+	await _land(fast.global_position + Vector3.UP * .385)
 	fast.dispatch(target)
 	var riding := true
 	for i in 35:
@@ -176,24 +176,24 @@ func _drone_ride() -> void:
 
 func _machines() -> void:
 	var robot: AsterEngineer = game.engineering.robots[0]
-	await _land(robot.global_position + Vector3.UP * .75)
+	await _land(robot.global_position + Vector3.UP * .92)
 	var start := robot.global_position
 	robot.set_task(null, false, PackedVector3Array([start + Vector3.UP * 3]))
 	for i in 36:
 		robot.tick(STEP)
 		await physics_frame
 	var offset := player.global_position - robot.global_position
-	_expect(robot.global_position.y > start.y + 1 and player.is_on_floor() and absf(offset.y - .73) < .09,
+	_expect(robot.global_position.y > start.y + 1 and player.is_on_floor() and absf(offset.y - .92) < .09,
 		"engineer carries operator during takeoff " + str(offset))
 	var drops: AsterCargoDrops = game.cargo_drops
-	_expect(not _on(drops, drops._landing, 1.3), "unoccupied cargo pad")
+	_expect(not _on(drops, drops._landing, 1.7), "unoccupied cargo pad")
 	drops._courier.show()
 	drops._arrive()
 	await _frames(3)
-	_expect(_on(drops, drops._landing, 1.3), "orbital drone after touchdown")
+	_expect(_on(drops, drops._landing, 1.7), "orbital drone after touchdown")
 	drops._park_on_ship()
 	await _frames(3)
-	_expect(not _on(drops, drops._landing, 1.3), "landing pad free after departure")
+	_expect(not _on(drops, drops._landing, 1.7), "landing pad free after departure")
 
 
 func _frames(count: int) -> void:

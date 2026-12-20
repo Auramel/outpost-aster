@@ -197,7 +197,7 @@ func _flight() -> void:
 	var pose := AsterBallistics._tracer_pose(shot, Basis.looking_at(Vector3.DOWN, Vector3.RIGHT),
 		Vector3(1.66, 1.66, 1.36), length)
 	_check(shot.source == dragonfly and shot.payload == Payload.FRAGMENTATION and shot.dragonfly
-		and shot.position.distance_to(PORT + Vector3.DOWN * .162) < .001
+		and shot.position.distance_to(PORT + Vector3.DOWN * .190) < .001
 		and (pose * (Vector3.BACK * length * .5)).distance_to(visual) < .001,
 		"vertical FRAG trajectory remains physical while the visible tail starts at the moving bore")
 	_check(ammo._ammo._tips[1].visible_instance_count == 1 and ammo._tapered_mesh.visible_instance_count == 0,
@@ -307,13 +307,13 @@ func _heavy_flight(gun: AsterDreadnought) -> void:
 	ammo._draw_rounds(PORT + Vector3.RIGHT * 40.0)
 	_check(ammo._flight._drawn == 0 and ammo._tapered_mesh.visible_instance_count == 3,
 		"beyond 30 m each heavy round uses only one taper")
-	ammo.tick(.004)
+	ammo.tick(.005)
 	ammo._draw_rounds(PORT)
 	_check(ammo._rounds.size() == 1 and batches[2].visible_instance_count == 0
 		and batches[3].visible_instance_count == 0 and batches[Flight.TRACER].visible_instance_count == 0
 		and ammo._tapered_mesh.visible_instance_count == 0, "deck contacts immediately release both T-5 bodies and tails")
 	ammo._game.effects.hide()
-	ammo.tick(.14)
+	ammo.tick(.139)
 	ammo._game.effects.show()
 	ammo._draw_rounds(PORT)
 	_check(is_equal_approx(rocket.flight_age, .148) and is_equal_approx(rocket.trail_left, .132)
@@ -342,7 +342,8 @@ func _heavy_budget(gun: AsterDreadnought) -> void:
 	ammo.fire(PORT, Vector3.FORWARD, 4.0, 0.0, false, PORT, Vector3.ZERO, 0.0, true, 0.0, Payload.PIERCING, player)
 	_check(ammo._rounds.size() == AsterBallistics.MAX_ROUNDS and ammo._rounds.back() == oldest
 		and not oldest.fx03 and oldest.marker_point == Vector3.ZERO and oldest.marker_axis == Vector3.ZERO
-		and oldest.flight_age == 0.0 and oldest.trail_left == 0.0 and oldest.velocity == Vector3.ZERO,
+		and oldest.flight_age == 0.0 and oldest.trail_left == 0.0 and oldest.velocity == Vector3.FORWARD * AsterBallistics.GAUSS_SPEED
+		and oldest.projectile == AsterBallistics.Projectile.BULLET,
 		"at 640 rounds eviction clears rocket state before the next S-12 round")
 	ammo.tick(.004)
 	ammo._draw_rounds(PORT)
@@ -389,8 +390,9 @@ func _operator_flight(deck: StaticBody3D) -> void:
 		and ammo._tapered_mesh.visible_instance_count == 1 and _drawn() == 13,
 		"12 nearby bodies and tails, one fallback pellet and no duplicate tracers")
 	_check(is_equal_approx(ammo._rounds[1].traveled, 365.0 * .004)
-		and absf(ammo._rounds[2].traveled - 145.0 * .004) < .0001 and ammo._rounds[2].velocity == Vector3.ZERO,
-		"S-12 keeps AP speed and RG-4 a straight trajectory")
+		and absf(ammo._rounds[2].traveled - 100.0 * .004) < .0001 and ammo._rounds[2].velocity.y < ammo._rounds[2].initial_velocity.y
+		and ammo._rounds[2].projectile == AsterBallistics.Projectile.SHELL,
+		"S-12 keeps AP speed and RG-4 follows its own arc")
 	ammo._draw_rounds(eye + Vector3.RIGHT * 32)
 	_check(fx._drawn == 0 and ammo._tapered_mesh.visible_instance_count == 12
 		and ammo._sniper_mesh.visible_instance_count == 1 and _drawn() == 13, "one distant trail per operator round")

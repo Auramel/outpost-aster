@@ -80,11 +80,10 @@ func show_menu() -> void:
 		var action := &"rifle"
 		match id:
 			Kind.KNIFE: action = &"knife"
-			Kind.FRAG: action = &"frag"
-			Kind.PULSE: action = &"pulse"
+			Kind.FRAG, Kind.PULSE: action = &"grenade"
 		_keys[id].text = AsterSettings.binding_name(action)
-	_hint.text = "%s  Быстрый бросок F-3, затем P-8      %s  Только P-8          ·          Тюнинг в боевом терминале → Оружие" % [
-		_keys[Kind.FRAG].text, _keys[Kind.PULSE].text]
+	_hint.text = "%s  Достать гранату или сменить тип      %s  Бросить          ·          Тюнинг пяти стволов в боевом терминале" % [
+		_keys[Kind.FRAG].text, AsterSettings.binding_name(&"fire")]
 	show()
 	refresh()
 

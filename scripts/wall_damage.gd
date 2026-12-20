@@ -9,7 +9,7 @@ const IRON := Color("#44474a")
 
 static var _faces: Array[ArrayMesh] = []
 
-static func build(parent: Node3D, gate: bool) -> Array[Node3D]:
+static func build(parent: Node3D, gate: bool, fitted := false) -> Array[Node3D]:
 	if _faces.is_empty():
 		_bake()
 	var layers: Array[Node3D] = []
@@ -31,6 +31,7 @@ static func build(parent: Node3D, gate: bool) -> Array[Node3D]:
 				mark.scale = Vector3(0.9, 0.85, 1.0)
 			mark.position.z = front if side > 0.0 else rear
 			mark.rotation.y = 0.0 if side > 0.0 else PI
+			mark.visible = not fitted # The fitted kit carries damage on sloped steel and moving leaves.
 			layer.add_child(mark)
 			if not gate and stage > 0:
 				var edge := AsterStructure.OUTER_FACE if side > 0.0 else rear

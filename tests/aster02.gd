@@ -94,8 +94,8 @@ func _art() -> void:
 				total += int(arrays[Mesh.ARRAY_INDEX].size() / 3)
 				if part.last == 5:
 					surfaces += 1
-		_check(seen.size() == 5, "five authored ranks per branch")
-	_check(total == 212532, "all eight branches including the sight shields and reserve clips")
+		_check(seen.size() == tuning.level_cap(path), "only active branches have art")
+	_check(total == 156580, "six branches including the sight shields and reserve clips")
 	print("ASTER GEOMETRY ", total, " triangles, ", surfaces, " active surfaces at R5")
 	var lights := 0
 	for mat: BaseMaterial3D in materials:
@@ -106,7 +106,7 @@ func _art() -> void:
 			var img := tex.get_image()
 			_check(img.has_mipmaps(), "mip chain " + mat.resource_name)
 			print("ASTER MAP ", mat.resource_name, " ", img.get_size(), " format ", img.get_format(), " mips ", img.get_mipmap_count())
-	_check(lights >= 3, "three emissive finishes")
+	_check(lights == 2, "blue glass and ice light remain on active branches")
 
 func _state(levels: Array) -> void:
 	# Replay completed ranks, including restoring a lower state between test cases.
@@ -126,10 +126,10 @@ func _state(levels: Array) -> void:
 	_check((player.window_mark_alpha() > 0.0) == active, "mark " + str(levels))
 	_check(player.eye.fov == game.balance.aim_fov and player._weapon_slot.position.is_equal_approx(AsterPlayer.AIM_POSITION), "presentation only")
 	_optic(levels[Path.ACCURACY])
-	const LIP_Z := [-.998215, -.998215, -.998215, -1.008001, -1.008001, -1.033997]
+	const LIP_Z := -.998215
 	var lip := player._rifle_visual.to_local(player._gun_flash.global_position)
-	_check(absf(lip.z - LIP_Z[levels[Path.DAMAGE]]) < .00002 and player._gun_flash.position == AsterPlayer.MUZZLE,
-		"visual lip follows the active damage rank " + str(levels))
+	_check(absf(lip.z - LIP_Z) < .00002 and player._gun_flash.position == AsterPlayer.MUZZLE,
+		"factory muzzle is fixed at all ranks " + str(levels))
 	player.clear_aim()
 
 func _optic(rank: int) -> void:
@@ -180,33 +180,31 @@ func _flight_ranges() -> void:
 		player._shot_timer = 0.
 		player.fire_rifle()
 		var bullet: AsterBallistics.Round = shots._rounds.back()
-		var launch := bullet.position
+		var end := bullet.position + bullet.direction * distance - Vector3.UP * (.5 * AsterBallistics.GRAVITY * (distance / AsterBallistics.RIFLE_SPEED) ** 2)
 		_check(bullet.source == player and is_equal_approx(bullet.remaining, distance), "range at launch %s" % distance)
 		shots.tick((distance - .1) / AsterBallistics.RIFLE_SPEED)
 		_check(bullet in shots._rounds and absf(bullet.remaining - .1) < .001, "in flight %s" % distance)
 		shots.tick(1. / 60.)
-		_check(not bullet in shots._rounds and absf(launch.distance_to(bullet.position) - distance) < .001,
+		_check(not bullet in shots._rounds and end.distance_to(bullet.position) < .001,
 			"range at expiry %s" % distance)
 		if distance < 150.:
 			_check(tuning.apply_upgrade(Path.RANGE), "next range rank")
 
 func _lip_cover() -> void:
-	# Block only the final 3 mm of the new R5 collar, beyond the old heat skin.
+	# The stock barrel stays unchanged. Cover at the lip suppresses the flash.
 	player.set_physics_process(false)
 	player.clear_aim()
 	var parent := player.get_parent_node_3d()
 	var plane := player._gun_flash.global_position + Vector3.BACK * .002
 	var wall := AsterArt.collider(parent, Vector3(.1, .1, .002), parent.to_local(plane), AsterArt.SOLID)
 	await _frames(2)
-	var origin := player._rifle.to_global(AsterPlayer.MUZZLE)
-	_check(not player._muzzle_visible() and AsterArt.ray(player.get_world_3d(), player.eye.global_position,
-		origin, AsterPlayer.WEAPON_COVER).is_empty(), "R5 cover reaches visual lip only")
+	_check(not player._muzzle_visible(), "cover reaches the barrel")
 	player._shot_timer = 0.
 	player.fire_rifle()
 	var bullet: AsterBallistics.Round = game.ballistics._rounds.back()
-	_check(origin.is_equal_approx(bullet.position) and not bullet.operator_visible
+	_check(not bullet.operator_visible
 		and not player._gun_flash.visible and not player._flash_light.visible,
-		"blocked R5 collar preserves physical launch without flash")
+		"blocked barrel suppresses flash")
 	wall.free()
 
 func _terminal() -> void:

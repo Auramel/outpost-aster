@@ -44,10 +44,11 @@ func _run() -> void:
 	player.rotation = Vector3.ZERO
 	player.eye.rotation = Vector3.ZERO
 	AsterArt.collider(game, Vector3(20., .2, 20.), Vector3(0., 399.9, 0.), AsterArt.SOLID)
-	AsterArt.collider(game, Vector3(12., 10., .2), Vector3(0., 400., -8.), AsterArt.SOLID)
+	AsterArt.collider(game, Vector3(12., 32., .2), Vector3(0., 410., -8.), AsterArt.SOLID)
 	await physics_frame
 	await physics_frame
 	_impacts()
+	_remote_impacts()
 	_guns()
 	_reloads()
 	await _interrupt()
@@ -68,6 +69,32 @@ func _fire() -> void:
 func _impact(id: StringName, expected: int) -> void:
 	_check(game.impact_audio.events.get(id, 0) == expected
 		and game.impact_audio.metrics.cues.get(id, 0) == expected, "%s events and starts = %d" % [id, expected])
+
+func _remote_impacts() -> void:
+	var p := player.eye.global_position
+	var source := Node3D.new()
+	game.add_child(source)
+	# End of travel in open space. The launcher can disappear in flight.
+	var endpoint := p + Vector3.BACK * 42.
+	ammo.fire_rocket(p, endpoint, 1., 3., 0., AsterTurretTuning.Payload.STANDARD, source)
+	source.free()
+	ammo.tick(3.)
+	_impact(&"Grad_Hit", 1)
+	var found := false
+	for voice in game.impact_audio._voices:
+		if voice.family == &"Grad_Hit" and voice.global_position.distance_to(endpoint) < .02:
+			found = true
+	_check(found, "standard rupture at flight end independent of its launcher")
+	# The concrete slab at -8 catches the second shot before the designated end.
+	ammo.fire_rocket(p, p + Vector3.FORWARD * 13., 1., 3., 0.)
+	ammo.tick(2.)
+	ammo.tick(2.)
+	_impact(&"Grad_Hit", 2)
+	found = false
+	for voice in game.impact_audio._voices:
+		if voice.family == &"Grad_Hit" and absf(voice.global_position.z + 7.9) < .04:
+			found = true
+	_check(found, "nearby rupture at first collision, no second event at end of travel")
 
 func _impacts() -> void:
 	player.weapons.issue(Kind.LAUNCHER)
@@ -93,8 +120,9 @@ func _impacts() -> void:
 	_impact(&"Grad_Hit", 0)
 	for id in [&"F3", &"P8"]:
 		var before := _count(&"throw")
-		# Second G press takes P-8 from the other pouch after F-3 runs out.
-		player.weapons.quick_throw(false)
+		player.weapons.select_grenade()
+		_check(_count(&"throw") == before and player.weapons.throw_left == 0., "selecting a grenade is silent")
+		player.weapons.throw_grenade()
 		player.weapons.advance_throw(.17)
 		_check(_count(&"throw") == before, "no premature release")
 		player.weapons.advance_throw(.43)
@@ -103,7 +131,8 @@ func _impacts() -> void:
 			if item is Weapons.Grenade and not item.is_queued_for_deletion():
 				item._physics_process(.55)
 		_impact(id, 1)
-	player.weapons.quick_throw(false)
+	player.weapons.select_grenade()
+	player.weapons.throw_grenade()
 	_check(player.weapons.throw_left == 0. and _count(&"throw") == 2, "empty pouches are silent")
 
 func _guns() -> void:

@@ -89,6 +89,23 @@ func can_build() -> bool:
 func can_order() -> bool:
 	return not building and not is_instance_valid(turret) and not is_instance_valid(dreadnought) and can_build()
 
+func complete_for_test() -> void:
+	# A repaired breach cannot become solid while an actor occupies it.
+	# Finish this site once, when the wall can actually support the mount.
+	if not can_build():
+		if not wall.foundation_ready.is_connected(complete_for_test):
+			wall.foundation_ready.connect(complete_for_test, CONNECT_ONE_SHOT)
+		return
+	if can_order():
+		begin()
+	if building:
+		repair(_balance.construction_work[type])
+	if is_instance_valid(turret):
+		turret.repair(turret.max_hp)
+		turret.fill_for_test()
+	elif is_instance_valid(dreadnought):
+		dreadnought.fill_for_test()
+
 func begin() -> bool:
 	if not can_order():
 		return false

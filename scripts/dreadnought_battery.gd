@@ -93,7 +93,9 @@ func _assign(enemies: Array[AsterBug]) -> void:
 	for index in range(positions.size()):
 		var enemy := candidates[index]
 		var point := positions[index]
-		var lead := minf(1.12, point.z / AsterBallistics.TURRET_SPEED)
+		# Use a common horizon for the group density calculation only.
+		# The final intercept uses the selected cannon and its firing tube.
+		var lead := point.z / AsterBallistics.ARTILLERY_SPEED
 		var predicted := point + enemy.velocity * lead
 		var ground := AsterTerrain.surface_height(point.x, point.z)
 		var destination := ground if predicted.x == point.x and predicted.z == point.z else AsterTerrain.surface_height(predicted.x, predicted.z)
@@ -111,9 +113,9 @@ func _assign(enemies: Array[AsterBug]) -> void:
 			continue
 		var best := _choose_position(gun, candidates, contacts, positions, densities, heavies, claimed, radius)
 		_assigned[index] = candidates[best] if best >= 0 else null
-		gun.aim_point = positions[best] if best >= 0 else Vector3.INF
+		gun.aim_point = gun.predict(contacts[best], candidates[best].velocity) if best >= 0 else Vector3.INF
 		if best >= 0:
-			claimed.append(positions[best])
+			claimed.append(gun.aim_point)
 
 func _priority(target: AsterBug, total: int, heavy: int) -> Priority:
 	if target.kind == AsterBug.Kind.SUPER_TANK:
@@ -158,7 +160,7 @@ func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], contac
 		var index := int(candidate.w)
 		var target := candidates[index]
 		var score := Vector4(-candidate.x, -candidate.y, target.body_armor(), -candidate.z)
-		if score <= best_priority or not gun.in_detection_range(contacts[index]) or not gun.can_hit(positions[index]):
+		if score <= best_priority or not gun.in_detection_range(contacts[index]) or not gun.can_hit(gun.predict(contacts[index], target.velocity)):
 			continue
 		# Density is an upper bound until screened or diverging neighbours
 		# are removed. Only cast rays for a candidate that can still win.

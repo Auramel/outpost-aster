@@ -9,7 +9,7 @@ const GOLD := AsterUI.WARNING
 const STEEL := Color("#aab5bf")
 const DECK := Color("#171c21")
 const LINE := Color("#384149")
-const NAMES := ["Жуки", "Оружие", "Турели"]
+const NAMES := ["Жуки", "Оружие", "Турели", "Оснащение"]
 const MOUSE_HINT := "ЛКМ  Вращение      ПКМ  Сдвиг      Колесо  Масштаб"
 const TARGET_HINT := "Наведите на жука, чтобы увидеть броню и урон"
 
@@ -18,7 +18,7 @@ var _catalog: Catalog
 var _station := false
 var _group := 0
 var _index := 0
-var _selection := [0, 0, 0]
+var _selection := [0, 0, 0, 0]
 var _entry: Dictionary
 var _tuning: AsterTuning
 var _samples := {}
@@ -91,7 +91,7 @@ func open(game: Node = null, station := false) -> void:
 	var initial: int = Group.BUGS
 	if _station:
 		var tab: int = _game.hud._tuning.armory_tab
-		initial = Group.TURRETS if tab < Catalog.FAMILIES.size() else Group.WEAPONS
+		initial = Group.EQUIPMENT if tab == 6 else Group.TURRETS if tab < Catalog.FAMILIES.size() else Group.WEAPONS
 		for i in _catalog.groups[initial].size():
 			if _matches_tab(_catalog.groups[initial][i], tab):
 				_selection[initial] = i
@@ -322,7 +322,7 @@ func select_group(group: int) -> void:
 		var path := "res://assets/ui/codex/%s.png" % entry.key
 		if group == Group.WEAPONS and entry.key != &"repair":
 			path = "res://assets/ui/armory/%s.png" % entry.key
-		var pic := AsterUI.picture(content, Vector2(107, 73), load(path))
+		var pic := AsterUI.picture(content, Vector2(107, 73), load(path) if ResourceLoader.exists(path) else null)
 		pic.size_flags_vertical = SIZE_SHRINK_CENTER
 		var captions := AsterUI.column(content, 2)
 		captions.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -345,7 +345,7 @@ func select_entry(index: int) -> void:
 	_description.text = _entry.summary
 	var source: AsterTuning = _entry.get("tuning")
 	var tunable: bool = source != null and _entry.tab >= 0
-	_purchase = _station and tunable
+	_purchase = _station and tunable and (_group != Group.EQUIPMENT or _entry.key == &"operator")
 	if _purchase:
 		_sync_terminal()
 	_tuning = source
@@ -359,7 +359,7 @@ func select_entry(index: int) -> void:
 	_reset.visible = not _purchase
 	_sheets[0].get_parent().visible = tunable
 	_select_sheet(0)
-	if not source:
+	if not source and _group == Group.BUGS:
 		_aimed = false
 		_select_shot(_projectile.selected)
 	_refresh_stats()
@@ -403,6 +403,9 @@ func _reset_sample() -> void:
 		_select_sheet(1)
 
 func _on_contact(words: String) -> void:
+	if not _tuning and _group == Group.EQUIPMENT:
+		_contact.text = "Штатная комплектация"
+		return
 	if not _tuning:
 		_aimed = not words.is_empty()
 		_update_shot()
@@ -443,7 +446,7 @@ func _refresh_stats() -> void:
 		var pair: Array = stats[i]
 		var prior: String = before[i][1] if not before.is_empty() and before[i][1] != pair[1] else ""
 		_stat(pair[0], pair[1], prior)
-	_heading(["Броня и уязвимости", "Снаряжение", "Оснащение"][_group])
+	_heading(["Броня и уязвимости", "Снаряжение", "Оснащение", "Эксплуатация"][_group])
 	for pair: Array in _entry.details:
 		_stat(pair[0], pair[1], "", true)
 
@@ -539,6 +542,8 @@ func _refresh_order() -> void:
 			figure.add_theme_color_override(&"font_color", color)
 	_branch_title.text = _entry.fields[_path][0]
 	_branch_note.text = "Выберите ветку, чтобы примерить следующий ранг. Покупки доступны в боевом терминале."
+	if _group == Group.EQUIPMENT and _entry.key != &"operator":
+		_branch_note.text = "Здесь можно примерить улучшения. Для установки откройте терминал базы."
 	if _purchase:
 		_branch_note.text = "После установки улучшение действует на все турели этого семейства, включая будущие." if _group == Group.TURRETS else "Улучшение вступит в силу после установки. Другие ветки можно улучшать одновременно."
 	if _group == Group.TURRETS and _path == AsterTurretTuning.Path.SPECIAL_AMMO:
@@ -546,7 +551,8 @@ func _refresh_order() -> void:
 		_branch_note.text = _entry.details.back()[1]
 	var remaining := _tuning.remaining(_path)
 	_quoted = _tuning.upgrade_price(_path)
-	var cost := "%s БО" % AsterUI.count(_quoted)
+	var currency := "КО" if _tuning.upgrade_currency(_path) == AsterTuning.Currency.COMMAND else "БО"
+	var cost := "%s %s" % [AsterUI.count(_quoted), currency]
 	var shortfall: bool = _purchase and _quoted > int(_game.combat_points)
 	_action.disabled = remaining > 0 or _quoted == 0 or shortfall
 	_price.text = ""

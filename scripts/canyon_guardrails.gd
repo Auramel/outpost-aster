@@ -5,7 +5,7 @@ extends RefCounted
 # Wall sockets and the lift shell are installed by their gameplay owners.
 const CONCRETE := [
 	"CentralCourt", "BridgeConsoles", "TowersWest", "TowersEast",
-	"Medical", "CargoPad", "FreightStructures", "TerraceDecks", "CanyonJoint_East",
+	"Medical", "FreightStructures", "TerraceDecks", "CanyonJoint_East",
 	"CanyonJoint_West", "Junction_EastPlenum", "Junction_StoneSpur", "EastApron_CliffAnnex",
 	"Spire_Rear", "Spire_West", "CrestBays",
 ]
@@ -50,7 +50,10 @@ static func build(world: Node3D) -> void:
 	# parapets. Keep the actual plates and rails, including the thin bars.
 	var fortress := world.get_node("RedCanyonFortress")
 	AsterOperatorSurface.stationary(fortress.get_node("Junction_StoneSpur"), &"concrete")
-	for key in ["FreightStructures", "FlightPads", "GateDetails", "R2Guard_TerraceRails",
+	# New machine-specific berths and the rooftop receiving deck replace these baked pads.
+	fortress.get_node("FlightPads").hide()
+	fortress.get_node("CargoPad").hide()
+	for key in ["FreightStructures", "GateDetails", "R2Guard_TerraceRails",
 			"Junction_EastPlenum", "CanyonJoint_East_DrainDeck",
 			"CanyonJoint_West_DrainDeck", "OpsRoom_PlotterSkirting", "OpsRoom_CanyonRelief",
 			"R5/R2Guard_FlightRails", "R5/R5WestGuard", "R5/R5WestWayfinding"]:

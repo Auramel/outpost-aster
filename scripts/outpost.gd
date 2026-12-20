@@ -5,7 +5,7 @@ signal passenger_changed
 
 # R4 ward, measured from the first treatment aisle behind the courtyard portal.
 const HOSPITAL_INTERIOR := AABB(Vector3(-2.55, -.10, -7.30), Vector3(6.44, 2.22, 7.98))
-const WAREHOUSE_LANDING := Vector3(-0.156, 0.153, 4.5238)
+const WAREHOUSE_LANDING := Vector3(0, 8.53, -2.80)
 const WAREHOUSE_CLEARANCE := Vector3(3.35, 3.40, 1.29)
 const DEPOT_COLLISIONS := [
 	"R5Depot_Physics_Floor", "R5Depot_Physics_Shell", "R5Depot_Physics_Counter",

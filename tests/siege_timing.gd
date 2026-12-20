@@ -148,15 +148,13 @@ func _run() -> void:
 		OS.delay_msec(20)
 	quit(int(failed))
 
-func _credit_strike(_point: Vector3, kind: AsterBug.Kind, source: Node3D) -> void:
+func _credit_strike(_point: Vector3, _kind: AsterBug.Kind, source: Node3D) -> void:
 	if source != game.orbital:
 		return
-	# This observer uses base rewards and the actual match-wide counter.
+	# Connected after the match wallet. Include both independent remainders and fixed bonuses.
 	impact_time = assault.elapsed
 	strike_count += 1
-	strike_reward += game.balance.kill_reward(kind)
-	if game.kills % game.balance.kill_bonus_interval == 0:
-		strike_reward += Vector2i(game.balance.kill_bonus_combat_points, game.balance.kill_bonus_command_points)
+	strike_reward += game.last_kill_income
 
 func _advance() -> void:
 	var start := assault.elapsed

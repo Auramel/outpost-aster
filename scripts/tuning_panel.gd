@@ -10,7 +10,7 @@ enum DroneTab { RELOAD, TECHNICAL, ORBITAL }
 const Station = AsterEngineeringTuning.Station
 const ARMORY_TABS := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут", "Оружие", "Экипировка"]
 const BASE_TABS := ["Строительство", "Экономика", "Дроны", "Укрепления", "Склад"]
-const DRONE_TABS := ["Заряжающие", "Технические", "Орбитальный"]
+const DRONE_TABS := ["Курьеры", "Технические", "Доставщик"]
 const ROLES := ["Сначала стрелки и наземные цели", "Приоритет · броня на земле", "ПВО · камикадзе и десант",
 	"Катапульты и скопления", "Сверхтанки, группы и тяжёлые цели"]
 const AMMO_TITLES := ["Зажигательные патроны", "Бронебойные снаряды", "Осколочные патроны", "Кассетные ракеты", "Осколочно-фугасные снаряды"]
@@ -18,7 +18,7 @@ const AMMO_EFFECTS := ["Поджигают жука после пробития"
 	"Задевают соседние воздушные цели", "Увеличивают радиус поражения ракеты", "Увеличивают урон и радиус взрыва"]
 const TURRET_FIELDS := ["Скорострельность", "Дальность обнаружения", "Боезапас", "Стабилизация"]
 const TURRET_UNITS := ["выстр./с", "м", "шт.", "%"]
-const RIFLE_FIELDS := ["Скорострельность", "Урон", "Точность", "Компенсация отдачи", "Бронепробитие", "Ёмкость магазина", "Переносимый боезапас", "Дальность стрельбы"]
+const RIFLE_FIELDS := ["", "", "Точность", "Компенсация отдачи", "Бронепробитие", "Ёмкость магазина", "Переносимый боезапас", "Дальность стрельбы"]
 const RIFLE_UNITS := ["выстр./с", "ед.", "%", "%", "ед.", "патр.", "патр.", "м"]
 
 # The grid defines the scope, including groups that span more than one tuning
@@ -102,9 +102,7 @@ func setup(game: Node) -> void:
 	_funds.custom_minimum_size.x = 204
 	_funds.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_armory_tabs = AsterUI.tabs(body, ARMORY_TABS, select_armory)
-	_weapon_tabs = AsterUI.tabs(body, Catalog.NAMES, select_weapon)
-	# Keep the button indices aligned with the armory catalog.
-	_weapon_tabs[Kind.KNIFE].hide()
+	_weapon_tabs = AsterUI.tabs(body, Catalog.NAMES.slice(0, Kind.KNIFE), select_weapon)
 	_base_tabs = AsterUI.tabs(body, BASE_TABS, select_base)
 	_drone_tabs = AsterUI.tabs(body, DRONE_TABS, select_drone)
 	_status_row = HBoxContainer.new()
@@ -156,7 +154,7 @@ func select_armory(tab: int) -> void:
 	refresh()
 
 func select_weapon(id: int) -> void:
-	if id == Kind.KNIFE:
+	if id < 0 or id >= _weapon_tabs.size():
 		return
 	weapon_tab = id
 	_start_page(false)
@@ -168,13 +166,13 @@ func select_weapon(id: int) -> void:
 	else:
 		var tuning: AsterTuning = _game.player.weapons.tunings[id]
 		for path: int in Catalog.STATS[id]:
+			if tuning.level_cap(path) <= 0:
+				continue
 			if path == Catalog.RADIUS:
 				_add_stat(tuning, path, "Радиус взрыва", "м")
 				continue
 			var title: String = RIFLE_FIELDS[path]
 			var unit: String = RIFLE_UNITS[path]
-			if id == Kind.SHOTGUN and path == Catalog.P.DAMAGE:
-				title = "Урон дробины"
 			if id == Kind.LAUNCHER and path == Catalog.P.RESERVE:
 				unit = "ракет"
 			_add_stat(tuning, path, title, unit, 100.0 if unit == "%" else 1.0, 0.0, "Снижение разброса" if path == Catalog.P.ACCURACY else "")
@@ -227,7 +225,7 @@ func select_drone(tab: int) -> void:
 		_add_stat(tuning, AsterOrbitalTuning.Path.UNLOAD, "Время разгрузки", "с")
 	else:
 		_add_fleet(drone_tab == DroneTab.RELOAD)
-	_add(_game.fleet_tuning, 0, "Автопополнение парка", "Заказывает заряжающих и технических дронов до полного состава за КО.", Callable(), _fleet_footer)
+	_add(_game.fleet_tuning, 0, "Автопополнение парка", "Заказывает курьеров и КСМ за КО до полного состава парка.", Callable(), _fleet_footer)
 	refresh()
 
 func _start_page(drones: bool) -> void:
@@ -332,6 +330,11 @@ func _fortification_value(level: int, kind: int, field: int) -> Array:
 	var shared := kind == AsterFortificationTuning.Kind.TURRET and field == AsterFortificationTuning.Path.HP
 	return [["", AsterUI.amount(value * 100.0 if shared else value)]]
 
+func _stinger_value(level: int, tuning: AsterTurretTuning) -> Array:
+	var path := AsterTurretTuning.StingerPath.PENETRATION
+	var bonus := tuning.penetration() - tuning.stat(path)
+	return [["Пробитие", AsterUI.amount(tuning.stat(path, level) + bonus)], ["Урон", AsterUI.amount(tuning.damage(level))]]
+
 func _add_turret(tuning: AsterTurretTuning) -> void:
 	var titles: Array = TURRET_FIELDS.duplicate()
 	var units: Array = TURRET_UNITS.duplicate()
@@ -350,6 +353,9 @@ func _add_turret(tuning: AsterTurretTuning) -> void:
 	for path in range(tuning.path_count()):
 		if tuning.level_cap(path) == 0 or path == AsterTurretTuning.Path.SPECIAL_AMMO:
 			continue
+		if tuning.type == AsterTurretTuning.Type.STINGER and path == AsterTurretTuning.StingerPath.PENETRATION:
+			_add(tuning, path, titles[path], "", _stinger_value.bind(tuning))
+			continue
 		var percent: bool = units[path] == "%"
 		_add_stat(tuning, path, titles[path], units[path], 100.0 if percent else 1.0, 0.0, "Меньше разброс и отдача" if percent else "")
 	_add(tuning, AsterTurretTuning.Path.SPECIAL_AMMO, AMMO_TITLES[tuning.type], AMMO_EFFECTS[tuning.type])
@@ -357,17 +363,23 @@ func _add_turret(tuning: AsterTurretTuning) -> void:
 func _add_rifle() -> void:
 	var rifle: AsterRifleTuning = _game.player.rifle_tuning
 	for path in range(rifle.path_count()):
+		if rifle.level_cap(path) <= 0:
+			continue
 		var percent: bool = RIFLE_UNITS[path] == "%"
 		var caption: String = {AsterRifleTuning.Path.ACCURACY: "Снижение разброса", AsterRifleTuning.Path.RECOIL: "Снижение отдачи"}.get(path, "")
 		_add_stat(rifle, path, RIFLE_FIELDS[path], RIFLE_UNITS[path], 100.0 if percent else 1.0, 0.0, caption)
 
 func _add_equipment() -> void:
+	_new_grid("Снаряжение оператора")
+	_grid.columns = 3
 	_add_stat(_game.player.operator_tuning, AsterPlayerTuning.Path.HEALTH, "Максимальное здоровье", "HP")
 	_add_stat(_game.player.operator_tuning, AsterPlayerTuning.Path.ARMOR, "Броня", "ед.")
 	_add_stat(_game.player.repair_tuning, AsterRepairTuning.Path.RATE, "Скорость ремонта", "HP/с")
 	_add_stat(_game.player.repair_tuning, AsterRepairTuning.Path.RANGE, "Дальность ремонта", "м")
 	_add(_game.player.repair_tuning, AsterRepairTuning.Path.AREA, "Площадной ремонт", "Удерживайте %s для ремонта выбранного объекта и соседних видимых сооружений." % AsterSettings.binding_name(&"fire"))
 	_add(_game.player.operator_tuning, AsterPlayerTuning.Path.THERMAL, "Тепловизор", "Выделяет живых жуков в темноте. Переключение — %s." % AsterSettings.binding_name(&"thermal"))
+
+	_add(_game.player.operator_tuning, AsterPlayerTuning.Path.STORM, "Герметизация", "Герметичный шлем и фильтр защищают от песчаной бури.")
 
 func _add_fleet(reloading: bool) -> void:
 	var heading := HBoxContainer.new()
@@ -382,7 +394,7 @@ func _add_fleet(reloading: bool) -> void:
 		else:
 			_game.purchase_engineer()
 		refresh())
-	_new_grid("Заряжающие дроны" if reloading else "Технические дроны")
+	_new_grid("Курьеры" if reloading else "Технические дроны")
 	if reloading:
 		var tuning: AsterDroneTuning = _game.drone_tuning
 		_add(tuning, AsterDroneTuning.Path.PAYLOAD, "Грузоподъёмность", "", _payload.bind(tuning), null, "шт.", "Калибр")
@@ -441,16 +453,14 @@ func refresh() -> void:
 			if weapon_tab == player.weapons.primary:
 				_status.text += "   ·   Магазин %d/%d   ·   Резерв %d/%d" % [
 					player.magazine, player.magazine_capacity(), player.reserve, player.reserve_capacity()]
-			elif weapon_tab < Kind.KNIFE:
+			else:
 				_status.text += "   ·   Смена оружия на складе"
-			elif weapon_tab >= Kind.FRAG:
-				_status.text += "   ·   В подсумке %d/%d" % [player.weapons.grenades[weapon_tab - Kind.FRAG], Catalog.GRENADE_LIMIT]
 		else:
 			_status.text = "Оператор и ремкомплект"
 	else:
 		_status.text = ["Оборонительные установки", "Доходы крепости", "Парки и станции", "Независимые ветки укреплений", "Модернизация склада"][base_tab]
 		if base_tab == BaseTab.DRONES and drone_tab == DroneTab.ORBITAL:
-			_status.text = "Орбитальный дрон · %s · %s" % ["Флотилия на связи" if _game.warehouse.fleet_ready else "Флотилия недоступна", _game.warehouse.flight_phase()]
+			_status.text = "Доставщик · %s · %s" % ["Флотилия на связи" if _game.warehouse.fleet_ready else "Флотилия недоступна", _game.warehouse.flight_phase()]
 	if _engineering_panel != null:
 		_engineering_panel.refresh()
 	if _fleet_buy != null:
