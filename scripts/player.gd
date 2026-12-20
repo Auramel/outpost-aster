@@ -99,6 +99,7 @@ var _gun_flash: MeshInstance3D
 var _flash_light: OmniLight3D
 var thermal_enabled := false
 var flashlight := SpotLight3D.new()
+var weapon_fill := OmniLight3D.new()
 var _shot_timer := 0.0
 var _reload_duration := 1.0
 var _reload_capacity := 0
@@ -208,7 +209,7 @@ func _build_tools() -> void:
 	operator_tuning.bind_wrist(repair_hand, true, true)
 	repair_tuning.setup(_balance, _repair_tool)
 	max_hp = operator_tuning.stat(OperatorPath.HEALTH)
-	var fill := OmniLight3D.new()
+	var fill := weapon_fill
 	fill.position = Vector3(-0.35, 0.24, -0.35)
 	fill.light_color = Color("#c9d8eb")
 	fill.light_energy = 0.66

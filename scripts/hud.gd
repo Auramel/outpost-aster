@@ -12,10 +12,6 @@ const Catalog = preload("res://scripts/weapon_tuning.gd")
 const Kind = Catalog.Kind
 const Products := Catalog.Products
 const Operator := preload("res://scripts/operator_config.gd")
-const TOOLS := {
-	2: preload("res://assets/ui/codex/repair.png"),
-	5: preload("res://assets/ui/icons/crosshair.svg"),
-}
 const NOTICE_TIME := 3.8
 const NOTICE_FADE := 0.45
 const KILL_FEED_LIMIT := 5
@@ -97,7 +93,6 @@ var _health_bar: ProgressBar
 var _health_fill: StyleBoxFlat
 var _respawns: Label
 var _weapon: Label
-var _weapon_icon: TextureRect
 var _rifle: Label
 var _feed: VBoxContainer
 var _work_line: Label
@@ -221,7 +216,6 @@ func _size_readings() -> void:
 	var factor := clampf(size.y / 1080., 1., 4. / 3.)
 	for label: Label in _readings:
 		label.add_theme_font_size_override(&"font_size", roundi(_readings[label] * factor))
-	_weapon_icon.custom_minimum_size = (Vector2(48, 23) * factor).round()
 	_health_bar.custom_minimum_size.y = roundf(6 * factor)
 
 func _reading(parent: Control, content: String, points: int, color := INK) -> Label:
@@ -254,12 +248,8 @@ func _build_operator_status() -> void:
 	_weather = _reading(panel, "", 20, AMBER)
 	_weather.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_weather.hide()
-	var weapon_row := HBoxContainer.new()
-	weapon_row.alignment = BoxContainer.ALIGNMENT_END
-	weapon_row.add_theme_constant_override(&"separation", 7)
-	panel.add_child(weapon_row)
-	_weapon_icon = AsterUI.picture(weapon_row, Vector2(48, 23))
-	_weapon = _reading(weapon_row, "", 20, AMBER)
+	_weapon = _reading(panel, "", 20, AMBER)
+	_weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_rifle = _reading(panel, "", 36)
 	_rifle.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_pouches = _reading(panel, "", 20)
@@ -684,6 +674,7 @@ func sync_thermal() -> void:
 	var hot: bool = local or (game.recon.active and game.recon.thermal)
 	if hot != _thermal_signatures:
 		_thermal_signatures = hot
+		game.film.visible = not hot
 		game.assault.set_thermal(_thermal_target if hot else null)
 
 func _sync_eyepiece() -> void:
@@ -719,9 +710,6 @@ func _update() -> void:
 	_health_fill.bg_color = DANGER if low_health else ACTIVE
 	_respawns.text = "ВОЗРОЖДЕНИЯ  ×%d" % game.points
 	var item := player.weapons.item(player.tool)
-	var icon: Texture2D = _rack.portraits[item] if item >= Kind.RIFLE else TOOLS.get(player.tool)
-	if _weapon_icon.texture != icon:
-		_weapon_icon.texture = icon
 	var grenades := player.weapons.grenades
 	_pouches.text = "%s ×%d   ·   %s ×%d" % [Catalog.CODES[Kind.FRAG], grenades[0], Catalog.CODES[Kind.PULSE], grenades[1]]
 	match player.tool:
@@ -746,7 +734,6 @@ func _update() -> void:
 	if _thermal_view.visible:
 		_weapon.text += "  ·  ИК"
 	_rifle.add_theme_color_override(&"font_color", AMBER if player.magazine <= mini(6, ceili(player.magazine_capacity() * .2)) else INK)
-	_weapon_icon.visible = not player.mounted
 	if player.mounted:
 		var gun := player.mounted
 		_weapon.text = Products.compact(&"hmg") + "   /   " + Operator.HMG_OPTIC

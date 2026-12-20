@@ -110,7 +110,10 @@ func _loadout() -> void:
 	await _key(KEY_2)
 	_check(player.tool == 2, "2 draws repair tool")
 	game.hud._update()
-	_check(game.hud._weapon_icon.texture == load("res://assets/ui/codex/repair.png"), "RM-4 portrait")
+	_check(game.hud._weapon.text == "РМ-4 ЛЕКАРЬ", "repair tool label")
+	var status := (game.hud as AsterHUD)._rifle.get_parent()
+	for picture in status.find_children("*", "TextureRect", true, false):
+		_check(picture.get_parent() == game.hud._health.get_parent(), "only health has an icon in operator status")
 	await _key(KEY_G)
 	_check(player.tool == 2 and player.weapons.throw_left == 0., "G does not select or throw")
 	await _key(KEY_4, 42)
@@ -128,7 +131,8 @@ func _loadout() -> void:
 	await _key(KEY_3)
 	_check(player.tool == 1 and player.weapons.primary == Kind.RIFLE, "3 returns to primary")
 	game.hud._update()
-	_check(game.hud._weapon_icon.texture == game.hud._rack.portraits[Kind.RIFLE], "Aster-02 portrait")
+	_check(game.hud._weapon.text == "А-02 КРЕЧЕТ" and game.hud._weapon.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT,
+		"right-aligned Aster-02 label")
 	await _key(KEY_4)
 	await _key(KEY_4)
 	_check(player.tool == 4 and player.weapons.grenades == [0, 1], "empty pouch skipped when selecting or cycling")

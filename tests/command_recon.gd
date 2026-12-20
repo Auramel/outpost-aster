@@ -157,7 +157,7 @@ func _cctv() -> void:
 	for index in 6:
 		recon.switch_to(index)
 		await process_frame
-		_check(recon.feed.thermal.is_visible_in_tree() and bug._thermal and not pilot.thermal_enabled
+		_check(recon.feed.thermal.is_visible_in_tree() and not game.film.visible and bug._thermal and not pilot.thermal_enabled
 			and recon.feed._optics.text.begins_with("Оптика"), "thermal follows base channel %d without a visor upgrade" % index)
 		if index == 4:
 			await _capture("camera_thermal")
@@ -165,7 +165,7 @@ func _cctv() -> void:
 	thermal_key.action = &"thermal"
 	thermal_key.pressed = true
 	root.push_input(thermal_key)
-	_check(not recon.thermal and not bug._thermal and not recon.feed.thermal.visible, "base hotkey restores ordinary materials")
+	_check(not recon.thermal and not bug._thermal and not recon.feed.thermal.visible and game.film.visible, "base hotkey restores ordinary materials")
 	recon.feed._optics.pressed.emit()
 	_check(rack.frames == frame_total, "rack sleeps while full view is active")
 	var esc := InputEventKey.new()

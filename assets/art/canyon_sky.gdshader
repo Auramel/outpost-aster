@@ -23,9 +23,14 @@ void sky() {
 	float altitude = max(EYEDIR.y, 0.0);
 	float horizon = exp(-9.0 * altitude);
 	float moon_angle = max(dot(EYEDIR, moonward), 0.0);
-	vec3 sky_color = sample_color * mix(vec3(0.001, 0.002, 0.005), vec3(0.023, 0.037, 0.071), moonlight);
-	sky_color += mix(vec3(0.00035, 0.0007, 0.002), vec3(0.004, 0.008, 0.018), moonlight);
+	vec3 sky_color = sample_color * mix(vec3(0.001, 0.002, 0.005), vec3(0.001, 0.010, 0.031), moonlight);
+	sky_color += mix(vec3(0.00035, 0.0007, 0.002), vec3(0.0004, 0.001, 0.006), moonlight);
 	sky_color += vec3(0.003, 0.006, 0.014) * horizon * mix(0.65, 1.0, moonlight);
+	// Backscatter along the dusty horizon, strongest toward the moon.
+	sky_color += vec3(0.009, 0.075, 0.143) * horizon * moonlight * (0.32 + 0.68 * moon_angle);
+	float cirrus = smoothstep(0.18, 0.82, sample_color.r) * smoothstep(0.05, 0.32, altitude);
+	sky_color += vec3(0.003, 0.044, 0.079) * cirrus * moonlight;
+	sky_color += vec3(0.125, 0.030, 0.050) * horizon * horizon * moonlight;
 	float sky_fill = mix(1.0, 0.15, darkness);
 	sky_color *= sky_fill;
 	if (AT_CUBEMAP_PASS) {
@@ -34,7 +39,7 @@ void sky() {
 		float star_visibility = smoothstep(0.05, 0.35, altitude) * mix(1.0, 0.47, moonlight) * mix(1.0, 0.45, darkness);
 		sky_color += vec3(0.65, 0.76, 1.0) * stars(EYEDIR) * star_visibility;
 	}
-	sky_color += vec3(0.35, 0.52, 0.85) * moonlight * (pow(moon_angle, 56.0) * 0.025 + pow(moon_angle, 320.0) * 0.13);
+	sky_color += vec3(0.075, 0.58, 1.0) * moonlight * (pow(moon_angle, 56.0) * 0.026 + pow(moon_angle, 320.0) * 0.23);
 	if (moonward.y > -moon_radius && moon_angle > sqrt(1.0 - moon_radius * moon_radius)) {
 		vec3 moon_right = normalize(cross(moonward, vec3(0.0, 1.0, 0.0)));
 		vec3 moon_up = cross(moon_right, moonward);
@@ -45,7 +50,7 @@ void sky() {
 		vec2 moon_uv = vec2(0.5 + atan(disk.x, max(face_depth, 0.0001)) / TAU,
 			0.5 - asin(clamp(disk.y, -1.0, 1.0)) / PI);
 		vec3 albedo = textureLod(moon_albedo, moon_uv, 0.0).rgb;
-		vec3 face = albedo * vec3(2.6, 2.9, 3.2) * mix(0.6, 1.0, face_depth);
+		vec3 face = albedo * vec3(2.15, 3.45, 4.0) * mix(0.6, 1.0, face_depth);
 		sky_color = mix(sky_color, face, coverage * (0.45 + 0.55 * sqrt(moonlight)));
 	}
 	// Scattering is denser across the canyon floor and thins toward the zenith.

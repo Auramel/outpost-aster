@@ -29,6 +29,7 @@ var cargo_drops := AsterCargoDrops.new()
 var engineering := AsterEngineering.new()
 var ammo_fleet := AsterAmmoFleet.new()
 var hud: AsterHUD
+var film: ColorRect
 var points: int
 var combat_points := 0
 var economy_tuning: AsterEconomyTuning
@@ -128,10 +129,11 @@ func _ready() -> void:
 	player.sensitivity = AsterSettings.sensitivity
 	AsterModels.finish_quill(quill)
 	daylight.setup_weather(balance)
-	apply_graphics()
 	assault.bug_defeated.connect(_award_kill)
 	var interface := CanvasLayer.new()
 	add_child(interface)
+	film = daylight.add_film_pass(interface, player.weapon_fill)
+	apply_graphics()
 	hud = AsterHUD.new()
 	hud.game = self
 	interface.add_child(hud)

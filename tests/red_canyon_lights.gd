@@ -27,6 +27,7 @@ func _run() -> void:
 	game.set_physics_process(false)
 	await physics_frame
 	await physics_frame
+	_check_film(game)
 	_check_base_lighting(game)
 	var rig := game.get_node_or_null("RedCanyonFloodlights") as Node3D
 	_expect(rig != null, "match uses the Red Canyon floodlight fittings")
@@ -47,6 +48,27 @@ func _run() -> void:
 	review.free()
 	print("ASTER RED CANYON LIGHTS %d/%d" % [_checks - _failures, _checks])
 	quit(int(_failures > 0))
+
+func _check_film(game: Node) -> void:
+	var film: ColorRect = game.film
+	var grade := film.material as ShaderMaterial
+	var sky: AsterDaylight = game.daylight
+	_expect(film.visible and film.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		and film.get_parent() == game.hud.get_parent() and film.get_index() < game.hud.get_index(),
+		"film is below the HUD and lets input through")
+	sky.set_clock(75.0, true)
+	var fill: Color = game.player.weapon_fill.light_color
+	var far_limit := sky._environment.fog_depth_end
+	_expect(is_equal_approx(grade.get_shader_parameter(&"moon"), 1.0)
+		and fill.b > fill.r and sky._sun.light_color.b > sky._sun.light_color.r, "clear moon grades the scene and weapon")
+	sky.storm_strength = 1.0
+	sky.set_clock(75.0, true)
+	_expect(is_zero_approx(grade.get_shader_parameter(&"moon")) and sky._environment.fog_depth_end < far_limit,
+		"dust masks the lunar tint")
+	sky.storm_strength = 0.0
+	sky.set_clock(384.0, true)
+	_expect(is_zero_approx(grade.get_shader_parameter(&"moon")) and game.player.weapon_fill.light_color != fill
+		and is_equal_approx(sky._environment.fog_depth_end, far_limit), "moonset restores local lighting and clear range")
 
 func _check_base_lighting(scene: AsterOutpost) -> void:
 	var base := scene.get_node("RedCanyonFortress")

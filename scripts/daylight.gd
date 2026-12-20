@@ -38,6 +38,8 @@ var _shafts: Array[ShaderMaterial] = []
 var _environment := Environment.new()
 var render_sample: AsterGraphics.BufferSample
 var _sky := ShaderMaterial.new()
+var _grade := ShaderMaterial.new()
+var _weapon_fill: OmniLight3D
 var _sun := DirectionalLight3D.new()
 var _moon_bounce: Light3D
 var _fixtures: Array[Light3D] = []
@@ -67,7 +69,7 @@ func _ready() -> void:
 	atmosphere.environment = _environment
 	render_sample = AsterGraphics.attach_sample(atmosphere)
 	add_child(atmosphere)
-	_sun.light_color = Color("#a9bfe9")
+	_grade.shader = preload("res://assets/art/blue_hour.gdshader")
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.directional_shadow_max_distance = 115.0
@@ -77,6 +79,16 @@ func _ready() -> void:
 	_sun.directional_shadow_blend_splits = true
 	add_child(_sun)
 	set_clock(0.0)
+
+func add_film_pass(layer: CanvasLayer, weapon_fill: OmniLight3D) -> ColorRect:
+	_weapon_fill = weapon_fill
+	var film := ColorRect.new()
+	film.name = "BlueHour"
+	film.material = _grade
+	film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(film)
+	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return film
 
 func bind_fixtures(world: Node3D) -> void:
 	_fixtures.clear()
@@ -216,7 +228,7 @@ func _storm_view_distance() -> float:
 func _update_fog_start() -> void:
 	# Keep the air clear inside the bridge and covered passages. The far limit
 	# and the storm's gameplay visibility remain the same on both sides.
-	var clear_start := _view_distance * 4.45 * lerpf(.04, .25, moonlight)
+	var clear_start := _view_distance * 4.45 * lerpf(.04, .07, moonlight)
 	var storm_start := lerpf(4.0, minf(24.0, _storm_view_distance() * .55), _shelter_blend)
 	_environment.fog_depth_begin = lerpf(clear_start, storm_start, storm_strength)
 
@@ -238,7 +250,15 @@ func set_clock(seconds: float, force_refresh := false) -> void:
 	moonlight = pow(maxf(proximity, 0.0), 1.5) * smoothstep(0.0, 0.13, moonward.y)
 	var direct_moon := moonlight * (1.0 - storm_strength * 0.62)
 	_sun.basis = Basis.looking_at(-moonward, Vector3.UP)
-	_sun.light_energy = direct_moon * 0.36
+	# Keep the lunar grade on its own curve. A storm masks the blue sky,
+	# while the original clock continues to drive combat, lamps and sound.
+	var clear_moon := smoothstep(0.0, 0.5, moonlight) * (1.0 - storm_strength)
+	_grade.set_shader_parameter(&"moon", clear_moon)
+	if _weapon_fill != null:
+		_weapon_fill.light_color = Color("#c9d8eb").lerp(Color("#4390c1"), clear_moon)
+	_sun.light_color = Color("#a9bfe9").lerp(Color("#58caff"), clear_moon)
+	_sun.light_specular = lerpf(1.0, 1.85, clear_moon)
+	_sun.light_energy = direct_moon * lerpf(0.36, 0.59, clear_moon)
 	_sun.visible = _sun.light_energy > 0.0001
 	if _moon_bounce != null:
 		_moon_bounce.visible = _sun.visible
@@ -247,22 +267,23 @@ func set_clock(seconds: float, force_refresh := false) -> void:
 	# Let the ambient light fall after moonset and return before moonrise.
 	var darkness := smoothstep(0.0, MOON_ARC_MARGIN, phase_time - LIGHT_NIGHT_LENGTH) \
 		* smoothstep(0.0, MOON_ARC_MARGIN, CYCLE_LENGTH - phase_time)
-	_environment.ambient_light_color = Color("#5582ca").lerp(Color("#b1b8c5"), moonlight)
+	var lunar_fill := Color("#b1b8c5").lerp(Color("#839ac7"), clear_moon)
+	_environment.ambient_light_color = Color("#5582ca").lerp(lunar_fill, moonlight)
 	var ambient_floor := lerpf(DARK_AMBIENT, DEEP_NIGHT_AMBIENT, darkness)
 	_environment.ambient_light_energy = lerpf(ambient_floor, MOONLIT_AMBIENT, moonlight) * (1.0 - storm_strength * 0.42)
 	_environment.tonemap_exposure = lerpf(1.0, DEEP_NIGHT_EXPOSURE, darkness)
-	var clear_air := Color("#0c1726").lerp(Color("#03050a"), darkness).lerp(Color("#465473"), moonlight)
+	var clear_air := Color("#0c1726").lerp(Color("#03050a"), darkness).lerp(Color("#504d6c"), moonlight)
 	var dust := Color("#0c0b11").lerp(Color("#050407"), darkness).lerp(Color("#655563"), moonlight)
 	_environment.fog_light_color = clear_air.lerp(dust, storm_strength)
-	_environment.fog_sun_scatter = moonlight * lerpf(.10, .035, storm_strength)
+	_environment.fog_sun_scatter = moonlight * lerpf(.021, .035, storm_strength)
 	if _environment.fog_mode == Environment.FOG_MODE_DEPTH:
 		var storm_range := _storm_view_distance()
 		var canyon_view := _view_distance * 4.45
 		# A faint cool haze separates distant ridges from the unlit foreground.
 		_update_fog_start()
 		_environment.fog_depth_end = lerpf(canyon_view, storm_range, storm_strength)
-		_environment.fog_depth_curve = lerpf(lerpf(.85, 2.0, moonlight), 1.25, storm_strength)
-		_environment.fog_aerial_perspective = moonlight * lerpf(.33, .18, storm_strength)
+		_environment.fog_depth_curve = lerpf(lerpf(.85, 1.42, moonlight), 1.25, storm_strength)
+		_environment.fog_aerial_perspective = moonlight * lerpf(.25, .18, storm_strength)
 	else:
 		_environment.fog_density = lerpf(0.0044, 0.0030, moonlight)
 	_environment.fog_sky_affect = lerpf(0.045, 0.34, storm_strength)
