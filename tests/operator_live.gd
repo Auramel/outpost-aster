@@ -409,6 +409,7 @@ func _emplacements() -> void:
 		await _warp(gun.to_global(Vector3(0, 0, 1.65)))
 		player.interaction.refresh()
 		_check(gun.supported and player.interaction.usable == gun, "reachable gun %d" % index)
+		_check("КП-12 «Заслон» ×3" in player.interaction.action_hint(), "3x boarding prompt %d" % index)
 		_check(not gun.trigger(true) and not gun.needs_drone_ammo(80), "unattended %d" % index)
 		player.interaction.start()
 		player.interaction.tick(game.balance.terminal_access_time + .05)
@@ -443,7 +444,9 @@ func _emplacements() -> void:
 		_check(gun.start_drone_reload(10) == 1 and gun.load_from_stock() == 0, "drone partial delivery %d" % index)
 		gun._physics_process(Config.HMG_RELOAD)
 		_check(gun.rounds == gun.capacity(), "drone keeps capacity %d" % index)
-		gun.look(Vector2(350., 90.), player.sensitivity)
+		# Keep the same traverse angle as the original 2x grip inspection.
+		gun.look(Vector2(525., 135.), player.sensitivity)
+		_check(is_equal_approx(gun.fork.rotation.y, -525. * player.sensitivity / 3.), "3x aim sensitivity %d" % index)
 		player.view.tick(.1)
 		_check(absf(gun.fork.rotation.y) > .3 and player.view.body.model.visible, "operator follows grips %d" % index)
 		await _angle("08-grips-%d" % index,Vector3(-1.78,1.51,-.74),Vector3(0,1.13,-.69))

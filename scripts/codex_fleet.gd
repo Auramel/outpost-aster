@@ -30,7 +30,7 @@ static func entries(b: AsterBalance, game: Node = null) -> Array:
 			"fields": [],
 			"details": [["Покупка", "%d БО" % Config.PRICE], ["Радиус патруля", "%d м" % Config.PATROL_RADIUS],
 				["Запас полёта", AsterUI.timer(Config.PATROL_TIME)], ["Дозаправка", AsterUI.timer(Config.REFUEL_TIME)],
-				["Увеличение", "×%d" % Config.MAX_ZOOM]]
+				["Увеличение", "×%s–×%d" % [AsterUI.amount(Config.MIN_ZOOM), Config.MAX_ZOOM]]]
 		},
 		{
 			"key": &"orbital_courier", "tab": Models.Kind.ORBITAL, "title": Products.ROWS.orbital_courier.role, "role": "Снабжение склада с орбиты",

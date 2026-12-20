@@ -92,11 +92,11 @@ func update_status() -> void:
 		_contact.text = recon.contacts.caption
 		_details.text = recon.contacts.description()
 	if scout:
-		_title.text = "БПЛА    /    %s    ×%.1f" % ["ТЕПЛО" if recon.thermal else "ОПТИКА", recon.zoom]
+		_title.text = "БПЛА    /    %s    ×%s" % ["ТЕПЛО" if recon.thermal else "ОПТИКА", AsterUI.amount(recon.zoom)]
 		_signal.text = "%s   ·   запас %s" % [recon.flight.status(), AsterUI.timer(recon.flight.fuel)]
 		_close.text = "К карте   Esc"
 		_zoom_in.disabled = recon.zoom >= Config.MAX_ZOOM
-		_zoom_out.disabled = recon.zoom <= 1.0
+		_zoom_out.disabled = recon.zoom <= Config.MIN_ZOOM
 		_optics.text = "%s  %s" % ["Оптика" if recon.thermal else "Тепловизор", AsterSettings.binding_name(&"thermal")]
 		_hint.text = "ЛКМ · Выбор цели     ПКМ · Обзор     Колесо · Зум"
 	else:

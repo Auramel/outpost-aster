@@ -219,6 +219,9 @@ func _codex() -> void:
 		var key: String = KEYS[kind]
 		book.select_group(Book.Group.EQUIPMENT if key == "hmg" else Book.Group.TURRETS)
 		book.select_entry(1 if key == "hmg" else kind)
+		if key == "hmg":
+			var labels := book._stats_body.find_children("*", "Label", true, false).map(func(l: Label): return l.text)
+			_check("Коллиматор" in labels and "×3" in labels, "3x collimator in equipment card")
 		var holder := book._viewer._specimen
 		var plate := holder.find_child("FactoryMark", true, false) as MeshInstance3D
 		_check(plate != null and plate.get_meta(&"product_key") == key, "correct codex equipment " + key)
@@ -290,7 +293,7 @@ func _emplacements() -> void:
 		if not gun.occupied:
 			continue
 		var magnification := tan(deg_to_rad(game.balance.hip_fov * .5)) / tan(deg_to_rad(gun.camera.fov * .5))
-		_check(is_equal_approx(magnification, 2.), "collimator " + label)
+		_check(is_equal_approx(magnification, 3.), "3x collimator " + label)
 		var stock: int = game.warehouse.stock(gun.AMMO)
 		var loaded: int = gun.load_from_stock()
 		_check(loaded == Config.HMG_CAPACITY and not gun.trigger(true), "manual loading " + label)

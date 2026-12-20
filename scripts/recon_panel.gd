@@ -67,8 +67,9 @@ func refresh(selection: Vector2, picking: bool) -> void:
 	_stream.disabled = not _system.online()
 	_fuel.visible = acquired
 	_fuel.value = ship.fuel
-	var text := "Радиус %d м   ·   Полёт %s\nДозаправка %s   ·   Оптика ×%d" % [
-		Config.PATROL_RADIUS, AsterUI.timer(Config.PATROL_TIME), AsterUI.timer(Config.REFUEL_TIME), Config.MAX_ZOOM]
+	var text := "Радиус %d м   ·   Полёт %s\nДозаправка %s   ·   Оптика ×%s–×%d" % [
+		Config.PATROL_RADIUS, AsterUI.timer(Config.PATROL_TIME), AsterUI.timer(Config.REFUEL_TIME),
+		AsterUI.amount(Config.MIN_ZOOM), Config.MAX_ZOOM]
 	_status.text = ship.status()
 	if not acquired:
 		if _buy.disabled:

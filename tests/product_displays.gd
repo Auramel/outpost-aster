@@ -89,7 +89,7 @@ func _stand(point: Vector3, target: Vector3) -> void:
 func _hmg() -> void:
 	var gun := player.emplacements[0]
 	_stand(gun.to_global(Vector3(0, .03, 1.65)), gun.to_global(Vector3(0, 1.05, .28)))
-	await _capture("post", game.hud, "КП-12 «Заслон»")
+	await _capture("post", game.hud, "КП-12 «Заслон» ×3")
 	player.interaction.refresh()
 	player.interaction.start()
 	player.interaction.tick(game.balance.terminal_access_time + .05)
@@ -100,6 +100,7 @@ func _hmg() -> void:
 	await _capture("reload", game.hud, "ПЕРЕЗАРЯДКА")
 	gun._physics_process(preload("res://scripts/operator_config.gd").HMG_RELOAD)
 	await _capture("optic", game.hud, "КП-12 ЗАСЛОН")
+	_check(game.hud._weapon.text.ends_with("×3"), "HUD restores 3x magnification after reload")
 	gun.leave()
 
 func _open(page: int) -> void:

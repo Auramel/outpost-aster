@@ -11,6 +11,7 @@ const DANGER := AsterUI.DANGER
 const Catalog = preload("res://scripts/weapon_tuning.gd")
 const Kind = Catalog.Kind
 const Products := Catalog.Products
+const Operator := preload("res://scripts/operator_config.gd")
 const TOOLS := {
 	2: preload("res://assets/ui/codex/repair.png"),
 	5: preload("res://assets/ui/icons/crosshair.svg"),
@@ -743,7 +744,7 @@ func _update() -> void:
 	_weapon_icon.visible = not player.mounted
 	if player.mounted:
 		var gun := player.mounted
-		_weapon.text = Products.compact(&"hmg") + "   /   ×2"
+		_weapon.text = Products.compact(&"hmg") + "   /   " + Operator.HMG_OPTIC
 		if gun.reload_left > 0.:
 			_weapon.text = "ПЕРЕЗАРЯДКА   ·   %.1f С" % gun.reload_left
 		_rifle.visible = true

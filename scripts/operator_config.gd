@@ -44,4 +44,5 @@ const HMG_SPREAD := .0035
 const HMG_YAW := 52.0
 const HMG_DOWN := 35.0
 const HMG_UP := 30.0
-const HMG_MAGNIFICATION := 2.0
+const HMG_MAGNIFICATION := 3.0
+const HMG_OPTIC := "×%d" % HMG_MAGNIFICATION

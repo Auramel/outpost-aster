@@ -14,7 +14,10 @@ var feed := preload("res://scripts/recon_feed.gd").new()
 var active := false
 var scouting := false
 var thermal := false
-var zoom := 1.0
+var _zoom_step := 0
+var zoom: float:
+	get:
+		return Config.ZOOM_STEPS[_zoom_step]
 var channel := 0
 var camera := Camera3D.new()
 var sensor := Camera3D.new()
@@ -145,7 +148,7 @@ func _apply_thermal() -> void:
 	game.assault.set_thermal(_target if feed.thermal.visible else null)
 
 func zoom_by(direction: int) -> void:
-	zoom = clampf(zoom * pow(1.25, direction), 1.0, Config.MAX_ZOOM)
+	_zoom_step = clampi(_zoom_step + direction, 0, Config.ZOOM_STEPS.size() - 1)
 	_update_aim()
 
 func center() -> void:
@@ -159,7 +162,7 @@ func pan(movement: Vector2) -> void:
 	var first = plane.intersects_ray(sensor.global_position, sensor.project_ray_normal(center_px))
 	var second = plane.intersects_ray(sensor.global_position, sensor.project_ray_normal(center_px + movement))
 	if first is Vector3 and second is Vector3:
-		flight.offset = (flight.offset + Vector2(first.x - second.x, first.z - second.z)).limit_length(Config.PATROL_RADIUS)
+		flight.offset = (flight.offset + Vector2(first.x - second.x, first.z - second.z)).limit_length(Config.PAN_RADIUS)
 		_update_aim()
 
 func _update_aim() -> void:

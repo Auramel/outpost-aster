@@ -131,12 +131,20 @@ func aim(camera: Camera3D, zoom: float) -> void:
 	if not airborne():
 		return
 	var here := Vector2(position.x, position.z)
-	var focus := here + (destination + offset - here).limit_length(48.0)
+	# Limit the transit look-ahead before adding the operator's ground offset.
+	var focus := here + (destination - here).limit_length(Config.PATROL_RADIUS) + offset
 	var target := Vector3(focus.x, AsterTerrain.surface_height(focus.x, focus.y), focus.y)
 	# The body banks independently. Resolve the world look ray in the mount's frame.
 	var direction := _rig.to_local(target) - _azimuth.position
 	_azimuth.rotation.y = atan2(direction.x, direction.z)
 	_sensor.rotation.x = atan2(-direction.y, Vector2(direction.x, direction.z).length())
 	camera.global_position = _sensor.to_global(Vector3(0, 0, .239))
-	camera.look_at(target, Vector3.BACK)
+	# Level the image against world up, independent of orbit heading and bank.
+	# Hold the last heading if a new destination falls directly under the lens.
+	var up := Vector3.UP
+	if AsterArt.horizontal(target - camera.global_position).length_squared() < .0001:
+		up = AsterArt.horizontal(camera.global_basis.y).normalized()
+		if up.is_zero_approx():
+			up = Vector3.FORWARD
+	camera.look_at(target, up)
 	camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(Config.SENSOR_FOV * .5)) / zoom))

@@ -48,6 +48,7 @@ func _run() -> void:
 	await physics_frame
 	await _cctv()
 	await _patrol()
+	await _optics()
 	await _track()
 	await _weather()
 	game.set_tuning(false)
@@ -193,6 +194,44 @@ func _patrol() -> void:
 	_check(recon.open_scout(), "map to sensor")
 	await process_frame
 
+func _optics() -> void:
+	var lens: Camera3D = recon.sensor
+	_check(Config.PATROL_RADIUS == 48. and Config.PATROL_HEIGHT == 58., "wider patrol, same altitude")
+	_check(recon.zoom == .5 and is_equal_approx(lens.fov, 86.00614), "wide field at initial 0.5x")
+	_check(recon.feed._zoom_out.disabled and recon.feed._title.text.contains("×0,5"), "wide zoom readout")
+	await _capture("scout_wide")
+	var period := TAU * Config.PATROL_RADIUS / Config.PATROL_SPEED
+	var focus := Vector3(POINT.x, AsterTerrain.surface_height(POINT.x, POINT.y), POINT.y)
+	for sample in 240:
+		recon.tick(period / 240.)
+		var basis := lens.global_basis
+		_check(basis.is_finite() and basis.y.y > 0. and absf(basis.x.y) < .0001, "level horizon %d" % sample)
+		_check((-basis.z).dot(lens.global_position.direction_to(focus)) > .99999, "stationary center %d" % sample)
+		_check(absf(Vector2(ship.position.x, ship.position.z).distance_to(POINT) - 48.) < .02, "circle %d" % sample)
+		if sample % 60 == 0:
+			await _capture("scout_quarter_%d" % (sample / 60))
+	recon.pan(Vector2(45., -30.))
+	_check(ship.offset.length() > 0. and ship.offset.length() <= Config.PAN_RADIUS + .001, "wide pan")
+	for sample in 120:
+		recon.tick(period / 120.)
+		_check(lens.global_basis.y.y > 0. and absf(lens.global_basis.x.y) < .0001, "panned horizon %d" % sample)
+	recon.feed._reset.pressed.emit()
+	_check(ship.offset.is_zero_approx(), "restore patrol center")
+	var previous := lens.fov
+	for i in range(1, Config.ZOOM_STEPS.size()):
+		recon.feed._zoom_in.pressed.emit()
+		_check(lens.fov < previous and recon.zoom == Config.ZOOM_STEPS[i], "optics step %d" % i)
+		if recon.zoom == 1.:
+			_check(is_equal_approx(lens.fov, Config.SENSOR_FOV), "original magnification still available")
+		previous = lens.fov
+	recon.zoom_by(1)
+	recon.feed.update_status()
+	_check(recon.zoom == 10. and recon.feed._zoom_in.disabled, "telephoto stop")
+	for i in Config.ZOOM_STEPS.size():
+		recon.zoom_by(-1)
+	recon.feed.update_status()
+	_check(recon.zoom == .5 and recon.feed._zoom_out.disabled, "back to wide stop")
+
 func _track() -> void:
 	var bug: AsterBug = game.assault.spawn_enemy(Vector3(POINT.x, 0, POINT.y))
 	bug.set_physics_process(false)
@@ -207,11 +246,11 @@ func _track() -> void:
 		return
 	info.select(info.frames[bug].get_center())
 	_check(info.subject == bug and info.path.size() == 3 and not info.description().contains("Органы целы"), "live health, damage and route")
-	var pose: Transform3D = recon.sensor.global_transform
-	for i in 6:
+	await _capture("scout_overview")
+	for i in 9:
 		recon.zoom_by(1)
 	recon.tick(.001)
-	pose = recon.sensor.global_transform
+	var pose: Transform3D = recon.sensor.global_transform
 	var magnification: float = recon.zoom
 	await _capture("scout_day")
 	var visor := pilot.thermal_enabled

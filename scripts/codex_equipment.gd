@@ -27,7 +27,7 @@ static func entries(b: AsterBalance, game: Node) -> Array:
 		 "stats": [["Урон", AsterUI.amount(Operator.HMG_DAMAGE)], ["Пробитие", AsterUI.amount(Operator.HMG_PENETRATION)],
 			["Темп, выстр./с", AsterUI.amount(Operator.HMG_RATE)], ["Дальность", "%d м" % Operator.HMG_RANGE]],
 		 "details": [["Короб", "%d патронов" % Operator.HMG_CAPACITY], ["Перезарядка", "%s с" % AsterUI.amount(Operator.HMG_RELOAD)],
-			["Установок", str(Operator.HMG_SOCKETS.size())]]},
+			["Коллиматор", Operator.HMG_OPTIC], ["Установок", str(Operator.HMG_SOCKETS.size())]]},
 		{"key": &"mine", "tab": -1, "title": Products.ROWS.mine.role, "role": "Полевая оборона",
 		 "summary": "Откройте на карте вкладку «Оборона». Выберите песчаный участок перед стеной. Каждый заряд взрывается один раз при подходе наземного жука.",
 		 "stats": [["Урон в центре", AsterUI.amount(b.mine_damage)], ["Пробитие", AsterUI.amount(b.mine_penetration)],
