@@ -49,7 +49,7 @@ func _run() -> void:
 	quit(int(failed > 0))
 
 func _exercise() -> void:
-	_check(hud._weapon.text == "АВТОМАТ" and hud._pouches.text == "F-3 ×1   ·   P-8 ×1", "names and counts without binding hints")
+	_check(hud._weapon.text == "А-02 КРЕЧЕТ" and hud._pouches.text == "Ф-3 ×1   ·   ИГ-8 ×1", "names and counts without binding hints")
 	_check(hud._score.text == AsterUI.count(12780) and hud._command_score.text == AsterUI.count(2465), "both currencies")
 	var wide := root.content_scale_size.y == 1440
 	_check(hud._score.get_theme_font_size(&"font_size") == (37 if wide else 28) and hud._rifle.get_theme_font_size(&"font_size") == (48 if wide else 36), "numerals follow viewport height")
@@ -72,10 +72,10 @@ func _exercise() -> void:
 	_check(player.tool == 1 and player.weapons.throw_left == 0., "G unused")
 	await _key(KEY_4)
 	await _capture("frag")
-	_check(hud._weapon.text == "F-3 ×1" and hud._pouches.text == "P-8 ×1", "current and next grenade")
+	_check(hud._weapon.text == "Ф-3 ×1" and hud._pouches.text == "ИГ-8 ×1", "current and next grenade")
 	await _key(KEY_4)
 	await _capture("pulse")
-	_check("P-8" in hud._weapon.text and "F-3" in hud._pouches.text and player.weapons.grenades == [1,1], "other grenade ready without spending")
+	_check("ИГ-8" in hud._weapon.text and "Ф-3" in hud._pouches.text and player.weapons.grenades == [1,1], "other grenade ready without spending")
 	await _armour()
 	player.set_tool(1)
 	player.hp = 22.

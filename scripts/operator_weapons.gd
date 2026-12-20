@@ -206,6 +206,7 @@ class Grenade extends Node3D:
 		velocity = -eye.global_basis.z * Catalog.THROW_SPEED + Vector3.UP * Catalog.THROW_LIFT
 		model = (load("res://assets/art/models/arsenal/%s.glb" % Catalog.IDS[id]) as PackedScene).instantiate()
 		add_child(model)
+		preload("res://scripts/factory_marks.gd").weapon(model, Catalog.IDS[id])
 		model.find_child("Pin", true, false).hide()
 		model.find_child("Lever", true, false).hide()
 		model.hide()

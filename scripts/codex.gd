@@ -5,6 +5,7 @@ signal back_requested
 const Catalog := preload("res://scripts/codex_catalog.gd")
 const Viewer := preload("res://scripts/codex_viewer.gd")
 const Group := Catalog.Group
+const Products := Catalog.Products
 const GOLD := AsterUI.WARNING
 const STEEL := Color("#aab5bf")
 const DECK := Color("#171c21")
@@ -37,6 +38,8 @@ var _background: Control
 var _viewer: Viewer
 var _code: Label
 var _title: Label
+var _product_index: Label
+var _category: Label
 var _description: Label
 var _contact: Label
 var _spin: Button
@@ -51,6 +54,7 @@ var _aimed := false
 var _info: ScrollContainer
 var _stats_body: VBoxContainer
 var _sheets: Array[Button]
+var _fixed: HBoxContainer
 var _max_button: Button
 var _reset: Button
 var _workshop: VBoxContainer
@@ -153,9 +157,15 @@ func _make_stage(parent: Control) -> void:
 	_background.draw.connect(_draw_stage.bind(_background, paint))
 	_background.resized.connect(_background.queue_redraw)
 	var content := AsterUI.column(stage, 0)
-	var heading := _pad(content, 26, 17)
+	var heading := _pad(content, 26, 12)
 	_code = _text(heading, "", 18, GOLD, &"UIHeading")
 	_title = _text(heading, "", 48, AsterUI.INK, &"UIHeading")
+	var identity := _row(heading, 20)
+	identity.custom_minimum_size.y = 31
+	_product_index = _text(identity, "", 19, GOLD, &"UIHeading")
+	_category = _text(identity, "", 20, AsterUI.INK)
+	_category.size_flags_horizontal = SIZE_EXPAND_FILL
+	_category.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_viewer = Viewer.new()
 	_viewer.balance = _catalog.balance
 	_viewer.size_flags_vertical = SIZE_EXPAND_FILL
@@ -176,7 +186,8 @@ func _draw_stage(surface: Control, paint: Texture2D) -> void:
 	var box := surface.size
 	surface.draw_texture_rect(paint, Rect2(Vector2.ZERO, box), false)
 	var lower := box.y - (269.0 if _group == Group.BUGS else 215.0)
-	var mid := Vector2(box.x * .5, (115 + lower) * .5).round()
+	var top := 139.0
+	var mid := Vector2(box.x * .5, (top + lower) * .5).round()
 	var grid := Color("#adc8e20b")
 	for i in range(-floori(mid.x/48), floori(mid.x/48)+1):
 		var x := mid.x + 48*i
@@ -184,14 +195,14 @@ func _draw_stage(surface: Control, paint: Texture2D) -> void:
 	for i in range(-floori(mid.y/48), floori((box.y-158-mid.y)/48)+1):
 		var y := mid.y + 48*i
 		surface.draw_line(Vector2(0, y), Vector2(box.x, y), grid)
-	var radius := minf(box.x, lower - 115) * .435
+	var radius := minf(box.x, lower - top) * .435
 	if radius <= 0:
 		return
 	surface.draw_arc(mid, radius, 0, TAU, 144, Color("#cadbe31e"), 1, true)
 	for i in 72:
 		var v := Vector2.from_angle(i * TAU / 72.0)
 		surface.draw_line(mid + v * (radius + 4), mid + v * (radius + (16 if i % 9 == 0 else 8)), Color("#b2c9dc55"), 1.0, true)
-	for at: Vector2 in [Vector2(24, 115), Vector2(box.x - 24, 115), Vector2(24, lower), Vector2(box.x - 24, lower)]:
+	for at: Vector2 in [Vector2(24, top), Vector2(box.x - 24, top), Vector2(24, lower), Vector2(box.x - 24, lower)]:
 		var dir := (mid - at).sign()
 		surface.draw_line(at, at + Vector2(dir.x * 22, 0), Color("#adbdcb87"), 2)
 		surface.draw_line(at, at + Vector2(0, dir.y * 22), Color("#adbdcb87"), 2)
@@ -268,6 +279,15 @@ func _make_inspector(parent: Control) -> void:
 	_sheets = AsterUI.tabs(readings, ["ТТХ", "Улучшения"], _select_sheet)
 	for sheet in _sheets:
 		sheet.custom_minimum_size.y = 48
+	# The table starts at the same height on all products, even without upgrade tabs.
+	_fixed = _row(readings, 16)
+	_fixed.custom_minimum_size.y = _sheets[0].custom_minimum_size.y
+	for edge in 2:
+		if edge == 1:
+			_text(_fixed, "Без улучшений", 20, STEEL, &"UIHeading")
+		var line := _rule(_fixed)
+		line.size_flags_horizontal = SIZE_EXPAND_FILL
+		line.size_flags_vertical = SIZE_SHRINK_CENTER
 	_info = AsterUI.scroll(readings)
 	_info.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_stats_body = AsterUI.column(_info, 0)
@@ -328,7 +348,8 @@ func select_group(group: int) -> void:
 		captions.size_flags_vertical = SIZE_SHRINK_CENTER
 		captions.mouse_filter = MOUSE_FILTER_IGNORE
 		_text(captions, entry.title, 22, AsterUI.INK, &"UIHeading")
-		_text(captions, entry.role, 17, STEEL)
+		var subtitle := _text(captions, entry.role, 17, STEEL)
+		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		item.pressed.connect(select_entry.bind(i))
 		_items.append(item)
 	select_entry(_selection[group])
@@ -340,8 +361,7 @@ func select_entry(index: int) -> void:
 		_items[i].set_pressed_no_signal(i == index)
 	_list_scroll.ensure_control_visible(_items[index])
 	_entry = _catalog.groups[_group][index]
-	_title.text = _entry.title
-	_code.text = "%02d  /  %02d     %s" % [index + 1, _items.size(), _entry.role.to_upper()]
+	_show_identity()
 	_description.text = _entry.summary
 	var source: AsterTuning = _entry.get("tuning")
 	var tunable: bool = source != null and _entry.tab >= 0
@@ -358,12 +378,33 @@ func select_entry(index: int) -> void:
 	_max_button.get_parent().visible = tunable
 	_reset.visible = not _purchase
 	_sheets[0].get_parent().visible = tunable
+	_fixed.visible = not tunable and _group != Group.BUGS
 	_select_sheet(0)
 	if not source and _group == Group.BUGS:
 		_aimed = false
 		_select_shot(_projectile.selected)
 	_refresh_stats()
 	_refresh_wallet()
+
+func _show_identity() -> void:
+	var role: String = _entry.role
+	_product_index.text = ""
+	_category.text = ""
+	if _group == Group.BUGS:
+		_title.text = _entry.title
+	else:
+		var product: Dictionary = _entry.product
+		_title.text = Products.title(_entry.key)
+		_category.text = product.category
+		if not product.index.is_empty():
+			_product_index.text = "ИЗДЕЛИЕ " + product.index
+		if _group == Group.WEAPONS:
+			role = product.role
+		elif _group == Group.EQUIPMENT:
+			role = "%s · %s" % [product.role, role]
+	_code.text = "%02d  /  %02d     %s" % [_index + 1, _items.size(), role.to_upper()]
+	_product_index.visible = not _product_index.text.is_empty()
+	_category.visible = not _category.text.is_empty()
 
 func _sync_terminal() -> void:
 	var panel: AsterTuningPanel = _game.hud._tuning
@@ -405,6 +446,7 @@ func _reset_sample() -> void:
 func _on_contact(words: String) -> void:
 	if not _tuning and _group == Group.EQUIPMENT:
 		_contact.text = "Штатная комплектация"
+		_contact.add_theme_color_override(&"font_color", STEEL)
 		return
 	if not _tuning:
 		_aimed = not words.is_empty()
@@ -419,7 +461,7 @@ func _on_contact(words: String) -> void:
 		installed += current[p]
 		total += _tuning.level_cap(p)
 	if total == 0:
-		_contact.text = "Штатное снаряжение   ·   Без улучшений"
+		_contact.text = "Штатное снаряжение"
 	elif _max_button.button_pressed:
 		_contact.text = "Максимальная комплектация   ·   Предпросмотр"
 	elif _purchase:
@@ -649,12 +691,13 @@ static func _accent(parent: Control, height: int) -> void:
 	stripe.mouse_filter = MOUSE_FILTER_IGNORE
 	parent.add_child(stripe)
 
-static func _rule(parent: Control) -> void:
+static func _rule(parent: Control) -> ColorRect:
 	var line := ColorRect.new()
 	line.color = LINE
 	line.custom_minimum_size.y = 1
 	line.mouse_filter = MOUSE_FILTER_IGNORE
 	parent.add_child(line)
+	return line
 
 static func _clear(parent: Node) -> void:
 	for child in parent.get_children():

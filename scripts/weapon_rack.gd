@@ -61,14 +61,14 @@ func mount(map: Node3D) -> void:
 	_stamp("АРСЕНАЛ", 0., 1.925, .352, .00166, Color("#ffe4b4"))
 	for slot: Array in SLOTS:
 		_stow(slot[0], slot[2], slot[3], slot[4], true)
-		var stamp: String = Catalog.NAMES[slot[1]]
+		var stamp: String = Catalog.CODES[slot[1]]
 		_stamp(stamp.to_upper(), slot[2], slot[3] - .051, .349, .0009, Color("#e3f2f8"))
 	_stow("knife", -.996, .072, 1.)
 	_stow("frag", .929, .072, 1.)
 	_stow("pulse", 1.156, .072, 1.)
-	_stamp(Catalog.NAMES[Kind.KNIFE], -.996, .029, .362, .00067, Color("#e3f2f8"))
-	_stamp(Catalog.NAMES[Kind.FRAG], .929, .029, .362, .00067, Color("#e3f2f8"))
-	_stamp(Catalog.NAMES[Kind.PULSE], 1.156, .029, .362, .00067, Color("#e3f2f8"))
+	_stamp(Catalog.CODES[Kind.KNIFE], -.996, .029, .362, .00067, Color("#e3f2f8"))
+	_stamp(Catalog.CODES[Kind.FRAG], .929, .029, .362, .00067, Color("#e3f2f8"))
+	_stamp(Catalog.CODES[Kind.PULSE], 1.156, .029, .362, .00067, Color("#e3f2f8"))
 	# Both bays share one cutoff, outside the aisle.
 	_lamp("TaskLight", Vector3(-.82, 1.33, .91), Color("#ffefd8"), 1.36, 1.92)
 	_lamp("TaskLightRight", Vector3(.82, 1.33, .91), Color("#ffefd8"), 1.36, 1.92)
@@ -126,6 +126,7 @@ func _stow(key: String, x: float, heel: float, factor: float, upright := false) 
 		var scale_basis := Basis.IDENTITY.scaled(Vector3.ONE * .69)
 		var center := scale_basis * round_mesh.get_aabb().get_center()
 		round_mesh.transform = model.transform.affine_inverse() * Transform3D(scale_basis, cradle - center)
+	preload("res://scripts/factory_marks.gd").weapon(model, "rifle" if key == "carbine" else key)
 	add_child(model)
 
 

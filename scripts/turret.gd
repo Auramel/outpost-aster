@@ -235,6 +235,7 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 			AsterOperatorSurface.equipment(_stinger_kit.fixed_carriage, true)
 		Type.DRAGONFLY, Type.BULBA:
 			AsterOperatorSurface.turret_guns(_visual_carriage, tuning.type)
+	preload("res://scripts/battery_marks.gd").mount(_head, AsterTurretMeshes.FLEET[tuning.type], site.ordinal)
 	_tracking_query.collision_mask = AsterArt.SOLID | AsterArt.TURRET_FIRE_COVER
 	_muzzle_query.collision_mask = _tracking_query.collision_mask
 	_tracking_query.exclude = tracking_exclusions

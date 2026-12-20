@@ -10,6 +10,7 @@ const AMBER := AsterUI.WARNING
 const DANGER := AsterUI.DANGER
 const Catalog = preload("res://scripts/weapon_tuning.gd")
 const Kind = Catalog.Kind
+const Products := Catalog.Products
 const TOOLS := {
 	2: preload("res://assets/ui/codex/repair.png"),
 	5: preload("res://assets/ui/icons/crosshair.svg"),
@@ -322,9 +323,9 @@ func report_kill(reward: Vector2i, bonus: Vector2i, kind: AsterBug.Kind, source:
 		killer = "Игрок"
 		_report_player_kill(reward)
 	elif source is AsterTurret:
-		killer = "Т-%d / %d %s" % [source.tuning.type + 1, source.site.ordinal, AsterTurretTuning.TITLES[source.tuning.type].get_slice(" ", 1)]
+		killer = Products.battery(source.tuning.type, source.site.ordinal)
 	elif source is AsterDreadnought:
-		killer = "Т-5 / %d Дредноут" % source.ordinal
+		killer = Products.battery(AsterTurretTuning.Type.DREADNOUGHT, source.ordinal)
 	elif source == game.support:
 		killer = "Минное поле"
 	elif source is AsterOrbitalStrike:
@@ -716,19 +717,18 @@ func _update() -> void:
 	if _weapon_icon.texture != icon:
 		_weapon_icon.texture = icon
 	var grenades := player.weapons.grenades
-	_pouches.text = "F-3 ×%d   ·   P-8 ×%d" % [grenades[0], grenades[1]]
+	_pouches.text = "%s ×%d   ·   %s ×%d" % [Catalog.CODES[Kind.FRAG], grenades[0], Catalog.CODES[Kind.PULSE], grenades[1]]
 	match player.tool:
-		1: _weapon.text = "АВТОМАТ" if item == Kind.RIFLE else Catalog.NAMES[item]
+		1, AsterPlayer.KNIFE_SLOT: _weapon.text = Catalog.COMPACT[item]
 		3, 4:
 			if player.weapons.throw_left > 0.:
-				_weapon.text = "БРОСОК  /  %s" % Catalog.NAMES[item]
+				_weapon.text = "БРОСОК  /  %s" % Catalog.CODES[item]
 			else:
 				var pouch := item - Kind.FRAG
 				var other := 1 - pouch
-				_weapon.text = "%s ×%d" % [Catalog.NAMES[item], grenades[pouch]]
-				_pouches.text = "%s ×%d" % [Catalog.NAMES[Kind.FRAG + other], grenades[other]]
-		AsterPlayer.KNIFE_SLOT: _weapon.text = "НОЖ К-9"
-		2: _weapon.text = "РЕМКОМПЛЕКТ"
+				_weapon.text = "%s ×%d" % [Catalog.CODES[item], grenades[pouch]]
+				_pouches.text = "%s ×%d" % [Catalog.CODES[Kind.FRAG + other], grenades[other]]
+		2: _weapon.text = Products.compact(&"repair")
 		AsterPlayer.BINOCULAR_SLOT:
 			_weapon.text = "БИНОКЛЬ"
 			if player.binoculars_raised():
@@ -743,13 +743,13 @@ func _update() -> void:
 	_weapon_icon.visible = not player.mounted
 	if player.mounted:
 		var gun := player.mounted
-		_weapon.text = "ПУЛЕМЁТ   /   ×2"
+		_weapon.text = Products.compact(&"hmg") + "   /   ×2"
 		if gun.reload_left > 0.:
 			_weapon.text = "ПЕРЕЗАРЯДКА   ·   %.1f С" % gun.reload_left
 		_rifle.visible = true
 		_rifle.text = "%03d  /  %03d" % [gun.rounds, gun.capacity()]
 		_rifle.add_theme_color_override(&"font_color", AMBER if gun.rounds <= 15 else INK)
-		_pouches.text = "СКЛАД   ·   Т-1  ×%d" % game.warehouse.stock(gun.tuning.type)
+		_pouches.text = "СКЛАД   ·   %s  ×%d" % [Products.code(Products.TURRETS[gun.tuning.type]), game.warehouse.stock(gun.tuning.type)]
 	elif player.bipod.active:
 		_weapon.text += "  ·  СОШКИ"
 	_weather.text = player.weather.label
@@ -768,7 +768,7 @@ func _local_context(player: AsterPlayer) -> String:
 	if not player.alive:
 		return "Возрождение через %.1f с" % game.respawn_left
 	if player.mounted:
-		return "%s · Покинуть пулемёт      %s · Зарядить" % [AsterSettings.binding_name(&"interact"), AsterSettings.binding_name(&"reload")]
+		return "%s · Покинуть %s      %s · Зарядить" % [AsterSettings.binding_name(&"interact"), Products.code(&"hmg"), AsterSettings.binding_name(&"reload")]
 	if _work_left > 0.0:
 		return ""
 	var interaction := player.interaction

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Products := preload("res://scripts/products.gd")
+
 const Config := preload("res://scripts/fleet_config.gd")
 var _system: Node
 var _start: Callable
@@ -23,7 +25,7 @@ func setup(system: Node, parent: VBoxContainer, start_pick: Callable, cancel_pic
 	card.add_theme_stylebox_override(&"panel", AsterUI.box(AsterUI.CARD, AsterUI.FRAME, 14))
 	parent.add_child(card)
 	var body := AsterUI.column(card, 10)
-	AsterUI.label(body, "Разведчик", 26, AsterUI.INK, &"UIHeading")
+	AsterUI.label(body, Products.service(&"scout"), 25, AsterUI.INK, &"UIHeading")
 	_status = AsterUI.label(body, "", 19, AsterUI.READY, &"UIValue")
 	_fuel = ProgressBar.new()
 	_fuel.custom_minimum_size.y = 6

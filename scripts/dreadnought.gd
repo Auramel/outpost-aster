@@ -44,6 +44,7 @@ func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 	_elevation.position = Vector3(0, 0.56, -0.47)
 	_elevation.add_child(_barrels)
 	_kit.setup(self, _head, _elevation, _barrels)
+	preload("res://scripts/battery_marks.gd").mount(_head, "dreadnought", ordinal)
 	AsterOperatorSurface.turret_base(self, KIND)
 	AsterOperatorSurface.turret_head(_head, KIND)
 	AsterOperatorSurface.equipment(_elevation.get_node("FixedElevation"), true)

@@ -8,7 +8,7 @@ const STINGER_ZHALO := "res://assets/art/models/turrets/stinger_zhalo.glb"
 const DRAGONFLY_STREKOZA := "res://assets/art/models/turrets/dragonfly_strekoza.glb"
 const BULBA_T4 := "res://assets/art/models/turrets/bulba_t4.glb"
 const FILES := ["thresher_naval", "stinger", "dragonfly", "bulba", "dreadnought"]
-const FLEET := ["thresher", "stinger", "dragonfly", "bulba", "dreadnought"]
+const FLEET := preload("res://scripts/products.gd").TURRETS
 # Linear albedo averaged by surface area in the R4 fortress. The metallic
 # and roughness factors come from the corresponding Oxide materials.
 const SHELL := {"albedo": Color(.20333, .13411, .08472), "metallic": .61, "roughness": .50}

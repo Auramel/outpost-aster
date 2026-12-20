@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Weapon = preload("res://scripts/weapon_tuning.gd")
+const Products := Weapon.Products
 const Kind = Weapon.Kind
 const Path = AsterRifleTuning.Path
 const Repair = AsterRepairTuning.Path
@@ -13,7 +14,7 @@ const TACTICS := {
 	Kind.SHOTGUN: "Сблизьтесь с целью, чтобы в неё попало больше дробин. У каждой свой след. Гильза вылетает при движении цевья.",
 	Kind.KNIFE: "Режьте с размаха или колите остриём. На броне искры ярче. После удара отступайте из зоны атаки.",
 	Kind.FRAG: "Бросайте в группу у ворот. Осколки расходятся веером тёплых искр. Повторное нажатие клавиши гранат меняет тип.",
-	Kind.PULSE: "Бросайте P-8 ближе к бронированной цели. Радиус меньше, чем у F-3. Зона поражения шире голубого кольца.",
+	Kind.PULSE: "Бросайте %s ближе к бронированной цели. Радиус меньше, чем у %s. Зона поражения шире голубого кольца.",
 }
 const FIELDS := [
 	[], [], ["Снижение разброса, %", 100.0],
@@ -29,11 +30,11 @@ static func entries(balance: AsterBalance, game: Node) -> Array:
 		var fields := FIELDS.slice(0, tuning.path_count())
 		result.append({
 			"key": key, "kind": kind, "title": Weapon.NAMES[kind], "role": Weapon.TITLES[kind],
-			"summary": TACTICS[kind], "tuning": tuning, "fields": fields, "tab": -1 if Weapon.FIXED_STATS.has(kind) else 5,
+			"summary": TACTICS[kind] % [Products.code(&"pulse"), Products.code(&"frag")] if kind == Kind.PULSE else TACTICS[kind], "tuning": tuning, "fields": fields, "tab": -1 if Weapon.FIXED_STATS.has(kind) else 5,
 			"details": _details(kind, balance),
 		})
 	result.append({
-		"key": &"repair", "kind": -1, "title": "RM-4", "role": "Ремкомплект",
+		"key": &"repair", "kind": -1, "title": Products.title(&"repair"), "role": Products.category(&"repair"),
 		"summary": "Удерживайте бирюзовый луч на цели или оплаченной площадке. Синие лучи показывают, какие соседние объекты чинит модуль.",
 		"tuning": game.player.repair_tuning if game else make_tuning(&"repair", balance), "tab": 6,
 		"fields": [["Ремонт, HP/с", 1.0], ["Дальность, м", 1.0], ["Площадной ремонт, м", 1.0]],
@@ -112,7 +113,7 @@ static func _details(kind: int, balance: AsterBalance) -> Array:
 	if kind == Kind.KNIFE:
 		return [
 			["Выдача", "Со старта, без улучшений"],
-			["Достать нож", AsterSettings.binding_name(&"knife")],
+			["Достать мачете", AsterSettings.binding_name(&"knife")],
 			["Режущий удар", AsterSettings.binding_name(&"fire")],
 			["Колющий удар", AsterSettings.binding_name(&"aim")],
 			["Боеприпасы", "Не требуются"],

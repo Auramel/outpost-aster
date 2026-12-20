@@ -8,7 +8,8 @@ enum BulbaPath { SALVO_PAUSE, RANGE, CAPACITY, BLAST_RADIUS, SPECIAL_AMMO, SALVO
 enum SupportPath { RELOAD, RANGE, BLAST_RADIUS, CAPACITY, SPECIAL_AMMO }
 enum Payload { STANDARD, INCENDIARY, PIERCING, FRAGMENTATION, CLUSTER, HIGH_EXPLOSIVE }
 
-const TITLES := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут"]
+const Products := preload("res://scripts/products.gd")
+static var TITLES := Products.TURRETS.map(Products.title)
 const PAYLOAD_COLORS := [Color.WHITE, Color("#ff973d"), Color("#67d7ff"), Color("#e5ff96"), Color("#ffb78e"), Color("#ff6439")]
 const SPECIAL_PAYLOADS := [Payload.INCENDIARY, Payload.PIERCING, Payload.FRAGMENTATION, Payload.CLUSTER, Payload.HIGH_EXPLOSIVE]
 

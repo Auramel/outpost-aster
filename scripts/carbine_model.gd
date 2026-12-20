@@ -48,6 +48,7 @@ func attach(rifle: Node3D, magazine: Node3D, bolt: Node3D, tuning: AsterRifleTun
 	rifle.add_child(muzzle_offset)
 	var source := SCENE.instantiate()
 	var body := _mount(source.find_child("Body", true, false), rifle, &"carbine")
+	preload("res://scripts/factory_marks.gd").rifle(body)
 	_mount_heat(body, "Body")
 	_open_trim = _mount(source.find_child("OpenTrim", true, false), rifle, &"OpenTrim")
 	_mount(source.find_child("Magazine", true, false), magazine, &"MagazineMesh", magazine.position)

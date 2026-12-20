@@ -9,10 +9,11 @@ const MOVEMENT := {
 	&"view_first": "Вид из шлема", &"view_follow": "Вид из-за плеча",
 	&"view_free": "Осмотр вокруг бойца", &"view": "Шлем / плечо",
 }
+const Products := preload("res://scripts/products.gd")
 const EQUIPMENT := {
 	&"interact": "Взаимодействие", &"flashlight": "Фонарик", &"thermal": "Тепловизор после покупки",
 	&"fire": "Огонь, бросок, взмах, ремонт, зум", &"aim": "Прицеливание или укол", &"reload": "Перезарядка",
-	&"knife": "Боевой нож", &"repair": "Ремкомплект", &"rifle": "Основное оружие",
+	&"knife": Products.ROWS.knife.category, &"repair": Products.ROWS.repair.category, &"rifle": Products.ROWS.rifle.role,
 	&"grenade": "Достать или сменить гранату", &"binoculars": "Бинокль",
 }
 enum Prompt { NONE, LISTEN, SWAP, RESET }

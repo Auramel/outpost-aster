@@ -1,0 +1,2013 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Форпост Астер · Заводская маркировка</title>
+<style>
+@font-face{font-family:Exo;src:url(../../assets/ui/Exo2.ttf)}
+:root{color-scheme:dark;--sand:#ffca81;--edge:#374149;--dust:#afbbc5}
+*{box-sizing:border-box}
+body{margin:0;background:#101419;color:#f1eee8;font:16px/1.45 Exo,system-ui,sans-serif}
+main{width:min(1660px,94%);margin:0 auto 54px}
+header,nav,.line,footer,.pick{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin:26px 0 16px}
+h1{font-size:clamp(23px,2.4vw,36px);margin:0;font-weight:580;line-height:1.28}
+h2{font-size:20px;margin:0;font-weight:550}
+small,.counter{color:var(--sand);font:500 12px/1.6 Exo,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+a{color:var(--sand);text-decoration-thickness:1px;text-underline-offset:4px}
+a:hover{color:white}
+header aside{margin-left:auto;text-align:right;font-size:14px;color:var(--dust)}
+nav{gap:4px;border-block:1px solid var(--edge);padding:9px 0;margin-bottom:18px}
+button,select{color:#d7dfe3;font:inherit;cursor:pointer;background:transparent;border:1px solid transparent;padding:8px 13px;border-radius:4px}
+button:hover,select:hover{background:#29323a;color:white}
+select{margin-left:auto;border-color:var(--edge);background:#151b20}
+button[aria-pressed=true]{background:#ffca8119;color:var(--sand);border-color:#a47f4f}
+:focus-visible{outline:2px solid #ffd391;outline-offset:2px}
+section{display:grid;grid-template-columns:minmax(0,1fr) clamp(270px,22vw,350px);gap:20px}
+figure{margin:0;min-width:0}
+#frame{display:block;background:#080b0f;border:1px solid var(--edge);cursor:zoom-in}
+#shot{display:block;width:100%;height:min(58vh,55vw);object-fit:contain}
+.line{padding:14px 0 10px}
+.line button{font:23px/1 system-ui;padding:7px 13px;border-color:var(--edge)}
+.line a{margin-left:auto;font-size:14px}
+.pick{gap:5px}
+.pick button{border-color:var(--edge);font-size:14px}
+#list{height:min(71vh,70vw);overflow:auto;padding-right:6px;scrollbar-color:#58636b #101419}
+#list button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:9px;border-bottom-color:#ffffff12;font-size:15px}
+#list span{display:block}
+#list b{display:block;font-weight:450;font-size:12px;color:var(--dust);margin-top:3px}
+#list img{width:74px;aspect-ratio:16/10;object-fit:cover;background:#070a0d}
+footer{border-top:1px solid var(--edge);margin-top:22px;padding-top:14px;color:var(--dust);font-size:14px;justify-content:space-between}
+@media(max-width:940px){section{display:block}#list{height:40vh;margin-top:18px}#shot{height:auto;max-height:62vh}header aside{margin:0;text-align:left}select{margin:0}nav button,select{font-size:14px;padding:7px}h2{order:5;width:100%}.line{gap:7px}.line button{padding:5px 10px}}
+</style>
+<main>
+<header>
+<svg aria-hidden="true" width="46" height="48" viewBox="0 0 48 48" fill="#ffca81"><path d="M24 1 36 25 24 19 12 25ZM24 23 43 33 47 42 24 30 1 42 5 33ZM15 39 24 34 33 39 24 45Z"/></svg>
+<div><small>Форпост Астер &nbsp; / &nbsp; 20.12.2026</small><h1>Заводская маркировка</h1></div>
+<aside>21 изделие · 20 индексов · 28 установок<br><a href="README.md">Таблица сверки</a> &nbsp; · &nbsp; <a href="perf.tsv">Замеры</a></aside>
+</header>
+<nav aria-label="Разделы"><select id="size" aria-label="Размер кадра"><option value="0">1920 × 1080</option><option value="1">3440 × 1440</option></select></nav>
+<section>
+<figure>
+<a id="frame" target="_blank" rel="noopener"><img id="shot" alt=""></a>
+<figcaption>
+<div class="line"><button id="prev" aria-label="Назад">←</button><button id="next" aria-label="Вперёд">→</button><span id="counter" class="counter"></span><h2 id="caption" aria-live="polite"></h2><a id="open" target="_blank" rel="noopener">Оригинал ↗</a></div>
+<div class="pick" id="views"></div>
+</figcaption>
+</figure>
+<div id="list" aria-label="Список кадров"></div>
+</section>
+<footer><span>← → &nbsp; Смена кадра &nbsp; · &nbsp; Нажмите на снимок для просмотра в полном размере</span><span>Godot 4.7.2 &nbsp; / &nbsp; Metal &nbsp; / &nbsp; Apple M4</span></footer>
+</main>
+<script>
+const groups = [
+ [
+  "Главные кадры",
+  [
+   [
+    "А-02 «Кречет»",
+    "Перезарядка · 44 %",
+    [
+     [
+      "Перезарядка · 44 %",
+      [
+       "field/reload-44.jpg",
+       "wide/reload-44.jpg"
+      ]
+     ],
+     [
+      "57 %",
+      [
+       "field/reload-57.jpg",
+       "wide/reload-57.jpg"
+      ]
+     ],
+     [
+      "Гравировка",
+      [
+       "cards/stamp-rifle.jpg",
+       "ultra/stamp-rifle.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "«Кречет» с модулями",
+    "Максимум · 44 %",
+    [
+     [
+      "Максимум · 44 %",
+      [
+       "field/upgraded-44.jpg",
+       "wide/upgraded-44.jpg"
+      ]
+     ],
+     [
+      "57 %",
+      [
+       "field/upgraded-57.jpg",
+       "wide/upgraded-57.jpg"
+      ]
+     ],
+     [
+      "Под прицелом",
+      [
+       "cards/tuned-rifle.jpg",
+       "ultra/tuned-rifle.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-3 «Стрекоза» · 03",
+    "Зав. № 530356",
+    [
+     [
+      "Зав. № 530356",
+      [
+       "field/dragonfly-03.jpg",
+       "wide/dragonfly-03.jpg"
+      ]
+     ],
+     [
+      "Соседняя установка",
+      [
+       "field/dragonfly-04.jpg",
+       "wide/dragonfly-04.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-3 «Стрекоза» · 04",
+    "Зав. № 530429",
+    [
+     [
+      "Зав. № 530429",
+      [
+       "field/dragonfly-04.jpg",
+       "wide/dragonfly-04.jpg"
+      ]
+     ],
+     [
+      "Соседняя установка",
+      [
+       "field/dragonfly-03.jpg",
+       "wide/dragonfly-03.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-5 «Дредноут»",
+    "Зав. № 750210",
+    [
+     [
+      "Зав. № 750210",
+      [
+       "field/dreadnought.jpg",
+       "wide/dreadnought.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КП-12 «Заслон»",
+    "Установка на позиции",
+    [
+     [
+      "Установка на позиции",
+      [
+       "field/hmg-approach.jpg",
+       "wide/hmg-approach.jpg"
+      ]
+     ],
+     [
+      "Шильдик",
+      [
+       "field/hmg-plate.jpg",
+       "wide/hmg-plate.jpg"
+      ]
+     ],
+     [
+      "За пулемётом",
+      [
+       "field/mounted.jpg",
+       "wide/mounted.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КП-12 «Заслон»",
+    "Коллиматор ×2",
+    [
+     [
+      "Коллиматор ×2",
+      [
+       "field/hmg-sight.jpg",
+       "wide/hmg-sight.jpg"
+      ]
+     ],
+     [
+      "Вид стрелка",
+      [
+       "field/mounted.jpg",
+       "wide/mounted.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "МП-10 «Капкан»",
+    "Одна мина",
+    [
+     [
+      "Одна мина",
+      [
+       "cards/base-mine.jpg",
+       "ultra/base-mine.jpg"
+      ]
+     ],
+     [
+      "Трафарет",
+      [
+       "cards/stamp-mine.jpg",
+       "ultra/stamp-mine.jpg"
+      ]
+     ],
+     [
+      "Рельеф",
+      [
+       "field/mine.jpg",
+       "wide/mine.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Минное поле",
+    "Десять зарядов",
+    [
+     [
+      "Десять зарядов",
+      [
+       "field/field.jpg",
+       "wide/field.jpg"
+      ]
+     ],
+     [
+      "Один заряд",
+      [
+       "field/mine.jpg",
+       "wide/mine.jpg"
+      ]
+     ],
+     [
+      "Приказ",
+      [
+       "ui/1920/support.jpg",
+       "ui/3440/support.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КЗ-05 «Бархан»",
+    "Базовая защита · F3",
+    [
+     [
+      "Базовая защита · F3",
+      [
+       "field/suit.jpg",
+       "wide/suit.jpg"
+      ]
+     ],
+     [
+      "Шлем",
+      [
+       "cards/stamp-operator.jpg",
+       "ultra/stamp-operator.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "«Бархан» с модулями",
+    "Полная защита · F3",
+    [
+     [
+      "Полная защита · F3",
+      [
+       "field/suit-full.jpg",
+       "wide/suit-full.jpg"
+      ]
+     ],
+     [
+      "Шлем",
+      [
+       "cards/tuned-operator.jpg",
+       "ultra/tuned-operator.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ТЗ-02 «Шмель»",
+    "Курьер",
+    [
+     [
+      "Курьер",
+      [
+       "ui/1920/courier.jpg",
+       "ui/3440/courier.jpg"
+      ]
+     ],
+     [
+      "Корпус",
+      [
+       "cards/base-loader.jpg",
+       "ultra/base-loader.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ОТ-04 «Бурлак»",
+    "Доставщик",
+    [
+     [
+      "Доставщик",
+      [
+       "ui/1920/carrier.jpg",
+       "ui/3440/carrier.jpg"
+      ]
+     ],
+     [
+      "Корпус",
+      [
+       "cards/base-orbital_courier.jpg",
+       "ultra/base-orbital_courier.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "К-9 «Секач»",
+    "Клеймо у гарды",
+    [
+     [
+      "Клеймо у гарды",
+      [
+       "cards/stamp-knife.jpg",
+       "ultra/stamp-knife.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-knife.jpg",
+       "ultra/base-knife.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Ф-3 «Ёж»",
+    "Трафарет Ф-3",
+    [
+     [
+      "Трафарет Ф-3",
+      [
+       "cards/stamp-frag.jpg",
+       "ultra/stamp-frag.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-frag.jpg",
+       "ultra/base-frag.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ИГ-8 «Разряд»",
+    "Трафарет ИГ-8",
+    [
+     [
+      "Трафарет ИГ-8",
+      [
+       "cards/stamp-pulse.jpg",
+       "ultra/stamp-pulse.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-pulse.jpg",
+       "ultra/base-pulse.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Арсенал склада",
+    "Общий вид ниши",
+    [
+     [
+      "Общий вид ниши",
+      [
+       "field/door.jpg",
+       "wide/door.jpg"
+      ]
+     ],
+     [
+      "Подход",
+      [
+       "field/rack.jpg",
+       "wide/rack.jpg"
+      ]
+     ],
+     [
+      "Ночь и фонарь",
+      [
+       "field/lamp.jpg",
+       "wide/lamp.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Выдача оружия",
+    "Восемь изделий",
+    [
+     [
+      "Восемь изделий",
+      [
+       "field/issue.jpg",
+       "wide/issue.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "РМ-4 «Лекарь»",
+    "Панель без индекса",
+    [
+     [
+      "Панель без индекса",
+      [
+       "cards/stamp-repair.jpg",
+       "ultra/stamp-repair.jpg"
+      ]
+     ],
+     [
+      "Все модули",
+      [
+       "cards/tuned-repair.jpg",
+       "ultra/tuned-repair.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-1 «Молотилка»",
+    "Узел подачи",
+    [
+     [
+      "Узел подачи",
+      [
+       "field/thresher.jpg",
+       "wide/thresher.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-2 «Жало»",
+    "Правая бронепанель",
+    [
+     [
+      "Правая бронепанель",
+      [
+       "field/stinger.jpg",
+       "wide/stinger.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-4 «Бульба»",
+    "Между пусковыми блоками",
+    [
+     [
+      "Между пусковыми блоками",
+      [
+       "field/bulba.jpg",
+       "wide/bulba.jpg"
+      ]
+     ]
+    ]
+   ]
+  ]
+ ],
+ [
+  "Карточки · 21",
+  [
+   [
+    "А-02 «Кречет»",
+    "6П34.02",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-rifle.jpg",
+       "ultra/base-rifle.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-rifle.jpg",
+       "ultra/stamp-rifle.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-rifle.jpg",
+       "ultra/max-rifle.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-rifle.jpg",
+       "ultra/tuned-rifle.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "СВ-12 «Копьё»",
+    "6В7.12",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-sniper.jpg",
+       "ultra/base-sniper.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-sniper.jpg",
+       "ultra/stamp-sniper.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-sniper.jpg",
+       "ultra/max-sniper.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-sniper.jpg",
+       "ultra/tuned-sniper.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "РГ-4 «Квартет»",
+    "6Г30.04",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-launcher.jpg",
+       "ultra/base-launcher.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-launcher.jpg",
+       "ultra/stamp-launcher.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-launcher.jpg",
+       "ultra/max-launcher.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-launcher.jpg",
+       "ultra/tuned-launcher.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "М-75 «Косарь»",
+    "6П6М.75",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-lmg.jpg",
+       "ultra/base-lmg.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-lmg.jpg",
+       "ultra/stamp-lmg.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-lmg.jpg",
+       "ultra/max-lmg.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-lmg.jpg",
+       "ultra/tuned-lmg.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ДК-12 «Отбойник»",
+    "КС-23.12",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-shotgun.jpg",
+       "ultra/base-shotgun.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-shotgun.jpg",
+       "ultra/stamp-shotgun.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-shotgun.jpg",
+       "ultra/max-shotgun.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-shotgun.jpg",
+       "ultra/tuned-shotgun.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "К-9 «Секач»",
+    "6Х9.09",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-knife.jpg",
+       "ultra/base-knife.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-knife.jpg",
+       "ultra/stamp-knife.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Ф-3 «Ёж»",
+    "7Г22.03",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-frag.jpg",
+       "ultra/base-frag.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-frag.jpg",
+       "ultra/stamp-frag.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ИГ-8 «Разряд»",
+    "57-Г-732.08",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-pulse.jpg",
+       "ultra/base-pulse.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-pulse.jpg",
+       "ultra/stamp-pulse.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "РМ-4 «Лекарь»",
+    "Без индекса",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-repair.jpg",
+       "ultra/base-repair.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-repair.jpg",
+       "ultra/stamp-repair.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-repair.jpg",
+       "ultra/max-repair.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-repair.jpg",
+       "ultra/tuned-repair.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-1 «Молотилка»",
+    "6П50.01",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-thresher.jpg",
+       "ultra/base-thresher.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-thresher.jpg",
+       "ultra/stamp-thresher.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-thresher.jpg",
+       "ultra/max-thresher.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-thresher.jpg",
+       "ultra/tuned-thresher.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-2 «Жало»",
+    "2А45М.02",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-stinger.jpg",
+       "ultra/base-stinger.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-stinger.jpg",
+       "ultra/stamp-stinger.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-stinger.jpg",
+       "ultra/max-stinger.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-stinger.jpg",
+       "ultra/tuned-stinger.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-3 «Стрекоза»",
+    "2А6.03",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-dragonfly.jpg",
+       "ultra/base-dragonfly.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-dragonfly.jpg",
+       "ultra/stamp-dragonfly.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-dragonfly.jpg",
+       "ultra/max-dragonfly.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-dragonfly.jpg",
+       "ultra/tuned-dragonfly.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-4 «Бульба»",
+    "9К51.04",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-bulba.jpg",
+       "ultra/base-bulba.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-bulba.jpg",
+       "ultra/stamp-bulba.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-bulba.jpg",
+       "ultra/max-bulba.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-bulba.jpg",
+       "ultra/tuned-bulba.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-5 «Дредноут»",
+    "А-218.05",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-dreadnought.jpg",
+       "ultra/base-dreadnought.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-dreadnought.jpg",
+       "ultra/stamp-dreadnought.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-dreadnought.jpg",
+       "ultra/max-dreadnought.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-dreadnought.jpg",
+       "ultra/tuned-dreadnought.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КЗ-05 «Бархан»",
+    "6Б52.05",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-operator.jpg",
+       "ultra/base-operator.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-operator.jpg",
+       "ultra/stamp-operator.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-operator.jpg",
+       "ultra/max-operator.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-operator.jpg",
+       "ultra/tuned-operator.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КП-12 «Заслон»",
+    "6П58.12",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-hmg.jpg",
+       "ultra/base-hmg.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-hmg.jpg",
+       "ultra/stamp-hmg.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "МП-10 «Капкан»",
+    "ТМ-62М.10",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-mine.jpg",
+       "ultra/base-mine.jpg"
+      ]
+     ],
+     [
+      "Маркировка",
+      [
+       "cards/stamp-mine.jpg",
+       "ultra/stamp-mine.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ИР-01 «Кузнец»",
+    "608.01",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-ksm.jpg",
+       "ultra/base-ksm.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ТЗ-02 «Шмель»",
+    "9Т452.02",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-loader.jpg",
+       "ultra/base-loader.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "БР-03 «Сыч»",
+    "1К133.03",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-scout.jpg",
+       "ultra/base-scout.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ОТ-04 «Бурлак»",
+    "7К-ТГ.04",
+    [
+     [
+      "Общий вид",
+      [
+       "cards/base-orbital_courier.jpg",
+       "ultra/base-orbital_courier.jpg"
+      ]
+     ]
+    ]
+   ]
+  ]
+ ],
+ [
+  "Крупно · 17",
+  [
+   [
+    "А-02 «Кречет»",
+    "Скос ствольной коробки",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-rifle.jpg",
+       "ultra/stamp-rifle.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-rifle.jpg",
+       "ultra/base-rifle.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-rifle.jpg",
+       "ultra/tuned-rifle.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-rifle.jpg",
+       "ultra/max-rifle.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "СВ-12 «Копьё»",
+    "Рама под направляющей",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-sniper.jpg",
+       "ultra/stamp-sniper.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-sniper.jpg",
+       "ultra/base-sniper.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-sniper.jpg",
+       "ultra/tuned-sniper.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-sniper.jpg",
+       "ultra/max-sniper.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "РГ-4 «Квартет»",
+    "Корпус вне кассеты",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-launcher.jpg",
+       "ultra/stamp-launcher.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-launcher.jpg",
+       "ultra/base-launcher.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-launcher.jpg",
+       "ultra/tuned-launcher.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-launcher.jpg",
+       "ultra/max-launcher.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "М-75 «Косарь»",
+    "Боковая стенка",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-lmg.jpg",
+       "ultra/stamp-lmg.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-lmg.jpg",
+       "ultra/base-lmg.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-lmg.jpg",
+       "ultra/tuned-lmg.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-lmg.jpg",
+       "ultra/max-lmg.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ДК-12 «Отбойник»",
+    "Ствольная коробка",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-shotgun.jpg",
+       "ultra/stamp-shotgun.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-shotgun.jpg",
+       "ultra/base-shotgun.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-shotgun.jpg",
+       "ultra/tuned-shotgun.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-shotgun.jpg",
+       "ultra/max-shotgun.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "К-9 «Секач»",
+    "У гарды",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-knife.jpg",
+       "ultra/stamp-knife.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-knife.jpg",
+       "ultra/base-knife.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Ф-3 «Ёж»",
+    "Трафарет по корпусу",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-frag.jpg",
+       "ultra/stamp-frag.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-frag.jpg",
+       "ultra/base-frag.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ИГ-8 «Разряд»",
+    "Трафарет по корпусу",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-pulse.jpg",
+       "ultra/stamp-pulse.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-pulse.jpg",
+       "ultra/base-pulse.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "РМ-4 «Лекарь»",
+    "Панель с кодом и именем",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-repair.jpg",
+       "ultra/stamp-repair.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-repair.jpg",
+       "ultra/base-repair.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-repair.jpg",
+       "ultra/tuned-repair.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-repair.jpg",
+       "ultra/max-repair.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-1 «Молотилка»",
+    "Узел над коробом",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-thresher.jpg",
+       "ultra/stamp-thresher.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-thresher.jpg",
+       "ultra/base-thresher.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-thresher.jpg",
+       "ultra/tuned-thresher.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-thresher.jpg",
+       "ultra/max-thresher.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-2 «Жало»",
+    "Скос вне цапфы",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-stinger.jpg",
+       "ultra/stamp-stinger.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-stinger.jpg",
+       "ultra/base-stinger.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-stinger.jpg",
+       "ultra/tuned-stinger.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-stinger.jpg",
+       "ultra/max-stinger.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-3 «Стрекоза»",
+    "Корпус между гондолами",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-dragonfly.jpg",
+       "ultra/stamp-dragonfly.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-dragonfly.jpg",
+       "ultra/base-dragonfly.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-dragonfly.jpg",
+       "ultra/tuned-dragonfly.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-dragonfly.jpg",
+       "ultra/max-dragonfly.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-4 «Бульба»",
+    "Центральная бронеплита",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-bulba.jpg",
+       "ultra/stamp-bulba.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-bulba.jpg",
+       "ultra/base-bulba.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-bulba.jpg",
+       "ultra/tuned-bulba.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-bulba.jpg",
+       "ultra/max-bulba.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-5 «Дредноут»",
+    "Кормовая стенка",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-dreadnought.jpg",
+       "ultra/stamp-dreadnought.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-dreadnought.jpg",
+       "ultra/base-dreadnought.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-dreadnought.jpg",
+       "ultra/tuned-dreadnought.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-dreadnought.jpg",
+       "ultra/max-dreadnought.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КЗ-05 «Бархан»",
+    "Задняя вставка шлема",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-operator.jpg",
+       "ultra/stamp-operator.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-operator.jpg",
+       "ultra/base-operator.jpg"
+      ]
+     ],
+     [
+      "Клеймо на максимуме",
+      [
+       "cards/tuned-operator.jpg",
+       "ultra/tuned-operator.jpg"
+      ]
+     ],
+     [
+      "Максимум",
+      [
+       "cards/max-operator.jpg",
+       "ultra/max-operator.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КП-12 «Заслон»",
+    "Правая сторона корпуса",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-hmg.jpg",
+       "ultra/stamp-hmg.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-hmg.jpg",
+       "ultra/base-hmg.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "МП-10 «Капкан»",
+    "Скат между болтами",
+    [
+     [
+      "Маркировка",
+      [
+       "cards/stamp-mine.jpg",
+       "ultra/stamp-mine.jpg"
+      ]
+     ],
+     [
+      "Общий вид",
+      [
+       "cards/base-mine.jpg",
+       "ultra/base-mine.jpg"
+      ]
+     ]
+    ]
+   ]
+  ]
+ ],
+ [
+  "Интерфейс",
+  [
+   [
+    "Управление",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/bindings.png",
+       "ui/3440/bindings.png"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Подход к КП-12",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/post.jpg",
+       "ui/3440/post.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Обычный жук",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/ground.jpg",
+       "ui/3440/ground.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Склад",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/stock.jpg",
+       "ui/3440/stock.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Мастерская",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/tuning.jpg",
+       "ui/3440/tuning.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Оснащение",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/equipment.jpg",
+       "ui/3440/equipment.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Перезарядка",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/reload.jpg",
+       "ui/3440/reload.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Оптика",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/optic.jpg",
+       "ui/3440/optic.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Парк",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/drones.jpg",
+       "ui/3440/drones.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Инженер",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/engineer.jpg",
+       "ui/3440/engineer.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КСМ",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/ksm.jpg",
+       "ui/3440/ksm.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Разведчик",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/scout.jpg",
+       "ui/3440/scout.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Курьер",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/courier.jpg",
+       "ui/3440/courier.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Доставщик",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/carrier.jpg",
+       "ui/3440/carrier.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Орбита",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/orbital.jpg",
+       "ui/3440/orbital.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Поддержка",
+    "Интерфейс",
+    [
+     [
+      "Интерфейс",
+      [
+       "ui/1920/support.jpg",
+       "ui/3440/support.jpg"
+      ]
+     ]
+    ]
+   ]
+  ]
+ ],
+ [
+  "До изменений",
+  [
+   [
+    "А-02 «Кречет»",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/rifle.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "РМ-4 «Лекарь»",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/repair.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КП-12 «Заслон»",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/hmg.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "МП-10 «Капкан»",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/mine.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "КЗ-05 «Бархан»",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/operator.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ТЗ-02 «Шмель»",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/loader.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "ОТ-04 «Бурлак»",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/orbital_courier.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Арсенал",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/rack.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Выдача",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/issue.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Т-3 «Стрекоза»",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/dragonfly.jpg"
+      ]
+     ]
+    ]
+   ],
+   [
+    "Минные поля",
+    "До изменений",
+    [
+     [
+      "До изменений",
+      [
+       "before/fields.jpg"
+      ]
+     ]
+    ]
+   ]
+  ]
+ ]
+]
+const byId=id=>document.getElementById(id)
+const list=byId('list'), size=byId('size'), shot=byId('shot'), views=byId('views')
+let section=0, pos=0, view=0
+function button(parent,label,fn){
+ const b=document.createElement('button')
+ b.textContent=label
+ b.onclick=fn
+ parent.append(b)
+ return b
+}
+function highlight(el,index){
+ Array.from(el.querySelectorAll('button')).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))
+}
+const path=pair=>pair[Number(size.value)]||pair[0]
+function display(i,v=0){
+ const items=groups[section][1]
+ pos=(i+items.length)%items.length
+ const [title,detail,variants]=items[pos]
+ view=v
+ const src=path(variants[v][1])
+ shot.onload=()=>byId('open').textContent=shot.naturalWidth+' × '+shot.naturalHeight+' ↗'
+ shot.alt=title+' · '+variants[v][0]
+ shot.src=byId('frame').href=byId('open').href=src
+ byId('caption').textContent=title
+ byId('counter').textContent=String(pos+1).padStart(2,'0')+' / '+items.length
+ views.replaceChildren()
+ variants.forEach(([label],j)=>button(views,label,()=>display(pos,j)))
+ highlight(views,v)
+ highlight(list,pos)
+ const current=list.children[pos]
+ const top=current.getBoundingClientRect().top-list.getBoundingClientRect().top
+ if(top<0 || top+current.offsetHeight>list.clientHeight)list.scrollTop+=top-12
+ const remember=[section,pos,view,size.value].join('-')
+ if(location.hash.slice(1)!==remember) history.replaceState(null,'','#'+remember)
+}
+function select(index,item=0,v=0){
+ section=index
+ highlight(document.querySelector('nav'),index)
+ size.hidden=index===groups.length-1
+ list.replaceChildren()
+ groups[index][1].forEach(([title,detail,variants],i)=>{
+  const b=button(list,'',()=>display(i))
+  const img=document.createElement('img'),label=document.createElement('span'),sub=document.createElement('b')
+  img.alt=''
+  img.loading='lazy'
+  img.src=variants[0][1][0]
+  label.textContent=title
+  sub.textContent=detail
+  label.append(sub)
+  b.append(img,label)
+ })
+ list.scrollTop=0
+ display(item,v)
+}
+groups.forEach(([name],index)=>size.before(button(document.querySelector('nav'),name,()=>select(index))))
+size.onchange=()=>display(pos,view)
+byId('prev').onclick=()=>display(pos-1)
+byId('next').onclick=()=>display(pos+1)
+document.addEventListener('keydown',e=>{
+ if(e.target===size||e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.key==='ArrowRight')display(pos+1)
+ if(e.key==='ArrowLeft')display(pos-1)
+})
+const [g,i,v,w]=location.hash.slice(1).split('-').map(Number)
+if(w===1) size.value='1'
+if(groups[g]?.[1]?.[i]?.[2]?.[v])select(g,i,v)
+else select(0)
+</script>
+</html>

@@ -1,6 +1,7 @@
 extends Node3D
 ## A player-controlled emplacement. The 'tuning' property is only an ammunition
 ## identifier for the shared fleet. No T-1 upgrade changes this weapon.
+const Products := preload("res://scripts/products.gd")
 const Config := preload("res://scripts/operator_config.gd")
 const MODEL := preload("res://assets/art/models/canyon23/operator/hmg.glb")
 const Burst := preload("res://assets/fx01/kit/burst.gd")
@@ -58,6 +59,8 @@ func setup(game: Node, player: CharacterBody3D, socket: Vector3) -> void:
 			&"Pedestal": continue
 			&"Fork": part.reparent(fork)
 			_: part.reparent(gun)
+	var slot := Config.HMG_SOCKETS.find(socket) + 1
+	preload("res://scripts/battery_marks.gd").mount(gun, "hmg", slot)
 	belt = gun.get_node("Belt")
 	_cassette = gun.get_node("Cassette")
 	_sleeve = gun.get_node("Sleeve")
@@ -128,7 +131,7 @@ func load_from_stock() -> int:
 		return 0
 	var count: int = _game.warehouse.take(AMMO, capacity() - rounds)
 	if count == 0:
-		_game.notify("Пулемёт · На складе нет БК Т-1")
+		_game.notify("%s · На складе нет БК %s" % [Products.code(&"hmg"), Products.code(Products.TURRETS[AMMO])])
 	return start_drone_reload(count)
 
 
@@ -153,7 +156,7 @@ func board() -> bool:
 		return false
 	var spot := standing_spot(Vector3(0, 0, 1.27))
 	if not spot.is_finite():
-		_game.notify("У пулемёта недостаточно места")
+		_game.notify("%s · Недостаточно места" % Products.code(&"hmg"))
 		return false
 	occupied = true
 	_empty_click = false

@@ -21,4 +21,4 @@ static func build() -> ArrayMesh:
 		var bolt := Vector3.RIGHT.rotated(Vector3.UP, i * PI / 4.) * .283
 		mesh.band(bolt, Vector2(.023, .11), Vector2(.02, .129), joint, 6)
 		mesh.band(bolt, Vector2(.02, .129), Vector2(0, .129), lip, 6)
-	return mesh.finish()
+	return preload("res://scripts/factory_marks.gd").mine(mesh.finish())

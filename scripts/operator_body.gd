@@ -21,6 +21,7 @@ static func preview(parent: Node3D, armor_rank: int, sealed: bool) -> Node3D:
 	var figure := MODEL.instantiate() as Node3D
 	figure.scale = Vector3.ONE * Config.BODY_SCALE
 	parent.add_child(figure)
+	preload("res://scripts/factory_marks.gd").helmet(figure.find_children("*", "Skeleton3D", true, false)[0])
 	fit(figure, armor_rank, sealed)
 	return figure
 

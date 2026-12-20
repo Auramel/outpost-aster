@@ -196,7 +196,9 @@ func _build_tools() -> void:
 	right.layers = AsterModels.VIEWMODEL_LAYER
 	gloves.append(right)
 	gloves.append(_support_hand)
-	AsterModels.attach(_repair_tool, &"repair", Vector3.ZERO, Vector3.ONE, false).layers = AsterModels.VIEWMODEL_LAYER
+	var tool_body := AsterModels.attach(_repair_tool, &"repair", Vector3.ZERO, Vector3.ONE, false)
+	tool_body.layers = AsterModels.VIEWMODEL_LAYER
+	preload("res://scripts/factory_marks.gd").repair(tool_body)
 	var repair_hand := AsterModels.attach(_repair_tool, &"carbine_grip", FIRING_GRIP, Vector3.ONE, false)
 	repair_hand.layers = AsterModels.VIEWMODEL_LAYER
 	gloves.append(repair_hand)

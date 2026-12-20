@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Products := preload("res://scripts/products.gd")
+
 const Fauna := preload("res://scripts/codex_fauna.gd")
 const Weapons := preload("res://scripts/codex_weapons.gd")
 const Type := AsterTurretTuning.Type
@@ -7,11 +9,10 @@ const Path := AsterTurretTuning.Path
 const Support := AsterTurretTuning.SupportPath
 const Salvo := AsterTurretTuning.BulbaPath
 const FAMILIES := AsterTurretMeshes.FLEET
-const ROLES := ["Ближняя оборона", "Противотанковая", "ПВО", "Ракетная установка", "Тяжёлая артиллерия"]
 const TACTICS := [
 	"Прикрывает стену от Стрелков и обычных жуков. Если на земле нет целей, переключается на летунов.",
-	"Бьёт дротиком по самой толстой броне на земле. Голубая вспышка выдаёт выстрел. Оставьте прямой обзор и прикройте от мелких жуков.",
-	"Сначала сбивает Камикадзе, затем носителей с десантом. Четыре ствола быстро расходуют патроны. Нагрев не снижает темп.",
+	"Дротик бьёт по самой толстой броне на земле. С пробитием растёт урон. Выстрел даёт голубую вспышку. Нужны прямой обзор и защита от мелких жуков.",
+	"Сначала сбивает Камикадзе, затем носителей с десантом. Четыре ствола быстро расходуют патроны. Указан их суммарный темп. Нагрев его не снижает.",
 	"Бьёт по Катапультам и группам по дуге. Ракеты выходят из двух блоков поочерёдно. По приказу с карты каждая готовая установка расходует 12 ракет.",
 	"Бьёт по Сверхтанкам, группам и тяжёлым целям. Стволы стреляют по очереди и откатываются вместе. У каждого орудия своя перезарядка."
 ]
@@ -30,7 +31,7 @@ func _init(game: Node) -> void:
 		var tuning: AsterTurretTuning = game.turret_tunings[kind] if game else AsterTurretTuning.new(balance, kind)
 		turrets.append({
 			"key": StringName(FAMILIES[kind]), "tab": kind, "title": AsterTurretTuning.TITLES[kind],
-			"role": ROLES[kind], "summary": TACTICS[kind], "tuning": tuning,
+			"role": Products.ROWS[FAMILIES[kind]].role, "summary": TACTICS[kind], "tuning": tuning,
 			"fields": _turret_fields(kind), "details": [
 				["Установка", "%s КО" % AsterUI.count(balance.construction_prices[kind])],
 				["Сборка", "%s ед. работы" % AsterUI.amount(balance.construction_work[kind])],
@@ -39,6 +40,9 @@ func _init(game: Node) -> void:
 			]
 		})
 	groups = [Fauna.entries(balance), Weapons.entries(balance, game), turrets, Equipment.entries(balance, game)]
+	for group in [Group.WEAPONS, Group.TURRETS, Group.EQUIPMENT]:
+		for entry: Dictionary in groups[group]:
+			entry.product = Products.ROWS[entry.key]
 
 # Rebuild an independent configuration using the same purchase limits and stat
 # functions as the game. It has no bindings to gameplay meshes, wallet or queue.

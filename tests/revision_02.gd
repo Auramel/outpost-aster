@@ -124,9 +124,10 @@ func _card_layout() -> void:
 				"T-3 shows stock, first upgrade and maximum range in meters")
 			await _capture("03b-dalnost-t3")
 	var operator_cards := panel._cards.filter(func(card: AsterUpgradeCard) -> bool: return card.tuning == game.player.operator_tuning)
-	_check(panel._cards.size() == 6 and operator_cards.size() == 3
-		and panel.card_for(game.player.operator_tuning, AsterPlayerTuning.Path.THERMAL) != null,
-		"equipment includes the thermal imager alongside two operator and three repair upgrades")
+	_check(panel._cards.size() == 7 and operator_cards.size() == 4
+		and panel.card_for(game.player.operator_tuning, AsterPlayerTuning.Path.THERMAL) != null
+		and panel.card_for(game.player.operator_tuning, AsterPlayerTuning.Path.STORM) != null,
+		"equipment includes thermal imaging, storm sealing, two other operator upgrades and three repair upgrades")
 	panel.select_armory(Type.BULBA)
 	var bulba: AsterTurretTuning = game.turret_tunings[Type.BULBA]
 	var salvo := panel.card_for(bulba, AsterTurretTuning.BulbaPath.SALVO_SIZE)

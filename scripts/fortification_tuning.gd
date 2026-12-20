@@ -4,7 +4,8 @@ extends AsterTuning
 enum Kind { WALL, GATE, CORE, TURRET }
 enum Path { HP, ARMOR }
 
-const GROUPS := ["Стены", "Ворота периметра", "Гермозатвор бункера", "Турели Т-1 — Т-4"]
+const Products := preload("res://scripts/products.gd")
+const GROUPS := ["Стены", "Ворота периметра", "Гермозатвор бункера", "Турели " + Products.ROWS.thresher.code + " — " + Products.ROWS.bulba.code]
 const FIELDS := ["Прочность", "Броня"]
 
 func _init(balance: AsterBalance) -> void:

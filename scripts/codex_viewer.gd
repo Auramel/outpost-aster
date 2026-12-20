@@ -20,6 +20,7 @@ var _ranks: Array = []
 var _home: Vector2
 var _orbit: Vector2
 var _zoom := 1.0
+var _inspection_limit := 3.5
 var _pan := Vector2.ZERO
 var _spinning := false
 var _inside := false
@@ -123,7 +124,12 @@ func _gui_input(event: InputEvent) -> void:
 			reset_view()
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var step := 1.14 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.14
-			_zoom = clampf(_zoom * pow(step, event.factor), .65, 3.5)
+			var old := _zoom
+			_zoom = clampf(_zoom * pow(step, event.factor), .65, _inspection_limit)
+			if _inspection_limit > 3.5:
+				# Keep the point under the cursor in place while inspecting a stamp.
+				var cursor: Vector2 = event.position / size - Vector2(.5,.5)
+				_pan = _clamp_pan(cursor + (_pan - cursor) * (_zoom / old))
 			_render()
 		accept_event()
 	elif event is InputEventMouseMotion:
@@ -132,10 +138,14 @@ func _gui_input(event: InputEvent) -> void:
 			_orbit.y = clampf(_orbit.y - event.relative.y * .009, -PI * .5, PI * .5)
 			_render()
 		elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-			_pan = (_pan + event.relative / size).clampf(-.45, .45)
+			_pan = _clamp_pan(_pan + event.relative / size)
 			_render()
 		else:
 			_probe(event.position)
+
+func _clamp_pan(offset: Vector2) -> Vector2:
+	var span := .45 if _inspection_limit <= 3.5 else .45 + .72 * maxf(0., _zoom - 1.)
+	return offset.clampf(-span, span)
 
 func _render() -> void:
 	if not _specimen or not is_visible_in_tree() or size.x < 2 or size.y < 2:
@@ -195,6 +205,7 @@ func exhibit(group: int, key: StringName, ranks: Array) -> void:
 		_specimen.free()
 	_group = group
 	_key = key
+	_inspection_limit = 24.0 if String(key) in preload("res://scripts/stamp_layout.gd").STAMPS else 3.5
 	_ranks = ranks.duplicate()
 	_pivot.transform = Transform3D.IDENTITY
 	match group:
@@ -218,6 +229,10 @@ func _frame_model() -> void:
 			continue
 		mesh.lod_bias = 8.0
 		mesh.layers = 1
+		if mesh.has_meta(&"product_key"):
+			# The label follows its host, but must never reframe it or shadow its face.
+			mesh.visibility_range_end = 0.
+			continue
 		# The battlefield wing tint assumes a bright sky behind the membrane.
 		# Use the original texture in this dark booth, leaving the shared material intact.
 		if mesh.name in [&"flyer_wing", &"hindwing"]:
@@ -324,7 +339,8 @@ func _weapon(key: StringName) -> Node3D:
 		_install(tuning)
 		AsterCarbineModel.new().attach(holder, _joint(holder), _joint(holder), tuning)
 	elif key == &"repair":
-		AsterModels.attach(holder, &"repair")
+		var tool := AsterModels.attach(holder, &"repair")
+		preload("res://scripts/factory_marks.gd").repair(tool)
 		var tuning := AsterRepairTuning.new()
 		tuning.setup(balance, holder)
 		_install(tuning)
@@ -333,6 +349,7 @@ func _weapon(key: StringName) -> Node3D:
 		var assembly := scene.instantiate() as Node3D
 		assembly.rotation.y = -PI * .5
 		holder.add_child(assembly)
+		preload("res://scripts/factory_marks.gd").weapon(assembly, key)
 		var tuning := preload("res://scripts/codex_weapons.gd").make_tuning(key, balance)
 		_install(tuning)
 		preload("res://scripts/weapon_modules.gd").sync(assembly, key, tuning)
@@ -348,6 +365,7 @@ func _turret(kind: AsterTurretTuning.Type) -> Node3D:
 		kit.setup(mount, head, elevation, _joint(elevation))
 		for path: int in AsterDreadnoughtKit.BRANCHES.values():
 			kit.update_rank(path, _rank(path))
+		preload("res://scripts/battery_marks.gd").mount(head, AsterTurretMeshes.FLEET[kind])
 		return mount
 	var parts: Array = AsterTurret.MODEL_PARTS[kind]
 	var base := AsterTurretMeshes.attach(mount, kind, parts[0])
@@ -386,4 +404,5 @@ func _turret(kind: AsterTurretTuning.Type) -> Node3D:
 			kit.setup(base, head, guns)
 			for path in tuning.path_count():
 				kit.update_rank(path, _rank(path))
+	preload("res://scripts/battery_marks.gd").mount(head, AsterTurretMeshes.FLEET[kind])
 	return mount

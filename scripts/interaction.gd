@@ -1,6 +1,8 @@
 class_name AsterInteraction
 extends Node
 
+const Products := preload("res://scripts/products.gd")
+
 var aimed: Node
 var aimed_point := Vector3.ZERO
 var usable: Node
@@ -135,7 +137,7 @@ func action_hint() -> String:
 	var use := AsterSettings.binding_name(&"interact")
 	var repair := AsterSettings.binding_name(&"repair")
 	if usable in player.emplacements:
-		return "%s · Занять пулемёт ×2   /   БК %d из %d" % [use, usable.rounds, usable.capacity()]
+		return "%s · Занять %s ×2   /   БК %d из %d" % [use, Products.title(&"hmg"), usable.rounds, usable.capacity()]
 	if game.recon and usable != null and usable == game.recon.station:
 		return "%s · Открыть камеры" % use
 	if usable == game.weapon_rack:

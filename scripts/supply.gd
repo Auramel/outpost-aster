@@ -6,10 +6,8 @@ signal shipment_arrived(kind: int, quantity: int)
 # Turret types use the same indices as their ammunition.
 enum Ammo { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT, RIFLE, SNIPER, LAUNCHER, LMG, SHOTGUN }
 enum Path { CAPACITY, PRICE, AUTOMATION }
-const TITLES := [
-	"Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут",
-	"Автомат Астер", "Винтовка S-12 AP", "Гранатомёт RG-4", "Пулемёт М-75", "Дробовик ДК-12",
-]
+const Products := preload("res://scripts/products.gd")
+static var TITLES := (Products.TURRETS + Products.WEAPONS.slice(0, Ammo.size() - Ammo.RIFLE)).map(Products.title)
 const MILLI_PER_POINT := 1000
 
 class Shipment:

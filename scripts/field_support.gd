@@ -2,6 +2,7 @@ extends Node3D
 ## A map click is only a preview. Both orders revalidate in the simulation
 ## before spending BO. Reserved rockets remain in the physical magazine.
 
+const Products := preload("res://scripts/products.gd")
 const SALVO := 12
 const CHARGES := 10
 const TRIGGER_SQ := 1.65 * 1.65
@@ -75,7 +76,7 @@ func availability(at: Vector2, ready: Array[AsterTurret]) -> String:
 		elif at.is_finite() and not ready.has(t):
 			text = "нет дуги"
 		states.append("№%d %s" % [t.site.ordinal, text])
-	return "   ·   ".join(states) if not states.is_empty() else "На базе пока нет Т-4"
+	return "   ·   ".join(states) if not states.is_empty() else "На базе пока нет %s" % Products.code(&"bulba")
 
 func order_salvo(at: Vector2) -> bool:
 	if not game.map_open() or not at.is_finite() or salvo_left > 0. or not _queue.is_empty():
@@ -94,7 +95,7 @@ func order_salvo(at: Vector2) -> bool:
 	game.combat_points -= game.balance.salvo_price
 	salvo_left = game.balance.salvo_cooldown
 	game.set_tuning(false)
-	game.notify("Т-4 · огонь по координатам · %d ракет" % (SALVO * ready.size()))
+	game.notify("%s · огонь по координатам · %d ракет" % [Products.title(&"bulba"), SALVO * ready.size()])
 	return true
 
 func _release(turret: AsterTurret) -> void:
@@ -105,7 +106,7 @@ func _release(turret: AsterTurret) -> void:
 		turret._search = 0.
 	if _queue.is_empty():
 		aim = Vector3.INF
-		game.notify("Т-4 · выпущено ракет по приказу · %d" % launched)
+		game.notify("%s · выпущено ракет по приказу · %d" % [Products.title(&"bulba"), launched])
 
 func guide(turret: AsterTurret, delta: float) -> bool:
 	if not reserved(turret):
@@ -187,7 +188,7 @@ func order_mines(at: Vector2) -> bool:
 	game.combat_points -= game.balance.minefield_price
 	mines_left = game.balance.minefield_cooldown
 	game.set_tuning(false)
-	game.notify("Минное поле установлено · %d зарядов" % CHARGES)
+	game.notify("Минное поле установлено · %d × %s" % [CHARGES, Products.title(&"mine")])
 	return true
 
 func tick(delta: float) -> void:

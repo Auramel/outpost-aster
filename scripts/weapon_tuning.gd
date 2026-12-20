@@ -4,9 +4,12 @@ extends AsterTuning
 enum Kind { RIFLE, SNIPER, LAUNCHER, LMG, SHOTGUN, KNIFE, FRAG, PULSE }
 const P = AsterRifleTuning.Path
 const RADIUS := P.RANGE + 1
-const IDS := [&"rifle", &"sniper", &"launcher", &"lmg", &"shotgun", &"knife", &"frag", &"pulse"]
-const NAMES := ["Астер-02", "S-12 AP", "RG-4", "М-75", "ДК-12", "К-9", "F-3", "P-8"]
-const TITLES := ["Автомат", "Снайперская винтовка", "Гранатомёт", "Ручной пулемёт", "Помповый дробовик", "Боевой нож", "Осколочная граната", "Импульсная граната"]
+const Products := preload("res://scripts/products.gd")
+const IDS := Products.WEAPONS
+static var NAMES := IDS.map(Products.title)
+static var CODES := IDS.map(Products.code)
+static var TITLES := IDS.map(Products.category)
+static var COMPACT := IDS.map(Products.compact)
 const PRICES := [0, 350, 450, 300, 180, 0, 45, 70]
 const STARTING_GRENADES := 1  # per type, once at match start
 const GRENADE_LIMIT := 3

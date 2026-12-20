@@ -1,0 +1,43 @@
+прогон	сценарий	итог
+A	encyclopedia	ASTER CODEX (1920, 1080) checks=1301 failures=0
+A	rack_view	ASTER RACK 203 checks, 0 failures
+A	revision_02	ASTER REVISION 02 checks=90 failures=0
+B	revision_02	ASTER REVISION 02 checks=90 failures=0
+alcove	rack_view	ASTER RACK 212 checks, 0 failures
+alcoveW	rack_view	ASTER RACK 212 checks, 0 failures
+blade	mark_gallery	ASTER GALLERY (1920, 1080) images=2 failures=0
+bladeW	mark_gallery	ASTER GALLERY (3440, 1440) images=2 failures=0
+book2	encyclopedia	ASTER CODEX (1920, 1080) checks=1745 failures=0
+bookW	encyclopedia	ASTER CODEX (3440, 1440) checks=1745 failures=0
+cards	mark_gallery	ASTER GALLERY (1920, 1080) images=62 failures=0
+field	marked_field	ASTER MARK FIELD menu match equipment cameras guns mines return failures=0
+fieldfinal	marked_field	ASTER MARK FIELD menu match equipment cameras guns mines return failures=0
+lastBook	encyclopedia	ASTER CODEX (1920, 1080) checks=1719 failures=0
+lastBookW	encyclopedia	ASTER CODEX (3440, 1440) checks=1719 failures=0
+mechanics	arsenal	ASTER ARSENAL 152 checks, 0 failures
+mechanics	aster02	ASTER RANKS 573 checks 0 failures
+mechanics	operator_live	ASTER OPERATOR checks=175 failures=0
+mechanics	rack_view	ASTER RACK 200 checks, 0 failures
+mechanics	weapon_cycles	ASTER WEAPON CYCLES 19 checks, failures=0
+mechanics	weapon_modules	ASTER WEAPON MODULES 939 checks, 0 failures
+mechanics	weapon_view	ASTER WEAPON VIEW 393 checks, 0 failures
+rankpixels	weapon_appearance	ASTER APPEARANCE 151 rank changes, 0 failures
+sound	audio05_acoustics	AUDIO05 ACOUSTICS 53 checks failed=0 {"active":0,"blocked":113,"budget_skips":142,"checks":137,"hits":2,"misses":61,"peak_rays":18,"rays":481,"usec":3397}
+sound	audio05_catalog	AUDIO05 CATALOG checks=1997 failures=0 PCM=350 new=334
+sound	audio05_operator	AUDIO-05 OPERATOR 74 checks, 0 failures, { &"shot": 15, &"throw": 2, &"case": 3, &"bolt": 2, &"pump": 2, &"reload_out": 5, &"reload_in": 4, &"reload_end": 3, &"shell": 3, &"empty": 1, &"slash": 2, &"cut_hit": 1, &"stab": 1, &"stab_hit": 1 }
+ultra	mark_gallery	ASTER GALLERY (3440, 1440) images=62 failures=0
+wide	marked_field	ASTER MARK FIELD menu match equipment cameras guns mines return failures=0
+1920	armory_live	ASTER LIVE 262 checks, 0 failures
+1920	controls_test	ASTER CONTROLS 269 checks, 0 failures
+1920	encyclopedia	ASTER CODEX (1920, 1080) checks=1724 failures=0
+1920	product_displays	ASTER PRODUCT DISPLAYS (1920, 1080) checks=303 failures=0
+1920	visor	VISOR failures=0
+3440	armory_live	ASTER LIVE 262 checks, 0 failures
+3440	controls_test	ASTER CONTROLS 269 checks, 0 failures
+3440	encyclopedia	ASTER CODEX (3440, 1440) checks=1724 failures=0
+3440	product_displays	ASTER PRODUCT DISPLAYS (3440, 1440) checks=303 failures=0
+3440	visor	VISOR failures=0
+names	armory_supply	ASTER ARMORY SUPPLY checks=332 failures=0
+names	canyon_support	DEFENSE checks=28 failures=0
+names	command_recon	ASTER RECON checks=52 failures=0
+names	fleet_deck	ASTER FLEET checks=170 failures=0

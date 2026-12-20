@@ -4,6 +4,7 @@ extends ColorRect
 enum Tab { STATUS, STOCK }
 enum Status { FORTIFICATIONS, TURRETS, RELOAD, TECHNICAL, ORBITAL }
 
+const Products := preload("res://scripts/products.gd")
 const TABS := ["Состояние базы", "Склад"]
 const STATUS_TABS := ["Укрепления", "Турели", "Курьеры", "Технические", "Доставщик"]
 
@@ -133,14 +134,14 @@ func _build_map_page(body: VBoxContainer) -> void:
 		_support_pages.append(page)
 	_support_tabs[0].set_pressed_no_signal(true)
 	var defense := _support_pages[1]
-	_salvo = _support_card(defense, "Т-4  ·  Залп по точке", "Выбрать точку", _field_action.bind(1))
+	_salvo = _support_card(defense, Products.title(&"bulba") + "  ·  Залп по точке", "Выбрать точку", _field_action.bind(1))
 	_readiness = AsterUI.label(defense, "", 17, AsterUI.MUTED)
 	_readiness.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mines = _support_card(defense, "Минное поле", "Выбрать точку", _field_action.bind(2))
+	_mines = _support_card(defense, "Минное поле  ·  " + Products.title(&"mine"), "Выбрать точку", _field_action.bind(2))
 	_coordinates = AsterUI.label(defense, "", 18, AsterUI.INK)
 	_cancel_field = AsterUI.button(defense, "Отменить выбор", 38)
 	_cancel_field.pressed.connect(_cancel_targeting)
-	var tip := AsterUI.label(defense, "Т-4 расходуют по 12 своих ракет. Мины реагируют на наземных жуков. Полоса установки перед стеной от 21 до 105 м по Z, до 46 м по X в обе стороны.", 17, AsterUI.MUTED)
+	var tip := AsterUI.label(defense, "Каждая %s расходует %d своих ракет. Мины реагируют на наземных жуков. Полоса установки перед стеной от 21 до 105 м по Z, до 46 м по X в обе стороны." % [Products.code(&"bulba"), game.support.SALVO], 17, AsterUI.MUTED)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	support = _support_pages[0]
 	_strike = _support_card(support, "Орбитальный удар", "Выбрать точку", _strike_action)
@@ -198,11 +199,11 @@ func _build_status_pages() -> void:
 	for page in [Status.RELOAD, Status.TECHNICAL]:
 		var fleet := AsterUI.column(_status_pages[page], 12)
 		_park_totals.append(AsterUI.label(fleet, "", 23, AsterUI.INK, &"UIHeading"))
-		_parks.append(_table(fleet, STATUS_TABS[page], ["Машина", "HP / макс.", "Броня", "Задача", "Груз / этап", "Состояние"],
+		_parks.append(_table(fleet, Products.service(&"loader" if page == Status.RELOAD else &"ksm"), ["Машина", "HP / макс.", "Броня", "Задача", "Груз / этап", "Состояние"],
 			[0.75, 0.8, 0.55, 1.65, 1.15, 1.12], [1, 2]))
 	var orbit := AsterUI.column(_status_pages[Status.ORBITAL], 12)
 	_orbital_summary = AsterUI.label(orbit, "", 22, AsterUI.INK, &"UIHeading")
-	_orbital_queue = _table(orbit, "Груз в рейсе и очередь", ["Калибр", "Груз", "Состояние", "До склада"], [1.33, 0.7, 1.12, 0.77], [1, 3])
+	_orbital_queue = _table(orbit, Products.service(&"orbital_courier") + "   ·   Груз в рейсе и очередь", ["Калибр", "Груз", "Состояние", "До склада"], [1.33, 0.7, 1.12, 0.77], [1, 3])
 
 func _table(parent: Control, title: String, headers: Array, widths: Array, right: Array) -> AsterDataTable:
 	AsterUI.label(parent, title, 22, AsterUI.INK, &"UIHeading")
@@ -304,13 +305,13 @@ func _refresh_defense() -> void:
 	if service.aim.is_finite():
 		reason = "Залп идёт · пусков %d" % service.launched
 	elif ready == 0:
-		reason = "Вне дальности или нет дуги" if rockets and placed and not service.candidates(Vector2.INF).is_empty() else "Нет готовых Т-4 с 12 ракетами"
+		reason = "Вне дальности или нет дуги" if rockets and placed and not service.candidates(Vector2.INF).is_empty() else "Нет готовых %s с %d ракетами" % [Products.code(&"bulba"), service.SALVO]
 	elif game.combat_points < b.salvo_price:
 		reason = "Недостаточно БО"
 	elif rockets and not placed:
 		reason = "Укажите точку перед стеной"
 	_support_state(_salvo, service.salvo_left, b.salvo_cooldown, reason,
-		"Т-4 × %d · %d ракет" % [ready, ready * service.SALVO], b.salvo_price, "БО",
+		"%s × %d · %d ракет" % [Products.code(&"bulba"), ready, ready * service.SALVO], b.salvo_price, "БО",
 		"Подтвердить залп" if rockets else "Выбрать точку", service.salvo_left > 0. or not reason.is_empty())
 	reason = ""
 	if service.fields.size() >= b.minefield_limit:
@@ -320,7 +321,7 @@ func _refresh_defense() -> void:
 	elif mines:
 		reason = service.mine_refusal(_selection) if placed else "Укажите участок перед стеной"
 	_support_state(_mines, service.mines_left, b.minefield_cooldown, reason,
-		"+%d мин · на поле %d" % [service.CHARGES, service.mine_count()], b.minefield_price, "БО",
+		"%d × %s · на поле %d" % [service.CHARGES, Products.code(&"mine"), service.mine_count()], b.minefield_price, "БО",
 		"Установить мины" if mines else "Выбрать точку", service.mines_left > 0. or not reason.is_empty())
 	_cancel_field.disabled = not _map.targeting
 

@@ -154,6 +154,11 @@ func _check_fortress_finish(mount: Node3D, kind: int) -> void:
 	var textured := kind in [Type.THRESHER, Type.STINGER]
 	# Include the hidden modules for every upgrade rank.
 	for part: MeshInstance3D in mount.find_children("*", "MeshInstance3D", true, false):
+		# The bearing acquires its mesh on a defense purchase or a hit.
+		if not part.mesh:
+			_check(mount is AsterTurret and part in mount._defense._panels and not part.visible,
+				"T-%d only inactive defense panels may lack a mesh (%s)" % [kind + 1, part.name])
+			continue
 		for surface in part.mesh.get_surface_count():
 			var material := part.get_active_material(surface) as StandardMaterial3D
 			if not material:
@@ -744,7 +749,13 @@ func _exercise_bulba(mount: AsterTurret) -> void:
 	mount.set_fire_fx_visible(false)
 	var upgraded := _geometry(mount)
 	mount.damage(mount.max_hp * .25, mount.max_hp)
-	_check(is_equal_approx(mount.hp, mount.max_hp * .75) and upgraded == _geometry(mount),
+	var panel := mount._defense._panels[0]
+	_check(panel.is_visible_in_tree() and panel.mesh != null and panel.mesh.get_surface_count() > 0,
+		"damaged Bulba displays the impact on its bearing")
+	var damaged := _geometry(mount)
+	if panel.mesh:
+		damaged.erase(panel.mesh.resource_name + "/" + String(panel.name))
+	_check(is_equal_approx(mount.hp, mount.max_hp * .75) and upgraded == damaged,
 		"damage leaves Bulba's intact assembly and installed parts visible")
 	mount.set_fire_fx_visible(true)
 	mount.damage(mount.max_hp * 2.0, mount.max_hp)

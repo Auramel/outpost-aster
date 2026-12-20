@@ -7,6 +7,33 @@ const Book = preload("res://scripts/codex.gd")
 const Group = Book.Group
 const Page = AsterTuningPanel.Page
 
+# Acceptance data is intentionally independent of the runtime catalog and the baked atlas.
+const EXPECTED := {
+	"rifle": ["А-02", "Кречет", "6П34.02"],
+	"sniper": ["СВ-12", "Копьё", "6В7.12"],
+	"launcher": ["РГ-4", "Квартет", "6Г30.04"],
+	"lmg": ["М-75", "Косарь", "6П6М.75"],
+	"shotgun": ["ДК-12", "Отбойник", "КС-23.12"],
+	"knife": ["К-9", "Секач", "6Х9.09"],
+	"frag": ["Ф-3", "Ёж", "7Г22.03"],
+	"pulse": ["ИГ-8", "Разряд", "57-Г-732.08"],
+	"repair": ["РМ-4", "Лекарь", ""],
+	"thresher": ["Т-1", "Молотилка", "6П50.01"],
+	"stinger": ["Т-2", "Жало", "2А45М.02"],
+	"dragonfly": ["Т-3", "Стрекоза", "2А6.03"],
+	"bulba": ["Т-4", "Бульба", "9К51.04"],
+	"dreadnought": ["Т-5", "Дредноут", "А-218.05"],
+	"operator": ["КЗ-05", "Бархан", "6Б52.05"],
+	"hmg": ["КП-12", "Заслон", "6П58.12"],
+	"mine": ["МП-10", "Капкан", "ТМ-62М.10"],
+	"ksm": ["ИР-01", "Кузнец", "608.01"],
+	"loader": ["ТЗ-02", "Шмель", "9Т452.02"],
+	"scout": ["БР-03", "Сыч", "1К133.03"],
+	"orbital_courier": ["ОТ-04", "Бурлак", "7К-ТГ.04"]
+}
+const ROLES := ["Оператор", "Пулемёт", "Мина", "КСМ", "Курьер", "Разведчик", "Доставщик"]
+const STAMPS = preload("res://scripts/stamp_layout.gd").STAMPS
+
 var book: Book
 var failures := 0
 var checks := 0
@@ -100,10 +127,72 @@ func _run() -> void:
 	print("ASTER CODEX %s checks=%d failures=%d" % [resolution, checks, failures])
 	quit(int(failures > 0))
 
+func _check_catalog() -> void:
+	var products: Dictionary = Book.Products.ROWS
+	var used := {}
+	_check(products.size() == 21 and STAMPS.size() == 17, "21 records and 17 physical markings")
+	for key: String in EXPECTED:
+		var row: Dictionary = products[key]
+		_check([row.code, row.name, row.index] == EXPECTED[key], "code, name, index " + key)
+		if key != "repair":
+			_check(not used.has(row.index), "unique index " + key)
+			used[row.index] = true
+		if key in ["ksm", "loader", "scout", "orbital_courier"]:
+			_check(not STAMPS.has(key), "unmarked drone " + key)
+		else:
+			_check(STAMPS.get(key) == EXPECTED[key], "atlas text " + key)
+	_check(used.size() == 20 and not used.has(""), "20 model indices")
+	_check(book._sources.size() == 8, "direct hit sources")
+	for i in book._sources.size():
+		var entry: Dictionary = book._sources[i]
+		var suffix := " · дробина" if entry.key == &"shotgun" else ""
+		_check(book._projectile.get_item_text(i) == entry.title + suffix, "hit source " + entry.title)
+
+func _check_heading() -> void:
+	var key: String = book._entry.key
+	var target := book._items[book._index]
+	var icons := target.find_children("*", "TextureRect", true, false)
+	var directory := "armory" if book._group == Group.WEAPONS and key != "repair" else "codex"
+	_check(icons.size() == 1 and icons[0].texture == load("res://assets/ui/%s/%s.png" % [directory, key]), "thumbnail " + key)
+	for caption: Label in target.find_children("*", "Label", true, false):
+		_check(target.get_global_rect().grow(1).encloses(caption.get_global_rect()), "list caption " + key)
+	_check(book._viewer._key == book._entry.key and not book._viewer.is_processing(), "idle model " + key)
+	_check(book._code.text.begins_with("%02d  /  %02d" % [book._index + 1, book._items.size()]), "record position " + key)
+	_check(book._product_index.visible == (book._group != Group.BUGS and key != "repair"), "index visibility " + key)
+	if book._group == Group.BUGS:
+		_check(book._title.text == book._entry.title and book._product_index.text.is_empty() and not book._category.visible, "no product " + key)
+		return
+	var expected: Array = EXPECTED[key]
+	_check(book._title.text == "%s «%s»" % [expected[0], expected[1]], "full name " + key)
+	_check(book._product_index.text == ("" if key == "repair" else "ИЗДЕЛИЕ " + expected[2]), "full index " + key)
+	_check(book._category.text == book._entry.product.category and book._category.visible, "class " + key)
+	if book._group == Group.EQUIPMENT:
+		var role: String = ROLES[book._index]
+		_check(book._entry.title == role and role.to_upper() in book._code.text, "equipment role " + key)
+	if key in ["ksm", "loader", "scout", "orbital_courier"]:
+		var specimen := book._viewer._specimen
+		_check(not specimen.find_child("FactoryMark", true, false) and specimen.find_children("*", "Label3D", true, false).is_empty(), "clean body " + key)
+
+func _transitions() -> void:
+	for step: Array in [[Group.EQUIPMENT, 1, "hmg"], [Group.EQUIPMENT, 2, "mine"], [Group.EQUIPMENT, 0, "operator"],
+			[Group.EQUIPMENT, 4, "loader"], [Group.WEAPONS, 8, "repair"], [Group.BUGS, 0, "ground"], [Group.WEAPONS, 0, "rifle"]]:
+		book.select_group(step[0])
+		book.select_entry(step[1])
+		await _settle()
+		_check(book._entry.key == step[2], "expected model " + step[2])
+		_check_heading()
+		_check(book._purchase == (step[2] in ["operator", "repair", "rifle"]), "purchase rights " + step[2])
+		var first: Array = book._catalog.stats(book._entry, book._tuning)[0]
+		var labels := book._stats_body.find_children("*", "Label", true, false).map(func(l: Label): return l.text)
+		_check(first[0] in labels and first[1] in labels, "current specs " + step[2])
+
 func _browse() -> void:
+	_check_catalog()
 	_check(book._catalog.groups.size() == 4, "four categories")
 	var counts := [AsterBug.Kind.size(), Book.Catalog.Weapons.Kind.size() + 1, AsterTurretTuning.Type.size(), 7]
 	var unique := {}
+	var product_view := Rect2()
+	var table_origin := Vector2.ZERO
 	for group in counts.size():
 		_click(book._categories[group])
 		await _settle()
@@ -114,6 +203,7 @@ func _browse() -> void:
 			var entry := book._entry
 			_check(book._index == index and not unique.has(entry.key), "unique entry " + entry.title)
 			unique[entry.key] = true
+			_check_heading()
 			_check(book._viewer._key == entry.key and book._viewer._specimen.get_child_count() > 0, "model " + entry.title)
 			_check(book._frame.get_global_rect().end.x <= book.size.x and book._frame.get_global_rect().end.y <= book.size.y, "layout " + entry.title)
 			_check(book._viewer.size.x > 700 and book._viewer.size.y > 420 and book._stats_body.size.x <= book._info.size.x, "inspection area " + entry.title)
@@ -123,6 +213,11 @@ func _browse() -> void:
 				if index in [0, 7]:
 					await _capture(entry.key)
 				continue
+			if not product_view.has_area():
+				product_view = book._viewer.get_global_rect()
+				table_origin = book._info.global_position
+			_check(book._viewer.get_global_rect() == product_view and book._info.global_position == table_origin,
+				"fixed model and table position " + entry.title)
 			if group == Group.EQUIPMENT and not entry.has("tuning"):
 				_check(not book._sheets[1].is_visible_in_tree(), "fixed equipment " + entry.title)
 				await _capture(entry.key)
@@ -297,6 +392,7 @@ func _match() -> void:
 				_check(live.upgrade_level(path) == 1 and book._last_levels[path] == 1, "completed " + book._entry.title)
 			if book._entry.key == &"rifle":
 				await _capture("paid")
+	await _transitions()
 	_check(game.combat_points == 500000 - cost, "balanced receipt")
 	_click(book._back)
 	await _settle()

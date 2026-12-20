@@ -144,6 +144,7 @@ func _assembly(id: StringName) -> Node3D:
 	if not _models.has(id):
 		var scene := load(MODEL % id) as PackedScene
 		var art := scene.instantiate() as Node3D
+		preload("res://scripts/factory_marks.gd").weapon(art, id)
 		for piece: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
 			piece.layers = LAYER
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

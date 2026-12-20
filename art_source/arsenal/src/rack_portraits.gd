@@ -41,6 +41,7 @@ func _render() -> void:
 		for piece: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			var box := piece.global_transform * piece.get_aabb()
 			bounds = box if not bounds.has_volume() else bounds.merge(box)
+		preload("res://scripts/factory_marks.gd").weapon(model, item)
 		model.position = -bounds.get_center()
 		camera.size = maxf(bounds.size.y, bounds.size.x * viewport.size.y / viewport.size.x) * 1.07
 		await RenderingServer.frame_post_draw

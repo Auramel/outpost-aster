@@ -133,6 +133,12 @@ def export(item, out):
     batches={};j=0;skips=0
     for g,o,n,names in objs:
         tri=arr[j:j+n];j+=n
+        # The BLEND sources keep their original Latin labels. Skip those
+        # objects after atlas packing to preserve UVs on all other parts.
+        if o.split('.')[0] in ('S - 1 2    A P', 'M-75', 'M 75', 'DK-12',
+                               'RG-4', 'K - 9', 'F-3', 'P-8', 'RM-4'):
+            print('Replaced factory code:', o, n)
+            continue
         p=tri[:,:,:3];lo=p.min(axis=(0,1));hi=p.max(axis=(0,1));extent=hi-lo
         fn=np.cross(p[:,1]-p[:,0],p[:,2]-p[:,0])
         valid=np.linalg.norm(fn,axis=1)>2.e-10

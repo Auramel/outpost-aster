@@ -4,11 +4,12 @@ extends ColorRect
 enum Page { ARMORY, BASE, COMMANDER, MAP, RACK }
 const Catalog = preload("res://scripts/weapon_tuning.gd")
 const Kind = Catalog.Kind
+const Products := Catalog.Products
 enum BaseTab { BUILD, ECONOMY, DRONES, FORTIFICATIONS, STOCK }
 enum DroneTab { RELOAD, TECHNICAL, ORBITAL }
 
 const Station = AsterEngineeringTuning.Station
-const ARMORY_TABS := ["Т-1 Молотилка", "Т-2 Жало", "Т-3 Стрекоза", "Т-4 Бульба", "Т-5 Дредноут", "Оружие", "Экипировка"]
+static var ARMORY_TABS := Products.TURRETS.map(Products.title) + ["Оружие", "Экипировка"]
 const BASE_TABS := ["Строительство", "Экономика", "Дроны", "Укрепления", "Склад"]
 const DRONE_TABS := ["Курьеры", "Технические", "Доставщик"]
 const ROLES := ["Сначала стрелки и наземные цели", "Приоритет · броня на земле", "ПВО · камикадзе и десант",
@@ -394,7 +395,7 @@ func _add_fleet(reloading: bool) -> void:
 		else:
 			_game.purchase_engineer()
 		refresh())
-	_new_grid("Курьеры" if reloading else "Технические дроны")
+	_new_grid(Products.service(&"loader" if reloading else &"ksm"))
 	if reloading:
 		var tuning: AsterDroneTuning = _game.drone_tuning
 		_add(tuning, AsterDroneTuning.Path.PAYLOAD, "Грузоподъёмность", "", _payload.bind(tuning), null, "шт.", "Калибр")
@@ -417,7 +418,7 @@ func _add_fleet(reloading: bool) -> void:
 func _payload(level: int, tuning: AsterDroneTuning) -> Array:
 	var rows: Array = []
 	for kind in AsterTurretTuning.Type.values():
-		rows.append(["Т-%d" % (kind + 1), AsterUI.count(tuning.payload_for(kind, level))])
+		rows.append([Products.code(Products.TURRETS[kind]), AsterUI.count(tuning.payload_for(kind, level))])
 	return rows
 
 func accepts(target: AsterTuning, path: int) -> bool:
@@ -449,18 +450,18 @@ func refresh() -> void:
 			_status.text = "%s  ·  Модернизация семейства %d/%d  ·  Действует на все установки, включая будущие" % [ROLES[armory_tab], levels.x, levels.y]
 		elif armory_tab == 5:
 			var player: AsterPlayer = _game.player
-			_status.text = "%s %s" % [Catalog.TITLES[weapon_tab], Catalog.NAMES[weapon_tab]]
+			_status.text = "%s   ·   %s" % [Catalog.NAMES[weapon_tab], Catalog.TITLES[weapon_tab]]
 			if weapon_tab == player.weapons.primary:
 				_status.text += "   ·   Магазин %d/%d   ·   Резерв %d/%d" % [
 					player.magazine, player.magazine_capacity(), player.reserve, player.reserve_capacity()]
 			else:
 				_status.text += "   ·   Смена оружия на складе"
 		else:
-			_status.text = "Оператор и ремкомплект"
+			_status.text = "%s   ·   Ремкомплект %s" % [Products.service(&"operator"), Products.title(&"repair")]
 	else:
 		_status.text = ["Оборонительные установки", "Доходы крепости", "Парки и станции", "Независимые ветки укреплений", "Модернизация склада"][base_tab]
 		if base_tab == BaseTab.DRONES and drone_tab == DroneTab.ORBITAL:
-			_status.text = "Доставщик · %s · %s" % ["Флотилия на связи" if _game.warehouse.fleet_ready else "Флотилия недоступна", _game.warehouse.flight_phase()]
+			_status.text = "%s · %s · %s" % [Products.service(&"orbital_courier"), "Флотилия на связи" if _game.warehouse.fleet_ready else "Флотилия недоступна", _game.warehouse.flight_phase()]
 	if _engineering_panel != null:
 		_engineering_panel.refresh()
 	if _fleet_buy != null:

@@ -146,7 +146,7 @@ func _loadout() -> void:
 	_check(player.tool == 1, "old binding inactive")
 	await _key(KEY_K)
 	game.hud._update()
-	_check(player.tool == AsterPlayer.KNIFE_SLOT and game.hud._weapon.text == "НОЖ К-9", "custom knife binding leaves the HUD name unchanged")
+	_check(player.tool == AsterPlayer.KNIFE_SLOT and game.hud._weapon.text == "К-9 СЕКАЧ", "custom knife binding leaves the HUD name unchanged")
 	await _approach()
 	_check(player.interaction.action_hint().begins_with("I ·"), "rebound interaction prompt")
 	await _key(KEY_I, 6)
@@ -467,7 +467,7 @@ func _death() -> void:
 	await _key(KEY_J)
 	await _key(KEY_J)
 	game.hud._update()
-	_check(player.tool == 4 and game.hud._weapon.text == "P-8 ×%d" % pouches[1] and game.hud._pouches.text == "F-3 ×%d" % pouches[0], "rebound keys cycle without adding prompts to HUD")
+	_check(player.tool == 4 and game.hud._weapon.text == "ИГ-8 ×%d" % pouches[1] and game.hud._pouches.text == "Ф-3 ×%d" % pouches[0], "rebound keys cycle without adding prompts to HUD")
 	await _key(KEY_H)
 	_check(player.weapons.throw_left > 0., "rebound fire starts throw")
 	AsterSettings.bindings = defaults

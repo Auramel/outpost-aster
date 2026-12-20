@@ -29,7 +29,7 @@ func setup(session: Node) -> void:
 	var heading := AsterUI.label(header, "Арсенал склада", 36, AsterUI.INK, &"UIHeading")
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	funds = AsterUI.label(header, "", 26, AsterUI.INK, &"UIValue")
-	AsterUI.label(body, "Цена указана за одну смену оружия. Вернуться к «Астеру» можно бесплатно. Патроны и тюнинг сохраняются за каждым стволом.", 19, AsterUI.MUTED)
+	AsterUI.label(body, "Цена указана за одну смену оружия. %s выдаётся бесплатно. Патроны и тюнинг сохраняются за каждым стволом." % Catalog.NAMES[Kind.RIFLE], 19, AsterUI.MUTED)
 	var grid := GridContainer.new()
 	body.add_child(grid)
 	grid.columns = 4
@@ -60,7 +60,8 @@ func _add_item(grid: GridContainer, id: int) -> void:
 	var slot := AsterUI.label(header, "", 18, AsterUI.MUTED, &"UIValue")
 	_keys.append(slot)
 	slot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	AsterUI.label(card, Catalog.TITLES[id], 19, AsterUI.MUTED)
+	var category := AsterUI.label(card, Catalog.TITLES[id], 19, AsterUI.MUTED)
+	category.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var portrait := load("res://assets/ui/armory/%s.png" % Catalog.IDS[id]) as Texture2D
 	portraits.append(portrait)
 	var image := AsterUI.picture(card, Vector2(298, 114), portrait)

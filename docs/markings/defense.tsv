@@ -1,0 +1,21 @@
+script	game	renderer	variant	unit	count	failures	exit_code	status	details
+tests/marked_battery.gd	worktree	headless	standard	checks	1023	0	0	PASS	11 установок на старте и 28 после F6. Проверены номера по UV, ремонт, повтор F6, энциклопедия, КП-12 ×4 и зачёт поражений.
+tests/marked_battery.gd	worktree	Metal	1920x1080	checks	1043	0	0	PASS	10 кадров в высоком качестве, включая две Т-3, Т-5 и КП-12 через коллиматор.
+tests/marked_battery.gd	worktree	Metal	3440x1440	checks	1043	0	0	PASS	10 кадров. В диагностическом ракурсе hmg-mounted личное оружие закрывало часть установки. Повторный кадр снят в 1920×1080.
+tests/full_base.gd	worktree	headless	standard	checks	907	0	0	PASS	Полная застройка и повторная команда, ограничения F6, очереди, гарнизон и ресурсы.
+tests/turret_art.gd	A.pck	headless	49d6b58	checks	472	1	1	FAIL	В песочнице недоступны системные сертификаты. Т-1…Т-4 дали 4 ошибки GDScript на пустой геометрии защиты. Т-4 после попадания показала дополнительную деталь.
+tests/turret_art.gd	worktree	headless	49d6b58	checks	472	1	1	FAIL	Те же 4 ошибки GDScript и одно падение проверки Т-4 до исправления теста.
+tests/turret_art.gd	A.pck	headless	updated	checks	481	0	0	PASS	Исправленный тест допускает отсутствие геометрии только у скрытой защиты и отдельно требует след попадания на опоре Т-4.
+tests/turret_art.gd	worktree	headless	updated	checks	481	0	0	PASS	Т-1…Т-5. Проверено 592, 384 и 1008 положений Т-2, Т-3 и Т-4 до и после улучшений. На каждом семействе появился один дополнительный меш.
+tests/canyon_cladding.gd	worktree	headless	standard	checks	176	0	0	PASS	Покупка, повреждение и восстановление защиты стен, ворот, ядра и Т-1…Т-4.
+tests/canyon_arsenal.gd	worktree	headless	standard	checks	59	0	0	PASS	Т-1 сделала 180 выстрелов за 10 секунд при 15, 60 и 120 Гц. Проверены бронепробитие Т-2 и перехваты Т-3.
+tests/hit_contacts.gd	worktree	headless	standard	shots	24	0	0	PASS	Расхождений нет. Проверено также поражение по площади Т-4 и Т-5.
+tests/fx02_combat.gd	A.pck+worktree	headless	standard	phases_per_run	2	0	0	PASS	Выстрелы Т-2 и Т-3 на двух этапах [4,72] и [7,359]. В песочнице A недоступны системные сертификаты. Строки FX02 обоих прогонов совпадают, следующее случайное число 2205361887.
+tests/fx03_combat.gd	A.pck+worktree	headless	--fx03	trajectory_samples_per_run	6916	0	0	PASS	В песочнице A недоступны системные сертификаты. Строки FX03 обоих прогонов совпадают, включая попадания, расход, урон и следующее случайное число 1725754808.
+tests/fx04_combat.gd	A.pck+worktree	headless	--fx04	checks_per_run	165	0	0	PASS	В песочнице A недоступны системные сертификаты. Строки FX04 обоих прогонов совпадают, включая 1745 шагов, 63 контакта и следующее случайное число 3363737228.
+tests/fx_ballistics.gd	worktree	headless	standard	checks	68	0	0	PASS	68 строк PASS.
+tests/fx_pools.gd	worktree	headless	standard	checks	51	0	0	PASS	Пулы эффектов.
+tests/fx_salvo.gd	worktree	headless	standard	checks	48	0	0	PASS	Эффекты залпа.
+tests/fx_thresher.gd	worktree	headless	standard	checks	20	0	0	PASS	Эффекты Т-1.
+tests/smoke.gd	A.pck	headless	--verbose	checks	625	0	0	PASS_WITH_DIAGNOSTICS	6 ошибок Parameter "material" is null в dummy/material_storage и 3 объекта RefCounted в ObjectDB при выходе.
+tests/smoke.gd	worktree	headless	standard	checks	625	0	0	PASS_WITH_DIAGNOSTICS	Те же 6 ошибок Parameter "material" is null в dummy/material_storage и 3 объекта в ObjectDB при выходе.
