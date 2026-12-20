@@ -2,6 +2,10 @@ extends Node3D
 ## Presentation in the player's existing weapon slot. No damage or ammo state.
 
 const Burst = preload("res://assets/fx01/kit/burst.gd")
+const Heat = preload("res://assets/fx01/kit/heat.gd")
+const Fx04Salvo = preload("res://assets/fx04/kit/salvo.gd")
+const Fx04Flare = preload("res://assets/fx04/kit/flare.gd")
+const OperatorFlight = preload("res://assets/fx04/kit/flight.gd")
 const MODEL := "res://assets/art/models/arsenal/%s.glb"
 const LAYER := AsterModels.VIEWMODEL_LAYER
 const FORWARD := Basis(Vector3.UP, -PI * .5)
@@ -20,6 +24,10 @@ var tip := Vector3.ZERO
 var launcher_reload_position := Vector3(.194, -.122, -.877)
 var launcher_reload_angles := Vector3(.092, -.69, .14)
 
+var salvo: Fx04Salvo
+var _salvos: Dictionary[StringName, Fx04Salvo] = {}
+var _fire_fx_visible := true
+var _moonlight := 1.0
 var _key: StringName
 var _models: Dictionary[StringName, Node3D] = {}
 var _model: Node3D
@@ -42,7 +50,6 @@ var _light: OmniLight3D
 var _age := INF
 var _stabbing := false
 var _blend := 0.0
-var _variant := 0
 var _loaded := Catalog.TUBES
 var _incoming := Catalog.TUBES
 
@@ -54,12 +61,14 @@ func _build() -> void:
 	_right_sleeve = _sleeve(_grip)
 	_left_sleeve = _sleeve(_support)
 	Burst.prepare()
+	Fx04Flare.prepare(Burst.ATLAS)
 	_flash = AsterEffects.rifle_flash(self, Vector3.ZERO)
 	_flash.layers = LAYER
 	_light = OmniLight3D.new()
 	_light.light_color = Color("#ffc18a")
 	_light.omni_range = 1.65
 	_light.light_cull_mask = LAYER
+	_light.hide()
 	_flash.add_child(_light)
 	_light.position = Vector3.FORWARD * .12
 
@@ -143,6 +152,11 @@ func _assembly(id: StringName) -> Node3D:
 	return _models[id]
 
 func equip(id: StringName, tuning: AsterTuning = null) -> void:
+	if salvo:
+		# Stowing cancels any live flash and pending gas, but keeps the metal warm.
+		salvo.set_view(false, _moonlight)
+		Fx04Flare.sync(salvo, _flash, _light)
+		salvo = null
 	if _model:
 		if _key == &"launcher":
 			_cassette.transform = Transform3D.IDENTITY
@@ -208,6 +222,14 @@ func equip(id: StringName, tuning: AsterTuning = null) -> void:
 			ads = hip
 			tip = Vector3(0, .083, -.074)
 			_grip.position = Vector3(.025, .019, -.012)
+	if Fx04Salvo.supports(id):
+		# The RG-4 Body now contains only the fixed front of the launcher.
+		if not _salvos.has(id):
+			var state := Fx04Salvo.new(id)
+			state.mount(Heat, _model.find_child("Body", true, false) as MeshInstance3D)
+			_salvos[id] = state
+		salvo = _salvos[id]
+		salvo.set_view(_fire_fx_visible, _moonlight)
 	_flash.position = tip
 	_flash.hide()
 	animate(0.0, 0.0, 1.0)
@@ -231,6 +253,11 @@ func muzzle() -> Vector3:
 		return transform * _channel((Catalog.TUBES - _loaded) % Catalog.TUBES)
 	return tip
 
+func case_port(id: StringName) -> Vector3:
+	if id != _key or not is_instance_valid(_model) or not _model.is_visible_in_tree():
+		return Vector3.INF
+	return OperatorFlight.port(id, _model.global_transform)
+
 func _channel(index: int) -> Vector3:
 	var side := -1 if index % 2 == 0 else 1
 	var height := 1 if index < 2 else -1
@@ -244,23 +271,43 @@ func fire(show_flash: bool, magazine := -1) -> void:
 	if _key == &"":
 		return
 	_age = 0.0
-	if _key in [&"knife", &"frag", &"pulse"]:
+	if not salvo:
 		return
-	var heavy := _key != &"lmg"
-	var aimed := _blend > .5
-	# Advance cosmetic variation without touching the simulation's RNG.
-	_variant = (_variant + 1) % 4
-	_flash.position = tip
+	var channel := 0
 	if _key == &"launcher":
 		_loaded = clampi(magazine if magazine >= 0 else _loaded - 1, 0, Catalog.TUBES - 1)
-		_flash.position = _channel(Catalog.TUBES - _loaded - 1)
+		channel = Catalog.TUBES - _loaded - 1
+		_flash.position = _channel(channel)
 		_indicate(_loaded, true)
-	_flash.mesh = Burst.select(_variant, heavy and not aimed, aimed)
-	_flash.scale = Vector3.ONE * (.85 if aimed else 1.1 if heavy else 1.37)
-	_light.light_energy = 1.6 if aimed else 4.0
-	_flash.visible = show_flash
+	else:
+		_flash.position = tip
+	salvo.fired(channel, _blend > .5, show_flash and visible)
+	Fx04Flare.show_jet(salvo, _flash, _light)
 
-func animate(delta: float, blend: float, progress: float) -> void:
+func set_fire_fx_visible(permitted: bool, moonlight: float) -> void:
+	_fire_fx_visible = permitted
+	_moonlight = moonlight
+	if salvo:
+		salvo.set_view(permitted and visible, moonlight)
+		if _flash.visible and not salvo.visible:
+			Fx04Flare.sync(salvo, _flash, _light)
+
+func reset_fx() -> void:
+	for id in _salvos:
+		_salvos[id].reset()
+	if salvo:
+		Fx04Flare.sync(salvo, _flash, _light)
+
+# This clock also runs while the weapon slot holds tools or the FX-01 carbine.
+func advance_fx(delta: float) -> void:
+	for id in _salvos:
+		_salvos[id].tick(delta)
+	if salvo and _flash.visible:
+		Fx04Flare.sync(salvo, _flash, _light)
+
+func animate(delta: float, blend: float, progress: float, advance_clock := true) -> void:
+	if advance_clock:
+		advance_fx(delta)
 	if _key == &"":
 		return
 	_age += delta
@@ -271,8 +318,6 @@ func animate(delta: float, blend: float, progress: float) -> void:
 		&"frag", &"pulse":
 			_throw()
 		_:
-			if _age > (.032 if blend > .5 else .052):
-				_flash.hide()
 			if _key == &"launcher":
 				_launcher(progress)
 			else:

@@ -1,0 +1,8 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+FX04 FIRE [2, 2, 4, 36, 2] damage=1551.32237014771 ticks=1203
+FX04 REPAIR 30.0 -> 31.9333333333333 (-15.88494, 3.381, 18.38493)
+FX04 CONTACTS 63 b9192c97d4bad6eb245d13c3eee13d575911505e1c7146fbcef6cb288b4f3fde
+FX04 PATHS 1777 e3bdf1dd8fd202efb7a79da8a1012680ba29729557f5738de57228cca99e09b7
+FX04 END hp=98308.6776298523 kills=0 rewards=[0, 1] rng=2167297756
+FX04 checks=67 failed=0 frames=0

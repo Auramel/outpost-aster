@@ -10,6 +10,9 @@ const Ports = preload("res://assets/fx02/kit/ports.gd")
 const Charge = preload("res://assets/fx03/kit/charge.gd")
 const Fx03Flash = preload("res://assets/fx03/kit/flash.gd")
 const Flight = preload("res://assets/fx03/kit/flight.gd")
+const Fx04Salvo = preload("res://assets/fx04/kit/salvo.gd")
+const Fx04Flare = preload("res://assets/fx04/kit/flare.gd")
+const Gear = preload("res://assets/fx04/kit/gear.gd")
 const COUNT := 32
 const FLASH_SIZE := 64
 const GUN_LIGHT_COUNT := 4
@@ -45,6 +48,8 @@ class Blast:
 	var tall := false
 
 var daylight: AsterDaylight
+var operator: AsterPlayer
+var gear := Gear.new()
 var quality := AsterGraphics.Quality.ULTRA
 var _blast_rng := RandomNumberGenerator.new()
 static var _blast_noise: ImageTexture
@@ -78,6 +83,7 @@ static func prepare_fire() -> void:
 	Heat.prepare()
 	Flash.prepare(Burst.ATLAS)
 	Fx03Flash.prepare(Burst.ATLAS)
+	Fx04Flare.prepare(Burst.ATLAS)
 	Ports.prepare()
 
 func _physics_process(delta: float) -> void:
@@ -85,6 +91,8 @@ func _physics_process(delta: float) -> void:
 
 func _ready() -> void:
 	prepare_fire()
+	gear.setup(self)
+	visibility_changed.connect(_sync_visibility)
 	for slot in range(COUNT):
 		_beams.append(AsterArt.box(self, Vector3.ONE, Vector3.ZERO, AsterArt.CYAN, true))
 		_sparks.append(AsterArt.primitive(self, "orb", Vector3.ONE, Vector3.ZERO, AsterArt.AMBER, true))
@@ -333,6 +341,20 @@ func rifle_gas(barrel: Burst.Barrel, origin: Vector3, direction: Vector3, aimed:
 	if allowed:
 		Gas.write(_claim_fume(true), Gas.Kind.TAIL if tail else Gas.Kind.RIFLE, origin, direction,
 			barrel.variant, aimed, _gas_wind())
+
+func operator_gas(state: Fx04Salvo, point: Vector3, axis: Vector3, clear: bool) -> void:
+	if state.request_gas(_gas_budget, clear and is_visible_in_tree()):
+		Fx04Flare.write_gas(state, _claim_fume(true), point, axis, _gas_wind())
+
+func clear_operator_gas() -> void:
+	for fume in _fumes:
+		if fume.operator_gas:
+			fume.sprite.hide()
+
+func _sync_visibility() -> void:
+	if not is_visible_in_tree():
+		gear.reset()
+		clear_operator_gas()
 
 func _claim_fume(operator_gas: bool) -> Fume:
 	# Reserve a live rifle wisp through a wrap of the shared dust/impact ring.
@@ -706,6 +728,10 @@ func _hide(slot: int) -> void:
 	_muzzles[slot].modulate = Color.WHITE
 
 func _process(delta: float) -> void:
+	var tip := Vector3.INF
+	if gear.repairing() and is_instance_valid(operator):
+		tip = operator.repair_tip()
+	gear.tick(delta, tip)
 	if not _pending_scorches.is_empty():
 		var scar: Vector4 = _pending_scorches.pop_front()
 		_ground_residue(Vector3(scar.x, scar.y, scar.z), scar.w, true)

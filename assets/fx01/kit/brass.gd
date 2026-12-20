@@ -81,24 +81,28 @@ const REST_LIFE := 19.0
 const REST_SQ := 12.0 * 12.0
 var _rest: Array[Transform3D] = []
 var _wall := PackedByteArray()
+var _styles: Array[StringName] = []
 var _supports: Array[StaticBody3D] = []
 var _expiry := PackedFloat64Array()
 var _cursor := 0
 
-func remember(pose: Transform3D, heavy: bool, game_time: float, support: StaticBody3D) -> void:
+func remember(pose: Transform3D, heavy: bool, game_time: float, support: StaticBody3D,
+		style: StringName = &"") -> void:
 	if _rest.size() < DEPOSITS:
 		_supports.append(support)
 		_rest.append(pose)
 		_wall.append(int(heavy))
+		_styles.append(style)
 		_expiry.append(game_time + REST_LIFE)
 	else:
 		_supports[_cursor] = support
 		_rest[_cursor] = pose
 		_wall[_cursor] = int(heavy)
+		_styles[_cursor] = style
 		_expiry[_cursor] = game_time + REST_LIFE
 	_cursor = (_cursor + 1) % DEPOSITS
 
-func submit_rest(eye: Vector3, game_time: float) -> void:
+func submit_rest(eye: Vector3, game_time: float, adapter: RefCounted = null) -> void:
 	if _used >= _budget:
 		return
 	for age in _rest.size():
@@ -110,6 +114,7 @@ func submit_rest(eye: Vector3, game_time: float) -> void:
 		var support := _supports[i]
 		if not is_instance_valid(support) or support.collision_layer == 0:
 			_expiry[i] = 0.0
+			_styles[i] = &""
 			continue
 		var pose := _rest[i]
 		var distance_sq := pose.origin.distance_squared_to(eye)
@@ -119,7 +124,8 @@ func submit_rest(eye: Vector3, game_time: float) -> void:
 		if fade <= .001:
 			continue
 		pose.basis = pose.basis.scaled(Vector3.ONE * fade)
-		push(pose, bool(_wall[i]), distance_sq, true)
+		if adapter == null or _styles[i] == &"" or not adapter.push_case(self, _styles[i], pose, distance_sq, true):
+			push(pose, bool(_wall[i]), distance_sq, true)
 		if _used == _budget:
 			break
 
@@ -128,4 +134,5 @@ func clear_rest() -> void:
 	_rest.clear()
 	_expiry.clear()
 	_wall.clear()
+	_styles.clear()
 	_cursor = 0

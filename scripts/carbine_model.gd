@@ -24,6 +24,7 @@ class Layer:
 
 var _branches: Array[Array] = []
 var _skins: Array[Heat] = []
+var _front_x: Dictionary[MeshInstance3D, float] = {}
 var muzzle_offset := Node3D.new()
 var _open_trim: MeshInstance3D
 var _glass: MeshInstance3D
@@ -32,6 +33,12 @@ func _mount_heat(parent: MeshInstance3D, label: String) -> void:
 	var skin := Heat.new()
 	skin.mount(parent, load(MASKS + label + ".res"))
 	_skins.append(skin)
+	# Surface 0 is metal. At Damage R5 the new rim projects past the heat skin.
+	var points: PackedVector3Array = parent.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var front := skin.piece.get_aabb().position.x
+	for point in points:
+		front = minf(front, point.x)
+	_front_x[parent] = front
 
 func update_heat(temperature: float, permitted: bool) -> void:
 	for skin in _skins:
@@ -92,11 +99,10 @@ func _show_rank(path: int, installed: int) -> void:
 	for layer: Layer in _branches[path]:
 		layer.mesh.visible = layer.first <= installed and installed <= layer.last
 	if path == Path.DAMAGE:
-		# The baked skin's minimum local X is the exposed lip along weapon -Z.
 		var lip := AsterPlayer.MUZZLE.z
-		for skin in _skins:
-			if skin.piece.get_parent_node_3d().visible:
-				lip = minf(lip, ORIGIN.z + SCALE * skin.piece.get_aabb().position.x)
+		for part in _front_x:
+			if part.visible:
+				lip = minf(lip, ORIGIN.z + SCALE * _front_x[part])
 		muzzle_offset.position.z = lip - AsterPlayer.MUZZLE.z
 	if path == Path.ACCURACY:
 		_open_trim.visible = installed < WINDOW_RANK

@@ -1,0 +1,5 @@
+1470 1510 removed set()
+changed ['.godot/uid_cache.bin', 'assets/fx01/kit/brass.gdc', 'scripts/ballistics.gdc', 'scripts/carbine_model.gdc', 'scripts/codex_weapons.gdc', 'scripts/effects.gdc', 'scripts/game.gdc', 'scripts/operator_weapons.gdc', 'scripts/player.gdc', 'scripts/weapon_view.gdc']
+new 40 ['.godot/exported/133200997/export-05983c71bec3818abdabf3c9307a5647-launcher3.res', '.godot/exported/133200997/export-442265027b4c6822bd4da11c7aee40a4-shotgun.res', '.godot/exported/133200997/export-86e5e4dfadf5d573dcbf63709117e6b6-launcher0.res', '.godot/exported/133200997/export-ab7c032b5d43aae0a89452c8599bca43-sniper.res', '.godot/exported/133200997/export-b8b10623149f0ea9d04e17db287e7ce6-launcher2.res', '.godot/exported/133200997/export-b944dec1f30d51e6f5234210b7ea93a2-launcher1.res', '.godot/exported/133200997/export-d002d70a720c9136ae73531e491bc4a9-lmg.res']
+unwanted []
+B vs dist 1510 0 []

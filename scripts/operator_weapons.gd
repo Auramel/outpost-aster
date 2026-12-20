@@ -89,7 +89,12 @@ func fire() -> void:
 	var port := eye.to_global(Vector3(.19, -.11, -.46))
 	var sniper := primary == Kind.SNIPER
 	var payload := AsterTurretTuning.Payload.PIERCING if sniper else AsterTurretTuning.Payload.STANDARD
-	_player.weapon_view.fire(clear and _player._fire_fx_visible, _player.magazine)
+	# Capture the loaded tube before fire() advances the cassette and recoil moves the eye.
+	var axis: Vector3 = -_player.weapon_view.global_basis.z
+	var show_flash: bool = clear and _player._fire_fx_visible and not _player.scoped() and _player.weapon_view.is_visible_in_tree()
+	_player.weapon_view.set_fire_fx_visible(show_flash, _game.daylight.moonlight)
+	_player.weapon_view.fire(show_flash, _player.magazine)
+	_game.effects.operator_gas(_player.weapon_view.salvo, origin, axis, show_flash)
 	_player.weapon_audio.shot(Catalog.PITCH[primary])
 	_player._shot_timer += 1.0 / tuning.stat(P.RATE)
 	var phase := randf() * TAU
@@ -108,7 +113,8 @@ func fire() -> void:
 		else:
 			direction = origin.direction_to(end)
 		_game.ballistics.fire(start, direction, reach, tuning.stat(P.DAMAGE), false, port, eye.global_basis.x,
-			tuning.stat(Catalog.RADIUS), sniper, tuning.stat(P.PENETRATION), payload, _player, index == 0)
+			tuning.stat(Catalog.RADIUS), sniper, tuning.stat(P.PENETRATION), payload, _player, index == 0,
+			false, origin if start == origin else Vector3.INF, Vector3.ZERO, Catalog.IDS[primary])
 	var kick: float = Catalog.KICK[primary] * (1.0 - tuning.stat(P.RECOIL))
 	_player._recoil = minf(_player._recoil + .068 * kick, .14 * kick)
 	_player._set_view_kick(minf(_player._view_kick + lerpf(.022, .015, aimed) * kick, .046 * kick))
@@ -128,6 +134,8 @@ func strike(stab: bool) -> void:
 	_player.hit_armored = bug.damage(tuning.stat(P.DAMAGE), hit.position, hit.normal, tuning.stat(P.PENETRATION),
 		int(hit.get("organ", -1)), false, _player, hit.get("surface"))
 	_player.hit_flash = .16
+	if _player.gear_visible():
+		_game.effects.gear.blade(hit.position, hit.normal, eye.global_basis.x, stab, _player.hit_armored)
 
 func quick_throw(pulse_only: bool) -> void:
 	if throw_left > 0.0:
@@ -195,6 +203,8 @@ class Grenade extends Node3D:
 				game.effects.piercing_impact(point, normal)
 			else:
 				game.effects.fragmentation_impact(point, normal)
+			if game.player.gear_visible():
+				game.effects.gear.grenade(point, normal, pulse, radius)
 			queue_free()
 			return
 		global_position = end

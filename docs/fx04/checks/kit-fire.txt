@@ -1,0 +1,5 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+FX-04 M-75 | ADS=false shots=200 gas=50
+FX-04 M-75 | ADS=true shots=200 gas=34
+FX-04 fire | checks=598 failed=0

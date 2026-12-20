@@ -61,10 +61,12 @@ func _run() -> void:
 	holder.add_child(view)
 	for key: StringName in ITEMS:
 		await _exercise(key)
+	_fire_profiles()
 	view.equip(&"")
 	_check(not view.visible and not view._flash.visible, "stowed")
 	await _cover(player)
 	await _launcher(player)
+	_live_fx(player)
 	game.environment_audio.stop_all()
 	current_scene = null
 	game.free()
@@ -166,6 +168,51 @@ func _exercise(key: StringName) -> void:
 	view.fire(false)
 	_check(not view._flash.visible, key + " flash disabled")
 
+func _fire_profiles() -> void:
+	const Flare = WeaponView.Fx04Flare
+	const Salvo = WeaponView.Fx04Salvo
+	view.reset_fx()
+	for key in Salvo.KEYS:
+		view.equip(key)
+		var state := view.salvo
+		var profile := Salvo.KEYS.find(key)
+		var body := view._model.find_child("Body", true, false)
+		var count := 4 if key == &"launcher" else 1
+		_check(state.profile == profile and state._skins.size() == count, key + " profile")
+		for skin in state._skins:
+			_check(skin.piece.get_parent() == body and skin.piece.layers == WeaponView.LAYER, key + " fixed heat layer")
+		for aimed in [false, true]:
+			view.animate(0., float(aimed), 1.)
+			view.fire(true)
+			var life: float = Salvo.AIM_LIFE[profile] if aimed else Salvo.LIFE[profile]
+			var energy: float = Flare.ENERGY[profile] * (.31 if aimed else 1.)
+			_check(state.aimed == aimed and view._flash.mesh == Flare.select(state), key + " jet")
+			_check(view._light.visible and view._light.light_cull_mask == WeaponView.LAYER
+				and view._light.light_color == Flare.COLOR[profile] and is_equal_approx(view._light.light_energy, energy), key + " light")
+			view.animate(life - .001, float(aimed), 1.)
+			_check(view._flash.visible and view._light.light_energy < energy, key + " fading")
+			view.animate(.002, float(aimed), 1.)
+			_check(not view._flash.visible and not view._light.visible and view._light.light_energy == 0., key + " expiry")
+		view.fire(true)
+		var bore := state.active_bore
+		var initial := state.heat[bore]
+		view.equip(&"")
+		_check(not state.visible and not state._pending and not view._light.visible, key + " stow cancels gas and light")
+		view.animate(.35, 0., 1.)
+		_check(state.heat[bore] > 0. and state.heat[bore] < initial, key + " cooling in empty slot")
+		view.equip(key)
+		_check(view.salvo == state and body.find_children("Fx04Tint*", "MeshInstance3D", true, false).size() == count,
+			key + " retains a single set of heat layers")
+		view.fire(true)
+		view.set_fire_fx_visible(false, .7)
+		view.set_fire_fx_visible(true, .7)
+		_check(not state.visible and not state._pending and not view._flash.visible and not view._light.visible,
+			key + " hidden flash never reappears")
+	view.reset_fx()
+	for key in Salvo.KEYS:
+		var state := view._salvos[key]
+		_check(state.variant == 0 and state.heat.count(0.) == state.heat.size(), key + " reset")
+
 func _check_pack(rounds: int, seated: bool) -> void:
 	var visible_rounds := 0
 	var lights := 0
@@ -210,7 +257,12 @@ func _launcher(player: AsterPlayer) -> void:
 		player.fire_rifle()
 		_check(not rounds.is_empty() and origin.is_equal_approx(rounds.back().position), "RG-4 shot starts at channel")
 		_check(origin.is_equal_approx(pose * view._flash.position), "RG-4 origin matches active channel")
+		_check(view.salvo.active_bore == shot and view.salvo.heat[shot] == .58
+			and view.salvo._skins[shot].piece.visible, "RG-4 heats the fired tube")
+		for other in range(shot + 1, 4):
+			_check(view.salvo.heat[other] == 0., "RG-4 untouched tube stays cold")
 		player._update_aim(.015, aimed)
+		_check(is_equal_approx(view.salvo.age, .015), "RG-4 aim advances one visual step")
 		_check(view._flash.visible and view._flash.position not in flashes, "RG-4 unique port")
 		flashes.append(view._flash.position)
 		_check_pack(3 - shot, true)
@@ -244,6 +296,61 @@ func _launcher(player: AsterPlayer) -> void:
 	player._shot_timer = 0.
 	player.fire_rifle()
 	_check(not view._flash.visible, "RG-4 disabled flash")
+
+func _live_fx(player: AsterPlayer) -> void:
+	const Kind = WeaponView.Catalog.Kind
+	var fx := current_scene.effects as AsterEffects
+	player.set_fire_fx_visible(true)
+	player.global_position = Vector3(0, 400, 0)
+	player.weapons.issue(Kind.SNIPER)
+	player._update_aim(.4, false)
+	fx._physics_process(.4)
+	var puff := fx._fumes[fx._next_fume]
+	player._shot_timer = 0.
+	player.fire_rifle()
+	_check(view._flash.visible and view._light.visible and puff.operator_gas and puff.sprite.visible, "S-12 hip shot")
+	player.aim_amount = .7
+	player._update_aim(.015, true)
+	_check(player.scoped() and not view._flash.visible and not view._light.visible and not puff.sprite.visible,
+		"S-12 entering scope clears the live jet and gas")
+	player._update_aim(.4, true)
+	var gas_slot := fx._next_fume
+	var heat := view.salvo.heat[0]
+	player._shot_timer = 0.
+	player.fire_rifle()
+	_check(camera.fov == 22. and not view.visible and not view._light.visible and not view._flash.visible
+		and fx._next_fume == gas_slot and view.salvo.heat[0] > heat, "S-12 scope hides FX but retains heat")
+	player._update_aim(.4, false)
+	_check(view.visible and not view._flash.visible and not view._light.visible, "S-12 lowering scope never replays FX")
+
+	player.weapons.issue(Kind.LMG)
+	var barrel := view.salvo
+	for shot in 20:
+		player._update_aim(1./14., false)
+		player._shot_timer = 0.
+		player.fire_rifle()
+	player._physics_process(1./60.)
+	_check(is_equal_approx(barrel.age, 1./60.) and is_equal_approx(barrel.heat[0], .54)
+		and barrel._skins[0].piece.visible, "M-75 one heat dose per shot, one clock step per physics tick")
+	player.set_tool(AsterPlayer.BINOCULAR_SLOT)
+	player._update_aim(.4, false)
+	heat = barrel.heat[0]
+	player.input_enabled = false
+	player._physics_process(.4)
+	player.input_enabled = true
+	_check(heat < .54 and is_equal_approx(barrel.heat[0], heat - .05) and not barrel._skins[0].piece.visible,
+		"M-75 cools behind binoculars and during disabled input")
+	player.set_tool(1)
+	_check(view.salvo == barrel and barrel._skins[0].piece.visible and not view._flash.visible, "M-75 warm on return")
+	player._shot_timer = 0.
+	player.fire_rifle()
+	player.damage(10000.)
+	_check(not player.alive and not view._flash.visible and not view._light.visible and not barrel._skins[0].piece.visible,
+		"death clears the active view")
+	player.respawn(current_scene.SPAWN)
+	for id in view._salvos:
+		var state := view._salvos[id]
+		_check(state.heat.count(0.) == state.heat.size() and not state.visible, id + " cold on respawn")
 
 func _reload(player: AsterPlayer, before: int, reserve: int, expected: int, capture := false) -> void:
 	player.magazine = before

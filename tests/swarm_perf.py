@@ -118,6 +118,9 @@ def release_run(pack, out=None, script=None, args=None):
             require(not p.returncode and "ASTER RELEASE " in p.stdout and "ASTER CHECK res://scenes/outpost.tscn 9" in p.stdout,
                     "release bootstrap failed")
             return
+        # Select a window at startup, before Cocoa begins the project's native fullscreen transition.
+        if "--compact" in args:
+            (exe.parent / "override.cfg").write_text("[display]\nwindow/size/mode=0\n")
         cmd = [str(exe), "--log-file", str(out.resolve().with_suffix(".engine.log")), "--disable-vsync", "--", *args]
         log = out.with_suffix(".log")
         rss = []

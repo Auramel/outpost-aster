@@ -2,6 +2,7 @@
 import argparse
 import csv
 import gzip
+import hashlib
 import json
 import math
 import statistics
@@ -10,7 +11,11 @@ from swarm_perf import release_run, expected_units, require, NATIVE, SIZE
 from profile_r5 import cases
 
 
-def run(folder, variant, case, diagnostic=False):
+ARSENAL = Path(__file__).with_name("profile_fx04.gd").resolve()
+GUNS = ("rifle", "sniper", "launcher", "lmg", "shotgun")
+
+
+def run(folder, variant, case, diagnostic=False, compact=False, once=False):
     mode = "effects" if case == "effects" else "fixed"
     args = ["--automated", *cases[mode], "--placement", "--stress-count", "125", "--swarm", "--seed", "723"]
     if case == "siege":
@@ -19,7 +24,11 @@ def run(folder, variant, case, diagnostic=False):
         args[args.index("--seconds") + 1] = "120"
     if case == "operator":
         args += ["--fx-fire"]
-    for attempt in range(1, 4):
+    if case == "arsenal":
+        args += ["--fx-arsenal", str(ARSENAL)]
+    if compact:
+        args += ["--compact"]
+    for attempt in range(1, 2 if once else 4):
         out = folder / f"{variant}-{case}-{attempt}"
         require(not out.with_suffix(".json").exists(), "use unique labels")
         release_run(folder.parent / (variant[0]+".pck"), out, "render_probe.gd", args)
@@ -35,14 +44,20 @@ def run(folder, variant, case, diagnostic=False):
             out.with_suffix(".layers").write_text(json.dumps(rows[0]))
             print(out.name, "layers", len(rows[0]), flush=True)
             return
+        require(len(data["runs"]) == 1, "interrupted or missing measurement")
         r, = data["runs"]
         if not diagnostic and not r["focused"]:
             print(out.name, "excluded (focus)", flush=True)
-            continue
+            if not once:
+                continue
+            diagnostic = True
         f = r["fixture"]
-        require(r["screen"] == r["display"] == SIZE and r["gpu_buffers"] == NATIVE and
-                r["window_mode"] in (3, 4) and r["max_fps"] == r["vsync"] == 0 and not r["lost"]
-                and f["driver"] == "metal" and "M4" in f["gpu"] and f["quality"] == 2 and
+        size, modes = ("(1152, 648)", (0,)) if compact else (SIZE, (3, 4))
+        require(r["display"] == size and r["window_mode"] in modes and
+                r["screen"] == SIZE and r["gpu_buffers"] == NATIVE and
+                r["max_fps"] == r["vsync"] == 0 and not r["lost"]
+                and f["driver"] == "metal" and f["renderer"] == "forward_plus" and f["arch"] == "arm64"
+                and "M4" in f["gpu"] and f["quality"] == 2 and
                 f["audio"].lower() in ("coreaudio","core audio") and f["hz"] == 60 and
                 f["time_scale"] == 1 and r["seconds"] >= 16 and r["seed"] == 723, "conditions")
         if case == "siege":
@@ -52,7 +67,16 @@ def run(folder, variant, case, diagnostic=False):
             require(f["ground"] == 125 and f["air"] == 40 and f["units"] == expected_units(125) and
                     len(r["per_mount"]) == 24 and min(r["per_mount"].values()) > 0 and
                     f["drones"] == 8 and f["engineers"] == 5, "unexpected fixture or missing gun")
-        if case == "operator":
+        if case == "arsenal":
+            ev = r["operator_events"]
+            require([ev[k] for k in GUNS] == [17, 3, 4, 92, 4] and
+                    [ev[k] for k in ("frag", "pulse", "repair", "slash", "stab")] == [1, 1, 8, 1, 1] and
+                    ev["mounts_during_lmg"] > 0 and min(s["fov"] for s in r["samples"]) < 79,
+                    f"incomplete operator sequence {ev}")
+            r["operator_rounds"] = sum(ev[k] for k in GUNS)
+            data["arsenal_sha256"] = hashlib.sha256(ARSENAL.read_bytes()).hexdigest()
+            out.with_suffix(".json").write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+        elif case == "operator":
             require(r["operator_rounds"] > 70 and min(s["fov"] for s in r["samples"]) < 79, "no ADS or burst")
         else:
             require(all(s["kick"] == 0 and s["fov"] == 79 for s in r["samples"]), "unexpected input")
@@ -71,6 +95,7 @@ def report(folder, dest, diagnostic=False):
         for path in sorted(folder.glob("*.diagnostic" if diagnostic else "*.ok")):
             data = json.loads(path.with_suffix(".json").read_text())
             r, = data["runs"]
+            require(diagnostic or r["focused"], "unfocused window in foreground report")
             dt = r["frame_ms"]
             for i,(ms,ticks) in enumerate(zip(dt,r["tick_counts"])):
                 stream.write(f"{path.stem},{i},{ms},{ticks}\n")
@@ -87,6 +112,8 @@ def report(folder, dest, diagnostic=False):
                        rss=max(v for _,v in data["rss_mib"]),draws=r["draws"],geometry=r["primitives"])
             for key in ["view_cpu","view_gpu","physics_ms","renderer_mib","near","active"]:
                 rec[key]=statistics.mean(s[key] for s in r["samples"])
+            rec.update(window=r["display"], median=statistics.median(dt), maximum=ranked[-1],
+                       arsenal=data.get("arsenal_sha256", ""), **r.get("operator_events", {}))
             records.append(rec)
     for path in sorted(folder.glob("*.layers")):
         for name,count,ms,draws,primitives,objects in json.loads(path.read_text()):
@@ -105,13 +132,15 @@ def report(folder, dest, diagnostic=False):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folder", type=Path)
-    cli.add_argument("sequence", nargs="*", help="A1-fixed A1-siege B1-operator B1-effects ...")
+    cli.add_argument("sequence", nargs="*", help="A1-fixed A1-siege B1-operator B1-arsenal B1-effects ...")
     cli.add_argument("--out",type=Path)
     cli.add_argument("--diagnostic", action="store_true", help="Separate series allowing inactive windows")
+    cli.add_argument("--compact", action="store_true", help="1152x648 window, native 3440x1440 buffers")
+    cli.add_argument("--once", action="store_true", help="Keep focus losses as diagnostics instead of retrying")
     opts=cli.parse_args()
     folder=opts.folder.resolve()
     folder.mkdir(parents=True,exist_ok=True)
     for item in opts.sequence:
-        run(folder,*item.split("-"), diagnostic=opts.diagnostic)
+        run(folder,*item.split("-"), diagnostic=opts.diagnostic, compact=opts.compact, once=opts.once)
     if opts.out:
         report(folder,opts.out,opts.diagnostic)

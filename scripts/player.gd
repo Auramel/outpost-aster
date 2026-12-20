@@ -235,6 +235,11 @@ func _visual_heat() -> float:
 
 func set_fire_fx_visible(active: bool) -> void:
 	_fire_fx_visible = active
+	weapon_view.set_fire_fx_visible(active and alive and not scoped(), _game.daylight.moonlight)
+	if not active or not alive:
+		_firing_visual = 0.0
+		_game.effects.clear_operator_gas()
+		_game.effects.gear.reset()
 	_carbine.update_heat(_visual_heat(), active and _rifle.visible and alive)
 	_gun_flash.visible = active and _firing_visual > 0.0
 	_flash_light.visible = _gun_flash.visible
@@ -243,6 +248,7 @@ func _muzzle_visible() -> bool:
 	return AsterArt.ray(get_world_3d(), eye.global_position, _gun_flash.global_position, WEAPON_COVER).is_empty()
 
 func _physics_process(delta: float) -> void:
+	weapon_view.advance_fx(delta)
 	if _barrel.heat > 0.0:
 		var tail := _barrel.tick(delta)
 		var allowed: bool = alive and input_enabled and not _game.lost and _rifle.visible and _fire_fx_visible
@@ -250,6 +256,11 @@ func _physics_process(delta: float) -> void:
 		if tail and allowed and reload_left <= 0.0 and _muzzle_visible():
 			_game.effects.rifle_gas(_barrel, _gun_flash.global_position, -_rifle_visual.global_basis.z, aim_amount > .5, true)
 	if not alive or not input_enabled or _game.lost:
+		weapon_view.set_fire_fx_visible(false, _game.daylight.moonlight)
+		_firing_visual = 0.0
+		_gun_flash.hide()
+		_flash_light.hide()
+		_game.effects.gear.release()
 		_rider.reset()
 		movement_audio.reset()
 		return
@@ -313,6 +324,7 @@ func _physics_process(delta: float) -> void:
 	if weapons.throw_left > 0.0:
 		weapons.advance_throw(delta)
 	if using_terminal:
+		_game.effects.gear.release()
 		return
 	if Input.is_action_just_pressed(&"thermal"):
 		if operator_tuning.upgrade_level(OperatorPath.THERMAL) > 0:
@@ -337,10 +349,13 @@ func _physics_process(delta: float) -> void:
 		weapons.quick_throw(true)
 	interaction.tick(delta)
 	if _game.tuning_open:
+		_game.effects.gear.release()
 		return
 	if Input.is_action_just_pressed(&"reload") and tool == 1:
 		reload_rifle()
-	_update_aim(delta, tool == 1 and reload_left <= 0.0 and aiming)
+	_update_aim(delta, tool == 1 and reload_left <= 0.0 and aiming, false)
+	if tool == 2 and (not firing or _await_fire_release):
+		_game.effects.gear.release()
 	if not firing:
 		_await_fire_release = false
 		weapon_audio.release_trigger()
@@ -420,7 +435,9 @@ func window_lower_edge() -> float:
 func scoped() -> bool:
 	return tool == 1 and weapons.primary == Kind.SNIPER and smoothstep(0.0, 1.0, aim_amount) > .85
 
-func _update_aim(delta: float, aiming: bool) -> void:
+func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
+	if advance_clock:
+		weapon_view.advance_fx(delta)
 	if tool == BINOCULAR_SLOT:
 		if _binocular_step == 0:
 			var overlap := 1.0 - _tool_clear_fraction(BINOCULAR_POSITION + Vector3.FORWARD * .14)
@@ -445,9 +462,15 @@ func _update_aim(delta: float, aiming: bool) -> void:
 		rotation = rotation.lerp(weapon_view.launcher_reload_angles, inspection)
 	_place_tool(pose, rotation, delta)
 	if custom:
+		if weapon_view.visible and scoped():
+			_game.effects.clear_operator_gas()
 		weapon_view.visible = not scoped()
 		weapon_view.set_load(magazine, reserve)
-		weapon_view.animate(delta, blend, progress)
+		weapon_view.animate(delta, blend, progress, false)
+		var permitted := _fire_fx_visible and alive and weapon_view.visible
+		if permitted and weapon_view.salvo != null and weapon_view.salvo.visible:
+			permitted = AsterArt.ray(get_world_3d(), eye.global_position, weapon_view._flash.global_position, WEAPON_COVER).is_empty()
+		weapon_view.set_fire_fx_visible(permitted, _game.daylight.moonlight)
 	# Offset only the presentation rig. The camera and gameplay coordinates stay put.
 	var lift := CARBINE_SIGHT_LIFT
 	var rank := rifle_tuning.upgrade_level(RiflePath.ACCURACY)
@@ -572,6 +595,7 @@ func set_tool(slot: int, exchange := false) -> void:
 		_game.notify("%s · Купите гранату у стойки на складе" % Catalog.NAMES[weapons.item(slot)])
 		return
 	if slot != tool or exchange:
+		_game.effects.gear.release()
 		reload_left = 0.0
 		weapon_audio.cancel_reload()
 		if tool >= 3 or slot >= 3 or exchange:
@@ -636,7 +660,8 @@ func fire_rifle() -> void:
 	# Preserve the legacy random draw before spread even when the visible lip is blocked.
 	if muzzle_clear:
 		_flash_size = (Vector3.ONE if aim_amount > .5 else HIP_FLASH_SIZE) * randf_range(.86, 1.14)
-	if muzzle_clear and _fire_fx_visible and _muzzle_visible():
+	var lip_clear := muzzle_clear and _muzzle_visible()
+	if lip_clear and _fire_fx_visible:
 		var aimed := aim_amount > .5
 		_flash_duration = .032 if aimed else .052
 		_flash_energy = 1.8 if aimed else 3.6
@@ -664,15 +689,26 @@ func fire_rifle() -> void:
 		origin = from
 		direction = view_direction
 	var port := _rifle_visual.to_global(EJECTION_PORT)
-	_game.fire_round(origin, direction, reach, rifle_tuning.stat(RiflePath.DAMAGE), false, port, _rifle.global_basis.x, AsterTurretTuning.Type.THRESHER, self)
+	var lip := _gun_flash.global_position if origin != from and lip_clear else Vector3.INF
+	_game.fire_round(origin, direction, reach, rifle_tuning.stat(RiflePath.DAMAGE), false, port,
+		_rifle.global_basis.x, AsterTurretTuning.Type.THRESHER, self, lip, null, null, Vector3.ZERO, &"rifle")
 	var kick_scale := 1.0 - rifle_tuning.stat(AsterRifleTuning.Path.RECOIL)
 	_recoil = minf(_recoil + 0.068 * kick_scale, 0.14 * kick_scale)
 	_set_view_kick(minf(_view_kick + lerpf(0.022, 0.015, aim_amount) * kick_scale, 0.046 * kick_scale))
+
+func gear_visible() -> bool:
+	return _fire_fx_visible and alive and not _game.lost and _game.effects.is_visible_in_tree()
+
+func repair_tip() -> Vector3:
+	if tool == 2 and gear_visible() and not _game.tuning_open and _repair_tool.is_visible_in_tree():
+		return _repair_tool.to_global(REPAIR_TIP)
+	return Vector3.INF
 
 func repair_target(delta: float) -> void:
 	interaction.refresh()
 	var target := interaction.aimed as Node3D
 	if not is_instance_valid(target):
+		_game.effects.gear.release()
 		return
 	var work := repair_tuning.stat(RepairPath.RATE) * delta
 	var contact := interaction.aimed_point
@@ -682,7 +718,8 @@ func repair_target(delta: float) -> void:
 	if radius > 0.0:
 		area_target = _game.engineering.work_nearby(target, contact, eye.global_position, repair_tuning.stat(RepairPath.RANGE), radius, work, beams)
 	var job: Node3D = target.turret if target is AsterTurretSite and is_instance_valid(target.turret) else target
-	if _game.engineering.work(target, work, true):
+	var primary_worked: bool = _game.engineering.work(target, work, true)
+	if primary_worked:
 		beams.insert(0, contact)
 		if job is AsterTurretSite:
 			_game.hud.show_work(true, job.progress, false)
@@ -690,9 +727,13 @@ func repair_target(delta: float) -> void:
 			_game.hud.show_work(false, job.hp / job.max_hp, false)
 	elif area_target != null:
 		_game.hud.show_work(false, area_target.hp / area_target.max_hp, true)
-	if _repair_effect_left <= 0.0 and not beams.is_empty():
+	if beams.is_empty():
+		_game.effects.gear.release()
+	elif _repair_effect_left <= 0.0:
 		_repair_effect_left = 0.13
-		_game.repair_beams(_repair_tool.to_global(REPAIR_TIP), PackedVector3Array(beams))
+		_game.repair_beams(repair_tip(), PackedVector3Array(beams), primary_worked)
+	elif _game.effects.gear.repairing():
+		_game.effects.gear.track(PackedVector3Array(beams), primary_worked)
 
 func reticle_gap() -> float:
 	if tool != 1:
@@ -711,6 +752,7 @@ func damage(amount: float, penetration := 0.0) -> void:
 	damage_flash = maxf(damage_flash, lerpf(0.64, 1.0, clampf(received / 30.0, 0.0, 1.0)))
 	if hp <= 0.0:
 		alive = false
+		set_fire_fx_visible(_fire_fx_visible)
 		weapons.throw_left = 0.0
 		movement_audio.reset()
 		weapon_audio.stop_all()
@@ -749,6 +791,9 @@ func respawn(spawn: Vector3, initial := false) -> void:
 	_recoil = 0.0
 	_firing_visual = 0.0
 	_barrel.reset()
+	_repair_effect_left = 0.0
+	_game.effects.gear.reset()
+	weapon_view.reset_fx()
 	set_fire_fx_visible(_fire_fx_visible)
 	_bolt_left = 0.0
 	_update_bolt()

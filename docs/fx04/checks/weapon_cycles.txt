@@ -1,0 +1,5 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER T3 ticks=600 process_frames=600 shots=[480, 480, 480, 480] peak_tracers=149
+ASTER T3 loader delivered=true paused=true resumed=true payload=220
+ASTER WEAPON CYCLES 19 checks, failures=0

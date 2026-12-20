@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Форпост Астер · FX‑04 · Арсенал оператора</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--amber:#fac086;--line:#353c43;--text:#ebeef0;--muted:#a9b5bd}
+body{margin:0;background:#101316;color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{width:min(96vw,2160px);margin:clamp(16px,4vh,58px) auto}
+header,nav,footer,.group{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+header,footer,figcaption{color:var(--muted)}
+h1{font-size:clamp(22px,3vw,34px);line-height:1.2;font-weight:600;letter-spacing:-.03em;color:var(--text);margin:0}
+b,a,#number{color:var(--amber)}
+nav{margin:1.5em 0;justify-content:space-between;border-block:1px solid var(--line);padding:16px 0}
+button,select{font:inherit;background:#1a2026;color:inherit;padding:.45em .85em;border-radius:4px;border:1px solid #49515d;max-width:100%}
+button,select,input{cursor:pointer}
+button:hover,select:hover,:focus-visible{border-color:var(--amber);outline-color:var(--amber)}
+#number{font-variant-numeric:tabular-nums;min-width:4em;text-align:center}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:16px}
+figure{margin:0;min-width:0}
+figcaption{margin-bottom:8px;font-size:14px}
+img{display:block;width:100%;height:auto;background:black}
+a{ text-underline-offset:.25em }
+#note{margin:1.2em 0;max-width:85ch}
+footer{padding-top:12px;border-top:1px solid var(--line);font-size:14px}
+@media(max-width:720px){.group:first-child{width:100%}#scene{width:100%}}
+</style>
+<main>
+<header><h1>Форпост Астер &nbsp;·&nbsp; <b>FX‑04</b></h1><span>Арсенал оператора &nbsp; / &nbsp; 20 декабря 2026</span></header>
+<nav aria-label="Сравнение кадров">
+<div class="group"><button id="prev" aria-label="Предыдущий кадр">←</button><span id="number"></span><button id="next" aria-label="Следующий кадр">→</button>
+<select id="scene" aria-label="Сцена"></select></div>
+<div class="group"><select id="size" aria-label="Разрешение"><option value="3440">3440 × 1440</option><option value="1920">1920 × 1080</option></select>
+<select id="mode" aria-label="Версия"><option value="AB">Рядом</option><option value="A">До</option><option value="B">После</option></select></div>
+</nav>
+<section></section>
+<p id="note" aria-live="polite"></p>
+<footer><span>Нажмите на кадр для просмотра в полном размере. Стрелки переключают сцены.</span><span>Godot 4.7.2 · M4 · Metal · High 100% &nbsp; <a href="../FX_04.md">Отчёт</a></span></footer>
+</main>
+<script>
+const shots=[
+["01-rifle-hip", "Астер‑02 · От бедра", "Пятый ранг урона. Сравните положение вспышки относительно переднего кольца насадки."],
+["02-rifle-ads", "Астер‑02 · Коллиматор", "Пятый ранг точности. Вторая ночь, фонарь включён. Проверьте читаемость марки и силуэта цели."],
+["03-sniper-hip", "S‑12 AP · От бедра", "Холодный импульс у среза. Игла летит со скоростью 365 м/с. Гильзы нет."],
+["04-sniper-ads", "S‑12 AP · Оптика", "Поле зрения 22°. В оптике вспышка и газ не перекрывают сетку."],
+["05-launcher-hip", "RG‑4 · Первый канал", "Первый выстрел из полной кассеты. Факел выходит из верхнего левого канала по ходу взгляда."],
+["06-launcher-ads", "RG‑4 · Третий канал", "Третий выстрел, нижний левый канал. У каждой трубы своя температура среза."],
+["07-lmg-hip", "М‑75 · 14 выстр./с", "Последний выстрел первой очереди. Сравните работу затвора, выброс гильз и прогрев ствола."],
+["08-lmg-ads", "М‑75 · 22 выстр./с", "Максимальный темп. Вторая ночь, фонарь и буря силой 0,86. Цель в центре группы из 19 жуков."],
+["09-shotgun-hip", "ДК‑12 · От бедра", "Девять дробин выходят за один спуск. Общая вспышка и один выброс гильзы."],
+["10-shotgun-ads", "ДК‑12 · Прицел", "Вторая ночь с фонарём. Следы расходятся по траекториям дробин."],
+["11-pump", "ДК‑12 · Цевьё", "Через 100 мс после кадра 09. Механизм продолжает ход, вспышка уже погасла."],
+["12-cool", "М‑75 · Остывание", "Через 217 мс после кадра 08. Вид на ту же цель после очереди в бурю."],
+["13-frag", "F‑3 · Осколочная граната", "Через семь тактов после контакта. К общему разрыву добавлены короткие искры."],
+["14-pulse", "P‑8 · Пробивная граната", "Через семь тактов после контакта. На месте разрыва расширяется кольцо импульса."],
+["15-cut", "К‑9 · Режущий удар", "Контакт с панцирем. Кадр снят через четыре такта после удара."],
+["16-stab", "К‑9 · Укол", "На том же расстоянии укол даёт более узкий разлёт осколков панциря."],
+["17-repair", "RM‑4 · Ремонт турели", "Ремонт при смещении оператора. Разряд идёт от рабочего наконечника до точки контакта на повреждённой турели."],
+["18-launcher-impact", "RG‑4 · После попадания", "Через 68 тактов после четвёртого выстрела. Облако у цели возникает в обеих версиях. Дульный факел к этому времени погас."]]
+const element=id=>document.getElementById(id)
+const scene=element('scene'), mode=element('mode'), size=element('size')
+shots.forEach(([file,label])=>scene.add(new Option(label,file)))
+function render(){
+ const row=document.querySelector('section'), i=scene.selectedIndex
+ element('number').textContent=String(i+1).padStart(2,'0')+' / '+shots.length
+ element('note').textContent=shots[i][2]
+ row.replaceChildren()
+ for(const series of mode.value){
+  const figure=document.createElement('figure'),caption=document.createElement('figcaption')
+  const link=document.createElement('a'),img=new Image()
+  caption.textContent=series==='A'?'До · 585f9d1':'После · FX‑04'
+  img.alt=caption.textContent+' · '+shots[i][1]
+  img.src=link.href='frames/'+series+'-'+size.value+'/'+scene.value+'.jpg'
+  link.target='_blank'
+  link.append(img)
+  figure.append(caption,link)
+  row.append(figure)
+ }
+}
+function step(n){scene.selectedIndex=(scene.selectedIndex+shots.length+n)%shots.length;render()}
+element('prev').onclick=()=>step(-1)
+element('next').onclick=()=>step(1)
+document.querySelector('nav').onchange=render
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT')return
+ if(e.key==='ArrowRight')step(1)
+ if(e.key==='ArrowLeft')step(-1)
+}
+scene.value='07-lmg-hip'
+render()
+</script>
+</html>

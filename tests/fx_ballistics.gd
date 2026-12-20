@@ -10,6 +10,7 @@ const Payload = AsterTurretTuning.Payload
 const Brass = AsterBallistics.Brass
 const Ammo = AsterBallistics.Ammo
 const Flight = AsterBallistics.Flight
+const Catalog = preload("res://scripts/weapon_tuning.gd")
 
 var ammo: AsterBallistics
 var player: AsterPlayer
@@ -65,6 +66,7 @@ func _run() -> void:
 	floor_body.collision_layer = AsterArt.SOLID
 	ammo._process(0.0)
 	_check(_brass_count() == 0, "rebuilding the deck never restores old deposits")
+	_operator_flight(floor_body)
 	floor_body.set_meta(AsterArt.FOOTSTEP_SURFACE, &"sand")
 	_fire(thresher)
 	for i in 100:
@@ -86,7 +88,17 @@ func _brass_count() -> int:
 	var total := 0
 	for batch in ammo._brass._batches:
 		total += batch.visible_instance_count
+	for batch in ammo._operator_fx._cases:
+		total += batch.visible_instance_count
 	return total
+
+func _drawn() -> int:
+	# A body and its residual tail use one tracer slot.
+	var total := ammo._flight._drawn + ammo._operator_fx._drawn
+	for batch in ammo._ammo._tips:
+		total += batch.visible_instance_count
+	return total + ammo._tapered_mesh.visible_instance_count + ammo._round_mesh.visible_instance_count \
+		+ ammo._gauss_mesh.visible_instance_count + ammo._sniper_mesh.visible_instance_count
 
 func _shots() -> void:
 	seed(723)
@@ -246,9 +258,7 @@ func _projectile_budget() -> void:
 	ammo.fire(PORT, Vector3.FORWARD, 4.0, 0.0, false, PORT, Vector3.RIGHT, 0.0, true, 0.0, Payload.PIERCING, player)
 	ammo.tick(.001)
 	ammo._process(0.0)
-	var drawn := tips[0].visible_instance_count + tips[1].visible_instance_count + ammo._gauss_mesh.visible_instance_count \
-		+ ammo._tapered_mesh.visible_instance_count + ammo._round_mesh.visible_instance_count + ammo._sniper_mesh.visible_instance_count
-	_check(ammo._rounds.size() == 283 and drawn == 256 and ammo._sniper_mesh.visible_instance_count == 1
+	_check(ammo._rounds.size() == 283 and _drawn() == 256 and ammo._sniper_mesh.visible_instance_count == 1
 		and ammo._sniper_mesh.mesh is BoxMesh, "AA saturation caps drawing alone and preserves the operator's S-12 needle")
 	ammo.tick(.1)
 	_fire(dragonfly, PORT + Vector3.RIGHT * 10)
@@ -332,9 +342,7 @@ func _heavy_budget(gun: AsterDreadnought) -> void:
 		"at 640 rounds eviction clears rocket state before the next S-12 round")
 	ammo.tick(.004)
 	ammo._draw_rounds(PORT)
-	var drawn := ammo._ammo._tips[1].visible_instance_count + ammo._tapered_mesh.visible_instance_count \
-		+ ammo._flight._drawn + ammo._sniper_mesh.visible_instance_count
-	_check(drawn == AsterBallistics.MAX_TRACERS and ammo._flight._batches[3].visible_instance_count == Flight.LIMIT
+	_check(_drawn() == AsterBallistics.MAX_TRACERS and ammo._flight._batches[3].visible_instance_count == Flight.LIMIT
 		and ammo._flight._batches[Flight.TRACER].visible_instance_count == Flight.LIMIT
 		and ammo._sniper_mesh.visible_instance_count == 1 and ammo._round_mesh.visible_instance_count == 0,
 		"T-3 yields to 16 detailed shells, two fallback tapers and the S-12 inside the 256-shot budget")
@@ -342,3 +350,112 @@ func _heavy_budget(gun: AsterDreadnought) -> void:
 	ammo._draw_rounds(PORT)
 	_check(ammo._rounds.is_empty() and ammo._flight._drawn == 0 and ammo._tapered_mesh.visible_instance_count == 0,
 		"all 640 rounds still resolve under draw saturation")
+
+func _operator_flight(deck: StaticBody3D) -> void:
+	const Kind = Catalog.Kind
+	var fx := ammo._operator_fx
+	player.rotation.y = -PI * .5
+	player.eye.rotation.x = .05
+	var origin := player._rifle.to_global(AsterPlayer.MUZZLE)
+	var lip := player._gun_flash.global_position
+	# Fire every weapon before drawing. Earlier shots must keep their original style.
+	for kind in [Kind.RIFLE, Kind.SNIPER, Kind.LAUNCHER, Kind.LMG, Kind.SHOTGUN]:
+		if kind != Kind.RIFLE:
+			player.weapons.issue(kind)
+		player._shot_timer = 0.0
+		var loaded := player.magazine
+		player.fire_rifle()
+		var bullet: AsterBallistics.Round = ammo._rounds.back()
+		_check(bullet.operator_id == Catalog.IDS[kind] and bullet.operator_visible and not bullet.fx03
+			and not bullet.dragonfly and player.magazine == loaded - 1, "snapshot and debit " + Catalog.IDS[kind])
+		if kind == Kind.RIFLE:
+			_check(bullet.position == origin and (bullet.position + bullet.lip_delta).distance_to(lip) < .0001,
+				"carbine snapshot preserves the physical muzzle and records the visible lip")
+	ammo._process(0.0)
+	_check(_drawn() == 0 and ammo._rounds.size() == 13 and ammo._cases.size() == 3 and _brass_count() == 2,
+		"no early bodies, no S-12 or RG-4 brass, DK-12 physical ejection already active")
+	var lmg := ammo._cases[1]
+	var pump := ammo._cases[2]
+	var eye := player.eye.global_position
+	_check(lmg.visual_port.is_finite() and lmg.visual_port != lmg.position and fx._case_count[0] == 1
+		and pump.port_pending and pump.visual_port.is_finite(), "M-75 keeps its own port after switching to DK-12")
+	ammo.tick(.004)
+	ammo._draw_rounds(eye)
+	_check(fx._count == PackedInt32Array([1,1,1,1,8]) and fx._trail_count == PackedInt32Array([11,1])
+		and ammo._tapered_mesh.visible_instance_count == 1 and _drawn() == 13,
+		"12 nearby bodies and tails, one fallback pellet and no duplicate tracers")
+	_check(is_equal_approx(ammo._rounds[1].traveled, 365.0 * .004)
+		and absf(ammo._rounds[2].traveled - 145.0 * .004) < .0001 and ammo._rounds[2].velocity == Vector3.ZERO,
+		"S-12 keeps AP speed and RG-4 a straight trajectory")
+	ammo._draw_rounds(eye + Vector3.RIGHT * 32)
+	_check(fx._drawn == 0 and ammo._tapered_mesh.visible_instance_count == 12
+		and ammo._sniper_mesh.visible_instance_count == 1 and _drawn() == 13, "one distant trail per operator round")
+	ammo.tick(.085)
+	ammo._draw_cases(eye)
+	_check(fx._case_count[1] == 0 and pump.port_pending, "pump brass remains hidden at 89 ms")
+	player.global_position += Vector3.RIGHT * .16
+	ammo.tick(.002)
+	ammo._draw_cases(eye)
+	var port := pump.visual_port
+	_check(fx._case_count[1] == 1 and not pump.port_pending and port.is_finite()
+		and port == player.weapon_view.case_port(&"shotgun"), "first visible frame follows the moving pump port")
+	player._shot_timer = 0.0
+	player.fire_rifle()
+	var second: AsterBallistics.Casing = ammo._cases.back()
+	player.set_tool(2)
+	ammo.tick(.091)
+	ammo._draw_cases(eye)
+	_check(pump.visual_port == port and second.visual_port == Vector3.INF and not second.port_pending
+		and fx._case_count[1] == 2, "stowing DK-12 before ejection keeps the shell but drops its port correction")
+	var events: int = player.weapon_audio.metrics.totals.get(&"events", 0)
+	for frame in 100:
+		ammo.tick(DT)
+	ammo._process(0.0)
+	_check(_drawn() == 0 and fx._trail_count == PackedInt32Array([0,0]) and ammo._cases.is_empty()
+		and fx._case_count == PackedInt32Array([0,0,1,2]) and _brass_count() == 4
+		and player.weapon_audio.metrics.totals.get(&"events", 0) == events + 4,
+		"all trails clear, four first contacts, all three brass styles on the deck")
+	# Wrap the same ring used by T-1 and carbine cases, replacing two M-75 slots.
+	for i in Brass.DEPOSITS + 2:
+		ammo._brass.remember(Transform3D(Basis.IDENTITY, PORT), false, ammo._case_time, deck,
+			&"lmg" if i < Brass.DEPOSITS else &"shotgun")
+	ammo._draw_cases(eye)
+	_check(_brass_count() == 32 and fx._case_count == PackedInt32Array([0,0,30,2]),
+		"settled case styles wrap together at 32 without using detailed slots")
+	deck.collision_layer = 0
+	ammo._process(0.0)
+	deck.collision_layer = AsterArt.SOLID
+	ammo._process(0.0)
+	_check(_brass_count() == 0, "destroyed support permanently clears FX-04 brass")
+	_operator_limits()
+
+func _operator_limits() -> void:
+	var eye := player.eye.global_position
+	ammo.fire(eye, Vector3.FORWARD, 4., 0., false, PORT, Vector3.RIGHT, 0., false, 0.,
+		Payload.STANDARD, player, false, false, PORT, Vector3.ZERO, &"rifle")
+	ammo.tick(.001)
+	ammo._draw_rounds(eye)
+	_check(ammo._operator_fx._drawn == 0 and ammo._tapered_mesh.visible_instance_count == 1,
+		"camera-origin fallback suppresses the body even with a finite lip")
+	for i in 270:
+		ammo.fire(PORT, Vector3.FORWARD, 4., 0., true, PORT, Vector3.RIGHT, 0., false, 0.,
+			Payload.STANDARD, dragonfly, i < 32)
+	for i in 64:
+		ammo.fire(PORT, Vector3.FORWARD, 4., 0., false, PORT, Vector3.RIGHT, 0., false, 0.,
+			Payload.STANDARD, player, true, false, PORT, Vector3.ZERO, &"lmg")
+	ammo.tick(.001)
+	ammo._process(0.0)
+	_check(_drawn() == AsterBallistics.MAX_TRACERS and ammo._operator_fx._drawn == 12
+		and ammo._operator_fx._case_count == PackedInt32Array([12,0,52,0])
+		and _brass_count() == 64 and ammo._ammo._cases[1].visible_instance_count == 32,
+		"FX-04 shares 256 shots and 96 cases with T-3, including 12 detailed cases")
+	ammo.tick(3.)
+	_fire(thresher)
+	var old := ammo._rounds[0]
+	var shell := ammo._cases[0]
+	_check(old.operator_id == &"" and not old.operator_visible and old.lip_delta == Vector3.ZERO
+		and shell.operator_id == &"" and shell.visual_port == Vector3.INF and not shell.port_pending,
+		"wall shots do not inherit recycled operator markers")
+	ammo.tick(3.)
+	ammo._process(0.0)
+	_check(_drawn() == 0 and _brass_count() == 0, "empty frames clear the operator batches")

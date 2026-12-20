@@ -58,7 +58,13 @@ func _measure() -> void:
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	elif "--target-viewport" in args:
-		await AsterDisplay.apply(root, AsterDisplay.Mode.FULLSCREEN, PROFILE_SIZE)
+		if "--compact" in args:
+			await create_timer(.8).timeout
+			await AsterDisplay.apply(root, AsterDisplay.Mode.WINDOWED, Vector2i(1152, 648))
+			root.borderless = true
+			root.position = DisplayServer.screen_get_usable_rect(AsterDisplay.screen_id(root)).position
+		else:
+			await AsterDisplay.apply(root, AsterDisplay.Mode.FULLSCREEN, PROFILE_SIZE)
 		root.content_scale_size = PROFILE_SIZE
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
@@ -353,6 +359,10 @@ func _measure() -> void:
 		return
 	if "--shelter" in args:
 		await _shelter()
+	var arsenal: RefCounted
+	if "--fx-arsenal" in args:
+		arsenal = load(option("--fx-arsenal", "")).new()
+		arsenal.start(game)
 	var firing_test := "--fx-fire" in args
 	if firing_test:
 		Input.action_press("fire")
@@ -450,6 +460,8 @@ func _measure() -> void:
 		result["operator_rounds"] = starting_ammo - player.magazine - player.reserve
 		Input.action_release("fire")
 		Input.action_release("aim")
+	if arsenal:
+		result["operator_events"] = arsenal.finish()
 	result["focused"] = focused and root.has_focus() and focus_losses == 0
 	result["window_mode"] = root.mode
 	result["screen"] = AsterDisplay.screen_pixels(AsterDisplay.screen_id(root))

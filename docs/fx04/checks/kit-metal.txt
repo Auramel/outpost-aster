@@ -1,0 +1,20 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+FX-01 carbine R1 lip z=-0.99799948
+FX-01 carbine R2 lip z=-0.99799948
+FX-01 carbine R3 lip z=-1.00690534138679
+FX-01 carbine R4 lip z=-1.00690534138679
+FX-01 carbine R5 lip z=-1.03399704122543
+FX-01 R0 mask x=-0.50030201673508 mesh x=-0.5001620054245 inset mm=-0.21561741828918
+FX-01 R1 mask x=-0.50030201673508 mesh x=-0.5001620054245 inset mm=-0.21561741828918
+FX-01 R2 mask x=-0.50030201673508 mesh x=-0.5001620054245 inset mm=-0.21561741828918
+FX-01 R3 mask x=-0.50665676593781 mesh x=-0.50651675462723 inset mm=-0.21561741828918
+FX-01 R4 mask x=-0.50665676593781 mesh x=-0.50651675462723 inset mm=-0.21561741828918
+FX-01 R5 mask x=-0.51931571960449 mesh x=-0.52353703975677 inset mm=6.50083303451538
+sniper triangles=1474
+launcher0 triangles=3696
+launcher1 triangles=3696
+launcher2 triangles=3696
+launcher3 triangles=3696
+lmg triangles=1794
+shotgun triangles=3968

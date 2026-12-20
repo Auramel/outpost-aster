@@ -57,6 +57,7 @@ func _run() -> void:
 	await _terminal()
 	await _play()
 	_flight_ranges()
+	await _lip_cover()
 	current_scene = null
 	game.free()
 	# As in smoke.gd, allow the audio thread to release the last voices.
@@ -125,6 +126,10 @@ func _state(levels: Array) -> void:
 	_check((player.window_mark_alpha() > 0.0) == active, "mark " + str(levels))
 	_check(player.eye.fov == game.balance.aim_fov and player._weapon_slot.position.is_equal_approx(AsterPlayer.AIM_POSITION), "presentation only")
 	_optic(levels[Path.ACCURACY])
+	const LIP_Z := [-.998215, -.998215, -.998215, -1.008001, -1.008001, -1.033997]
+	var lip := player._rifle_visual.to_local(player._gun_flash.global_position)
+	_check(absf(lip.z - LIP_Z[levels[Path.DAMAGE]]) < .00002 and player._gun_flash.position == AsterPlayer.MUZZLE,
+		"visual lip follows the active damage rank " + str(levels))
 	player.clear_aim()
 
 func _optic(rank: int) -> void:
@@ -184,6 +189,25 @@ func _flight_ranges() -> void:
 			"range at expiry %s" % distance)
 		if distance < 150.:
 			_check(tuning.apply_upgrade(Path.RANGE), "next range rank")
+
+func _lip_cover() -> void:
+	# Block only the final 3 mm of the new R5 collar, beyond the old heat skin.
+	player.set_physics_process(false)
+	player.clear_aim()
+	var parent := player.get_parent_node_3d()
+	var plane := player._gun_flash.global_position + Vector3.BACK * .002
+	var wall := AsterArt.collider(parent, Vector3(.1, .1, .002), parent.to_local(plane), AsterArt.SOLID)
+	await _frames(2)
+	var origin := player._rifle.to_global(AsterPlayer.MUZZLE)
+	_check(not player._muzzle_visible() and AsterArt.ray(player.get_world_3d(), player.eye.global_position,
+		origin, AsterPlayer.WEAPON_COVER).is_empty(), "R5 cover reaches visual lip only")
+	player._shot_timer = 0.
+	player.fire_rifle()
+	var bullet: AsterBallistics.Round = game.ballistics._rounds.back()
+	_check(origin.is_equal_approx(bullet.position) and not bullet.operator_visible
+		and not player._gun_flash.visible and not player._flash_light.visible,
+		"blocked R5 collar preserves physical launch without flash")
+	wall.free()
 
 func _terminal() -> void:
 	var station: Node3D = game.terminals[AsterTuningPanel.Page.ARMORY]

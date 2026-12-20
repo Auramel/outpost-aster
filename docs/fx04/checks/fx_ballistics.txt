@@ -1,0 +1,71 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS linear COLOR_0 patina on rifle_Aster_rifle
+PASS linear COLOR_0 patina on heavy_Aster_heavy
+PASS linear COLOR_0 patina on rifle_far_Aster_rifle_far
+PASS linear COLOR_0 patina on heavy_far_Aster_heavy_far
+PASS linear COLOR_0 patina on t3_Aster_t3
+PASS linear COLOR_0 patina on t3_far_Aster_t3_far
+PASS linear COLOR_0 patina on heavy_round_Aster_heavy_round
+PASS four original RNG draws per ejection
+PASS no trails before the rounds leave their physical muzzles
+PASS both +Y mouths initially follow the port slots
+PASS T-3 ejects one silent detailed shell without a legacy cylinder
+PASS operator and incendiary T-1 keep their tapers, nearby T-3 uses just one combined mesh
+PASS the widened tracer spans only the distance already travelled
+PASS one audio event despite the bounce
+PASS T-3 bounces at its own radius and leaves no deposit
+PASS resting on the side at the correct radius and scale
+PASS resting on the side at the correct radius and scale
+PASS overhanging brass falls through to the lower deck before playing a contact
+PASS T-3 falls past the ledge, bounces on the lower deck and releases its slot
+PASS vertical FRAG trajectory remains physical while the visible tail starts at the moving bore
+PASS near T-3 draws once even when the case is suppressed
+PASS impact on the deck removes both tip and trail
+PASS a recycled FRAG round loses its offset and T-3 identity even on a launch without a turret
+PASS near rocket and T-2 dart each draw one body without a separate taper or ejected brass
+PASS operator retains priority over a full wall volley within the detailed budget
+PASS all visible brass shares one cap, active cases displace deposits
+PASS deposits survive pool reuse without simulation
+PASS T-2 and T-3 share eight near forms, excess shots retain a single taper each
+PASS distant shots only draw their regular tapers
+PASS AA saturation caps drawing alone and preserves the operator's S-12 needle
+PASS only the T-3 case inside 22 m reaches the distant batch
+PASS empty frames release the detail and brass batches
+PASS install T-5 for live shell tests
+PASS launch snapshots precede any drawing or motion
+PASS only the T-4 model follows the launch tube, T-5 uses the exact simulated nose
+PASS CLST motor stays inside the tube while each T-5 body has just its own tail
+PASS beyond 30 m each heavy round uses only one taper
+PASS deck contacts immediately release both T-5 bodies and tails
+PASS hidden T-4 sample is consumed and the live motor resumes
+PASS visible path rejoins the physical arc without changing the predicted impact
+PASS all six heavy batches clear when the last rocket hits
+PASS at 640 rounds eviction clears rocket state before the next S-12 round
+PASS T-3 yields to 16 detailed shells, two fallback tapers and the S-12 inside the 256-shot budget
+PASS all 640 rounds still resolve under draw saturation
+PASS destroyed decks leave no suspended cases
+PASS rebuilding the deck never restores old deposits
+PASS snapshot and debit rifle
+PASS carbine snapshot preserves the physical muzzle and records the visible lip
+PASS snapshot and debit sniper
+PASS snapshot and debit launcher
+PASS snapshot and debit lmg
+PASS snapshot and debit shotgun
+PASS no early bodies, no S-12 or RG-4 brass, DK-12 physical ejection already active
+PASS M-75 keeps its own port after switching to DK-12
+PASS 12 nearby bodies and tails, one fallback pellet and no duplicate tracers
+PASS S-12 keeps AP speed and RG-4 a straight trajectory
+PASS one distant trail per operator round
+PASS pump brass remains hidden at 89 ms
+PASS first visible frame follows the moving pump port
+PASS stowing DK-12 before ejection keeps the shell but drops its port correction
+PASS all trails clear, four first contacts, all three brass styles on the deck
+PASS settled case styles wrap together at 32 without using detailed slots
+PASS destroyed support permanently clears FX-04 brass
+PASS camera-origin fallback suppresses the body even with a finite lip
+PASS FX-04 shares 256 shots and 96 cases with T-3, including 12 detailed cases
+PASS wall shots do not inherit recycled operator markers
+PASS empty frames clear the operator batches
+PASS sand never keeps a static deck deposit
+FX BALLISTICS failures=0

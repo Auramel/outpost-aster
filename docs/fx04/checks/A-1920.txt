@@ -1,0 +1,9 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+FX04 FIRE [2, 2, 4, 36, 2] damage=1557.5486837864 ticks=1203
+FX04 REPAIR 30.0 -> 31.9333333333333 (-15.88494, 3.381, 18.38493)
+FX04 CONTACTS 63 4d2e818c3913ee9b50b9d746e8cb0767dbd868f656b87412cf3b439aec02d654
+FX04 PATHS 1777 99c59fea3448841e6093f0c6c9527ff4ef579f3fa86f5e0d0ae2b9b1cacff68c
+FX04 END hp=98302.4513162136 kills=0 rewards=[0, 1] rng=1127037156
+FX04 checks=86 failed=0 frames=18

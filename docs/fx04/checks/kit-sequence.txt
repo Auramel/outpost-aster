@@ -1,0 +1,3 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+FX-04 sequence | steps=2520 shots=[42, 6, 12, 66, 9] rounds=207 cases=117 jet_uses=93 activations=15 gas=[12, 6, 12, 18, 9] wall=212 peak_bodies=10 peak_gear=47 shared_frames=27 empty_frames=1911 failed=0

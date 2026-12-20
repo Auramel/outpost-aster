@@ -53,6 +53,7 @@ func _run() -> void:
 	_check(not limiter.request(true, 400, true) and not limiter.request(true, 1, false), "far and hidden excluded")
 	_check_salvo_slots(fx, tip, axis)
 	_check_heavy_slots(fx, tip, axis)
+	_check_operator_slots(fx, player, tip, axis)
 	await _check_cover(fx, tip, axis)
 	for rank in 6:
 		if rank > 0:
@@ -224,6 +225,42 @@ func _check_heavy_slots(fx: AsterEffects, tip: Vector3, axis: Vector3) -> void:
 	_check(fx.get_child_count() == children and fx._next_fume == gas_slot
 		and fx._gun_jets[slot].mesh == Fx03Flash.select(false, false, true, artillery.variant),
 		"distant flashes reuse the ring without gas or new nodes")
+
+func _check_operator_slots(fx: AsterEffects, player: AsterPlayer, tip: Vector3, axis: Vector3) -> void:
+	fx._physics_process(.4)
+	for i in 3:
+		_check(fx._gas_budget.request(true, 4, true), "wall token available")
+	var slot := fx._next_fume
+	var fume := fx._fumes[slot]
+	var gun := AsterEffects.Fx04Salvo.new(&"shotgun")
+	gun.fired(0, false, true)
+	fx.operator_gas(gun, tip, axis, true)
+	_check(fume.operator_gas and fume.sprite.texture == Burst.ATLAS and fume.sprite.frame == 13
+		and fume.peak == .32 and fume.duration == .203, "DK-12 uses protected token")
+	var next := fx._next_fume
+	fx.operator_gas(gun, tip, axis, true)
+	_check(fx._next_fume == next, "no duplicate after pellet fan")
+	fx._process(.21)
+	fx._next_fume = slot
+	fx.piercing_impact(tip, axis)
+	_check(not fume.operator_gas and fume.sprite.texture == AsterBattleDust.puff_texture()
+		and fume.sprite.frame == 0 and fume.peak == .62, "dust replaces operator puff")
+	var hits := PackedVector3Array([tip + axis, tip + axis + Vector3.RIGHT])
+	player.set_tool(2)
+	player._game.repair_beams(player.repair_tip(), hits, false)
+	fx._process(.01)
+	_check(fx.gear._used == 11 and not fx.gear._main, "first area-only neighbour is secondary")
+	player._game.repair_beams(player.repair_tip(), hits, true)
+	fx._process(.01)
+	_check(fx.gear._used == 13 and fx.gear._main, "main and secondary repair")
+	fx.gear.blade(tip, axis, Vector3.RIGHT, true, true)
+	fx.gear.grenade(tip, Vector3.UP, true, 4.)
+	fx.hide()
+	fx.show()
+	fx._process(.01)
+	_check(fx.gear._used == 0 and not fx.gear.repairing(), "no replay on visibility change")
+	player.set_tool(1)
+	fx._physics_process(.4)
 
 func _check_cover(fx: AsterEffects, tip: Vector3, axis: Vector3) -> void:
 	var cover := Node3D.new()

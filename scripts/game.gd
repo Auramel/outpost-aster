@@ -92,6 +92,7 @@ func _ready() -> void:
 	assault.setup(self)
 	add_child(player)
 	player.setup(self, SPAWN)
+	effects.operator = player
 	add_child(bug_movement_audio)
 	bug_movement_audio.setup(assault, player.eye)
 	machine_audio.name = "MachineAudio"
@@ -452,12 +453,13 @@ func _supply_arrived(kind: int, quantity: int) -> void:
 func notify(text: String) -> void:
 	hud.post_notice(text)
 
-func repair_beams(from: Vector3, hits: PackedVector3Array) -> void:
-	for index in range(hits.size()):
-		effects.repair_beam(from, hits[index], index > 0)
+func repair_beams(from: Vector3, hits: PackedVector3Array, primary_worked: bool) -> void:
+	if player.gear_visible():
+		effects.gear.repair(from, hits, primary_worked)
 
 func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3, ejection: Vector3, type := AsterTurretTuning.Type.THRESHER, source: Node3D = null, flash_origin := Vector3.INF,
-		barrel: AsterEffects.Burst.Barrel = null, salvo: AsterEffects.Salvo = null, case_axis := Vector3.ZERO) -> void:
+		barrel: AsterEffects.Burst.Barrel = null, salvo: AsterEffects.Salvo = null, case_axis := Vector3.ZERO,
+		operator_id: StringName = &"") -> void:
 	var gauss := type == AsterTurretTuning.Type.STINGER
 	var dragonfly := heavy and type == AsterTurretTuning.Type.DRAGONFLY
 	const Payload = AsterTurretTuning.Payload
@@ -465,7 +467,7 @@ func fire_round(origin: Vector3, direction: Vector3, distance: float, damage: fl
 	var penetration := turret_tunings[type].penetration() if heavy else player.rifle_tuning.stat(AsterRifleTuning.Path.PENETRATION)
 	var visual := flash_origin if flash_origin.is_finite() else origin
 	ballistics.fire(origin, direction, distance, damage, heavy, port, ejection, 0.0, gauss, penetration, payload, source,
-		true, dragonfly, visual, case_axis)
+		true, dragonfly, visual if operator_id == &"" else flash_origin, case_axis, operator_id)
 	if source is AsterTurret and source.tuning.type == type \
 			and type in [AsterTurretTuning.Type.THRESHER, AsterTurretTuning.Type.STINGER, AsterTurretTuning.Type.DRAGONFLY]:
 		turret_audio.play_shot(type, source, visual)
