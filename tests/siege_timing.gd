@@ -23,6 +23,7 @@ var strike_reward := Vector2i.ZERO
 var failed := false
 
 var focus_losses := 0
+var audio_profile: RefCounted
 
 func _initialize() -> void:
 	root.focus_exited.connect(func(): focus_losses += 1)
@@ -64,6 +65,9 @@ func _run() -> void:
 		elif garrison:
 			game.balance.initial_turrets = PackedInt32Array([10,4,4,4])
 	root.add_child(game)
+	if "--audio-profile" in args:
+		audio_profile = load(args[args.find("--audio-profile") + 1]).new()
+		audio_profile.setup(game, key, false)
 	# Isolate the observer from keyboard and mouse events in this test process.
 	# Keep player physics, weapons, damage, HUD and focus notifications live.
 	if swarm:
@@ -208,6 +212,8 @@ func _sample() -> Dictionary:
 		"renderer_mib":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576.}
 
 func _window(label: String, until: float) -> void:
+	if audio_profile and label == "approach":
+		audio_profile.start()
 	focus_losses = 0
 	var focused := root.has_focus()
 	var start := assault.elapsed
@@ -297,3 +303,5 @@ func _window(label: String, until: float) -> void:
 		"focused":focused and root.has_focus() and focus_losses == 0,"buffers":game.daylight.render_sample.last}))
 	# clock ms, frame us, physics steps, ground, air, ground in band, raw 20 m group.
 	print("SIEGE FRAMES ",label," ",JSON.stringify(rows))
+	if audio_profile and label == "approach":
+		audio_profile.finish()

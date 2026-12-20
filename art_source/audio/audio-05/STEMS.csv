@@ -1,0 +1,540 @@
+stem,mix,role,separate_event,source_pool,frames,sha256
+Studio/Aster02/01/near/attack.wav,Game/Aster02/near_01.wav,attack,False,865984 475195,17520,507651347b9b1989ab734accdac08ef4e4f7bcda5e9c11e300d21bc2602f1fe9
+Studio/Aster02/01/near/body.wav,Game/Aster02/near_01.wav,body,False,865984 475195,17520,f55e92f42494dbe22a80d66dbc186113a7da17145b9b4801c1cf59ad318e4104
+Studio/Aster02/01/near/low.wav,Game/Aster02/near_01.wav,low,False,865984 475195,17520,3ddb1b2846d63c9286c731ce453adef393bc4e560ffc2270ecde796298af1cf1
+Studio/Aster02/01/near/mech.wav,Game/Aster02/near_01.wav,mech,False,865984 475195,17520,93c2dbddf06379d4dfb7944bf9aa6c86b16f05d1129ba4a6d7a250b503ffecf3
+Studio/Aster02/01/near/tail.wav,Game/Aster02/near_01.wav,tail,False,865984 475195,17520,5ff430ef08f700ca9c7508aa241e22729a0a97eb172d1ca0b0bbe232ee0591ed
+Studio/Aster02/02/near/attack.wav,Game/Aster02/near_02.wav,attack,False,865984 475195,17520,419f76d5ea3a0777de75c7d62bacfedbb52598beb9765b3a332897260befd95b
+Studio/Aster02/02/near/body.wav,Game/Aster02/near_02.wav,body,False,865984 475195,17520,981881dfd66eb5ad32d40082dc25f4cfdf7418c4f6033c7cd22b915a4ea2641f
+Studio/Aster02/02/near/low.wav,Game/Aster02/near_02.wav,low,False,865984 475195,17520,03c8bcdd28e6088e1fb365274442fd6ee15256e9a8cbae798bdd72b8567639f4
+Studio/Aster02/02/near/mech.wav,Game/Aster02/near_02.wav,mech,False,865984 475195,17520,006275f78b45f4d0cf1188ebc1b66b0dfd159ef2aad501288847b7f0daca78aa
+Studio/Aster02/02/near/tail.wav,Game/Aster02/near_02.wav,tail,False,865984 475195,17520,2d098256e2201d4c65cbd6de752859674eccc196dde27798c3878b3c850b2540
+Studio/Aster02/03/near/attack.wav,Game/Aster02/near_03.wav,attack,False,865984 475195,17520,8f2a6f70c256408b3a3ec18a01f1432db52b5c0b7a02716bc4be37d7ee8fe491
+Studio/Aster02/03/near/body.wav,Game/Aster02/near_03.wav,body,False,865984 475195,17520,cd1b272a5dde85f360d5b040c8b93a4afe785039ae949c985f1c7a7abf541934
+Studio/Aster02/03/near/low.wav,Game/Aster02/near_03.wav,low,False,865984 475195,17520,c36a52c096856da01274e1fdbfea89faa278aa02dcf665016f975528df42b509
+Studio/Aster02/03/near/mech.wav,Game/Aster02/near_03.wav,mech,False,865984 475195,17520,476916d6219b66e7194719a1dd945f469c211d2260dca17000f938e6793eee99
+Studio/Aster02/03/near/tail.wav,Game/Aster02/near_03.wav,tail,False,865984 475195,17520,e195336c291f0843ddc8e37410583433a7cafc84cca200be0de6f5f6818316b1
+Studio/Aster02/04/near/attack.wav,Game/Aster02/near_04.wav,attack,False,865984 475195,17520,8f08807d301567e562a3a809494daafc5d2e255d8466a9d14b21c2a3afc1a966
+Studio/Aster02/04/near/body.wav,Game/Aster02/near_04.wav,body,False,865984 475195,17520,2446811623e4978043e6f520c62c27d2896f12347bef2753435a9ac95169c980
+Studio/Aster02/04/near/low.wav,Game/Aster02/near_04.wav,low,False,865984 475195,17520,376e757663da74c1cdc83091c04bd729487faba73c18cf94f293d433ee36fe15
+Studio/Aster02/04/near/mech.wav,Game/Aster02/near_04.wav,mech,False,865984 475195,17520,4ee799a465f1fea62d8b8533bba08f8693c560c4aa94b91bb90501803e83d2d0
+Studio/Aster02/04/near/tail.wav,Game/Aster02/near_04.wav,tail,False,865984 475195,17520,5ac4a0d8f8c1885676a376b2a3afdfa25092f91a690d4d7c645fec13795d12c8
+Studio/Aster02/05/near/attack.wav,Game/Aster02/near_05.wav,attack,False,865984 475195,17520,2f069f082eba4cc21289efa9d62b12af8ab1122d5f8e87efdca38325c2bf2495
+Studio/Aster02/05/near/body.wav,Game/Aster02/near_05.wav,body,False,865984 475195,17520,a8e16fe7fac9a0713a84ba6ed462c605a2b6fcd14e7aac8f7ff9cab2f353ba99
+Studio/Aster02/05/near/low.wav,Game/Aster02/near_05.wav,low,False,865984 475195,17520,c582ef5f2efa5e8a41669f62d757153099a575cbd4003f45e5e95475004fdb5b
+Studio/Aster02/05/near/mech.wav,Game/Aster02/near_05.wav,mech,False,865984 475195,17520,49a2eb221dfa33e2b36fae0b697c08fb5643d18e69a6e7b38c8d86ae87fdd27b
+Studio/Aster02/05/near/tail.wav,Game/Aster02/near_05.wav,tail,False,865984 475195,17520,5f9b917f397e042065c9672b5caa74d95f3b871b48edba476f99337d5189c7b4
+Studio/Aster02/06/near/attack.wav,Game/Aster02/near_06.wav,attack,False,865984 475195,17520,94d6ce79386ca20d7d3b2fcd9a0b35c239ce8cda8194f9bfece80694f8cd7750
+Studio/Aster02/06/near/body.wav,Game/Aster02/near_06.wav,body,False,865984 475195,17520,644da66f7a890012fa408e9d851dbbe4cf44a4d70481d22dfa48773f392f571c
+Studio/Aster02/06/near/low.wav,Game/Aster02/near_06.wav,low,False,865984 475195,17520,a66d19a7aa0169db869550bd4ca88d678fea9ca69a20711a1ae0d35d6af096e4
+Studio/Aster02/06/near/mech.wav,Game/Aster02/near_06.wav,mech,False,865984 475195,17520,85f79c9f6aa9adb978f8f0c0348dc2a74ab4b1384ccea5027529b06c5628d9a4
+Studio/Aster02/06/near/tail.wav,Game/Aster02/near_06.wav,tail,False,865984 475195,17520,37f91285e4210d18ab2fbf214528a31e38d909c93fa98ba2ab9e796ac2ab1359
+Studio/DK12/01/near/attack.wav,Game/DK12/near_01.wav,attack,False,184418 427595 475195 875288,30768,62b192ec945302f401daefdd808a0ec5a6d18f4ced65494137f846f6ef7df3d7
+Studio/DK12/01/near/body.wav,Game/DK12/near_01.wav,body,False,184418 427595 475195 875288,30768,e9715dbeec79c7f7704317399f2e5643b0720c4ad296e63375f0436eb4587723
+Studio/DK12/01/near/low.wav,Game/DK12/near_01.wav,low,False,184418 427595 475195 875288,30768,51f38dab4c5270e8203a87192498e944d381cd4780370046cefb7b68cbbdb194
+Studio/DK12/01/near/mech.wav,Game/DK12/near_01.wav,mech,False,184418 427595 475195 875288,30768,042ad195cddf62daa4c40063455ea041cbcd9232952bb91cb6e55683bdd216a7
+Studio/DK12/01/near/tail.wav,Game/DK12/near_01.wav,tail,False,184418 427595 475195 875288,30768,a6ec1dceccc799a3c152529e45c9c1c8a92a6433f35cb5c79a3e1e0207b9e9bd
+Studio/DK12/02/near/attack.wav,Game/DK12/near_02.wav,attack,False,184418 427595 475195 875288,30768,46632712c8f836c34d4c73be3f5a0d44b68908fc4229bf8b66dbea8fd5d4fbd2
+Studio/DK12/02/near/body.wav,Game/DK12/near_02.wav,body,False,184418 427595 475195 875288,30768,3838589642765d70da1e9f9ebeb62678e85fd0643744591c47157b8b044940e3
+Studio/DK12/02/near/low.wav,Game/DK12/near_02.wav,low,False,184418 427595 475195 875288,30768,8ee45cd58da024ac9c09d438982ebec63d79fd4d052106d947a23af9cbe8ef9c
+Studio/DK12/02/near/mech.wav,Game/DK12/near_02.wav,mech,False,184418 427595 475195 875288,30768,90c70af105bbb4525c84288a7579462cbe0b9e71482e308a23d657762bd8e701
+Studio/DK12/02/near/tail.wav,Game/DK12/near_02.wav,tail,False,184418 427595 475195 875288,30768,cff5981a28242162df09eaac9e6d24f94e06760c07ab5dfd7bf115e6fd6fccfd
+Studio/DK12/03/near/attack.wav,Game/DK12/near_03.wav,attack,False,184418 427595 475195 875288,30768,a992cfb34d964116a7faf22ff59bd52af57fddab85e7e8f31b931db47f924df7
+Studio/DK12/03/near/body.wav,Game/DK12/near_03.wav,body,False,184418 427595 475195 875288,30768,d304e31fee834d4c5b77930b6814ef3307b594d5db54688ddfb0db9cb9d153a9
+Studio/DK12/03/near/low.wav,Game/DK12/near_03.wav,low,False,184418 427595 475195 875288,30768,e655a0328dc99ee71dbb7fa2f92b28baf0c7c477c77358e3057d9bb0b27b812d
+Studio/DK12/03/near/mech.wav,Game/DK12/near_03.wav,mech,False,184418 427595 475195 875288,30768,8b0fc1a4832b060e65cf2a52d7b5d9c0cc78fb6e7e2a380b473b34902237976b
+Studio/DK12/03/near/tail.wav,Game/DK12/near_03.wav,tail,False,184418 427595 475195 875288,30768,fbc7cd02b927061d517f77670ba1314aa0895ecdee1ff4ffea1da84aad2cfe83
+Studio/DK12/04/near/attack.wav,Game/DK12/near_04.wav,attack,False,427595 475195 875288,30768,b20c9fce1285fd8539ee4488e1543c4aef55a3fdec04f9d0686b1bc719ddbfe8
+Studio/DK12/04/near/body.wav,Game/DK12/near_04.wav,body,False,427595 475195 875288,30768,e454d569aa7cbc82664eaa4b1cc28dbe86d5724f375bf2eb20738243320c80fb
+Studio/DK12/04/near/low.wav,Game/DK12/near_04.wav,low,False,427595 475195 875288,30768,93b1ee8132ea9d73bc4bcf84614350a3c94aa071c78274519db3443a5db44b8f
+Studio/DK12/04/near/mech.wav,Game/DK12/near_04.wav,mech,False,427595 475195 875288,30768,ee926f559042fe4687c2b16d2cc3d3eb5974d4b9d3b67d152a4667cb99493eea
+Studio/DK12/04/near/tail.wav,Game/DK12/near_04.wav,tail,False,427595 475195 875288,30768,2d08415cfefb5ea1bea58dd4d50300f4995a4513a0d7184dfe064a6d8402b1d6
+Studio/F3/01/far/attack.wav,Game/F3/far_01.wav,attack,False,189778 855798,46560,31a95d58826169361670ea3516689b91cb91f1a9beac27d94c4267829e285877
+Studio/F3/01/far/body.wav,Game/F3/far_01.wav,body,False,189778 855798,46560,e58e7083a4088e0e7bfca0f1be555adb1521553bb66b0d438670f10fde36125d
+Studio/F3/01/far/debris.wav,Game/F3/far_01.wav,debris,False,189778 855798,46560,be04f1a0ea5ab062ad4f533be8b6b4a477eafae425adf4004f47a29f97018bd0
+Studio/F3/01/far/low.wav,Game/F3/far_01.wav,low,False,189778 855798,46560,072abb8f6c69df28aa3a724e3c6370ebe46db94d82aa08a44ada00f21182aee0
+Studio/F3/01/far/tail.wav,Game/F3/far_01.wav,tail,False,189778 855798,46560,b0a544e2db5ee97d6d6ced8041173ac0a641e1db361e7e3d71919cfaf267caa5
+Studio/F3/01/mid/attack.wav,Game/F3/mid_01.wav,attack,False,189778 855798,46560,c8f16332d80ba3fc0f1f6bc7760a20dc502909ba50466f262b7c32d390609584
+Studio/F3/01/mid/body.wav,Game/F3/mid_01.wav,body,False,189778 855798,46560,0fc590ecd515667bbfb1c4d9e05d275f92a468afbde3ae92c9318e71be6904e1
+Studio/F3/01/mid/debris.wav,Game/F3/mid_01.wav,debris,False,189778 855798,46560,45b9a9628e9af4b015642d66ff03f0ae67b17c68fa39128e3a9011155aea1297
+Studio/F3/01/mid/low.wav,Game/F3/mid_01.wav,low,False,189778 855798,46560,e8eb0e13ce3fe5a3d917c6099ed652e7e26a60f0d0392511f9fedf777666fd24
+Studio/F3/01/mid/tail.wav,Game/F3/mid_01.wav,tail,False,189778 855798,46560,5fc22e70bad8384258805dd9c91f41710344cc4ffbaa3f04aa71719d04679d1f
+Studio/F3/01/near/attack.wav,Game/F3/near_01.wav,attack,False,189778 855798,46560,5a6d336391efdcd13141a4763115e374c84884ef9b3cd0696726beffa7c0daec
+Studio/F3/01/near/body.wav,Game/F3/near_01.wav,body,False,189778 855798,46560,1055830da8f8dde8432b5e3ea23503e42bd89af62a32db007138ae0d4a9582f1
+Studio/F3/01/near/debris.wav,Game/F3/near_01.wav,debris,False,189778 855798,46560,e6734507500de84f558b215e88e8e169357f77e404fcd827f0332434ba84240b
+Studio/F3/01/near/low.wav,Game/F3/near_01.wav,low,False,189778 855798,46560,8fde80c5f2259e525daa777198cf3608886afd9ced929ca6ddfa644269025c24
+Studio/F3/01/near/tail.wav,Game/F3/near_01.wav,tail,False,189778 855798,46560,07901f34805eb72c2c0e7f27dbed7699a7cd2766e4cabf0337d3eb0385c73087
+Studio/F3/02/far/attack.wav,Game/F3/far_02.wav,attack,False,189778 855798,46560,729d68e79d3b37aa67edbf777da45a9db0a938e6ef59de9cd1f25de3ece38fbd
+Studio/F3/02/far/body.wav,Game/F3/far_02.wav,body,False,189778 855798,46560,051d590f1727be7f13ad42eaafc59b83525e3534f77f3a42008d1be3d8b15324
+Studio/F3/02/far/debris.wav,Game/F3/far_02.wav,debris,False,189778 855798,46560,97b363f9eea4ea6edcfb2c0844f50173e40b38aa072fb0d9d2aea724a03370aa
+Studio/F3/02/far/low.wav,Game/F3/far_02.wav,low,False,189778 855798,46560,ecc73f202cb5cdd0543ecac8749c13783c750b9f75a269049d406b8baca4e8b3
+Studio/F3/02/far/tail.wav,Game/F3/far_02.wav,tail,False,189778 855798,46560,ef6ed660db8bfaa6bc27d750b82fcd3f23104395a5be141b2b7de107f0c0859c
+Studio/F3/02/mid/attack.wav,Game/F3/mid_02.wav,attack,False,189778 855798,46560,b6d2dbcd4f5e6ca68ceff62dc45e43e2f4ea60450cbdb6b451d4db645615d947
+Studio/F3/02/mid/body.wav,Game/F3/mid_02.wav,body,False,189778 855798,46560,8abae87d9530116bcfe9142d3de258628e6ebfcaecacc4b8a01a4a533821d210
+Studio/F3/02/mid/debris.wav,Game/F3/mid_02.wav,debris,False,189778 855798,46560,ac4dead296228238265b3b41e5827f5fe85be7d5f0939a7bb310c4efb53390a0
+Studio/F3/02/mid/low.wav,Game/F3/mid_02.wav,low,False,189778 855798,46560,8f9875cf27ea2d47072f44d3a5c6dc9974453a4fb434d7c7bc08624a1369f1a4
+Studio/F3/02/mid/tail.wav,Game/F3/mid_02.wav,tail,False,189778 855798,46560,6e57a8002bc7f44ca0edcfd51b041cf047c845d81513e2ce5dcc051fb036a6d3
+Studio/F3/02/near/attack.wav,Game/F3/near_02.wav,attack,False,189778 855798,46560,cb379c267bca451fd5aa6133ad6994b4b08790d23bdfff6d364654515f5a18b0
+Studio/F3/02/near/body.wav,Game/F3/near_02.wav,body,False,189778 855798,46560,38d247c28cfd14c0151b5183c98b3f2863cb3f5878e429fe74d8f0a2b85f3fea
+Studio/F3/02/near/debris.wav,Game/F3/near_02.wav,debris,False,189778 855798,46560,cd9b3969397c2b338e59403226ce1d44448ddd85a9dcbfba547e62a134a78eff
+Studio/F3/02/near/low.wav,Game/F3/near_02.wav,low,False,189778 855798,46560,3e6c57d943f159f38bb44ae2478d6f72bb742adb8a75d66ef2ed4dfe8cb2e88b
+Studio/F3/02/near/tail.wav,Game/F3/near_02.wav,tail,False,189778 855798,46560,7ef94de065264109120252156d5f08c8b2f52f1736c00bba5b3139f91eca6781
+Studio/F3/03/far/attack.wav,Game/F3/far_03.wav,attack,False,189778 855798,46560,8a06a9f39d896c99d881f911d3bd9e3c3f16cd828abd0bcf3e34027d17f580f7
+Studio/F3/03/far/body.wav,Game/F3/far_03.wav,body,False,189778 855798,46560,b3b637bedb2afb03048253fc624db02bcb171ea9451925b67ee4f63f05cbfdbb
+Studio/F3/03/far/debris.wav,Game/F3/far_03.wav,debris,False,189778 855798,46560,cef055407f0240f6045fe121b0301a4796b7cccc7f762223b620b27b560c8c87
+Studio/F3/03/far/low.wav,Game/F3/far_03.wav,low,False,189778 855798,46560,25894bd8a39c71c300ef8f86862b8387f5d74af2ec498d61f3f2b881193710e3
+Studio/F3/03/far/tail.wav,Game/F3/far_03.wav,tail,False,189778 855798,46560,3480c1942ee5f76afc47ca923f169567e177bec8cee78a4daf443683925c8e09
+Studio/F3/03/mid/attack.wav,Game/F3/mid_03.wav,attack,False,189778 855798,46560,d259d4ce5d4304a1d0053570e50b64386c87d18ce65be66804cfebc3585c08b1
+Studio/F3/03/mid/body.wav,Game/F3/mid_03.wav,body,False,189778 855798,46560,62889b54667c945657d8e542fa44efd8aae7d89b3d64e96a8fd2243c5fad3235
+Studio/F3/03/mid/debris.wav,Game/F3/mid_03.wav,debris,False,189778 855798,46560,c39d060fc0a68e3e4733e18b1bf63717794d1170261b7185785120f5c043e865
+Studio/F3/03/mid/low.wav,Game/F3/mid_03.wav,low,False,189778 855798,46560,32ca503e901ae8f575a40c77928fd1ad988146f77e9dbc6e2c79cca68db68389
+Studio/F3/03/mid/tail.wav,Game/F3/mid_03.wav,tail,False,189778 855798,46560,7ad81390c6a27acbdcdb292ce0d770055b80140d1868093faf38b136d04a7ed2
+Studio/F3/03/near/attack.wav,Game/F3/near_03.wav,attack,False,189778 855798,46560,856da59ebb689ac53e80462e09ae8d78ee259aaef8508ae0d004aa167903c63e
+Studio/F3/03/near/body.wav,Game/F3/near_03.wav,body,False,189778 855798,46560,74cfab3dad3874f0b89780113c8691978081044757425f0dd97a7c1c29313965
+Studio/F3/03/near/debris.wav,Game/F3/near_03.wav,debris,False,189778 855798,46560,0e8128b4a4d6703e2343d717b813e9f622af5649ee59daa2853966ced25319a8
+Studio/F3/03/near/low.wav,Game/F3/near_03.wav,low,False,189778 855798,46560,084d52cfa660a8fe0b9f08574847b0f16531da43dd4ef7607fa74237174ecdc2
+Studio/F3/03/near/tail.wav,Game/F3/near_03.wav,tail,False,189778 855798,46560,6f235ebadf8f577913941c410a97bdfbfb58f4b6ef573c2884c860474d181edc
+Studio/Grad/01/far/attack.wav,Game/Grad/far_01.wav,attack,False,H G,66240,bc33777361a2bedf0b593023b7cb00b379c98a8dbf327ceaf1e4620010b1316f
+Studio/Grad/01/far/body.wav,Game/Grad/far_01.wav,body,False,H G,66240,5aa6acc0b0a3b64064d825129ddb5a81edad050bf81a1cea1b8d9aa6fed1dd0f
+Studio/Grad/01/far/low.wav,Game/Grad/far_01.wav,low,False,H G,66240,f1edb5ab8a6cd47f6351fe19667402acea930031f9ff6df85abaabaa01249b83
+Studio/Grad/01/far/motor.wav,Game/Grad/far_01.wav,motor,False,H G,66240,352402aeb0d03c425e97c1344fad210592178dc54371b627e6268c9b96f45fa8
+Studio/Grad/01/far/tail.wav,Game/Grad/far_01.wav,tail,False,H G,66240,e79ebe56a69e1fa563d03d4e7808b071777748b1d2ae03a276dff3d1d4bff141
+Studio/Grad/01/mid/attack.wav,Game/Grad/mid_01.wav,attack,False,H G,66240,485fffe91f6498a9cd964e54a886204ab9db11727834f76f4360f9e00d20af3d
+Studio/Grad/01/mid/body.wav,Game/Grad/mid_01.wav,body,False,H G,66240,0587ef2531c551fd2a9abb2977955b58f8a24f10a994d939be1c7b6f333f7d3f
+Studio/Grad/01/mid/low.wav,Game/Grad/mid_01.wav,low,False,H G,66240,e0fd37b544b5267bd84719e74e88f5e6348da6ed099351514f95129e2a4d9b9b
+Studio/Grad/01/mid/motor.wav,Game/Grad/mid_01.wav,motor,False,H G,66240,4f77a86edf6564a5f690844722bba4cc8549f6a5b52c9b335879fb8b2d03a291
+Studio/Grad/01/mid/tail.wav,Game/Grad/mid_01.wav,tail,False,H G,66240,e73edac614c7246ab353caeec4bd661b0c07249d216353afb9636540988acec1
+Studio/Grad/01/near/attack.wav,Game/Grad/near_01.wav,attack,False,H G 475195 875288,66240,164f39832ad652ccdc7ba40e0f798a2670a592f217afb33c045739fe62b185cf
+Studio/Grad/01/near/body.wav,Game/Grad/near_01.wav,body,False,H G 475195 875288,66240,e7b2b0ce667f10c47b09f04a3a265d3e94486ccae0b83164efefd61f9e790584
+Studio/Grad/01/near/low.wav,Game/Grad/near_01.wav,low,False,H G 475195 875288,66240,2fb907398f16e288d77638402743b3ea42785de1d03ee559e3c961220099e84f
+Studio/Grad/01/near/mech.wav,Game/Grad/near_01.wav,mech,False,H G 475195 875288,66240,2d9bf12e240b4ed7868a3f2304f9c71c99c1268c47345a7050c620c740c18198
+Studio/Grad/01/near/motor.wav,Game/Grad/near_01.wav,motor,False,H G 475195 875288,66240,d03d597eb76dd96fc09a87be788e4fecbc4c23ac3703d9934aa4f24db09c35fa
+Studio/Grad/01/near/tail.wav,Game/Grad/near_01.wav,tail,False,H G 475195 875288,66240,777696848b20181e4037d9b74e61da45d923f4f24f53abe04195b6c4fba97be2
+Studio/Grad/02/far/attack.wav,Game/Grad/far_02.wav,attack,False,H G,66240,3a075e822691d70c8a11bbb9f71fa50554f2df01bc76181c759f96e04dca34a0
+Studio/Grad/02/far/body.wav,Game/Grad/far_02.wav,body,False,H G,66240,f1b5103ccec476e5c620638339b9c2403a7bbedcab7d632bbd5890d3da4e9ab5
+Studio/Grad/02/far/low.wav,Game/Grad/far_02.wav,low,False,H G,66240,a4749facad3341418e7a5864d3970263252aa85d674b132672f72890c9735354
+Studio/Grad/02/far/motor.wav,Game/Grad/far_02.wav,motor,False,H G,66240,abd2061e551d266c602c08fe5945681fbb1cec12134a85988eb2f1003f64441c
+Studio/Grad/02/far/tail.wav,Game/Grad/far_02.wav,tail,False,H G,66240,d7a79ad756697a1bc4f43ccec7d01235623ea046825b16ec97237d878569a83d
+Studio/Grad/02/mid/attack.wav,Game/Grad/mid_02.wav,attack,False,H G,66240,0fc5ae7523c4b1651495c5cd870df208d431f0671f3532e64b14d0f88833e17d
+Studio/Grad/02/mid/body.wav,Game/Grad/mid_02.wav,body,False,H G,66240,5a2c256f50a8e7b9fc5d8a95913492f3d24f82975810d648f06acdb0e2d544c7
+Studio/Grad/02/mid/low.wav,Game/Grad/mid_02.wav,low,False,H G,66240,949de7c0d823456e0852ba5ec55fd4cbca4533e7599438123bf8f5116c087930
+Studio/Grad/02/mid/motor.wav,Game/Grad/mid_02.wav,motor,False,H G,66240,149dab8c3daa4ad9984aeed477ff61ff52f914537986a6f9bae72a33a2570bc1
+Studio/Grad/02/mid/tail.wav,Game/Grad/mid_02.wav,tail,False,H G,66240,920daad081372e291fd92ea6f1c226865e1bb74cafa64088b57c6eb36ed21b30
+Studio/Grad/02/near/attack.wav,Game/Grad/near_02.wav,attack,False,H G 475195 875288,66240,9548988af17d20688f1bfe27d27f685709448f71c2dde50149c06d0fe85179e8
+Studio/Grad/02/near/body.wav,Game/Grad/near_02.wav,body,False,H G 475195 875288,66240,4aa4dde49d1092299211c16adc7a6e1cfbeda6c1ace961b8ab38f57a45784446
+Studio/Grad/02/near/low.wav,Game/Grad/near_02.wav,low,False,H G 475195 875288,66240,13fa8f5c1e8681191aef360f2c4ab47e4a7c073063c551e858bc9157225d40be
+Studio/Grad/02/near/mech.wav,Game/Grad/near_02.wav,mech,False,H G 475195 875288,66240,42dfc0e2b14565b9568dc680084639fbc9078655e279b62fa8d23a72e3f0c155
+Studio/Grad/02/near/motor.wav,Game/Grad/near_02.wav,motor,False,H G 475195 875288,66240,c03fe86c9f8156ff0f7d47b2d3807ea5754603877a347cd522b7431ae568cd0f
+Studio/Grad/02/near/tail.wav,Game/Grad/near_02.wav,tail,False,H G 475195 875288,66240,e7b07bc71575f746535535f5a68617746faddbc30fc7e67edb2d5b364d72a63e
+Studio/Grad/03/far/attack.wav,Game/Grad/far_03.wav,attack,False,H G,66240,c80363ca0ae5bd2b5c1d980bcb800f45c2aafa60cd178d9d6a7ae99084fb65cf
+Studio/Grad/03/far/body.wav,Game/Grad/far_03.wav,body,False,H G,66240,3cb05b17d97347593e9b923edffae0b4171961217ec394c683da5b21948cc4c5
+Studio/Grad/03/far/low.wav,Game/Grad/far_03.wav,low,False,H G,66240,c9f136bbc4997ed2cd6f5eb2b7502ee6145cd0bf5a0e4e1acacacbb43b9ad83e
+Studio/Grad/03/far/motor.wav,Game/Grad/far_03.wav,motor,False,H G,66240,c85d96f91ef327b019d109281846dc982da088dcb9597b9d8338fc6c17b8f999
+Studio/Grad/03/far/tail.wav,Game/Grad/far_03.wav,tail,False,H G,66240,7254c725704bccccc559b8569514393654d2f839c3ee8039122b341d6fc19463
+Studio/Grad/03/mid/attack.wav,Game/Grad/mid_03.wav,attack,False,H G,66240,bfbe553bb0412b774bd4343a6fcecf46d9dacb55b07a670940165b44383b98d9
+Studio/Grad/03/mid/body.wav,Game/Grad/mid_03.wav,body,False,H G,66240,c0a311ca07bfa370944af2d6fb4940fad7a4ee3b48ecbdd65bbd62c96a2a51ee
+Studio/Grad/03/mid/low.wav,Game/Grad/mid_03.wav,low,False,H G,66240,2cdfa9f7610f904365192be83732bec54b3e54e66e7cc76d15e6e5ca2c307c79
+Studio/Grad/03/mid/motor.wav,Game/Grad/mid_03.wav,motor,False,H G,66240,51b52d3f7527e3df01fbce7d9b98e2344659bd0d004c72fdfe4a9578bf66d425
+Studio/Grad/03/mid/tail.wav,Game/Grad/mid_03.wav,tail,False,H G,66240,767923e41062cbfc1882fadbe15045a1d908c3ec3a9c6af2ef710cf78ab97531
+Studio/Grad/03/near/attack.wav,Game/Grad/near_03.wav,attack,False,H G 475195 875288,66240,dc505b883ac54cf16ca2f12f7fbab8d31e58d8a1da1d8a2b7474fc9d1a282d72
+Studio/Grad/03/near/body.wav,Game/Grad/near_03.wav,body,False,H G 475195 875288,66240,a4305dc70c407ad57fab709f740c4ad23cf302c102de4954a4ecab35b99874a8
+Studio/Grad/03/near/low.wav,Game/Grad/near_03.wav,low,False,H G 475195 875288,66240,549ead5b802eda0ba4d785e496396362d0f880c22ad387df33fea50d8a4fc506
+Studio/Grad/03/near/mech.wav,Game/Grad/near_03.wav,mech,False,H G 475195 875288,66240,24581c1b25f5e4f750e1ae5e2f8ca38660e6310b9ce822ca7825382be60d49da
+Studio/Grad/03/near/motor.wav,Game/Grad/near_03.wav,motor,False,H G 475195 875288,66240,a15eb67b4ffed44970ee26aee8b4f466d5449318342fca5ebc7639509a9783ad
+Studio/Grad/03/near/tail.wav,Game/Grad/near_03.wav,tail,False,H G 475195 875288,66240,37c0b03bd7633eb4f0881a56d733d1d030be69067bebaef324924ec2a05e9064
+Studio/Grad/04/far/attack.wav,Game/Grad/far_04.wav,attack,False,H G,66240,ec4984bad18b7e76e1d3a40b339da704a63caaf3d279fdec78ba759b34042d46
+Studio/Grad/04/far/body.wav,Game/Grad/far_04.wav,body,False,H G,66240,181e5060a01b74c1cbacb9364953a754753df17aeb7e3c11d7b51c405112c6be
+Studio/Grad/04/far/low.wav,Game/Grad/far_04.wav,low,False,H G,66240,70d9fb2266e696dbe1b45e989618da1b629c45b2fc85991888bc18f0394d143e
+Studio/Grad/04/far/motor.wav,Game/Grad/far_04.wav,motor,False,H G,66240,33f8df4855774d35fbe56ccfcd332b24a7363092c3168bab8cd4e42869da2f25
+Studio/Grad/04/far/tail.wav,Game/Grad/far_04.wav,tail,False,H G,66240,6b027cff36d86d2df66058c087ac00c08d3439c5905e2dc2d609b5dcfcc55ff5
+Studio/Grad/04/mid/attack.wav,Game/Grad/mid_04.wav,attack,False,H G,66240,b12deb5007358e5bdf1d2313763ae7f5f9f339b0c8bea954d589ea5e84258d27
+Studio/Grad/04/mid/body.wav,Game/Grad/mid_04.wav,body,False,H G,66240,dd5c5167bf20cbff6a2e1d82e684066b20fa6fc4c1e33a7f8b08773380eb5fdb
+Studio/Grad/04/mid/low.wav,Game/Grad/mid_04.wav,low,False,H G,66240,26c788a13bc1d99bfc975e59f3b91189586f7f65146b64c3036d9749a6027a34
+Studio/Grad/04/mid/motor.wav,Game/Grad/mid_04.wav,motor,False,H G,66240,f39b90d9ac23273ee5573a481e3445b41e234dec7b7a5853fec4b079ddf79384
+Studio/Grad/04/mid/tail.wav,Game/Grad/mid_04.wav,tail,False,H G,66240,32b4eb4aa19f7e6561fc6aabf64e5f9868f38a0328b5e77e0a3d8779774a019b
+Studio/Grad/04/near/attack.wav,Game/Grad/near_04.wav,attack,False,H G 475195 875288,66240,8c3fc5a5be886a54e5f4cbf2537dff5106f442549d76bebe99af509806d7fee9
+Studio/Grad/04/near/body.wav,Game/Grad/near_04.wav,body,False,H G 475195 875288,66240,77dbac5818a8a149b512ca27e1c18dfee999f0194820ad19c02580251416290e
+Studio/Grad/04/near/low.wav,Game/Grad/near_04.wav,low,False,H G 475195 875288,66240,b2913f6ff853b66f09f66f8001928984cdac46d250a66da2737088f9efdec73d
+Studio/Grad/04/near/mech.wav,Game/Grad/near_04.wav,mech,False,H G 475195 875288,66240,1fa168c276e242fa8ad2e3dc4652e5b71fec42f993488c0477dc26619edf9d07
+Studio/Grad/04/near/motor.wav,Game/Grad/near_04.wav,motor,False,H G 475195 875288,66240,468eba079b7409b19674adfe24f289494dfc03b23408c80cbd34136c183ad0b8
+Studio/Grad/04/near/tail.wav,Game/Grad/near_04.wav,tail,False,H G 475195 875288,66240,40c17516965701a827faa71c3ec9828c3cc1fced938d27dd7d6c49fffc5ff2fa
+Studio/Grad_Cluster/01/far/attack.wav,Game/Grad_Cluster/far_01.wav,attack,False,189778 855798,85920,a93e00b50af6d1c536a34f3f55e1f89b9b9734bff0e42a7ff0500553364487d1
+Studio/Grad_Cluster/01/far/body.wav,Game/Grad_Cluster/far_01.wav,body,False,189778 855798,85920,3c6072dc51beaf1bcaaf8163ab0919ec6da1013f4c2e6112177a8cda6f76e51c
+Studio/Grad_Cluster/01/far/debris.wav,Game/Grad_Cluster/far_01.wav,debris,False,189778 855798,85920,05d5122ecb0aea40c9d024506aa03b7ebee8a6dd8a60914cba28161e15661947
+Studio/Grad_Cluster/01/far/low.wav,Game/Grad_Cluster/far_01.wav,low,False,189778 855798,85920,9d86e6b678389296c2605e72f7081dd1aabe95acd4a07db9b97cad2566201354
+Studio/Grad_Cluster/01/far/tail.wav,Game/Grad_Cluster/far_01.wav,tail,False,189778 855798,85920,77f62511ef2adb89c730321a4f83b4dca02d1bc4782fe9516458d233f6cf7653
+Studio/Grad_Cluster/01/mid/attack.wav,Game/Grad_Cluster/mid_01.wav,attack,False,189778 855798,85920,fe5a217dabe87993095759d6a52705a36f70d50369be67246bb2e8c1f4e0a850
+Studio/Grad_Cluster/01/mid/body.wav,Game/Grad_Cluster/mid_01.wav,body,False,189778 855798,85920,e8e5c502d883b3c37286d256cd3403ea09c565bc150397e9cafe26a4bbb82e1a
+Studio/Grad_Cluster/01/mid/debris.wav,Game/Grad_Cluster/mid_01.wav,debris,False,189778 855798,85920,853278a866c764146b1a05268c08955630f5f74c4142f9fcbc8524779441bc0e
+Studio/Grad_Cluster/01/mid/low.wav,Game/Grad_Cluster/mid_01.wav,low,False,189778 855798,85920,65bb5504de57c7cb7c5548eec7f09c6cfd60d949c2baa66116aeb8bca6d6a3c2
+Studio/Grad_Cluster/01/mid/tail.wav,Game/Grad_Cluster/mid_01.wav,tail,False,189778 855798,85920,0a2a94c9a0f4a2cdc09abb64985f8c423c7f7f9fa6726df9e7d497d28f1e5270
+Studio/Grad_Cluster/01/near/attack.wav,Game/Grad_Cluster/near_01.wav,attack,False,189778 855798,85920,57dbc8303615dfb30e1aa89932751e2ed7ead50135de6e26d0a67c531b4f129e
+Studio/Grad_Cluster/01/near/body.wav,Game/Grad_Cluster/near_01.wav,body,False,189778 855798,85920,a952201ec4297af3a11a962dd2b59f6a693f6c13e2c0eafdaad773b8f4cd0ca4
+Studio/Grad_Cluster/01/near/debris.wav,Game/Grad_Cluster/near_01.wav,debris,False,189778 855798,85920,78e02217db4365d11b5b2f8bd285d770c1a4c4451ea89c75d10f6a8138ecbae9
+Studio/Grad_Cluster/01/near/low.wav,Game/Grad_Cluster/near_01.wav,low,False,189778 855798,85920,187ab0f652d7b8bf03019924aef9b33a833ce3bba6362640f49fd7e0729d2eed
+Studio/Grad_Cluster/01/near/tail.wav,Game/Grad_Cluster/near_01.wav,tail,False,189778 855798,85920,ec678fee5b825708a6d9369e96107cdc5a31143ed53b417680f9621f4d35e5a9
+Studio/Grad_Cluster/02/far/attack.wav,Game/Grad_Cluster/far_02.wav,attack,False,189778 855798,85920,cbce46958ff3824eddf04bc4426e8b5d95641a6e811e5e868377c4a00b8d4796
+Studio/Grad_Cluster/02/far/body.wav,Game/Grad_Cluster/far_02.wav,body,False,189778 855798,85920,75259b7e82d091da698bebac7deb80372076dfea2aea18c067aaf9fdeab2ab79
+Studio/Grad_Cluster/02/far/debris.wav,Game/Grad_Cluster/far_02.wav,debris,False,189778 855798,85920,551d4312f088313b5d87db66e93b5b27d925a5a8efbaf54729ffa335c1175665
+Studio/Grad_Cluster/02/far/low.wav,Game/Grad_Cluster/far_02.wav,low,False,189778 855798,85920,e11a3a082e1ebf415defe9a51efa1c29175b492c0ea6819657f01ae2e1bc03fb
+Studio/Grad_Cluster/02/far/tail.wav,Game/Grad_Cluster/far_02.wav,tail,False,189778 855798,85920,6e9992ece686ae8f093aed958ac27cf9b5a975f46d2362d42bdea61c29273335
+Studio/Grad_Cluster/02/mid/attack.wav,Game/Grad_Cluster/mid_02.wav,attack,False,189778 855798,85920,3e3a67c5346f9a9751a997ac2ebbd6cf4ae249a6e7e8030e7066c37c2e672889
+Studio/Grad_Cluster/02/mid/body.wav,Game/Grad_Cluster/mid_02.wav,body,False,189778 855798,85920,1f3bb5fc210e0a67a17c683ec9c01c81183aea7c53d1d2eead4dc1c1540fd5a9
+Studio/Grad_Cluster/02/mid/debris.wav,Game/Grad_Cluster/mid_02.wav,debris,False,189778 855798,85920,c51d54ec282794a1faabb3baafb876a5f047e832364d83f69ddcb110b102641b
+Studio/Grad_Cluster/02/mid/low.wav,Game/Grad_Cluster/mid_02.wav,low,False,189778 855798,85920,807be26b0989b9470dc63176bd53b4ce5e90562d295ace2ec1728a34c62153b4
+Studio/Grad_Cluster/02/mid/tail.wav,Game/Grad_Cluster/mid_02.wav,tail,False,189778 855798,85920,c182e3c2a06a4ee8bf17bbc7d14a5dac6550162f111ef139bea0decc9461e203
+Studio/Grad_Cluster/02/near/attack.wav,Game/Grad_Cluster/near_02.wav,attack,False,189778 855798,85920,dbd57055b93eaad4d2d96db812ac72e94502bf806d83e24310197013acaacbe7
+Studio/Grad_Cluster/02/near/body.wav,Game/Grad_Cluster/near_02.wav,body,False,189778 855798,85920,0fecd1848d0d91869be090ff8eb237f480528eceb31058dfacf55c2587b2954a
+Studio/Grad_Cluster/02/near/debris.wav,Game/Grad_Cluster/near_02.wav,debris,False,189778 855798,85920,9f8bb9075ac43cee21571af41eadd0be6cd765decef5e2b5cb51e64a3da173a7
+Studio/Grad_Cluster/02/near/low.wav,Game/Grad_Cluster/near_02.wav,low,False,189778 855798,85920,f39c124188f817d4b6a92979f5cb348fe8106e74f0d959c03fb23bde9bf46b51
+Studio/Grad_Cluster/02/near/tail.wav,Game/Grad_Cluster/near_02.wav,tail,False,189778 855798,85920,ad51011b85514339b2931b2676b3ac6eaa5ddefc5cc051aa831999c763b04be8
+Studio/Grad_Hit/01/far/attack.wav,Game/Grad_Hit/far_01.wav,attack,False,189778 855798,91680,140292c54ed6dbfd0c825a96293f9bec080c9e9c8dc1f808abdb29047eb595db
+Studio/Grad_Hit/01/far/body.wav,Game/Grad_Hit/far_01.wav,body,False,189778 855798,91680,abc2ad90259a270a543c01aa25af3e0e39a1f26775cf894b445d5b7dde387dd0
+Studio/Grad_Hit/01/far/low.wav,Game/Grad_Hit/far_01.wav,low,False,189778 855798,91680,4ea2d8359e672540cbbac084dd647ebf735d0a4fbe532fc318a3aa897a60d824
+Studio/Grad_Hit/01/far/tail.wav,Game/Grad_Hit/far_01.wav,tail,False,189778 855798,91680,0be13fc67330bfbc94fd3872e7c9551b648392d687db61e4c28169a310f263c6
+Studio/Grad_Hit/01/mid/attack.wav,Game/Grad_Hit/mid_01.wav,attack,False,189778 855798,91680,98edb48374c2ab53d538e6db21099108a4f22aa0a6e62a3b1ee92353b6bccfb9
+Studio/Grad_Hit/01/mid/body.wav,Game/Grad_Hit/mid_01.wav,body,False,189778 855798,91680,295b09881e7c1b04af4fabf181d8fddac3a246eeea156b5f21103391351ec22a
+Studio/Grad_Hit/01/mid/low.wav,Game/Grad_Hit/mid_01.wav,low,False,189778 855798,91680,44b853ad058d9c441af6b0788fe362d6124f52d9b8fce2af0a9a733a8f2f145f
+Studio/Grad_Hit/01/mid/tail.wav,Game/Grad_Hit/mid_01.wav,tail,False,189778 855798,91680,4112ce5ff7d1d83212038b223c7d808c7211a774b06619ccf43e220138153666
+Studio/Grad_Hit/01/near/attack.wav,Game/Grad_Hit/near_01.wav,attack,False,189778 855798,91680,46d836b61d1bd1b3da4f0b2b1d68629f6ff273e650b0430837841644cf129719
+Studio/Grad_Hit/01/near/body.wav,Game/Grad_Hit/near_01.wav,body,False,189778 855798,91680,fd072171c8b9ce0b58ff068e2b7a9d1d157e43d8b949999a1e0c804f9113b05d
+Studio/Grad_Hit/01/near/low.wav,Game/Grad_Hit/near_01.wav,low,False,189778 855798,91680,668b1e1588564c9fc1cf1293105baeda18f32f0cfe79d96ddf86413a6794022b
+Studio/Grad_Hit/01/near/tail.wav,Game/Grad_Hit/near_01.wav,tail,False,189778 855798,91680,c0971f5d88d83d85e148d4f14a0c40536a50df08807e200e5ec9e8bad0d0225b
+Studio/Grad_Hit/02/far/attack.wav,Game/Grad_Hit/far_02.wav,attack,False,189778 855798,91680,b8f2c016d4bfb51f1a8c1dfde34856f358591dacc0262a4090628873103634ff
+Studio/Grad_Hit/02/far/body.wav,Game/Grad_Hit/far_02.wav,body,False,189778 855798,91680,57f17518caec31c551a9f808d8c19aa7ff1e0a659adfc9be7e3cda554e003ccf
+Studio/Grad_Hit/02/far/low.wav,Game/Grad_Hit/far_02.wav,low,False,189778 855798,91680,a74a69003da82ecf73825efe9879e7d1ec37e1481c2f8cd080e0f49f1c424bc6
+Studio/Grad_Hit/02/far/tail.wav,Game/Grad_Hit/far_02.wav,tail,False,189778 855798,91680,427e118c777461d8ae9e3b442fb30090e8e6d7a8d46eff3385d725936a8c1f81
+Studio/Grad_Hit/02/mid/attack.wav,Game/Grad_Hit/mid_02.wav,attack,False,189778 855798,91680,169781bbabd6f9df07c9b1c3730836aaeb1fccae2cbc3cf357674d7adffd869b
+Studio/Grad_Hit/02/mid/body.wav,Game/Grad_Hit/mid_02.wav,body,False,189778 855798,91680,966f90ad572e512ca625b023c2420371487c5840773148cb673533d76903727d
+Studio/Grad_Hit/02/mid/low.wav,Game/Grad_Hit/mid_02.wav,low,False,189778 855798,91680,b2374e0cb181d136ae2459b7da569938cb7ae0c79cc7ae8197d19bb4d35f3e5f
+Studio/Grad_Hit/02/mid/tail.wav,Game/Grad_Hit/mid_02.wav,tail,False,189778 855798,91680,ceaee84382ca1ae8bd95d4410658be5dde6011ca0c0339539295d2c84477137f
+Studio/Grad_Hit/02/near/attack.wav,Game/Grad_Hit/near_02.wav,attack,False,189778 855798,91680,d9a598968cf4b522fb0929cf61d6bb34165abb00c622d8aed9a4dad96a1527cb
+Studio/Grad_Hit/02/near/body.wav,Game/Grad_Hit/near_02.wav,body,False,189778 855798,91680,3e1b32edc0c8d6ed59f438b24a7a76526c90248859771f8fa1d9309b59f94956
+Studio/Grad_Hit/02/near/low.wav,Game/Grad_Hit/near_02.wav,low,False,189778 855798,91680,1cdc2c5ac99ec33ac1a3419d8560095723a2f105ee1bd35f7e08681af1b9e84f
+Studio/Grad_Hit/02/near/tail.wav,Game/Grad_Hit/near_02.wav,tail,False,189778 855798,91680,8fbe6eed3b6e5f6d5d5f44dbaafeb31f86fe17c2127fedcf3029dddebb2c85c9
+Studio/Grad_Hit/03/far/attack.wav,Game/Grad_Hit/far_03.wav,attack,False,189778 855798,91680,d81170c696cfbb6d7acf6f39cb0dd1648ca31f91c143bdfb77865d2246067498
+Studio/Grad_Hit/03/far/body.wav,Game/Grad_Hit/far_03.wav,body,False,189778 855798,91680,ab16e9ae9affac27e0e675daceb3508553e9fc17c687e9a18f94bc14ffe32e02
+Studio/Grad_Hit/03/far/low.wav,Game/Grad_Hit/far_03.wav,low,False,189778 855798,91680,49d78754a22c27cb5734ae85a7486b2a1fd9d6cb74172f51f90dc731f41d8955
+Studio/Grad_Hit/03/far/tail.wav,Game/Grad_Hit/far_03.wav,tail,False,189778 855798,91680,861185d61be4e4205affd60cc107977bf37f1ec45dab18ca83b0c9a88da7e256
+Studio/Grad_Hit/03/mid/attack.wav,Game/Grad_Hit/mid_03.wav,attack,False,189778 855798,91680,54ab20fda037dc603e58f2a1451ede98b706170b75a905f28e100e6a206a9820
+Studio/Grad_Hit/03/mid/body.wav,Game/Grad_Hit/mid_03.wav,body,False,189778 855798,91680,37b5e51c878b3c5239574c5ded8ef83aad8a7903a446dd4ed26a1bf13d36826d
+Studio/Grad_Hit/03/mid/low.wav,Game/Grad_Hit/mid_03.wav,low,False,189778 855798,91680,2024a0371c0414ff1c22aa5e041d9d183202e8991290c9b4f85d5ad1b7770c17
+Studio/Grad_Hit/03/mid/tail.wav,Game/Grad_Hit/mid_03.wav,tail,False,189778 855798,91680,97598538db1ad68036a2dcabff7f581bedb214a8cdb2374d60e8d49ab52ec4df
+Studio/Grad_Hit/03/near/attack.wav,Game/Grad_Hit/near_03.wav,attack,False,189778 855798,91680,5ccb4ce6fc28e721181b684f8f162603f0405cd7de7ac5fd227e8beeeb7881cc
+Studio/Grad_Hit/03/near/body.wav,Game/Grad_Hit/near_03.wav,body,False,189778 855798,91680,fdac9048581944383abeae847b354b6fb66740b076f4dc3c2e4506e44d59ca58
+Studio/Grad_Hit/03/near/low.wav,Game/Grad_Hit/near_03.wav,low,False,189778 855798,91680,e16a43db3c80d28670ae1337ca27e5af0c8c81f229c7b5ba80164d66c45316f7
+Studio/Grad_Hit/03/near/tail.wav,Game/Grad_Hit/near_03.wav,tail,False,189778 855798,91680,b76d504fcf5612bd702dd77e222e4caa01eb09a5e96f64e955026d3621a53b77
+Studio/M75/01/near/attack.wav,Game/M75/near_01.wav,attack,False,D706007 475195,11520,698135e35e68856b6c1f70754ba1daa0dce83363201e43fd04fccfa1fc9c1129
+Studio/M75/01/near/body.wav,Game/M75/near_01.wav,body,False,D706007 475195,11520,f9c4ae994d233b8d3ccfb605c5451660e1b33e2de52e5901573b46c6a3480b42
+Studio/M75/01/near/low.wav,Game/M75/near_01.wav,low,False,D706007 475195,11520,958ff2edacf3f0cfc547b6934e9ea3d2bfab4052a6ee3fcf3b81d07d38fb92c3
+Studio/M75/01/near/mech.wav,Game/M75/near_01.wav,mech,False,D706007 475195,11520,182ca1a8290b09f9b889b4d0001f7e4510bacc01c9514cd27f29e7092f99367c
+Studio/M75/01/near/tail.wav,Game/M75/near_01.wav,tail,False,D706007 475195,11520,28df05074d643c36b4a2e1bd9f88bd227dfe57eaa8c0ded92af5dc3f88004ad1
+Studio/M75/02/near/attack.wav,Game/M75/near_02.wav,attack,False,D706007 475195,11520,ab6a00db9fb5433a62e41df4cb627389b100c0beb234a7e5c55804c4f0409dfd
+Studio/M75/02/near/body.wav,Game/M75/near_02.wav,body,False,D706007 475195,11520,df634e7b3662e3b63457d57f0b51f7ca55d65ac9d5b314a1d2187a70396d8afd
+Studio/M75/02/near/low.wav,Game/M75/near_02.wav,low,False,D706007 475195,11520,8d7fd494e57be7b2337119471f3b8f4b87c46faf170931fcb3275401af1f7ceb
+Studio/M75/02/near/mech.wav,Game/M75/near_02.wav,mech,False,D706007 475195,11520,e026b767c2ab5bf5af9cbe8b32bfe33b819cb3857fea68a72452085faa2d9e39
+Studio/M75/02/near/tail.wav,Game/M75/near_02.wav,tail,False,D706007 475195,11520,4623c5fc0f23fad21e3fb7090d89f9f1f9b2cdf73fad29c8be35d6b38777c7e4
+Studio/M75/03/near/attack.wav,Game/M75/near_03.wav,attack,False,D706007 475195,11520,97597a2ab5bbbb1445f569792545a819873b8b8ef4a5e3a7ca99735c637f8207
+Studio/M75/03/near/body.wav,Game/M75/near_03.wav,body,False,D706007 475195,11520,6749f9e0743bbe6eb9f0560c244eaabdc2c148b7759aaf37b1e36d9b14b3d601
+Studio/M75/03/near/low.wav,Game/M75/near_03.wav,low,False,D706007 475195,11520,77b7d2d68f5acae8b1f3cae17bcee0b7b8cdce18a347d76d0cbf2b2c656404dc
+Studio/M75/03/near/mech.wav,Game/M75/near_03.wav,mech,False,D706007 475195,11520,3ff4c1db48e6ac4c59af12b2270081159d8fb5b998d8b7da5281a229f4d523c2
+Studio/M75/03/near/tail.wav,Game/M75/near_03.wav,tail,False,D706007 475195,11520,877e76e34ef85049bc2b20f01179aa9fb1746b0560f35bd15ece41da6235ac22
+Studio/M75/04/near/attack.wav,Game/M75/near_04.wav,attack,False,D706007 475195,11520,75b6097c0bb7ff91bf5dd5bef95491667516c9f943422c0ecd2aa0f92b127125
+Studio/M75/04/near/body.wav,Game/M75/near_04.wav,body,False,D706007 475195,11520,5852c57ce3e65edabb243bbf85993896ecea785161bf49cd0e9e8d40daf78446
+Studio/M75/04/near/low.wav,Game/M75/near_04.wav,low,False,D706007 475195,11520,27eec2c251c178309defa1e74c53a3d8c3fe3ba45e42756781eb4c673cb2486a
+Studio/M75/04/near/mech.wav,Game/M75/near_04.wav,mech,False,D706007 475195,11520,e87ffbdf49d0715911b536d2ba437cb693974f498a81d87f79a05120e3136f28
+Studio/M75/04/near/tail.wav,Game/M75/near_04.wav,tail,False,D706007 475195,11520,d2bf9d01e5cd0989102e1359716dab9445cc9a6ea0f794ed42304eb270f7145c
+Studio/M75/05/near/attack.wav,Game/M75/near_05.wav,attack,False,D706007 475195,11520,a1ec32c4a312ed78fa36c8f3c4dcfa3396fbf51737a9e07d6588401e9147810b
+Studio/M75/05/near/body.wav,Game/M75/near_05.wav,body,False,D706007 475195,11520,3f90d551268f22c5980b6d916653836adbe7a4da513d53c4e3ff68c396d5670a
+Studio/M75/05/near/low.wav,Game/M75/near_05.wav,low,False,D706007 475195,11520,83a4b64cbb4d20b8fc854f9ee2ff134988001017e9be13c9c3b4279c3fef3072
+Studio/M75/05/near/mech.wav,Game/M75/near_05.wav,mech,False,D706007 475195,11520,3cb8d8ca2550f3408beb636eff7969834b7937e2ee0a730a086938a29386c192
+Studio/M75/05/near/tail.wav,Game/M75/near_05.wav,tail,False,D706007 475195,11520,b9ece7f7df5058d5fd5d6607c46f3d2ceeaec1ad92926d34478c554659266284
+Studio/M75/06/near/attack.wav,Game/M75/near_06.wav,attack,False,D706007 475195,11520,270018d30d9bac046733dc71c4d6bf6b5ea89950facb5ff8f0602849b2ad86cc
+Studio/M75/06/near/body.wav,Game/M75/near_06.wav,body,False,D706007 475195,11520,de022d7924328093fbb11f57a675cd75a618eeb856de4a319db3b52ad01e202e
+Studio/M75/06/near/low.wav,Game/M75/near_06.wav,low,False,D706007 475195,11520,63ecbc74bb3040bebdf4a99be2a32d3a48c8d3e7348996925b2d91fdba30aea4
+Studio/M75/06/near/mech.wav,Game/M75/near_06.wav,mech,False,D706007 475195,11520,5d5d7701519727d95248441a9c7926d6fa061b335a7a6e579948020c64d304b4
+Studio/M75/06/near/tail.wav,Game/M75/near_06.wav,tail,False,D706007 475195,11520,20a433cf2fb4632db1509b980525c6048b8a59ea175e4534b4f99dcc87de5244
+Studio/M75/07/near/attack.wav,Game/M75/near_07.wav,attack,False,D706007 475195,11520,f9632223992eed0bb8837df3daccc2992efdf556167d4797b8e7bc93b3759af8
+Studio/M75/07/near/body.wav,Game/M75/near_07.wav,body,False,D706007 475195,11520,7209d04c7690136fc7876172bbdb4be2073f52db0199e29741acaf8b85de61f0
+Studio/M75/07/near/low.wav,Game/M75/near_07.wav,low,False,D706007 475195,11520,5dd08101fa54e4df484a6fae2febc3075664bf7d7acd293b86fc19185b54f718
+Studio/M75/07/near/mech.wav,Game/M75/near_07.wav,mech,False,D706007 475195,11520,95c0765daa40e46db6741d65f1b772ee4492e2875e9589df91c829749009d13f
+Studio/M75/07/near/tail.wav,Game/M75/near_07.wav,tail,False,D706007 475195,11520,3b8c90d41c51b278b9a539e8feb8580d45858c69ade8b7996569b1b4ba46e83e
+Studio/M75/08/near/attack.wav,Game/M75/near_08.wav,attack,False,D706007 475195,11520,38d5d8d157cf83437a66e0512ea8461b517e9f810949f4644756b6c84f8f79ed
+Studio/M75/08/near/body.wav,Game/M75/near_08.wav,body,False,D706007 475195,11520,575bb7e84a5acd4269a5a221f3ce4ef9543c2740a4d5ea7f6a36231d1029a837
+Studio/M75/08/near/low.wav,Game/M75/near_08.wav,low,False,D706007 475195,11520,2d64062fb862df737eab6832e7fb97a25d059d7d0f31e6503880a11c8653ef6a
+Studio/M75/08/near/mech.wav,Game/M75/near_08.wav,mech,False,D706007 475195,11520,73023780b13e14467c40f4765e2fb1d26b3a1dca7cf104d1b438df584913abb6
+Studio/M75/08/near/tail.wav,Game/M75/near_08.wav,tail,False,D706007 475195,11520,55a87df251f319c221b5e70ae69ff3b5e9d1932efca7622cc7db6867a57a419c
+Studio/P8/01/far/attack.wav,Game/P8/far_01.wav,attack,False,DSP,56640,15add79c279b5d58a1e39252ba289b8e3291d54da3c5695937bedb5fab63a360
+Studio/P8/01/far/body.wav,Game/P8/far_01.wav,body,False,DSP,56640,9799a5c82b25b0534fa9b2d1a7949711827e032110c83cbce57ff018f9b5374c
+Studio/P8/01/far/electric.wav,Game/P8/far_01.wav,electric,False,DSP,56640,a281ddc559763c6540e07087bebf09f810a19d0ee6b2e5b4aaafc0b34f115dfe
+Studio/P8/01/far/low.wav,Game/P8/far_01.wav,low,False,DSP,56640,bbed0c383e2cae9063b9145b437957ae6b4398e069dd1f415ec73a298b2b5438
+Studio/P8/01/far/tail.wav,Game/P8/far_01.wav,tail,False,DSP,56640,fe73ad9cfe564f215074143f9b855ce44fca30596966d8f3588f3fc28e5d993a
+Studio/P8/01/mid/attack.wav,Game/P8/mid_01.wav,attack,False,DSP,56640,0e6e938ec8ec362994f96e4c47fd636e5ab5d8c803ac9a3f2d054445cd81a338
+Studio/P8/01/mid/body.wav,Game/P8/mid_01.wav,body,False,DSP,56640,b580052dd84f6d87aed65e9752a609c0aac7c190263ff98e54dfdbce99ec0b17
+Studio/P8/01/mid/electric.wav,Game/P8/mid_01.wav,electric,False,DSP,56640,1e7b4b518d291d0696af3d21fde5d71dfc1d604e17e0c1a6c7d0b6ed7bb4807c
+Studio/P8/01/mid/low.wav,Game/P8/mid_01.wav,low,False,DSP,56640,9083bf7d6c05701303b090c4817f2dbd7a3f9d59d609737ba69561e775851d9d
+Studio/P8/01/mid/tail.wav,Game/P8/mid_01.wav,tail,False,DSP,56640,2e501c5e1afca511961e5341a9ed8fff8c21d2880a4411f5993da3f8e30f9d3c
+Studio/P8/01/near/attack.wav,Game/P8/near_01.wav,attack,False,DSP,56640,2b5136ea118cae00352eba96e5c1db3a358d0dc599ad369ec180f80d9f669e4e
+Studio/P8/01/near/body.wav,Game/P8/near_01.wav,body,False,DSP,56640,eb468aee75d1ccd552016866713a96c6b4c186c09800d0ea217c1e6fa43c419a
+Studio/P8/01/near/electric.wav,Game/P8/near_01.wav,electric,False,DSP,56640,0fe122473c588119e24aac458fba9ad9da60e3a3493d43ca3a0f54c390c8fc0b
+Studio/P8/01/near/low.wav,Game/P8/near_01.wav,low,False,DSP,56640,aec1765c5ebb52390c5057ff27d270a56986fd125fbf961be05480badb9531fe
+Studio/P8/01/near/tail.wav,Game/P8/near_01.wav,tail,False,DSP,56640,b738fcb9693659e56eb9e8a525b85ddda9de0a78a8edbeab1443444a64d88f39
+Studio/P8/02/far/attack.wav,Game/P8/far_02.wav,attack,False,DSP,56640,83e5b32a42a94c34aba4c76db4ddc6407d7110ceb9a05b0a58dc45fb3a64d85d
+Studio/P8/02/far/body.wav,Game/P8/far_02.wav,body,False,DSP,56640,4cf0f4797a97ce9f5f5804eb6c178f164442004697a175b7b8e07e4c0ed106df
+Studio/P8/02/far/electric.wav,Game/P8/far_02.wav,electric,False,DSP,56640,9fec23759450594ad66a71f2658343eb4dd3ca56fc5bc0cfe57e43c135ab9a81
+Studio/P8/02/far/low.wav,Game/P8/far_02.wav,low,False,DSP,56640,2792bdef392878e5ea3b3ddcca94d9ea917de9cf147f18435cd0a45f71db0047
+Studio/P8/02/far/tail.wav,Game/P8/far_02.wav,tail,False,DSP,56640,eec4412e4bd89d2ab46434e276de02990d5b8953c4b27640023a956451013f07
+Studio/P8/02/mid/attack.wav,Game/P8/mid_02.wav,attack,False,DSP,56640,8825b1ed3cd171dd483b3245f1505a01331f122352e324816c2e4ef0385e3551
+Studio/P8/02/mid/body.wav,Game/P8/mid_02.wav,body,False,DSP,56640,a67a4fed2c3dd2c5477fa8a5d6f4f044b6379c31de89184de242a16ce1742d1c
+Studio/P8/02/mid/electric.wav,Game/P8/mid_02.wav,electric,False,DSP,56640,533d22adf47db9d662d44d6edc32b83a7d387e9b06f8915d6bab7ef2e3abaecb
+Studio/P8/02/mid/low.wav,Game/P8/mid_02.wav,low,False,DSP,56640,e77a4619fc09a48510a6df9b0441c49dfa8f1e6287f36a8da3441e548bf6896f
+Studio/P8/02/mid/tail.wav,Game/P8/mid_02.wav,tail,False,DSP,56640,abc63587688a028614c8a9e8255e9a0cc4ed329624fc9ba7520ab202815500ac
+Studio/P8/02/near/attack.wav,Game/P8/near_02.wav,attack,False,DSP,56640,0daf11253d3011c3fcb933a771774bc7fe2779c4edfd2b68ace3298b853c1b03
+Studio/P8/02/near/body.wav,Game/P8/near_02.wav,body,False,DSP,56640,9fb37cc09460cfc81a36f09c74685b6fc186c4757752cf9ef0b6b4c27a06b719
+Studio/P8/02/near/electric.wav,Game/P8/near_02.wav,electric,False,DSP,56640,fd957bb835e5ce269f7059e2dce62bae9063c03e77333e4fb6f7ed0c6d9686c4
+Studio/P8/02/near/low.wav,Game/P8/near_02.wav,low,False,DSP,56640,6564dbc935b93e4663392b859b0036f374cee2c1fab5e4e318dd1e8e72e0bbc0
+Studio/P8/02/near/tail.wav,Game/P8/near_02.wav,tail,False,DSP,56640,07d78a4709c6117528e60db5a610dce3d0f7caf295eeaabac153f4be0040cbcd
+Studio/RG4/01/near/attack.wav,Game/RG4/near_01.wav,attack,False,67542 67544 475195,41280,3b6aaaeb0ab41475b4dc11f0f3fe346431c90d94c353f6c3f22df3664c844812
+Studio/RG4/01/near/body.wav,Game/RG4/near_01.wav,body,False,67542 67544 475195,41280,532fce1d42ab7f71cd4f30ae7826f91e4df748ace36c2606ff37feff3f4b01fc
+Studio/RG4/01/near/low.wav,Game/RG4/near_01.wav,low,False,67542 67544 475195,41280,e2e3faeac66b77a79b99c14e7a166d5cf53d00175a26d2d08633be7a8268dede
+Studio/RG4/01/near/mech.wav,Game/RG4/near_01.wav,mech,False,67542 67544 475195,41280,ee0f7f16f06735e75931d220530fc16d723d1709f338830537dad14f1ba4c677
+Studio/RG4/01/near/motor.wav,Game/RG4/near_01.wav,motor,False,67542 67544 475195,41280,794c3d833be5e12f88c19ccb02ad07fe85a98721046a351022edc2ed29223380
+Studio/RG4/01/near/tail.wav,Game/RG4/near_01.wav,tail,False,67542 67544 475195,41280,03cad969cb947751f0c45cdc38e01cd4663bd57bd6a83166fef3d110183ac3f9
+Studio/RG4/02/near/attack.wav,Game/RG4/near_02.wav,attack,False,67542 67544 475195,41280,bf494745998a7e54ba4618658dc4b071244fc471bf6e8ba84d53eaee581bea68
+Studio/RG4/02/near/body.wav,Game/RG4/near_02.wav,body,False,67542 67544 475195,41280,298938d3848ca5972099b9ed8e3a70b9264fab0a69c979907e17cca2fdc0ac0d
+Studio/RG4/02/near/low.wav,Game/RG4/near_02.wav,low,False,67542 67544 475195,41280,107cbaefe23807034660650f32d55ee734244b301e2614b67c89280cf3b03b4e
+Studio/RG4/02/near/mech.wav,Game/RG4/near_02.wav,mech,False,67542 67544 475195,41280,a8b22425799d3dd9df2629a2830f50909154c55530264556ccd4bfdcc9cab58d
+Studio/RG4/02/near/motor.wav,Game/RG4/near_02.wav,motor,False,67542 67544 475195,41280,9cdaef86a67445bcf7f75bef334dc8412ea519ee980db2d56708610faeeacc4e
+Studio/RG4/02/near/tail.wav,Game/RG4/near_02.wav,tail,False,67542 67544 475195,41280,e338a8d5ad59401332cfef6aec714a7c801b9cd7db802304662e4aba8a87033f
+Studio/RG4/03/near/attack.wav,Game/RG4/near_03.wav,attack,False,67542 67544 475195,41280,fd2f6df7d9f28007c91ce9087832d570cfe78fef51ce0313a2819f1eb027c911
+Studio/RG4/03/near/body.wav,Game/RG4/near_03.wav,body,False,67542 67544 475195,41280,250793bfc34385b101b3bd28e83f121809525c3c18324ce566e6ca0ce3acdace
+Studio/RG4/03/near/low.wav,Game/RG4/near_03.wav,low,False,67542 67544 475195,41280,94078a71f11973cbbeb161ada09c33eff0bb49301078d0ab030bba3ecc8461ec
+Studio/RG4/03/near/mech.wav,Game/RG4/near_03.wav,mech,False,67542 67544 475195,41280,a2356393bcf53f5e72dc6d30e9e1ebd0b1eb22dc05bc885e41dbc4a3b949499a
+Studio/RG4/03/near/motor.wav,Game/RG4/near_03.wav,motor,False,67542 67544 475195,41280,18146f00e3b820e2f413220af3c89a2895c3b84b521ae736c43c7099b772c5e2
+Studio/RG4/03/near/tail.wav,Game/RG4/near_03.wav,tail,False,67542 67544 475195,41280,07fb95bc2304ec7f34bb4ccbdbf85e59ac113e63de688583d492aa2178c98b8d
+Studio/RG4/04/near/attack.wav,Game/RG4/near_04.wav,attack,False,67542 67544 475195,41280,8481c3eafce7013c8878797f232ff29812f16ef5c57ec8bc4ecfa83c1a7b111e
+Studio/RG4/04/near/body.wav,Game/RG4/near_04.wav,body,False,67542 67544 475195,41280,af257a61e5939f9f7d3dc87a4a0d929c734468ce4b064273a39ba7c3bdce48cb
+Studio/RG4/04/near/low.wav,Game/RG4/near_04.wav,low,False,67542 67544 475195,41280,75a5ef1b8505c44bbcad035dc745e2363a6bb3a8d1fd63d856ed04cabac5159a
+Studio/RG4/04/near/mech.wav,Game/RG4/near_04.wav,mech,False,67542 67544 475195,41280,7e83093d580a40722533f0b8433109bd9d150844ec79347589c2bede38a0808a
+Studio/RG4/04/near/motor.wav,Game/RG4/near_04.wav,motor,False,67542 67544 475195,41280,178cdee655627d718713a020f2f7fe75759635213049dfd43a75a149ad505682
+Studio/RG4/04/near/tail.wav,Game/RG4/near_04.wav,tail,False,67542 67544 475195,41280,65e96bb623a439b05493cbb20131ffe733a32c067af3e4fe42979eba26a5dac4
+Studio/RG4_Hit/01/far/attack.wav,Game/RG4_Hit/far_01.wav,attack,False,189778 855798,57120,253d199198d39a9d5db17ac32e2be02edeb40079a855028db094c3207dff5bd8
+Studio/RG4_Hit/01/far/body.wav,Game/RG4_Hit/far_01.wav,body,False,189778 855798,57120,e770df8d644e3985b16ea4f1070d2ec40430108caf2067600b1f3e36acd657bf
+Studio/RG4_Hit/01/far/low.wav,Game/RG4_Hit/far_01.wav,low,False,189778 855798,57120,34f9eb4cfb881e9925ff65bbc0f563872bd807cd98625df41eb5af40cca71bb0
+Studio/RG4_Hit/01/far/tail.wav,Game/RG4_Hit/far_01.wav,tail,False,189778 855798,57120,390fc00bb4934409c9d69a14ebc41429b25c1f2d63a378c96b9eea002622ac9b
+Studio/RG4_Hit/01/mid/attack.wav,Game/RG4_Hit/mid_01.wav,attack,False,189778 855798,57120,fb6ed76dcf5069476af88fc82aecb22b937957454f75d3204bdbb43532b56f50
+Studio/RG4_Hit/01/mid/body.wav,Game/RG4_Hit/mid_01.wav,body,False,189778 855798,57120,009f2fb830de617db201f390396d0b00297217386f4631658c9fe140f50a4750
+Studio/RG4_Hit/01/mid/low.wav,Game/RG4_Hit/mid_01.wav,low,False,189778 855798,57120,1aa8697e54d3e428b2748d4e657da3c7655707db59f05d3bf287488c3bebbf68
+Studio/RG4_Hit/01/mid/tail.wav,Game/RG4_Hit/mid_01.wav,tail,False,189778 855798,57120,bfa5298f548979d949c3910f3d0f338176b49d910de11343334761983fcffe6c
+Studio/RG4_Hit/01/near/attack.wav,Game/RG4_Hit/near_01.wav,attack,False,189778 855798,57120,8f838d93e75b7a7d464b62c7e75279d58b20d952f9870dd87eb63101640e8bd3
+Studio/RG4_Hit/01/near/body.wav,Game/RG4_Hit/near_01.wav,body,False,189778 855798,57120,b530be170b9ac0f4f7a75fbb595bcdf38002e8588fee88093fef613b2884ba55
+Studio/RG4_Hit/01/near/low.wav,Game/RG4_Hit/near_01.wav,low,False,189778 855798,57120,631562596492c05b70180f1f1de103c71a72f8008d7c352eccbce97708a0452c
+Studio/RG4_Hit/01/near/tail.wav,Game/RG4_Hit/near_01.wav,tail,False,189778 855798,57120,896a29703e974596951f21db523c505e7b67f695168e1aabac95e81b922fc41b
+Studio/RG4_Hit/02/far/attack.wav,Game/RG4_Hit/far_02.wav,attack,False,189778 855798,57120,c88197ded1e9099b968181c61a2af134b68bcb3c58d92ec994d27049f3ba4acf
+Studio/RG4_Hit/02/far/body.wav,Game/RG4_Hit/far_02.wav,body,False,189778 855798,57120,965ffb97dd0827d2051dbabec670da17a9abab4bd5a20e2284e84abc742aaab7
+Studio/RG4_Hit/02/far/low.wav,Game/RG4_Hit/far_02.wav,low,False,189778 855798,57120,05ce7b16955c53686dd3a1f8aba6ebf43c590b956910f34bd0b76bbd7e50f716
+Studio/RG4_Hit/02/far/tail.wav,Game/RG4_Hit/far_02.wav,tail,False,189778 855798,57120,b2ee5ef6e29e5209c4004831db9c09c19d717182be4683866807141378d8cac2
+Studio/RG4_Hit/02/mid/attack.wav,Game/RG4_Hit/mid_02.wav,attack,False,189778 855798,57120,e90b2e7ea66fa1b8851b7d4ea3252118674629a76c329e69277d200ae7b0194b
+Studio/RG4_Hit/02/mid/body.wav,Game/RG4_Hit/mid_02.wav,body,False,189778 855798,57120,7e6ab7cbd97c494984ee324c803850503254b7f73fca7ffb71855fd87283095c
+Studio/RG4_Hit/02/mid/low.wav,Game/RG4_Hit/mid_02.wav,low,False,189778 855798,57120,d3675e2bdfdba7adc848a280e6076622e5d0bd6768cbcf503e36e7cda819fe21
+Studio/RG4_Hit/02/mid/tail.wav,Game/RG4_Hit/mid_02.wav,tail,False,189778 855798,57120,bba411c4d5dbe0e7ec50170e39983695b54b4b4af5edb416b9f774461931f742
+Studio/RG4_Hit/02/near/attack.wav,Game/RG4_Hit/near_02.wav,attack,False,189778 855798,57120,9939708311c8b8af807dc2d2705d736604bb841857f4cb073e8e4860a72a29d5
+Studio/RG4_Hit/02/near/body.wav,Game/RG4_Hit/near_02.wav,body,False,189778 855798,57120,3ca22e21e7a2fe172a37b3358db31b2e7c95f134e05e86ef7da3354eca786333
+Studio/RG4_Hit/02/near/low.wav,Game/RG4_Hit/near_02.wav,low,False,189778 855798,57120,3f654303b4b8d1a6393c419d7ea9c54041f88f2f4a3ed2a2cae285a851782cea
+Studio/RG4_Hit/02/near/tail.wav,Game/RG4_Hit/near_02.wav,tail,False,189778 855798,57120,30d5b5e351359b05bb94bc92685cac16d041637cad0ae11c75d6bf2bbe881009
+Studio/RG4_Hit/03/far/attack.wav,Game/RG4_Hit/far_03.wav,attack,False,189778 855798,57120,e68375d62200c36231e98359279c1fe401ab2e7ba75c5c13768c66d5b2a96c18
+Studio/RG4_Hit/03/far/body.wav,Game/RG4_Hit/far_03.wav,body,False,189778 855798,57120,fe074784611de3b3fe61d2d2d14927e847d5a8229161f4019426e270195464f9
+Studio/RG4_Hit/03/far/low.wav,Game/RG4_Hit/far_03.wav,low,False,189778 855798,57120,c3c8eb5f6b44eb163a60b2fbcf34f938c4572d8038555b4c424eaa5e22805f0c
+Studio/RG4_Hit/03/far/tail.wav,Game/RG4_Hit/far_03.wav,tail,False,189778 855798,57120,5f78169c85d9abd39b28d18eb4d204edee79f54f922f2a28ae82bf2b8f4d1fec
+Studio/RG4_Hit/03/mid/attack.wav,Game/RG4_Hit/mid_03.wav,attack,False,189778 855798,57120,bd00a71277652db0fe9bb8507d0c771d825474c74d9fec2c11f3105afd35f100
+Studio/RG4_Hit/03/mid/body.wav,Game/RG4_Hit/mid_03.wav,body,False,189778 855798,57120,6e65e216d251c2d190997a2542f83a23b203b60954459d3bcddd4c7fd0ed3624
+Studio/RG4_Hit/03/mid/low.wav,Game/RG4_Hit/mid_03.wav,low,False,189778 855798,57120,eddc9e4d0b8be18eee772e4217f05cb236de9b22f3ca5f3c58c08f2a8f55df8a
+Studio/RG4_Hit/03/mid/tail.wav,Game/RG4_Hit/mid_03.wav,tail,False,189778 855798,57120,9064f08ce33c12cebb36dd5d9ccd65a7ecd041c1eb58a909503a179d291d6f54
+Studio/RG4_Hit/03/near/attack.wav,Game/RG4_Hit/near_03.wav,attack,False,189778 855798,57120,feec90dbe90706a7236c1dd944388d9489fa68c3c5f640230bc66525b0d98cdc
+Studio/RG4_Hit/03/near/body.wav,Game/RG4_Hit/near_03.wav,body,False,189778 855798,57120,c0b74917d92cddda6dcace37289b4f076d936738caae3d1b6a869b7120a9fc8f
+Studio/RG4_Hit/03/near/low.wav,Game/RG4_Hit/near_03.wav,low,False,189778 855798,57120,9c223b7e9cbdc1dd921b4355723b486275198a3120b7207aa259ab104399a65d
+Studio/RG4_Hit/03/near/tail.wav,Game/RG4_Hit/near_03.wav,tail,False,189778 855798,57120,ff28692bdc15c30dc3689843ea2c0d0b1ae45d54e7651308cdde02aa3b560a44
+Studio/S12/01/near/attack.wav,Game/S12/near_01.wav,attack,False,D926805 475195 815879,70560,c7b824bc4f49f4d310cffab0ff74d16612f1d551583cc4d2aa64f9850aeb4944
+Studio/S12/01/near/body.wav,Game/S12/near_01.wav,body,False,D926805 475195 815879,70560,de09301e37af44fc962100012dd45b542070c028cd1e89921bbd22daafd71b7b
+Studio/S12/01/near/low.wav,Game/S12/near_01.wav,low,False,D926805 475195 815879,70560,e48495370164c1312f8b84a4625b853e7fb7e226e2e44af12382dd3f33b0a67f
+Studio/S12/01/near/mech.wav,Game/S12/near_01.wav,mech,False,D926805 475195 815879,70560,e7df6bf7b2d0886c78fdee3d3c51a3bdc89663f8c28f8b7db077faf22b9b4ec9
+Studio/S12/01/near/tail.wav,Game/S12/near_01.wav,tail,False,D926805 475195 815879,70560,9e67e1cf12d53cdea00708b274b2138e2a51328e6499a341483e8bf465ed6819
+Studio/S12/02/near/attack.wav,Game/S12/near_02.wav,attack,False,D926805 475195 815879,70560,b8c0c86946965fa1a41ed06f700d96ee9aa107239f10a78a225cff0ce4ff83e6
+Studio/S12/02/near/body.wav,Game/S12/near_02.wav,body,False,D926805 475195 815879,70560,0d2b0ef5a2b5e3d56fb55cb899d3868fb7bfa674670bff72e9c9c6bedb2c309d
+Studio/S12/02/near/low.wav,Game/S12/near_02.wav,low,False,D926805 475195 815879,70560,eeeeede2e2e64c891a2e923667dab855c29bb3104961604b7308244f2b77b43d
+Studio/S12/02/near/mech.wav,Game/S12/near_02.wav,mech,False,D926805 475195 815879,70560,05fbf76acfc6691f37d1eee83bf1c9760f4026cd809536fe1abe4779a697fa6b
+Studio/S12/02/near/tail.wav,Game/S12/near_02.wav,tail,False,D926805 475195 815879,70560,f7241647c1ac0da35aa68418fa51955b6360220ec47d0c032ecce3e4196b7c84
+Studio/S12/03/near/attack.wav,Game/S12/near_03.wav,attack,False,D926805 475195 815879,70560,82888abd1b64cdcf0275df93967b1657dbb60eb01ff7fd511c6e4ff4b4a4ab70
+Studio/S12/03/near/body.wav,Game/S12/near_03.wav,body,False,D926805 475195 815879,70560,bcf287f6e07b4cba52b63672156c9640f95e41c905d3fe15c2186defc4f9e630
+Studio/S12/03/near/low.wav,Game/S12/near_03.wav,low,False,D926805 475195 815879,70560,388e2e2b790c8b0a188fbf569653b91f8e693ce97725db73044d14bc69eae8b1
+Studio/S12/03/near/mech.wav,Game/S12/near_03.wav,mech,False,D926805 475195 815879,70560,a3339e17a247b426ef4e6f1254a21ebfc0db4746d6466a7ed9cec078df640fa2
+Studio/S12/03/near/tail.wav,Game/S12/near_03.wav,tail,False,D926805 475195 815879,70560,9790a30a4e72c0375a8e4b0d41207877b789fa0b90253c6c08250e0f41e773ab
+Studio/T1/01/far/attack.wav,Game/T1/far_01.wav,attack,False,T1,12720,47f6bbaa5f5639f14146834fd92e1bf39f40d5d0d77c8bc239f1d8788b744be1
+Studio/T1/01/far/body.wav,Game/T1/far_01.wav,body,False,T1,12720,37734712a8a35ad645c6bd9665098014a66094b33bd65fe7164d5d5240ac1ada
+Studio/T1/01/far/low.wav,Game/T1/far_01.wav,low,False,T1,12720,686f33c8c0899b1be75f6a9ff24e9b5b135a3a1731ee28dd6cf8da26f6969cbc
+Studio/T1/01/far/tail.wav,Game/T1/far_01.wav,tail,False,T1,12720,e400b652e602a6238347025aa9d5457604e13b98e749cf84c33f7838d2645c87
+Studio/T1/01/mid/attack.wav,Game/T1/mid_01.wav,attack,False,T1,12720,0d233f24b02ae3dabec74cbb07deff2f32e85817adcca9b66e9a823fa0e1d701
+Studio/T1/01/mid/body.wav,Game/T1/mid_01.wav,body,False,T1,12720,58c1924d6426e9bce19b9890b89755da6d8e8b68ed80d11b926b36b20c07d09c
+Studio/T1/01/mid/low.wav,Game/T1/mid_01.wav,low,False,T1,12720,82fa47808f4fd96bbef6cd9238e8e59001c0a284d50e5b0cedfb91fe58614888
+Studio/T1/01/mid/tail.wav,Game/T1/mid_01.wav,tail,False,T1,12720,b270bbd56cd7449db01717940823c28e9976d74cda131c089813ca52cc466c11
+Studio/T1/01/near/attack.wav,Reference/T1/t1_molotilka_01.wav,attack,False,T1,12720,23fc42c3b736e9126438462f8a542d8cc2cccf34beb0c37642c5a612c0d6eb13
+Studio/T1/01/near/body.wav,Reference/T1/t1_molotilka_01.wav,body,False,T1,12720,ccedf61fb78ec3c4b9587e1bae2f28e7ed59f8d0a4edd5f0d0940aa688a521a8
+Studio/T1/01/near/low.wav,Reference/T1/t1_molotilka_01.wav,low,False,T1,12720,4a74120730b72401fd41e6942ca38e2648915614ed4bb05b58f321b8f4cdd280
+Studio/T1/01/near/mech.wav,Reference/T1/t1_molotilka_01.wav,mech,True,475195 881369,12720,2e6e1373dcaf245674b70b099184d28228216e8bd027cc6c41259aa66ead09dc
+Studio/T1/01/near/tail.wav,Reference/T1/t1_molotilka_01.wav,tail,False,T1,12720,977341ae1bbe9c222653ed17a55b3c6fdd5fee1df4eec349fa85cb82700a8e6a
+Studio/T1/02/far/attack.wav,Game/T1/far_02.wav,attack,False,T1,12720,0108a8ede2681e7eb096231f63c7bd2cfffd5e341205daedc17e1f03c3e64911
+Studio/T1/02/far/body.wav,Game/T1/far_02.wav,body,False,T1,12720,7c5435d43a5ec0a2153a8ccfa9267c48fad8cc7afa56f1ca2a8279c26b40d56d
+Studio/T1/02/far/low.wav,Game/T1/far_02.wav,low,False,T1,12720,e27bca08f40346720a8464c7fd24ea832fc8bb163ed182c05a1316d7cb517adc
+Studio/T1/02/far/tail.wav,Game/T1/far_02.wav,tail,False,T1,12720,1c5cb954b0f346b3818af09724469b091553db4a87f78d68afbf97aff4cf0742
+Studio/T1/02/mid/attack.wav,Game/T1/mid_02.wav,attack,False,T1,12720,34425d0141241d6e2a1729b0ae4ffd68f178ef921ae223508d8970c258ae6ac2
+Studio/T1/02/mid/body.wav,Game/T1/mid_02.wav,body,False,T1,12720,bb201a8c646a86a4b03f2ed12c19238d4f56aed02a2a17c906bb2f94cf232e28
+Studio/T1/02/mid/low.wav,Game/T1/mid_02.wav,low,False,T1,12720,d23f5cb783f797450b5615e4883dc37e0090f670ff0d6efe4db6664dbf851f1e
+Studio/T1/02/mid/tail.wav,Game/T1/mid_02.wav,tail,False,T1,12720,11f09f9a2482a33b54661bacf3d35e5326c91db0ba807fed931292fe68d2f6ff
+Studio/T1/02/near/attack.wav,Reference/T1/t1_molotilka_02.wav,attack,False,T1,12720,280e16600ad266ef0942901e3351fd6d0db4a305df64ec27b3fab20a298ee641
+Studio/T1/02/near/body.wav,Reference/T1/t1_molotilka_02.wav,body,False,T1,12720,44bc23fb415f0e08034ac13c027f10fc922d4a514d0c9d464a121c4097be6aaf
+Studio/T1/02/near/low.wav,Reference/T1/t1_molotilka_02.wav,low,False,T1,12720,10d3aa61ec5f3b9f7cb482919754b8c7d6d37cb608d22df5b80e6bed9338f1a1
+Studio/T1/02/near/mech.wav,Reference/T1/t1_molotilka_02.wav,mech,True,475195 881369,12720,2435b903b0b2afc35ca2c814d537dc30c45a03bd469246f7f74e50d113377b6e
+Studio/T1/02/near/tail.wav,Reference/T1/t1_molotilka_02.wav,tail,False,T1,12720,37256bb947c2ee7d58c51872228a0e88247512fa56e32c8075ae5ad107dd015c
+Studio/T1/03/far/attack.wav,Game/T1/far_03.wav,attack,False,T1,12720,fc5e9791f7f2e70076bb21299bb27e96a252563d1e6486d52a213df9d465409a
+Studio/T1/03/far/body.wav,Game/T1/far_03.wav,body,False,T1,12720,9259f534ad041a291d092ef2bfc71c19b5d085ee3a395a48300c43ace3ccb0f9
+Studio/T1/03/far/low.wav,Game/T1/far_03.wav,low,False,T1,12720,84919cce625c54df26989d3f82a2a99605659dd54764276c358817c44ac2e4c8
+Studio/T1/03/far/tail.wav,Game/T1/far_03.wav,tail,False,T1,12720,1ee5626c36a89ec9c1cf045d260c70e2d05c063812e4826948c788c862039c64
+Studio/T1/03/mid/attack.wav,Game/T1/mid_03.wav,attack,False,T1,12720,ad1a8ef16b7f7af67bfaa5c2cace8218d9cde620992c89743c0ac9085e44e386
+Studio/T1/03/mid/body.wav,Game/T1/mid_03.wav,body,False,T1,12720,9f3c0f3262eddad625d66de5d54f6b6b965c8acc56a5c33eabb29aaaa2fe4cd2
+Studio/T1/03/mid/low.wav,Game/T1/mid_03.wav,low,False,T1,12720,ce36937d35eedd1aa72e7451bb60501d3f2dc7b56cbc17414e8cabcf25218f6f
+Studio/T1/03/mid/tail.wav,Game/T1/mid_03.wav,tail,False,T1,12720,d22176f0fec3a1782fcb653902f355aac7d32111ea8cb174ae2800802a2a4390
+Studio/T1/03/near/attack.wav,Reference/T1/t1_molotilka_03.wav,attack,False,T1,12720,aa184c8dcd72f324324f03284c4f9e7548a633f538d6ec2fdd90708b8147ea17
+Studio/T1/03/near/body.wav,Reference/T1/t1_molotilka_03.wav,body,False,T1,12720,60da30a42b11792cb1d983530972908a44916d4c386dd69021727b910ddfe03b
+Studio/T1/03/near/low.wav,Reference/T1/t1_molotilka_03.wav,low,False,T1,12720,11207debd44b684f07a1550bced056dd09a4bcc0d678e8de64af0a008411028a
+Studio/T1/03/near/mech.wav,Reference/T1/t1_molotilka_03.wav,mech,True,475195 881369,12720,0b03a00a297f2339ad20ac76d48a24942ae85974054c9dc2a2d3d9f863f222ce
+Studio/T1/03/near/tail.wav,Reference/T1/t1_molotilka_03.wav,tail,False,T1,12720,c97c0d4b28d6917f9958e15e00c2b483e32c77c74b3567adf1caa578157f0e14
+Studio/T1/04/far/attack.wav,Game/T1/far_04.wav,attack,False,T1,12720,7c5e7d90e47894a525dfcb3687c524b1b42d38f94dba29f9257bb9954b9b70c1
+Studio/T1/04/far/body.wav,Game/T1/far_04.wav,body,False,T1,12720,3f407b98d02e3b9853c95ca1d1067c03a62c9a1af719749e70146a21623128a4
+Studio/T1/04/far/low.wav,Game/T1/far_04.wav,low,False,T1,12720,922e8eb5844800d1586575b81fb9a1267a01b1cfedc02e67c6fa3850fd715cd6
+Studio/T1/04/far/tail.wav,Game/T1/far_04.wav,tail,False,T1,12720,74523ca297615fa8a4555e2bfc70a5a3b3ca5e7f03498f3eabbb887a2c7e1292
+Studio/T1/04/mid/attack.wav,Game/T1/mid_04.wav,attack,False,T1,12720,c668ae77956828c3dc978c5cc67ffd15915b74ad16d5a6ad98189768684f493b
+Studio/T1/04/mid/body.wav,Game/T1/mid_04.wav,body,False,T1,12720,84fdea190e85e69aee0759935d44bb8dd2cd64bb15a42187e7853f4d59e97f33
+Studio/T1/04/mid/low.wav,Game/T1/mid_04.wav,low,False,T1,12720,96de6d586eb176908c243e730bfa8e56fa43542988c55d96261ef50ed700aa60
+Studio/T1/04/mid/tail.wav,Game/T1/mid_04.wav,tail,False,T1,12720,769ed5888f9abcc427276b164938886751ff83e05a83cd04361b70aeb418631e
+Studio/T1/04/near/attack.wav,Reference/T1/t1_molotilka_04.wav,attack,False,T1,12720,9a5e832f444e60574d353e1ba89541e9c3292fcfad50a72aed8a11297bcbf0f3
+Studio/T1/04/near/body.wav,Reference/T1/t1_molotilka_04.wav,body,False,T1,12720,dc8980b74eba9c81795908f7fd17985cc99f262c1e6a43d3edb04cd843336ae1
+Studio/T1/04/near/low.wav,Reference/T1/t1_molotilka_04.wav,low,False,T1,12720,c72e4764a0c2266ce17888f3edb3390af3b84958a1a9eb057eacb9faa0799c62
+Studio/T1/04/near/mech.wav,Reference/T1/t1_molotilka_04.wav,mech,True,475195 881369,12720,0451b0fc7b41f7e4c38dbdb8e3aa640410a867626e68310d5114d7f83badf4b0
+Studio/T1/04/near/tail.wav,Reference/T1/t1_molotilka_04.wav,tail,False,T1,12720,f6bb5bbf7a80f81dc77aff1d72d67d43e5f8789b8c5b325ab4d694b19f491f48
+Studio/T2/01/far/attack.wav,Game/T2/far_01.wav,attack,False,T2,71040,88cde289848d22bcb24b880590662d0a3036dd35276dc6f9ae5c846c11737ac4
+Studio/T2/01/far/body.wav,Game/T2/far_01.wav,body,False,T2,71040,bc322997a92133b439bdaeadc175d9c8677208b6f8ad8b49933353e74670d331
+Studio/T2/01/far/low.wav,Game/T2/far_01.wav,low,False,T2,71040,141da1a07204db0a20cf9e2665d9fa9f2af571624ce243f81706d7727df8cc24
+Studio/T2/01/far/tail.wav,Game/T2/far_01.wav,tail,False,T2,71040,2eab26b8b87f7819f77d0f13a78189ee699d7d64dd499cf91dd948ca31c07e51
+Studio/T2/01/mid/attack.wav,Game/T2/mid_01.wav,attack,False,T2,71040,317d28770f28be1b213902119bc67a3474ad63e74db71e111fe13405c93302f1
+Studio/T2/01/mid/body.wav,Game/T2/mid_01.wav,body,False,T2,71040,cc4dd11cfe36a27eb4a509461a8db26274a9c9acb044a5d350da77eb73e0e2b2
+Studio/T2/01/mid/low.wav,Game/T2/mid_01.wav,low,False,T2,71040,a682afdabbfc70687f4a09aadc32482bbf47396d90f4556af7ab477b1665f06b
+Studio/T2/01/mid/tail.wav,Game/T2/mid_01.wav,tail,False,T2,71040,d360c5c07cf4c2dfaf9d043dae904cc8b25f213046f6f4bf012ecc4c133e8785
+Studio/T2/01/near/attack.wav,Reference/T2/t2_zhalo_01.wav,attack,False,T2,71040,cc6787484b1ad49e1c8d15a994235ca196677f5770427170bb15fe9eb12b5b8d
+Studio/T2/01/near/body.wav,Reference/T2/t2_zhalo_01.wav,body,False,T2,71040,a993a0c60fb29b94a752740ff34d3fee89b2c4ededdce8c0bc53455fd2f08692
+Studio/T2/01/near/low.wav,Reference/T2/t2_zhalo_01.wav,low,False,T2,71040,21f139075c7707a54bda3b87df88ababc46e06beab9cc1d6db7dbd4139e8a581
+Studio/T2/01/near/mech.wav,Reference/T2/t2_zhalo_01.wav,mech,True,815879 875288 881369,71040,1b50f936d8b64729deea025eb7fc70b571ba73f68062db39c2839ad062790d7e
+Studio/T2/01/near/tail.wav,Reference/T2/t2_zhalo_01.wav,tail,False,T2,71040,8829ecccbe8059225cd9fa069ffb3ad7eceb22110ae83b82252690be5f409e6c
+Studio/T2/02/far/attack.wav,Game/T2/far_02.wav,attack,False,T2,71040,9d9aac0ece49f38e19b835550ff2ac78d73718f349ca4f420612cccf47bfef37
+Studio/T2/02/far/body.wav,Game/T2/far_02.wav,body,False,T2,71040,3ca1ac6045f69a0eb303e6f1df8477c011d770a7ec1e87c155d2340a47e5e94f
+Studio/T2/02/far/low.wav,Game/T2/far_02.wav,low,False,T2,71040,bf3d3efff4e208b69675aa26fd1bf07058fd0d977c975783cf8507648ee52558
+Studio/T2/02/far/tail.wav,Game/T2/far_02.wav,tail,False,T2,71040,c788891ea0ddcee4bb1912d5285fd17cd4c6089e724846cd6d65c54dcd52e990
+Studio/T2/02/mid/attack.wav,Game/T2/mid_02.wav,attack,False,T2,71040,03bf70e62a7fff5434969ddb7590629fa161b00d01135e7ef042e6a0cd77a1df
+Studio/T2/02/mid/body.wav,Game/T2/mid_02.wav,body,False,T2,71040,2a0aa1fa723ad9f90d4d816111b4d197f8591f448195f9ae16a3abf9e0b4c018
+Studio/T2/02/mid/low.wav,Game/T2/mid_02.wav,low,False,T2,71040,a170a310f49518af677596c8c17c09d1c994c0319326594ab6f61c0d5d8ea5a9
+Studio/T2/02/mid/tail.wav,Game/T2/mid_02.wav,tail,False,T2,71040,494d7ab3f02c2b2cb825ec53a3ad306668c7d1dec0d862195c0121a993afb5e7
+Studio/T2/02/near/attack.wav,Reference/T2/t2_zhalo_02.wav,attack,False,T2,71040,62d89e9ef06c8f170e4447dbe833b4c787a11a3f8e0e9e82332ac98610d47a88
+Studio/T2/02/near/body.wav,Reference/T2/t2_zhalo_02.wav,body,False,T2,71040,d90e2f4206ccb0aa3d8ed6237f0564ea125a904908e23dcff656845a59425a67
+Studio/T2/02/near/low.wav,Reference/T2/t2_zhalo_02.wav,low,False,T2,71040,60b8038005235ca9eaac113b54ef1061ab0207f078b17540ae85a5eadce1a1e4
+Studio/T2/02/near/mech.wav,Reference/T2/t2_zhalo_02.wav,mech,True,815879 875288 881369,71040,4b6d66688c43294538021f0c155459d3b53815512fafa54721e01f5f1bbae3b9
+Studio/T2/02/near/tail.wav,Reference/T2/t2_zhalo_02.wav,tail,False,T2,71040,c19ae674e71768055dc854c41585db66dfa78b87060d81ed52f99b12420e03d6
+Studio/T2/03/far/attack.wav,Game/T2/far_03.wav,attack,False,T2,71040,549026e17bbb294333ab72becdb9cada75536f7f228457af40c91cbc246298b7
+Studio/T2/03/far/body.wav,Game/T2/far_03.wav,body,False,T2,71040,7fe3623744349e2b9e24b8681550cbc298c9f712c1a77d2e2a2c17d02e80b3d8
+Studio/T2/03/far/low.wav,Game/T2/far_03.wav,low,False,T2,71040,c3e6c6630dbc75d23e826440a19aca31db90602c5f7a581f2980a23735000478
+Studio/T2/03/far/tail.wav,Game/T2/far_03.wav,tail,False,T2,71040,31d2420599094933d5417bfca8835a3d92e6c201884b054d76b7b306df3303db
+Studio/T2/03/mid/attack.wav,Game/T2/mid_03.wav,attack,False,T2,71040,44bee86855807f769e392cd482852d6eabbd1ca625e7f2fd02caf01a51c12ec0
+Studio/T2/03/mid/body.wav,Game/T2/mid_03.wav,body,False,T2,71040,911b7dfa2a6050e7fa46f3060d566e14a9567933d492e345c6e9e79002dbb47b
+Studio/T2/03/mid/low.wav,Game/T2/mid_03.wav,low,False,T2,71040,10f3c88dc16de75b09d29dbc264f473679fc8cba7fdc82d77b40a3c31846f329
+Studio/T2/03/mid/tail.wav,Game/T2/mid_03.wav,tail,False,T2,71040,8257ca75e1da47449643c8671a44e272643c7aa6f33d3b4e775998857408b389
+Studio/T2/03/near/attack.wav,Reference/T2/t2_zhalo_03.wav,attack,False,T2,71040,a55e8b22dae9123d8f9cfd56c80b0d29b3a69723e5ef39c58de1f232c515c00c
+Studio/T2/03/near/body.wav,Reference/T2/t2_zhalo_03.wav,body,False,T2,71040,ff2812d5c9ab33413f6cc13fce4a6de4f75cbfd89d29e8aff42df84d2eedb8b2
+Studio/T2/03/near/low.wav,Reference/T2/t2_zhalo_03.wav,low,False,T2,71040,3608673ee12bb40187c361a52b6910de74e552c8ac7812ab37afd67994270973
+Studio/T2/03/near/mech.wav,Reference/T2/t2_zhalo_03.wav,mech,True,815879 875288 881369,71040,f058683803c3ea07efb9ee824f8180a4236ece10b574e725c34dfe452a130d6e
+Studio/T2/03/near/tail.wav,Reference/T2/t2_zhalo_03.wav,tail,False,T2,71040,97e7f336ed2affac7af6592cc751829541624d436c3ae88ae2dc8b24a81ada32
+Studio/T3/01/far/attack.wav,Game/T3/far_01.wav,attack,False,T3,7584,ad4e64d0e534d001d33ffde24b17d303ef254bb5b5fc1e5443475579c34aeb74
+Studio/T3/01/far/body.wav,Game/T3/far_01.wav,body,False,T3,7584,e9cf7f1f6c3746da104761427d25fe21c04bdf83694b623b597900049a0465d0
+Studio/T3/01/far/low.wav,Game/T3/far_01.wav,low,False,T3,7584,fad527d464f21a2904bb0713ab2c35ba087cb095c078cfaebe1d79fd264b6840
+Studio/T3/01/far/tail.wav,Game/T3/far_01.wav,tail,False,T3,7584,c94941bf2a2a31d09804d3b3a6efef1fa45e0760e1c85b2e5b66ab6cf3075a3a
+Studio/T3/01/mid/attack.wav,Game/T3/mid_01.wav,attack,False,T3,7584,94afecd03cb569495b9fe8bf11a7f2621de6bbc87b65ebeb331342c8d8614056
+Studio/T3/01/mid/body.wav,Game/T3/mid_01.wav,body,False,T3,7584,0fa6367d43749660de69dd434dca165a5c9a89584c0b5102e72851575b2d5e47
+Studio/T3/01/mid/low.wav,Game/T3/mid_01.wav,low,False,T3,7584,f548885a6b400fe229ca3a1c49b23d36fe974468303c6fc9f5aa8977b463ab79
+Studio/T3/01/mid/tail.wav,Game/T3/mid_01.wav,tail,False,T3,7584,b0fd7bae11b817d7027928b60f9991095ffd3df79a84026d33c2ba0ed58db6f8
+Studio/T3/01/near/attack.wav,Reference/T3/t3_strekoza_01.wav,attack,False,T3,7584,e2a0128ccac7bf7fad89c9450d7d440b5fdf48017a12906a3b9f99db4316a68a
+Studio/T3/01/near/body.wav,Reference/T3/t3_strekoza_01.wav,body,False,T3,7584,8254c3980522c53fb289a35e7c205cc9effa15b8a1daad1a2a9c5d316e45048b
+Studio/T3/01/near/low.wav,Reference/T3/t3_strekoza_01.wav,low,False,T3,7584,4998cc45b9f9baf67f05935d1b3fd4b08ba9af5e882086c9543658df39fd3603
+Studio/T3/01/near/mech.wav,Reference/T3/t3_strekoza_01.wav,mech,True,475195 881369,7584,ac4464d2fdab7916f6874f78f4a6aeef69161f5d2f5ce9e1601e154d271cae5b
+Studio/T3/01/near/tail.wav,Reference/T3/t3_strekoza_01.wav,tail,False,T3,7584,2ded345320eebdb54229105b0626c51355e3248d41e48d64014cda8edac6f7fd
+Studio/T3/02/far/attack.wav,Game/T3/far_02.wav,attack,False,T3,7584,f540f823262604e09935b3184ad13469c1c968383221a32e612986f6a5a29b7a
+Studio/T3/02/far/body.wav,Game/T3/far_02.wav,body,False,T3,7584,049707ac759f642fe02ac65e98a29a72b138729b079e7495352cba633b355bf5
+Studio/T3/02/far/low.wav,Game/T3/far_02.wav,low,False,T3,7584,bd46d91743cf861220fda5dd8f44aa462c7d7741394bd8f9842ef36604a3c4a2
+Studio/T3/02/far/tail.wav,Game/T3/far_02.wav,tail,False,T3,7584,2e0773f45940d405da6a186f4425151b9d908037f919113561ab4610037e4758
+Studio/T3/02/mid/attack.wav,Game/T3/mid_02.wav,attack,False,T3,7584,5bde8c5006f5073e4325414ab37c0f484de472e66450a3c65031a9273c8026ac
+Studio/T3/02/mid/body.wav,Game/T3/mid_02.wav,body,False,T3,7584,79b19d71aada981d5622528a29d35c803dbf3cb675fdf044d65b30d970bd7742
+Studio/T3/02/mid/low.wav,Game/T3/mid_02.wav,low,False,T3,7584,4ef59e75d6ebeaccbc7d04f65b60bc4c4147635156a4507aefe33ad1d4061dd2
+Studio/T3/02/mid/tail.wav,Game/T3/mid_02.wav,tail,False,T3,7584,37d4d550ac3ff79bcc3f277a919888519768e502e5c27d6c0eaa8e234d35c2e8
+Studio/T3/02/near/attack.wav,Reference/T3/t3_strekoza_02.wav,attack,False,T3,7584,4fc8b225782f2a6237408df8cb2544ed0eb77082833f67eab353bd0d1ea082b3
+Studio/T3/02/near/body.wav,Reference/T3/t3_strekoza_02.wav,body,False,T3,7584,178248bef315006c7659dae91f040ca50b4e6307801509c8ded32be9c9523bb8
+Studio/T3/02/near/low.wav,Reference/T3/t3_strekoza_02.wav,low,False,T3,7584,62bed1b8ef2bd89626cafd147e4791b7fc6d3ad31e7e2e69cd6ae2a30ff135c0
+Studio/T3/02/near/mech.wav,Reference/T3/t3_strekoza_02.wav,mech,True,475195 881369,7584,7a5b4aa31543b612ebbdf0efcb43a958cb71dfcfb9aa1a869228b93f62ecd8b8
+Studio/T3/02/near/tail.wav,Reference/T3/t3_strekoza_02.wav,tail,False,T3,7584,2f22da83c1f2c2d73357595a3e4f781d35b2c8d28cb96125480acd9656035bb1
+Studio/T3/03/far/attack.wav,Game/T3/far_03.wav,attack,False,T3,7584,24dee4dfa4c64cce5fe2692bed71cb66a96f83c1d90ff88352d557870c4a54dd
+Studio/T3/03/far/body.wav,Game/T3/far_03.wav,body,False,T3,7584,36787025e543d18d59ea23acf3e964ffb1714334bca17bb59905b808b838aedb
+Studio/T3/03/far/low.wav,Game/T3/far_03.wav,low,False,T3,7584,126754931976eba8fcc32b2316f8d8ed546f0834a111ca5a343ef8dd3bb7d87a
+Studio/T3/03/far/tail.wav,Game/T3/far_03.wav,tail,False,T3,7584,a6e9d28643be6c893f7a9873cb3cdc6219e4fa96e945bdfe72070eb4d0b99450
+Studio/T3/03/mid/attack.wav,Game/T3/mid_03.wav,attack,False,T3,7584,868f651463bef20681716b3bca8282562039d89bd2fe1d158a01ff16818681ea
+Studio/T3/03/mid/body.wav,Game/T3/mid_03.wav,body,False,T3,7584,1f489bb1932bc8e7a7c4e91dfe6bfa4cf5e3e4d1211f3b237a1ed89760774581
+Studio/T3/03/mid/low.wav,Game/T3/mid_03.wav,low,False,T3,7584,6cbb03ca82530b803ba2642ffdcba2ea29e6fcaa2137c75f84cdfe98aab9ee8c
+Studio/T3/03/mid/tail.wav,Game/T3/mid_03.wav,tail,False,T3,7584,f1f49d9e42db1c7dff5e1e31b04061ccafb2ca5f5d8c144968993ef9364ab731
+Studio/T3/03/near/attack.wav,Reference/T3/t3_strekoza_03.wav,attack,False,T3,7584,96c754c95dda71cfa4d96822ed9c07fe22b181880ac17763ca378b0c5de5050b
+Studio/T3/03/near/body.wav,Reference/T3/t3_strekoza_03.wav,body,False,T3,7584,26a00840c66e931589e8c7aaf6385a4b62c6455e5c7e0cd4de5b646b4f33c155
+Studio/T3/03/near/low.wav,Reference/T3/t3_strekoza_03.wav,low,False,T3,7584,949858610d76cffd90bad88746496d390ebfb806d5ab008e9f4b33483191176f
+Studio/T3/03/near/mech.wav,Reference/T3/t3_strekoza_03.wav,mech,True,475195 881369,7584,458434c17feefe85675c05fabc541d111b5876bcd812452b5af983d71ca2955c
+Studio/T3/03/near/tail.wav,Reference/T3/t3_strekoza_03.wav,tail,False,T3,7584,82b07d0364402b6c4d3e243682db9b2bf545d037668eeed113c29e776d186704
+Studio/T3/04/far/attack.wav,Game/T3/far_04.wav,attack,False,T3,7584,f63314827122cc2eea9e82e7dd2e0da9703d52ada79c3605d719387d59dd45f0
+Studio/T3/04/far/body.wav,Game/T3/far_04.wav,body,False,T3,7584,d3e3ea9d5a44ce169c479f7122a51d89daf616c54cde5b9c89b7165bc8fa8cb3
+Studio/T3/04/far/low.wav,Game/T3/far_04.wav,low,False,T3,7584,a6ff2422853e1432ec03d2fd1b4f9670a9c1b9b6689d8da8ce9370b409243fbd
+Studio/T3/04/far/tail.wav,Game/T3/far_04.wav,tail,False,T3,7584,7ba6e0eca48f5026b19498023f8db985f0b3adecf177b11683544105a412ac27
+Studio/T3/04/mid/attack.wav,Game/T3/mid_04.wav,attack,False,T3,7584,43249397bce9810b86ac6178cd3c6e66df27d1cc2f98a88e2ca1f8c5cc14fc8e
+Studio/T3/04/mid/body.wav,Game/T3/mid_04.wav,body,False,T3,7584,d5be68952d6e529e8cf1110c00b9c6fdf9968d1d74d4c88e4a524e6deed3f991
+Studio/T3/04/mid/low.wav,Game/T3/mid_04.wav,low,False,T3,7584,61ff8b8ec7bfbf75ed51bf61cb006bed8dda451160a3ab656d2a1c003512b3bf
+Studio/T3/04/mid/tail.wav,Game/T3/mid_04.wav,tail,False,T3,7584,6d4c3ff9596b74ad8599d22fc00b1ab0fb86aff0b444b22804a5bfc906af5c23
+Studio/T3/04/near/attack.wav,Reference/T3/t3_strekoza_04.wav,attack,False,T3,7584,2d36441c8d7f4e5751196f0d897c5d62cb2a5ea601dd731d5545ca239096e474
+Studio/T3/04/near/body.wav,Reference/T3/t3_strekoza_04.wav,body,False,T3,7584,de09e14236f4298291837c9031032f69cda1b159a6c7a57e8af325d5bf79d440
+Studio/T3/04/near/low.wav,Reference/T3/t3_strekoza_04.wav,low,False,T3,7584,6e6c76a65ea69ca4115b4a7fa9a34703b385658b8e740d68c6812874cce29553
+Studio/T3/04/near/mech.wav,Reference/T3/t3_strekoza_04.wav,mech,True,475195 881369,7584,02c09d3df7b55a4c65ca11d35ea22ff8d58f2535a5e74cc5479d7d6bd4dc7e5c
+Studio/T3/04/near/tail.wav,Reference/T3/t3_strekoza_04.wav,tail,False,T3,7584,1f5bb9c1e5640acd8a45bd334e9fde60265a11f95c1c7e26f31a2a9fdb680933
+Studio/T5/01/far/attack.wav,Game/T5/far_01.wav,attack,False,T5,184800,a5245abaa7fef5e568883226bb1071d66ae9c9786414c88fb226fca18423a700
+Studio/T5/01/far/body.wav,Game/T5/far_01.wav,body,False,T5,184800,76bdfb80aa9d2fe78e84f6865d4d25ba5f794d175e3c1677e7fec022c8c9fb21
+Studio/T5/01/far/low.wav,Game/T5/far_01.wav,low,False,T5,184800,b41a82b625f46c3020948e513c894af3a622b2fd298edd7cfacde2a0ecff3fb2
+Studio/T5/01/far/tail.wav,Game/T5/far_01.wav,tail,False,T5,184800,ce6be51fd6c3e72fda72dc6b67abd13843c693277c4854a5c5a1a7245b49c8b1
+Studio/T5/01/mid/attack.wav,Game/T5/mid_01.wav,attack,False,T5,184800,ee14a9e24aafa5363e4fb55d5f2e67b54e6ea9d2e9073096e974209fef58310d
+Studio/T5/01/mid/body.wav,Game/T5/mid_01.wav,body,False,T5,184800,6d26a5e5c909b7d5a25cd5d39740b9e577a34a289c921f9a97c02e54f80d08a6
+Studio/T5/01/mid/low.wav,Game/T5/mid_01.wav,low,False,T5,184800,d68de0d9a85a3e2343bff7be90ab2f0fb32ec3f50405938009d32e7acddf8d99
+Studio/T5/01/mid/tail.wav,Game/T5/mid_01.wav,tail,False,T5,184800,6b9e829794e35c5168db11259b65e1165255e6f4d399e94e30e527944927f749
+Studio/T5/01/near/attack.wav,Reference/T5/t5_dreadnought_01.wav,attack,False,T5,184800,b116080ecfa7f7e6950adaf9ee1069c03ed6387fb5eba40b66f4e06cdf76b9c3
+Studio/T5/01/near/body.wav,Reference/T5/t5_dreadnought_01.wav,body,False,T5,184800,2aa8c59aea2da88f2d894f2d5e1b04e8670af2e519c4c2fb5a072d4a74eca02f
+Studio/T5/01/near/low.wav,Reference/T5/t5_dreadnought_01.wav,low,False,T5,184800,459f6bb8d2b63617c27bfc3074374a16319ed32a969bd13c24edaa8d09f23447
+Studio/T5/01/near/mech.wav,Reference/T5/t5_dreadnought_01.wav,mech,True,475195 815879 875288 881369,184800,e941d83e8dd133dbe8ce316b9c94af9ca3fc793c0a73d5762e2a71419fbb6686
+Studio/T5/01/near/tail.wav,Reference/T5/t5_dreadnought_01.wav,tail,False,T5,184800,935e4a0c3f2f88802090382f8889e7fdd418996139975094597ef23b6ded7ea6
+Studio/T5/02/far/attack.wav,Game/T5/far_02.wav,attack,False,T5,184800,ede20f57ccb5b5730602a7ea9f4e514e8de453b032074ebe53d9b818a90f0744
+Studio/T5/02/far/body.wav,Game/T5/far_02.wav,body,False,T5,184800,76da9a282adf5fe4ef91100930856654059c1129bf361e16a90bea2d0c4b112e
+Studio/T5/02/far/low.wav,Game/T5/far_02.wav,low,False,T5,184800,c94340b5077711b4430c420c8fc61784b4c72f6b8df42ce8561dde82dfbdc0d0
+Studio/T5/02/far/tail.wav,Game/T5/far_02.wav,tail,False,T5,184800,ef5f237ad16ee090bcd3a5e7b156e3eec0b2bd64f7de092cb8156280ac1414cb
+Studio/T5/02/mid/attack.wav,Game/T5/mid_02.wav,attack,False,T5,184800,39dee710493562e79906f78bd05fd4fc5cbe4f2d075847a9c6a9957ff5f7265e
+Studio/T5/02/mid/body.wav,Game/T5/mid_02.wav,body,False,T5,184800,b2b314c5a64d4102a46f822dfb96fd81ac6c58c61851ccd44135d694994d55b4
+Studio/T5/02/mid/low.wav,Game/T5/mid_02.wav,low,False,T5,184800,90c1a6bf291aad8c29e13a8c550d81d47082130da3ee32c898f4184e2a67ffac
+Studio/T5/02/mid/tail.wav,Game/T5/mid_02.wav,tail,False,T5,184800,3abb832d4d420ae601c39f39c31badd3770021c8c23b784a5284922e40dfae70
+Studio/T5/02/near/attack.wav,Reference/T5/t5_dreadnought_02.wav,attack,False,T5,184800,263c8560d3832e0832f8675ae6bd47511db85da87d7a2fc5bc483387ff2147c4
+Studio/T5/02/near/body.wav,Reference/T5/t5_dreadnought_02.wav,body,False,T5,184800,46b58ffc6f8d67d5bb3526ae34cd98208e124f682f300ccce7de117b94cf51de
+Studio/T5/02/near/low.wav,Reference/T5/t5_dreadnought_02.wav,low,False,T5,184800,430043a3f5bd92547946510d39c279dcfca303ab71fa328087220ca80eed3e3c
+Studio/T5/02/near/mech.wav,Reference/T5/t5_dreadnought_02.wav,mech,True,475195 815879 875288 881369,184800,be9bf6ba6dd4f13a7a3ae3aef0d90cb3bdb7c870a0f7984499f357ec2844aa48
+Studio/T5/02/near/tail.wav,Reference/T5/t5_dreadnought_02.wav,tail,False,T5,184800,4efdf79c4053478c2106528f186bd0bd3fb71c44920c69ead3b61d7e394269bf

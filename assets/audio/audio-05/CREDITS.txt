@@ -1,0 +1,172 @@
+ФОРПОСТ АСТЕР   /   ОРУЖИЕ И АКУСТИКА 05
+Источники и изменения · 20.12.2026
+
+Для каждого WAV в BANK.csv указаны коды материалов в поле sources. Цифровые коды — номера Freesound. У «Бульбы» новый реактивный пуск H + G и прежний набор T4 имеют разные источники. Сведения ниже относятся также к производным дорожкам в Studio, данным для LISTEN.html в Preview и использованным в DEMO.mp3 фрагментам.
+
+В игре и при распространении сохраните сведения об авторстве используемых материалов CC BY 4.0, ссылки на оригиналы и лицензию, отметку об изменениях и применимые уведомления. Упоминание организаций и авторов не означает их одобрения игры. Названия моделей описывают референсы звуков. Записи смонтированы и обработаны для игры. Единая лицензия CC0 на весь архив не заявляется.
+
+ОБРАБОТКА   /   ИЗМЕНЕНИЯ В БАНКЕ 05
+
+Банк создан из проверенного комплекта Aster-Audio-04 и тех же доступных исходников. Полевые записи, синтез и постановочные шумы совмещены для игры. На ближних вариантах нового оружия и взрывах восстановлены дорожки исходной сессии, добавлена раздельная регулировка атаки, корпуса, низа и шлейфа. Готовые записи существующих турелей и дистанционные миксы разделены дополняющими временными и спектральными масками. Дорожки — переработка тех же материалов, отдельные каналы не считаются свободными от условий относящегося к ним источника. Таблица STEMS.csv показывает источники по группам. В BANK.csv перечислены использованные источники базового микса. Часть ролей создана чистым синтезом. Для этих ролей сохраняется связь с семьёй, а не утверждение о наличии конкретного фрагмента записи в каждом стеме.
+
+IR    Оригинальные синтезированные отражения. Применена офлайн-свёртка начала сигнала с авторскими откликами каньона, настила и склада, фильтрация, изменение уровня и длины затухания. На каждый результат сохраняются условия исходного выстрела или разрыва. Отдельные исходные импульсы в Source/IR созданы синтезом.
+
+Дополнительные звуки механизмов изготовлены из материалов CC0, указанных ниже, и синтезированных элементов. В Source/mechanisms.csv перечислены фрагменты до согласования уровней. Постановочные контакты гильз Т‑1, Т‑3 и ДК‑12 используют 475195 и синтезированные резонансы. Для нового выпада К‑9 использованы 389690, 475195, 547035 и синтез.
+
+Case03    В Reference/Actions/Operator сохранены три штатных контакта гильз. Их источник — Aster-Audio-03, assets/audio/audio-03/Aster/case_01…03.wav. Сводная атрибуция исходной группы доступна по ссылке. В проекте сохраняйте её целиком.
+https://github.com/Auramel/outpost-aster/blob/585f9d1075553144719c46d2d0c2c15c2f57c376/assets/audio/audio-03/CREDITS.txt
+Материалы CC0 исходного раздела автомата и механики, без предположений о составе каждого отдельного контакта
+https://creativecommons.org/publicdomain/zero/1.0/
+
+OpenGameArt
+
+Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney  ·  The Free Firearm Sound Library  ·  опубликовал bart
+https://opengameart.org/content/the-free-firearm-sound-library
+Фрагменты атаки и отражений для «Астера».
+
+Brian MacIntosh (BMacZero)  ·  Mechanical Sounds
+https://opengameart.org/content/mechanical-sounds
+clank1.wav, lightclunk2.wav, mechanical1.wav, mechanical2.wav. Механика и удары дронов.
+
+Freesound
+
+«Астер», механика и щелчки креплений
+
+qubodup  ·  Automatic Rifle Burst 5  ·  Sgt. Jason Palacios
+https://freesound.org/people/qubodup/sounds/854507/
+qubodup  ·  Cinematic Rifle Shot
+https://freesound.org/people/qubodup/sounds/170600/
+qubodup  ·  Assault Rifle Reload  ·  исходные записи serøtōnin
+https://freesound.org/people/qubodup/sounds/815879/
+BlondPanda  ·  Metallic_Click
+https://freesound.org/people/BlondPanda/sounds/778444/
+Sheyvan  ·  Metal Click.wav  ·  запись Jonas Becher, монтаж Philipp Grzemba
+https://freesound.org/people/Sheyvan/sounds/475195/
+
+ОБЩИЕ СВЕДЕНИЯ ОБ ОБРАБОТКЕ
+
+Исходники видео и доступные предпросмотры Freesound декодированы в моно, смонтированы и приведены к 48 кГц. Для отдельных событий применялись коррекция тембра, уровня, огибающих и высоты, совмещение фрагментов, моделирование отражений, синтетические импульсы, шумовые и низкочастотные слои. Новый материал сохранён в PCM16. В DEMO.mp3 дополнительно применены панорамирование, масштабирование уровня, монтаж во времени и кодирование MP3. Исходные файлы видео в поставку не входят.
+
+РЕАКТИВНЫЙ ПУСК Т‑4   /   CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+H    Operational Command “West” (Facebook), 14.04.2025
+Ukr bm-21 hrad firing.webm
+https://www.facebook.com/operationalcommandwest/photos
+https://commons.wikimedia.org/wiki/File:Ukr_bm-21_hrad_firing.webm
+Основные пуски в порядке вариантов 01–04 взяты около 0,124 / 10,279 / 6,293 / 12,112 с.
+
+G    Mil.ru, Ministry of Defence of the Russian Federation, 17.02.2020
+BM-21-1 Grad MLRS.webm
+https://commons.wikimedia.org/wiki/File:BM-21-1_Grad_MLRS.webm
+https://мультимедиа.минобороны.рф/multimedia/video/clips/more.htm?id=10681@morfVideoAudioFile
+Дополнительная фактура реактивной струи взята около 15,33–16,98 с.
+
+В новых пусках объединены части H и G. Изменены спектр, время, высота, уровень и динамика. Добавлены импульс запуска, низ и рассеянные отражения. У каждого из четырёх вариантов общий старт трёх дистанционных версий. Двигатель уже входит в один WAV.
+
+ПОЛЕВЫЕ ЗАПИСИ   /   DVIDS
+В карточках материалов указано Public Domain. Использованы фрагменты аудиодорожек. Выполнены монтаж, сведение с дополнительными слоями и обработка, указанные выше.
+
+D706007    М‑75
+Iraqi Security Forces PKM Range · 04.07.2019 · 190704-A-OA230-0100
+Video by Spc. Zachary Myers, U.S. Army, Combined Joint Task Force – Operation Inherent Resolve, via DVIDS.
+https://www.dvidshub.net/video/706007/iraqi-security-forces-pkm-range
+Порядок вариантов ПКМ в секундах — 64,500 / 37,841 / 66,189 / 39,263 / 40,999 / 46,340 / 30,794 / 67,698.
+
+D926805    S‑12 AP
+Marines Fire Special Application Scoped Rifles · 30.05.2024 · 240530-M-GN953-1001
+Video by Cpl. Lorenzo Ducato, U.S. Marine Corps, 3d Marine Division, via DVIDS.
+https://www.dvidshub.net/video/926805/marines-fire-special-application-scoped-rifles
+Порядок вариантов M107 в секундах — 9,7355 / 1,737 / 18,272.
+
+https://www.dvidshub.net/about/copyright
+The appearance of U.S. Department of Defense (DoD) visual information does not imply or constitute DoD endorsement.
+The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement.
+
+FREESOUND   /   CC0 1.0 UNIVERSAL
+https://creativecommons.org/publicdomain/zero/1.0/
+Здесь перечислены только материалы, использованные в новых событиях. Для них использованы доступные копии из MP3. Выходной WAV не восстанавливает утраченные при сжатии детали.
+
+865984    db465 — ak74m_fire
+https://freesound.org/people/db465/sounds/865984/
+Синтезированный автором эффект АК‑74М. Шесть игровых вариантов на базе одного звука с разным характером механики и отражений.
+
+67542    qubodup — BGM 71 TOW Missile Launch 1 (less echo)
+https://freesound.org/people/qubodup/sounds/67542/
+67544    qubodup — mim-23_hawk_missile_launch_1.flac
+https://freesound.org/people/qubodup/sounds/67544/
+В RG‑4 использованы фрагменты обеих струй, изменены высота и огибающие. Воспламенение и короткий уход ракеты смоделированы для игры.
+
+184418    qubodup — Shotgun Shots.flac
+https://freesound.org/people/qubodup/sounds/184418/
+427595    michorvath — 20 gauge shotgun gunshot
+https://freesound.org/people/michorvath/sounds/427595/
+370344    Zott820 — Pump Action Shotgun Cycle
+https://freesound.org/people/Zott820/sounds/370344/
+ДК‑12 собран из нескольких записей дробовиков. Механика помпы подготовлена отдельно. Вариант 04 выстрела использует из двух источников выстрела только 427595.
+
+189778    qubodup — Explosive.flac
+https://freesound.org/people/qubodup/sounds/189778/
+855798    qubodup — EOD Explosion, исходный материал SETAF Africa, U.S. Army Southern European Task Force, Africa
+https://freesound.org/people/qubodup/sounds/855798/
+Материалы для взрывов RG‑4, Т‑4 и F‑3. Для различения боеприпасов изменены атака, длительность и нюансы реверберации. Добавлены синтезированные элементы.
+
+815879    qubodup — Assault Rifle Reload, исходные записи serøtōnin (CC0)
+https://freesound.org/people/qubodup/sounds/815879/
+881369    serøutōnin//deprivəd — An M60 machine gun being fully reloaded with the chain being replaced and top clamped shut // one take
+https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/881369/
+Постановочная механика с предметами и цепью. В М‑75 служит для перезарядки. Сам выстрел взят из D706007.
+475195    Sheyvan — Metal Click.wav · запись Jonas Becher, монтаж Philipp Grzemba
+https://freesound.org/people/Sheyvan/sounds/475195/
+875288    Eoghan_HS — Metal case with latches
+https://freesound.org/people/Eoghan_HS/sounds/875288/
+876008    loganzsound — Grenade with Pin Handling
+https://freesound.org/people/loganzsound/sounds/876008/
+389690    Shamewap — Small Knife Whoosh.wav
+https://freesound.org/people/Shamewap/sounds/389690/
+547035    CogFireStudios — Hit Impact Sword
+https://freesound.org/people/CogFireStudios/sounds/547035/
+
+DSP    Импульс P‑8 создан для этого комплекта синтезом без внешних записей. Сгенерированные низ, шумы и отражения также используются при обработке других событий.
+
+ДЕЙСТВУЮЩИЕ ТУРЕЛИ   /   T1, T2, T3, T4, T5
+
+Перечень ниже относится к 16 ближним оригиналам в Reference и к средним и дальним версиям в Game/T1…T5. У Т‑4 это прежний профиль пуска. В MAP.json указаны пары, в BANK.csv приведены исходные SHA‑256. Для средних и дальних версий в Aster-Acoustics от 18.12.2026 применялись коррекция спектра, огибающих, ранние и рассеянные отражения и согласование громкости. Эти 32 версии перенесены в новый комплект без повторной обработки.
+
+Т‑1 «Молотилка» и Т‑4 «Бульба»
+© Министерство обороны Российской Федерации (Mil.ru), 18.02.2020
+Motorized rifle exercise in Central Military District
+https://commons.wikimedia.org/wiki/File:Motorized_rifle_exercise_in_Central_Military_District.webm
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Т‑1 использует фрагмент 47,390–48,970 с. Из очереди выбраны четыре разных импульса. Т‑4 использует фрагменты 19,045–24,925 с и 19,825–22,115 с. Из начала залпа и нескольких участков реактивного шума смонтированы три варианта короткого пуска. Внесённые изменения включают нарезку, монофоническое сведение, регулировку уровня, частотную коррекцию, изменение высоты, огибающие, дополнительные низкочастотные и шумовые слои, отражения и затухание.
+
+Т‑2 «Жало»
+© Министерство обороны Российской Федерации (Mil.ru), 25.09.2019
+Стрельбы из 2С19М2 «Мста-С» в Южном военном округе
+https://commons.wikimedia.org/wiki/File:Стрельбы_из_2С19М2_«Мста-С»_в_Южном_военном_округе.webm
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Использованы фрагменты 39,650–41,750 с и 46,105–47,680 с. Выполнены нарезка, монофоническое сведение, совмещение атак и затуханий, коррекция частот, высоты и динамики, добавлены низкочастотный слой и отражения.
+
+Т‑3 «Стрекоза»
+© Министерство обороны Российской Федерации (Mil.ru), 19.03.2021
+6th Tank Brigade's exercise at the Mulino Training Ground (19-03-2021)
+https://commons.wikimedia.org/wiki/File:6th_Tank_Brigade%27s_exercise_at_the_Mulino_Training_Ground_%2819-03-2021%29.webm
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Из очереди на 22,996–23,606 с выделены четыре импульса. Выполнены монофоническое сведение, нарезка, коррекция высоты, динамики и частот, работа с затуханием, добавлены короткие отражения и низкочастотный слой.
+
+Т‑5 «Дредноут»
+qubodup / Freesound, 04.08.2012, звук № 162365
+Navy Battleship Soundscape — Turret Gunshots, Mechanical Engine Humm, Radio Chatter, Officer Command Voices
+https://freesound.org/people/qubodup/sounds/162365/
+Creative Commons Zero 1.0 Universal (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Автор указывает исходное видео государственного ведомства США. Использованы два фрагмента доступной копии HQ MP3 на 0,000–1,870 с и 2,477–5,080 с. Выполнены нарезка, сведение в моно, изменение высоты, коррекция частот и динамики, совмещение двух ракурсов звука, добавлены низкочастотный гул, задержки и отражения.
+
+При распространении материалов CC BY 4.0 сохраняйте сведения об авторстве, ссылки на источник и лицензию, указывайте внесённые изменения. Упоминание авторов не подразумевает одобрения игры с их стороны. Материалы предоставлены без гарантий.

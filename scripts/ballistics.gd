@@ -46,6 +46,7 @@ class Round:
 	var marker_axis := Vector3.ZERO
 	var flight_age := 0.0
 	var operator_id: StringName = &""
+	var impact_id: StringName = &""
 	var operator_visible := false
 	var lip_delta := Vector3.ZERO
 
@@ -150,6 +151,8 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 	bullet.source = source
 	if operator_id != &"":
 		bullet.operator_id = operator_id
+		if operator_id == &"launcher":
+			bullet.impact_id = &"RG4_Hit"
 		bullet.tapered = not gauss
 		# A shot redirected to the eye or a covered lip keeps only its ordinary trail.
 		bullet.operator_visible = visual_origin.is_finite() and (not source is AsterPlayer or origin != source.eye.global_position)
@@ -194,6 +197,7 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float,
 	rocket.velocity = velocity
 	rocket.gauss = false
 	rocket.payload = payload
+	rocket.impact_id = &"Grad_Cluster" if payload == Payload.CLUSTER else &"Grad_Hit"
 	rocket.source = source
 	rocket.fx03 = true
 	rocket.tapered = true
@@ -222,6 +226,7 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 	bullet.traveled = 0.0
 	bullet.fx03 = false
 	bullet.operator_id = &""
+	bullet.impact_id = &""
 	bullet.operator_visible = false
 	bullet.lip_delta = Vector3.ZERO
 	bullet.marker_point = Vector3.ZERO
@@ -291,7 +296,7 @@ func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind, case_
 	casing.visual_port = _case_port(operator_id) if operator_id in [&"lmg", &"shotgun"] else Vector3.INF
 	casing.visual_side = ejection.normalized() if operator_id != &"" else Vector3.RIGHT
 	casing.port_pending = operator_id == &"shotgun"
-	casing.audio_pending = kind == CaseKind.OPERATOR
+	casing.audio_pending = kind != CaseKind.LEGACY
 	if kind == CaseKind.LEGACY:
 		var settle_point := port + ejection.normalized() * 0.73
 		var floor_hit := AsterArt.ray(get_world_3d(), settle_point, settle_point - Vector3.UP * 12.0, CASE_MASK)
@@ -344,6 +349,13 @@ static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs 
 			query.to = hit.position
 	return closest
 
+func _detonate(bullet: Round, point: Vector3, normal: Vector3, rocket: bool) -> void:
+	var source := bullet.source if is_instance_valid(bullet.source) else null
+	_game.artillery_impact(point, normal, bullet.damage, bullet.blast_radius, rocket, bullet.penetration, bullet.payload, source)
+	if bullet.impact_id != &"":
+		_game.impact_audio.detonation(bullet.impact_id, point)
+		bullet.impact_id = &""
+
 func tick(delta: float) -> void:
 	var world := get_world_3d()
 	for index in range(_rounds.size() - 1, -1, -1):
@@ -362,7 +374,7 @@ func tick(delta: float) -> void:
 		var hit := trace(world, bullet.position, endpoint, mask, not rocket and bullet.blast_radius <= 0.0)
 		if not hit.is_empty():
 			if bullet.blast_radius > 0.0:
-				_game.artillery_impact(hit.position, hit.normal, bullet.damage, bullet.blast_radius, rocket, bullet.penetration, bullet.payload, bullet.source)
+				_detonate(bullet, hit.position, hit.normal, rocket)
 			else:
 				var collider: CollisionObject3D = hit.collider
 				var bug := collider as AsterBug if collider is AsterBug else AsterArt.hit_target(collider) as AsterBug
@@ -384,7 +396,7 @@ func tick(delta: float) -> void:
 			bullet.remaining -= step
 			if bullet.remaining <= 0.0:
 				if bullet.blast_radius > 0.0:
-					_game.artillery_impact(endpoint, -bullet.direction, bullet.damage, bullet.blast_radius, rocket, bullet.penetration, bullet.payload, bullet.source)
+					_detonate(bullet, endpoint, -bullet.direction, rocket)
 				_free_rounds.append(bullet)
 				_rounds.remove_at(index)
 			elif rocket:
@@ -396,6 +408,7 @@ func tick(delta: float) -> void:
 		var casing := _cases[index]
 		casing.life -= delta
 		if casing.life <= 0.0:
+			casing.audio_pending = false
 			_free_cases.append(casing)
 			_cases.remove_at(index)
 			continue
@@ -405,6 +418,7 @@ func tick(delta: float) -> void:
 			casing.position += casing.velocity * delta
 			if casing.kind != CaseKind.LEGACY:
 				if _advance_brass(casing, previous_y, delta):
+					casing.audio_pending = false
 					_free_cases.append(casing)
 					_cases.remove_at(index)
 				continue
@@ -466,9 +480,17 @@ func _advance_brass(casing: Casing, previous_y: float, delta: float) -> bool:
 
 func _casing_contact(casing: Casing, hit: Dictionary) -> void:
 	casing.audio_pending = false
-	if _game.player.alive and not _game.lost:
-		var hard := AsterPlayerMovementAudio._surface_at(hit.collider, hit.position) != &"sand"
-		_game.player.weapon_audio.case_hit(hit.position, hard)
+	if _game.lost:
+		return
+	var hard := AsterPlayerMovementAudio._surface_at(hit.collider, hit.position) != &"sand"
+	match casing.kind:
+		CaseKind.OPERATOR:
+			if _game.player.alive:
+				_game.player.weapon_audio.case_hit(hit.position, hard, casing.operator_id)
+		CaseKind.THRESHER:
+			_game.turret_audio.case_hit(&"T1", hit.position, hard)
+		CaseKind.DRAGONFLY:
+			_game.turret_audio.case_hit(&"T3", hit.position, hard)
 
 func _process(_delta: float) -> void:
 	var eye := _camera_position()

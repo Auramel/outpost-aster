@@ -1,0 +1,56 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS machine and bug pools share the match scheduler
+PASS emitter at (0.0, 2.4, 50.0) has canyon, expected canyon
+PASS emitter at (1.56, 8.55, -9.0) has hall, expected hall
+PASS emitter at (31.0, 8.6, -3.0) has deck, expected deck
+PASS emitter at (10.0, 17.7, 7.0) has hall, expected hall
+PASS emitter at (16.64, 21.0, 7.0) has canyon, expected canyon
+PASS emitter at (15.3608, 17.758, -4.6977) has deck, expected deck
+PASS outdoor shot keeps the canyon response for a listener in the depot
+PASS doorway hysteresis 0
+PASS doorway hysteresis 1
+PASS doorway hysteresis 2
+PASS doorway hysteresis 3
+PASS doorway hysteresis 4
+PASS doorway hysteresis 5
+PASS moving out under the depot awning changes the response
+PASS OuterGate closed
+PASS OuterGate starts opening
+PASS OuterGate centre opens before flag
+PASS OuterGate half-open leaf still blocks off-centre path
+PASS OuterGate fully open
+PASS OuterGate starts closing
+PASS OuterGate closed again
+PASS OuterGate destroyed
+PASS InnerGate closed
+PASS InnerGate starts opening
+PASS InnerGate centre opens before flag
+PASS InnerGate half-open leaf still blocks off-centre path
+PASS InnerGate fully open
+PASS InnerGate starts closing
+PASS InnerGate closed again
+PASS InnerGate destroyed
+PASS open warehouse portal
+PASS solid warehouse wall, same distance
+PASS command window is one glazed barrier, got 0.74
+PASS open command hall
+PASS free passage from the lift
+PASS solid flight deck
+PASS same elevation difference outdoors
+PASS ignore a thin post, service layers and owner
+PASS free edge / partial edge / solid slab, x=-0.5
+PASS free edge / partial edge / solid slab, x=0.05
+PASS free edge / partial edge / solid slab, x=0.5
+PASS simultaneous layers share a path
+PASS two independent sources on one bus
+PASS tail envelope and attenuation coexist
+PASS camera rotation does not alter occlusion
+PASS moving source fades toward open without restarting
+PASS same loop becomes muffled again
+PASS bypass restores the envelope immediately
+PASS re-enabling checks a live loop
+PASS reused player does not inherit the low-pass
+PASS inactive players reset and leave the scheduler
+PASS burst overflow defers probes, never the source attacks
+AUDIO05 ACOUSTICS 53 checks failed=0 {"active":0,"blocked":113,"budget_skips":142,"checks":137,"hits":2,"misses":61,"peak_rays":18,"rays":481,"usec":3352}

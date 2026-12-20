@@ -53,6 +53,7 @@ class FlightVoice:
 	var gain := 0.0
 	var level := -80.0
 
+var acoustics: AsterAcoustics
 var metrics := AsterAudioMetrics.new()
 var _assault: AsterAssault
 var _listener: Camera3D
@@ -249,7 +250,7 @@ func _step(bug: AsterBug, delta: float, ear: Vector3) -> void:
 	track.previous_variant = index
 	voice.global_position = at + Vector3.UP * 0.16
 	_set_profile(voice, profile)
-	_set_level(voice, profile.x + lerpf(-3.0, 0.0, smoothstep(MIN_STEP_SPEED, 2.4, speed)))
+	_set_level(voice, profile.x + lerpf(-3.0, 0.0, smoothstep(MIN_STEP_SPEED, 2.4, speed)), bug)
 	voice.play()
 	metrics.count(&"started")
 	metrics.count_cue(family)
@@ -296,7 +297,7 @@ func _start_flight(bug: AsterFlyingBug) -> void:
 		voice.player.stream = clip
 		voice.player.global_position = bug.hit_point()
 		_set_profile(voice.player, profile)
-		_set_level(voice.player, -80.0)
+		_set_level(voice.player, -80.0, bug)
 		voice.player.play(_rng.randf_range(0.0, clip.get_length() * 0.95))
 		metrics.count(&"loop_started")
 		metrics.count_cue(family)
@@ -333,9 +334,14 @@ static func _set_profile(voice: AudioStreamPlayer3D, profile: Vector3) -> void:
 	voice.max_distance = profile.z
 
 
-static func _set_level(voice: AudioStreamPlayer3D, level: float) -> void:
-	voice.volume_db = level
-	voice.max_db = level
+func _set_level(voice: AudioStreamPlayer3D, level: float, source: Node3D = null) -> void:
+	if acoustics == null:
+		voice.volume_db = level
+		voice.max_db = level
+	elif source != null:
+		acoustics.bind_voice(voice, source, level)
+	else:
+		acoustics.set_level(voice, level)
 
 
 func _release(voice: FlightVoice) -> void:

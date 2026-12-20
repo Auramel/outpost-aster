@@ -1,0 +1,8 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M4 (Apple9)
+
+ASTER RELEASE 4.7.2-stable (official) arm64
+ENTRY DATA {"active":7,"buffers":{"aa":6,"internal":"(3440, 1440)","upscale":0,"viewport":"(3440, 1440)"},"cached":12,"enabled":true,"first_elapsed":0.133333333333333,"first_tick":8,"focused":true,"input_ms":14373.416,"match":1,"positions":24,"scene_ms":9505.621,"spawn_frame_ms":16.105,"spawn_ms":14859.194,"steady_ms":15005.225,"vsync":0,"worst_after_ms":16.65,"worst_ms":30.496}
+ENTRY DATA {"active":7,"buffers":{"aa":6,"internal":"(3440, 1440)","upscale":0,"viewport":"(3440, 1440)"},"cached":12,"enabled":true,"first_elapsed":0.133333333333333,"first_tick":8,"focused":true,"input_ms":1600.071,"match":2,"positions":24,"scene_ms":1558.291,"spawn_frame_ms":16.072,"spawn_ms":2097.545,"steady_ms":2241.864,"vsync":0,"worst_after_ms":16.428,"worst_ms":16.428}
+ENTRY returning to menu and pressing Exit
+WARNING: 12 ObjectDB instances were leaked at exit (run with `--verbose` for details).

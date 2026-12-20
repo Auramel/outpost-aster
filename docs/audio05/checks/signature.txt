@@ -1,0 +1,20 @@
+dist/Outpost Aster.app: valid on disk
+dist/Outpost Aster.app: satisfies its Designated Requirement
+Executable=./dist/Outpost Aster.app/Contents/MacOS/Форпост Астер
+Identifier=local.outpost.aster
+Format=app bundle with Mach-O universal (x86_64 arm64)
+CodeDirectory v=20400 size=160876 flags=0x2(adhoc) hashes=5021+3 location=embedded
+Signature=adhoc
+Info.plist entries=25
+TeamIdentifier=not set
+Sealed Resources version=2 rules=13 files=7
+Internal requirements count=0 size=12
+Total signatures=1
+Chosen signature=1
+dist/Outpost Aster.app/Contents/MacOS/Форпост Астер: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64]
+dist/Outpost Aster.app/Contents/MacOS/Форпост Астер (for architecture x86_64):	Mach-O 64-bit executable x86_64
+dist/Outpost Aster.app/Contents/MacOS/Форпост Астер (for architecture arm64):	Mach-O 64-bit executable arm64
+Outpost Aster.app
+1deeb7af2b8b2171026491eddd653f4e8bded8b5d6a674cace27f9078c80b476  .tools/tmp/audio05/A.pck
+b3142fcb67789f2f68d2e3e8f727b68a909f061f3e7cd96b124c28f7d8201ddf  .tools/tmp/audio05/B.pck
+b3142fcb67789f2f68d2e3e8f727b68a909f061f3e7cd96b124c28f7d8201ddf  dist/Outpost Aster.app/Contents/Resources/Форпост Астер.pck

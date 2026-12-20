@@ -1,0 +1,5 @@
+Совпадение всех отсчётов в 115 основных WAV. Отдельная механика проверена.
+60 distance pairs, onset and full. Minimum cosine: (0.7371227331517864, -0.6112926699607273, 'Grad_02', 'mid-far', 66240)
+Worst 1:1 RMS difference (dB): (0.7371227331517864, -0.6112926699607273, 'Grad_02', 'mid-far', 66240)
+Negative control rejected: missing index Grad/near
+OK: 55 variants, 350 clips, 539 stems

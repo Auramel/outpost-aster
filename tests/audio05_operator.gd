@@ -1,0 +1,226 @@
+extends SceneTree
+# --headless --fixed-fps 60 --script tests/audio05_operator.gd -- --automated
+# Drive the same weapon and collision code as a match, with a fixed test listener.
+const Catalog = preload("res://scripts/weapon_tuning.gd")
+const Kind = Catalog.Kind
+const Weapons = preload("res://scripts/operator_weapons.gd")
+const GAME := preload("res://scenes/outpost.tscn")
+const DT := 1. / 60.
+var game: Node
+var player: AsterPlayer
+var audio: AsterWeaponAudio
+var ammo: AsterBallistics
+var checks := 0
+var failed := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failed += 1
+		printerr("FAIL ", label)
+
+func _count(cue: StringName) -> int:
+	return audio.metrics.cues.get(cue, 0)
+
+func _run() -> void:
+	if not "--automated" in OS.get_cmdline_user_args():
+		quit(2)
+		return
+	AsterSettings.config_path = OS.get_temp_dir().path_join("aster-a05-op-%d.cfg" % OS.get_process_id())
+	game = GAME.instantiate()
+	root.add_child(game)
+	current_scene = game
+	player = game.player
+	ammo = game.ballistics
+	audio = player.weapon_audio
+	audio._rng.seed = 723
+	for node: Node in [game, game.assault, player]:
+		node.set_physics_process(false)
+	player.eye.make_current()
+	player.global_position = Vector3(0., 400., 0.)
+	player.rotation = Vector3.ZERO
+	player.eye.rotation = Vector3.ZERO
+	AsterArt.collider(game, Vector3(20., .2, 20.), Vector3(0., 399.9, 0.), AsterArt.SOLID)
+	AsterArt.collider(game, Vector3(12., 10., .2), Vector3(0., 400., -8.), AsterArt.SOLID)
+	await physics_frame
+	await physics_frame
+	_impacts()
+	_guns()
+	_reloads()
+	await _interrupt()
+	await _knife()
+	_layer_budget()
+	print("AUDIO-05 OPERATOR ", checks, " checks, ", failed, " failures, ", audio.metrics.cues)
+	current_scene = null
+	game.free()
+	for i in 6:
+		await process_frame
+		OS.delay_msec(20)
+	quit(int(failed > 0))
+
+func _fire() -> void:
+	player._shot_timer = 0.
+	player.fire_rifle()
+
+func _impact(id: StringName, expected: int) -> void:
+	_check(game.impact_audio.events.get(id, 0) == expected
+		and game.impact_audio.metrics.cues.get(id, 0) == expected, "%s events and starts = %d" % [id, expected])
+
+func _impacts() -> void:
+	player.weapons.issue(Kind.LAUNCHER)
+	_fire()
+	var shot := ammo._rounds[0]
+	_check(_count(&"shot") == 1 and shot.impact_id == &"RG4_Hit" and ammo._cases.is_empty(), "single RG-4 launch")
+	player.weapons.issue(Kind.RIFLE)
+	ammo.tick(.15)
+	_impact(&"RG4_Hit", 1)
+	_check(shot.impact_id == &"" and ammo._rounds.is_empty(), "recycle RG-4 after switching to rifle")
+	var origin := player.eye.global_position
+	var tune: AsterTurretTuning = game.turret_tunings[AsterTurretTuning.Type.BULBA]
+	tune.apply_upgrade(AsterTurretTuning.BulbaPath.SPECIAL_AMMO)
+	_check(game.fire_rocket(origin, origin + Vector3.FORWARD * 4., 1.), "cluster launch")
+	_check(not game.fire_rocket(origin, origin + Vector3.FORWARD * 4., 1.), "repeated launch refused")
+	ammo.tick(2.)
+	_impact(&"Grad_Cluster", 1)
+	_impact(&"Grad_Hit", 0)
+	_check(game.impact_audio.metrics.totals.get(&"wet", 0) == 2, "one local reflection per nearby detonation")
+	ammo.fire(origin, Vector3.FORWARD, 2., 1., true, Vector3.ZERO, Vector3.ZERO, 4.)
+	ammo.tick(.15)
+	_impact(&"RG4_Hit", 1)
+	_impact(&"Grad_Hit", 0)
+	for id in [&"F3", &"P8"]:
+		var before := _count(&"throw")
+		# Second G press takes P-8 from the other pouch after F-3 runs out.
+		player.weapons.quick_throw(false)
+		player.weapons.advance_throw(.17)
+		_check(_count(&"throw") == before, "no premature release")
+		player.weapons.advance_throw(.43)
+		_check(_count(&"throw") == before + 1 and player.tool == 1, "one release and return")
+		for item in game.get_children():
+			if item is Weapons.Grenade and not item.is_queued_for_deletion():
+				item._physics_process(.55)
+		_impact(id, 1)
+	player.weapons.quick_throw(false)
+	_check(player.weapons.throw_left == 0. and _count(&"throw") == 2, "empty pouches are silent")
+
+func _guns() -> void:
+	player.set_fire_fx_visible(false)
+	for kind in [Kind.RIFLE, Kind.SNIPER, Kind.LMG, Kind.SHOTGUN]:
+		player.weapons.issue(kind)
+		audio.stop_all()
+		var id: StringName = Catalog.IDS[kind]
+		var family: StringName = audio.FAMILY[id]
+		var spent := player.magazine
+		var shots := _count(&"shot")
+		var cases := ammo._cases.size()
+		var rounds := ammo._rounds.size()
+		player._update_aim(.4, kind == Kind.SNIPER)
+		_fire()
+		_check(_count(&"shot") == shots + 1 and player.magazine == spent - 1
+			and ammo._rounds.size() == rounds + (9 if kind == Kind.SHOTGUN else 1), id + " one hidden attack")
+		_check(ammo._cases.size() == cases + int(kind != Kind.SNIPER), id + " physical brass")
+		var index: int = audio._previous[family]
+		var clip: AudioStreamWAV = AsterAudio05Bank.PROFILES[family][&"near"][index]
+		var found := 0
+		for voice in audio._shots:
+			if voice.playing and voice.stream == clip and voice.bus == &"Weapon" and voice.pitch_scale == 1.:
+				found += 1
+		_check(found == 1, id + " original pitch and stable ID")
+		if kind in [Kind.SNIPER, Kind.SHOTGUN]:
+			var cue := &"bolt" if kind == Kind.SNIPER else &"pump"
+			var before := _count(cue)
+			player._update_aim(.089, kind == Kind.SNIPER)
+			_check(_count(cue) == before, id + " no early cycle")
+			player._update_aim(.19, false)
+			player._update_aim(.30, false)
+			_check(_count(cue) == before + 1, id + " crossing cycle mark once")
+		_fire()
+		_check(audio._previous[family] != index, id + " no immediate repeat")
+		if kind == Kind.SHOTGUN:
+			player.weapons.issue(Kind.RIFLE)
+		for frame in 100:
+			ammo.tick(DT)
+		if kind == Kind.SHOTGUN:
+			_check(audio._casings[0].stream in AsterAudio05Bank.ACTIONS[&"DK12"][&"case"], "DK-12 brass after swapping guns")
+	player.set_fire_fx_visible(true)
+
+func _reloads() -> void:
+	for kind in 5:
+		audio.stop_all()
+		player.weapons.issue(kind)
+		player.magazine -= 2
+		player.reload_rifle()
+		player._advance_reload(4.)
+		var expected := [&"reload_out", &"reload_in", &"reload_end"]
+		if kind == Kind.SNIPER:
+			expected[2] = &"bolt"
+		if kind == Kind.SHOTGUN:
+			expected = [&"shell", &"shell", &"shell", &"pump"]
+		var actual := []
+		for voice in audio._mechanics:
+			if voice.playing:
+				actual.append(voice.cue)
+				_check(voice.family == audio.FAMILY[Catalog.IDS[kind]], "family on reload")
+		_check(actual == expected, "%s full animation crossed once" % Catalog.IDS[kind])
+
+func _interrupt() -> void:
+	audio.stop_all()
+	player.weapons.issue(Kind.LAUNCHER)
+	player.magazine = 1
+	player.reserve = 2
+	player.reload_rifle()
+	player._advance_reload(player._reload_duration * .4)
+	var prior := _count(&"reload_in")
+	_check(audio._mechanics[0].playing and audio._mechanics[0].cue == &"reload_out", "RG-4 partial reload")
+	player.set_tool(2)
+	_check(audio._mechanics[0].fade != null, "interruption fades the mechanism")
+	for frame in 8:
+		await process_frame
+	_check(not audio._mechanics[0].playing and player.reload_left == 0. and player.magazine == 1
+		and _count(&"reload_in") == prior, "interrupted reload cannot finish on RM-4")
+	player.weapons.issue(Kind.SNIPER)
+	_fire()
+	prior = _count(&"bolt")
+	player.set_tool(2)
+	player.set_tool(1)
+	player._update_aim(.4, false)
+	_check(_count(&"bolt") == prior, "no deferred bolt on return")
+	player.magazine = 0
+	player.reserve = 0
+	player.weapon_audio.release_trigger()
+	_fire()
+	_fire()
+	_check(_count(&"empty") == 1, "one dry click while held")
+
+func _knife() -> void:
+	audio.stop_all()
+	player.set_tool(AsterPlayer.KNIFE_SLOT)
+	player.weapons.strike(false)
+	_check(_count(&"slash") == 1 and _count(&"cut_hit") == 0, "K-9 miss")
+	var target: AsterBug = game.assault.spawn_enemy(player.global_position + Vector3.FORWARD * 1.36)
+	target.set_physics_process(false)
+	target.hp = 500.
+	await physics_frame
+	await physics_frame
+	player.eye.rotation.x = asin(player.eye.global_position.direction_to(target.hit_point()).y)
+	for stab in [false, true]:
+		var move := &"stab" if stab else &"slash"
+		var hit := &"stab_hit" if stab else &"cut_hit"
+		var before := _count(move)
+		var hp := target.hp
+		player.weapons.strike(stab)
+		_check(target.hp < hp and _count(move) == before + 1 and _count(hit) == 1
+			and audio._blade.stream in AsterAudio05Bank.ACTIONS[&"K9"][hit], "K-9 " + move + " and confirmed hit")
+
+func _layer_budget() -> void:
+	audio.stop_all()
+	var before := _count(&"shot")
+	var layers: int = audio.metrics.totals.get(&"layers", 0)
+	for index in audio.WET_VOICES + 1:
+		audio.shot(&"lmg")
+	_check(_count(&"shot") == before + audio.WET_VOICES + 1 and audio.metrics.totals.get(&"layers", 0) == layers + audio.WET_VOICES,
+		"full wet group never drops a dry attack")
+	audio.stop_all()

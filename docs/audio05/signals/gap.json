@@ -1,0 +1,165 @@
+{
+	"Bugs": {
+		"front": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -48.1502903409543,
+			"peak_dbfs": -31.2620788229841,
+			"right_dbfs": -42.1298839558124,
+			"rms_dbfs": -44.1710450760542,
+			"start_frame": 48000
+		},
+		"full": {
+			"clipped_samples": 0,
+			"frames": 294912,
+			"left_dbfs": -44.3270545370588,
+			"peak_dbfs": -29.7797848196171,
+			"right_dbfs": -44.3754464101234,
+			"rms_dbfs": -44.3511830722839,
+			"start_frame": 0
+		},
+		"turned": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -42.2981683600123,
+			"peak_dbfs": -30.7012561667766,
+			"right_dbfs": -48.3185747420323,
+			"rms_dbfs": -44.3393294796297,
+			"start_frame": 168000
+		}
+	},
+	"Environment": {
+		"front": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -31.9989338135476,
+			"peak_dbfs": -17.8497453934988,
+			"right_dbfs": -31.4883471718697,
+			"rms_dbfs": -31.7361412978306,
+			"start_frame": 48000
+		},
+		"full": {
+			"clipped_samples": 0,
+			"frames": 296960,
+			"left_dbfs": -31.9991800752754,
+			"peak_dbfs": -17.8371963920006,
+			"right_dbfs": -31.9550086337354,
+			"rms_dbfs": -31.9770381971076,
+			"start_frame": 0
+		},
+		"turned": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -31.5580296671812,
+			"peak_dbfs": -17.8371963920006,
+			"right_dbfs": -31.8923483538535,
+			"rms_dbfs": -31.7219728345482,
+			"start_frame": 168000
+		}
+	},
+	"Master": {
+		"front": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -29.8620607573533,
+			"peak_dbfs": -12.9070833171811,
+			"right_dbfs": -29.3638917021631,
+			"rms_dbfs": -29.6058371663415,
+			"start_frame": 48000
+		},
+		"full": {
+			"clipped_samples": 0,
+			"frames": 288256,
+			"left_dbfs": -29.4259684628461,
+			"peak_dbfs": -11.8537214019587,
+			"right_dbfs": -29.4127900588241,
+			"rms_dbfs": -29.419374262203,
+			"start_frame": 0
+		},
+		"turned": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -30.2902834537202,
+			"peak_dbfs": -14.9676635713209,
+			"right_dbfs": -30.7650552733976,
+			"rms_dbfs": -30.5211848197661,
+			"start_frame": 168000
+		}
+	},
+	"PlayerMovement": {
+		"front": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -36.7592433053098,
+			"peak_dbfs": -17.5864135411552,
+			"right_dbfs": -36.7592433053098,
+			"rms_dbfs": -36.7592433053098,
+			"start_frame": 48000
+		},
+		"full": {
+			"clipped_samples": 0,
+			"frames": 299520,
+			"left_dbfs": -40.0220807910333,
+			"peak_dbfs": -14.9118369994158,
+			"right_dbfs": -40.0220807910333,
+			"rms_dbfs": -40.0220807910333,
+			"start_frame": 0
+		},
+		"turned": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -36.9254938663232,
+			"peak_dbfs": -14.9118369994158,
+			"right_dbfs": -36.9254938663232,
+			"rms_dbfs": -36.9254938663232,
+			"start_frame": 168000
+		}
+	},
+	"Weapon": {
+		"front": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -37.4854407053487,
+			"peak_dbfs": -15.9380518641355,
+			"right_dbfs": -37.4854407053487,
+			"rms_dbfs": -37.4854407053487,
+			"start_frame": 48000
+		},
+		"full": {
+			"clipped_samples": 0,
+			"frames": 292352,
+			"left_dbfs": -34.3328748963577,
+			"peak_dbfs": -14.6022059345873,
+			"right_dbfs": -34.3328748963577,
+			"rms_dbfs": -34.3328748963577,
+			"start_frame": 0
+		},
+		"turned": {
+			"clipped_samples": 0,
+			"frames": 72000,
+			"left_dbfs": -160.0,
+			"peak_dbfs": -160.0,
+			"right_dbfs": -160.0,
+			"rms_dbfs": -160.0,
+			"start_frame": 168000
+		}
+	},
+	"bugs": {
+		"flyer": 1
+	},
+	"environment": {
+		"breach_siren": 1,
+		"horde_siren": 1,
+		"sand_loop": 1,
+		"storm_loop": 1
+	},
+	"movement": {
+		"sand/walk": 4
+	},
+	"weapon": {
+		"reload_end": 1,
+		"reload_in": 1,
+		"reload_out": 1,
+		"shot": 6
+	}
+}

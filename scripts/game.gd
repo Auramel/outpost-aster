@@ -14,6 +14,8 @@ var _dragonfly_flash := AsterEffects.Salvo.new(false, AsterEffects.Burst)
 var bug_fx := AsterBugFX.new()
 var ballistics := AsterBallistics.new()
 var turret_audio := AsterTurretAudio.new()
+var acoustics := AsterAcoustics.new()
+var impact_audio := AsterImpactAudio.new()
 var bug_movement_audio := AsterBugMovementAudio.new()
 var machine_audio := AsterMachineAudio.new()
 var environment_audio := AsterEnvironmentAudio.new()
@@ -92,6 +94,11 @@ func _ready() -> void:
 	assault.setup(self)
 	add_child(player)
 	player.setup(self, SPAWN)
+	add_child(acoustics)
+	acoustics.setup(player.eye, assault)
+	add_child(impact_audio)
+	for emitter in [turret_audio, impact_audio, player.weapon_audio, bug_movement_audio, machine_audio]:
+		emitter.acoustics = acoustics
 	effects.operator = player
 	add_child(bug_movement_audio)
 	bug_movement_audio.setup(assault, player.eye)
@@ -615,12 +622,14 @@ func defeat(reason: String) -> void:
 	set_tuning(false)
 	lost = true
 	turret_audio.stop_all()
+	impact_audio.stop_all()
 	bug_movement_audio.stop_all()
 	machine_audio.stop_all()
 	environment_audio.stop_all()
 	player.weapon_audio.stop_all()
 	player.movement_audio.reset()
 	turret_audio.process_mode = Node.PROCESS_MODE_DISABLED
+	impact_audio.process_mode = Node.PROCESS_MODE_DISABLED
 	loss_reason = reason
 	respawn_left = 0.0
 	player.clear_aim()

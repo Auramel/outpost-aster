@@ -44,6 +44,7 @@ class Cue:
 	var level: float
 	var score: float
 
+var acoustics: AsterAcoustics
 var metrics := AsterAudioMetrics.new()
 var _events: Array[AudioStreamPlayer3D] = []
 var _loops: Array[LoopVoice] = []
@@ -112,7 +113,7 @@ func play_event(source: Node3D, bank: Dictionary, cue: StringName) -> void:
 	voice.max_distance = profile.z
 	voice.set_meta(&"machine_priority", cue == &"destroy" or cue == &"touchdown")
 	voice.set_meta(&"machine_start", _clock)
-	_set_level(voice, profile.x)
+	_set_level(voice, profile.x, source)
 	voice.play()
 	metrics.count(&"started")
 	metrics.count_cue(cue)
@@ -247,7 +248,7 @@ func _start_loop(candidate: Cue, crowd_trim: float) -> void:
 		voice.player.max_distance = candidate.profile.z
 		voice.player.global_position = candidate.source.global_position
 		voice.player.stream = candidate.clip
-		_set_level(voice.player, -80.0)
+		_set_level(voice.player, -80.0, candidate.source)
 		voice.player.play(_rng.randf_range(0.0, candidate.clip.get_length() * 0.95))
 		_live[voice.key] = voice
 		if voice.previous_key != 0 and voice.key != voice.previous_key:
@@ -267,9 +268,14 @@ func _release(voice: LoopVoice) -> void:
 	voice.key = 0
 	voice.source = null
 
-static func _set_level(player: AudioStreamPlayer3D, level: float) -> void:
-	player.volume_db = level
-	player.max_db = level
+func _set_level(voice: AudioStreamPlayer3D, level: float, source: Node3D = null) -> void:
+	if acoustics == null:
+		voice.volume_db = level
+		voice.max_db = level
+	elif source != null:
+		acoustics.bind_voice(voice, source, level)
+	else:
+		acoustics.set_level(voice, level)
 
 func stop_all() -> void:
 	set_physics_process(false)

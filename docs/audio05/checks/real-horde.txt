@@ -1,0 +1,20 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS normal first contact scheduled 10–15 minutes from match start
+HORDE audio driver=CoreAudio mix_rate=48000
+HORDE gate ear=(0.0, 1.70356, 12.6192) metres=26.2869167327881
+PASS capture starts before the recording's loop point
+PASS complete gate capture
+PASS no silent gaps of 10 ms or longer across the loop boundary
+HORDE gate frames=295936 RMS dBFS=-35.3166852209844 peak dBFS=-19.438383065538
+PASS audible gate signal across the loop point, no clipping
+PASS complete pause capture
+HORDE pause frames=15360 RMS dBFS=-inf peak dBFS=-inf
+PASS silent while paused
+PASS complete resume capture
+HORDE resume frames=14848 RMS dBFS=-29.9300603408968 peak dBFS=-22.311257970035
+PASS audible again on resume
+PASS complete end capture
+HORDE end frames=14848 RMS dBFS=-inf peak dBFS=-inf
+PASS silent after the horde, capture intact
+ASTER HORDE checks=11 failures=0

@@ -1,0 +1,28 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS healthy at spawn
+PASS cliff landing resolves to a hard-surface bank
+PASS ordinary impact survives
+PASS no persistent red at high HP
+PULSE 0.32 min=0.05000408738852 max=0.18998382985592 beats=4
+PULSE 0.05 min=0.21876859664917 max=0.83105355501175 beats=6
+PASS wounds increase amplitude and frequency
+PASS hidden and frozen on pause
+PASS percentage respects upgraded HP
+PASS healing clears the pulse
+PASS death clears the pulse
+PASS clean respawn
+PASS breach recording loops over 42 pulse periods after the opening pulse
+PASS airlock and high overflight stay silent
+PASS low approach over the curved east wing
+PASS actual inner gate crossing
+PASS pursuit back out through gate clears stale inside state
+PASS curved wall counts the inner face only
+PASS two different alarms, intrusion has priority
+PASS pause retains alarm phase
+PASS remaining low flyer keeps one loop
+PASS yard clear restores horde level
+PASS suspended passenger alone is not a breach
+PASS a second alarm on landing
+PASS defeat stops both channels
+ASTER ALERTS 23/23

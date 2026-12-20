@@ -1,0 +1,2497 @@
+{
+  "version": "05",
+  "commit": "585f9d1075553144719c46d2d0c2c15c2f57c376",
+  "rate": 48000,
+  "profiles": {
+    "Aster02_01": {
+      "id": "Aster02",
+      "variant": 1,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Aster02/near_01.wav",
+          "stems": {
+            "low": "Studio/Aster02/01/near/low.wav",
+            "attack": "Studio/Aster02/01/near/attack.wav",
+            "tail": "Studio/Aster02/01/near/tail.wav",
+            "body": "Studio/Aster02/01/near/body.wav",
+            "mech": "Studio/Aster02/01/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Aster02/canyon_01.wav",
+        "deck": "Game/Aster02/deck_01.wav",
+        "hall": "Game/Aster02/hall_01.wav"
+      }
+    },
+    "Aster02_02": {
+      "id": "Aster02",
+      "variant": 2,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Aster02/near_02.wav",
+          "stems": {
+            "low": "Studio/Aster02/02/near/low.wav",
+            "attack": "Studio/Aster02/02/near/attack.wav",
+            "tail": "Studio/Aster02/02/near/tail.wav",
+            "body": "Studio/Aster02/02/near/body.wav",
+            "mech": "Studio/Aster02/02/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Aster02/canyon_02.wav",
+        "deck": "Game/Aster02/deck_02.wav",
+        "hall": "Game/Aster02/hall_02.wav"
+      }
+    },
+    "Aster02_03": {
+      "id": "Aster02",
+      "variant": 3,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Aster02/near_03.wav",
+          "stems": {
+            "low": "Studio/Aster02/03/near/low.wav",
+            "attack": "Studio/Aster02/03/near/attack.wav",
+            "tail": "Studio/Aster02/03/near/tail.wav",
+            "body": "Studio/Aster02/03/near/body.wav",
+            "mech": "Studio/Aster02/03/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Aster02/canyon_03.wav",
+        "deck": "Game/Aster02/deck_03.wav",
+        "hall": "Game/Aster02/hall_03.wav"
+      }
+    },
+    "Aster02_04": {
+      "id": "Aster02",
+      "variant": 4,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Aster02/near_04.wav",
+          "stems": {
+            "low": "Studio/Aster02/04/near/low.wav",
+            "attack": "Studio/Aster02/04/near/attack.wav",
+            "tail": "Studio/Aster02/04/near/tail.wav",
+            "body": "Studio/Aster02/04/near/body.wav",
+            "mech": "Studio/Aster02/04/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Aster02/canyon_04.wav",
+        "deck": "Game/Aster02/deck_04.wav",
+        "hall": "Game/Aster02/hall_04.wav"
+      }
+    },
+    "Aster02_05": {
+      "id": "Aster02",
+      "variant": 5,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Aster02/near_05.wav",
+          "stems": {
+            "low": "Studio/Aster02/05/near/low.wav",
+            "attack": "Studio/Aster02/05/near/attack.wav",
+            "tail": "Studio/Aster02/05/near/tail.wav",
+            "body": "Studio/Aster02/05/near/body.wav",
+            "mech": "Studio/Aster02/05/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Aster02/canyon_05.wav",
+        "deck": "Game/Aster02/deck_05.wav",
+        "hall": "Game/Aster02/hall_05.wav"
+      }
+    },
+    "Aster02_06": {
+      "id": "Aster02",
+      "variant": 6,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Aster02/near_06.wav",
+          "stems": {
+            "low": "Studio/Aster02/06/near/low.wav",
+            "attack": "Studio/Aster02/06/near/attack.wav",
+            "tail": "Studio/Aster02/06/near/tail.wav",
+            "body": "Studio/Aster02/06/near/body.wav",
+            "mech": "Studio/Aster02/06/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Aster02/canyon_06.wav",
+        "deck": "Game/Aster02/deck_06.wav",
+        "hall": "Game/Aster02/hall_06.wav"
+      }
+    },
+    "M75_01": {
+      "id": "M75",
+      "variant": 1,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/M75/near_01.wav",
+          "stems": {
+            "low": "Studio/M75/01/near/low.wav",
+            "attack": "Studio/M75/01/near/attack.wav",
+            "tail": "Studio/M75/01/near/tail.wav",
+            "body": "Studio/M75/01/near/body.wav",
+            "mech": "Studio/M75/01/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/M75/canyon_01.wav",
+        "deck": "Game/M75/deck_01.wav",
+        "hall": "Game/M75/hall_01.wav"
+      }
+    },
+    "M75_02": {
+      "id": "M75",
+      "variant": 2,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/M75/near_02.wav",
+          "stems": {
+            "low": "Studio/M75/02/near/low.wav",
+            "attack": "Studio/M75/02/near/attack.wav",
+            "tail": "Studio/M75/02/near/tail.wav",
+            "body": "Studio/M75/02/near/body.wav",
+            "mech": "Studio/M75/02/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/M75/canyon_02.wav",
+        "deck": "Game/M75/deck_02.wav",
+        "hall": "Game/M75/hall_02.wav"
+      }
+    },
+    "M75_03": {
+      "id": "M75",
+      "variant": 3,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/M75/near_03.wav",
+          "stems": {
+            "low": "Studio/M75/03/near/low.wav",
+            "attack": "Studio/M75/03/near/attack.wav",
+            "tail": "Studio/M75/03/near/tail.wav",
+            "body": "Studio/M75/03/near/body.wav",
+            "mech": "Studio/M75/03/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/M75/canyon_03.wav",
+        "deck": "Game/M75/deck_03.wav",
+        "hall": "Game/M75/hall_03.wav"
+      }
+    },
+    "M75_04": {
+      "id": "M75",
+      "variant": 4,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/M75/near_04.wav",
+          "stems": {
+            "low": "Studio/M75/04/near/low.wav",
+            "attack": "Studio/M75/04/near/attack.wav",
+            "tail": "Studio/M75/04/near/tail.wav",
+            "body": "Studio/M75/04/near/body.wav",
+            "mech": "Studio/M75/04/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/M75/canyon_04.wav",
+        "deck": "Game/M75/deck_04.wav",
+        "hall": "Game/M75/hall_04.wav"
+      }
+    },
+    "M75_05": {
+      "id": "M75",
+      "variant": 5,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/M75/near_05.wav",
+          "stems": {
+            "low": "Studio/M75/05/near/low.wav",
+            "attack": "Studio/M75/05/near/attack.wav",
+            "tail": "Studio/M75/05/near/tail.wav",
+            "body": "Studio/M75/05/near/body.wav",
+            "mech": "Studio/M75/05/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/M75/canyon_05.wav",
+        "deck": "Game/M75/deck_05.wav",
+        "hall": "Game/M75/hall_05.wav"
+      }
+    },
+    "M75_06": {
+      "id": "M75",
+      "variant": 6,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/M75/near_06.wav",
+          "stems": {
+            "low": "Studio/M75/06/near/low.wav",
+            "attack": "Studio/M75/06/near/attack.wav",
+            "tail": "Studio/M75/06/near/tail.wav",
+            "body": "Studio/M75/06/near/body.wav",
+            "mech": "Studio/M75/06/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/M75/canyon_06.wav",
+        "deck": "Game/M75/deck_06.wav",
+        "hall": "Game/M75/hall_06.wav"
+      }
+    },
+    "M75_07": {
+      "id": "M75",
+      "variant": 7,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/M75/near_07.wav",
+          "stems": {
+            "low": "Studio/M75/07/near/low.wav",
+            "attack": "Studio/M75/07/near/attack.wav",
+            "tail": "Studio/M75/07/near/tail.wav",
+            "body": "Studio/M75/07/near/body.wav",
+            "mech": "Studio/M75/07/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/M75/canyon_07.wav",
+        "deck": "Game/M75/deck_07.wav",
+        "hall": "Game/M75/hall_07.wav"
+      }
+    },
+    "M75_08": {
+      "id": "M75",
+      "variant": 8,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/M75/near_08.wav",
+          "stems": {
+            "low": "Studio/M75/08/near/low.wav",
+            "attack": "Studio/M75/08/near/attack.wav",
+            "tail": "Studio/M75/08/near/tail.wav",
+            "body": "Studio/M75/08/near/body.wav",
+            "mech": "Studio/M75/08/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/M75/canyon_08.wav",
+        "deck": "Game/M75/deck_08.wav",
+        "hall": "Game/M75/hall_08.wav"
+      }
+    },
+    "S12_01": {
+      "id": "S12",
+      "variant": 1,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/S12/near_01.wav",
+          "stems": {
+            "low": "Studio/S12/01/near/low.wav",
+            "attack": "Studio/S12/01/near/attack.wav",
+            "tail": "Studio/S12/01/near/tail.wav",
+            "body": "Studio/S12/01/near/body.wav",
+            "mech": "Studio/S12/01/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/S12/canyon_01.wav",
+        "deck": "Game/S12/deck_01.wav",
+        "hall": "Game/S12/hall_01.wav"
+      }
+    },
+    "S12_02": {
+      "id": "S12",
+      "variant": 2,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/S12/near_02.wav",
+          "stems": {
+            "low": "Studio/S12/02/near/low.wav",
+            "attack": "Studio/S12/02/near/attack.wav",
+            "tail": "Studio/S12/02/near/tail.wav",
+            "body": "Studio/S12/02/near/body.wav",
+            "mech": "Studio/S12/02/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/S12/canyon_02.wav",
+        "deck": "Game/S12/deck_02.wav",
+        "hall": "Game/S12/hall_02.wav"
+      }
+    },
+    "S12_03": {
+      "id": "S12",
+      "variant": 3,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/S12/near_03.wav",
+          "stems": {
+            "low": "Studio/S12/03/near/low.wav",
+            "attack": "Studio/S12/03/near/attack.wav",
+            "tail": "Studio/S12/03/near/tail.wav",
+            "body": "Studio/S12/03/near/body.wav",
+            "mech": "Studio/S12/03/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/S12/canyon_03.wav",
+        "deck": "Game/S12/deck_03.wav",
+        "hall": "Game/S12/hall_03.wav"
+      }
+    },
+    "DK12_01": {
+      "id": "DK12",
+      "variant": 1,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/DK12/near_01.wav",
+          "stems": {
+            "low": "Studio/DK12/01/near/low.wav",
+            "attack": "Studio/DK12/01/near/attack.wav",
+            "tail": "Studio/DK12/01/near/tail.wav",
+            "body": "Studio/DK12/01/near/body.wav",
+            "mech": "Studio/DK12/01/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/DK12/canyon_01.wav",
+        "deck": "Game/DK12/deck_01.wav",
+        "hall": "Game/DK12/hall_01.wav"
+      }
+    },
+    "DK12_02": {
+      "id": "DK12",
+      "variant": 2,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/DK12/near_02.wav",
+          "stems": {
+            "low": "Studio/DK12/02/near/low.wav",
+            "attack": "Studio/DK12/02/near/attack.wav",
+            "tail": "Studio/DK12/02/near/tail.wav",
+            "body": "Studio/DK12/02/near/body.wav",
+            "mech": "Studio/DK12/02/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/DK12/canyon_02.wav",
+        "deck": "Game/DK12/deck_02.wav",
+        "hall": "Game/DK12/hall_02.wav"
+      }
+    },
+    "DK12_03": {
+      "id": "DK12",
+      "variant": 3,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/DK12/near_03.wav",
+          "stems": {
+            "low": "Studio/DK12/03/near/low.wav",
+            "attack": "Studio/DK12/03/near/attack.wav",
+            "tail": "Studio/DK12/03/near/tail.wav",
+            "body": "Studio/DK12/03/near/body.wav",
+            "mech": "Studio/DK12/03/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/DK12/canyon_03.wav",
+        "deck": "Game/DK12/deck_03.wav",
+        "hall": "Game/DK12/hall_03.wav"
+      }
+    },
+    "DK12_04": {
+      "id": "DK12",
+      "variant": 4,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/DK12/near_04.wav",
+          "stems": {
+            "low": "Studio/DK12/04/near/low.wav",
+            "attack": "Studio/DK12/04/near/attack.wav",
+            "tail": "Studio/DK12/04/near/tail.wav",
+            "body": "Studio/DK12/04/near/body.wav",
+            "mech": "Studio/DK12/04/near/mech.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/DK12/canyon_04.wav",
+        "deck": "Game/DK12/deck_04.wav",
+        "hall": "Game/DK12/hall_04.wav"
+      }
+    },
+    "RG4_01": {
+      "id": "RG4",
+      "variant": 1,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/RG4/near_01.wav",
+          "stems": {
+            "body": "Studio/RG4/01/near/body.wav",
+            "low": "Studio/RG4/01/near/low.wav",
+            "attack": "Studio/RG4/01/near/attack.wav",
+            "mech": "Studio/RG4/01/near/mech.wav",
+            "motor": "Studio/RG4/01/near/motor.wav",
+            "tail": "Studio/RG4/01/near/tail.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/RG4/canyon_01.wav",
+        "deck": "Game/RG4/deck_01.wav",
+        "hall": "Game/RG4/hall_01.wav"
+      }
+    },
+    "RG4_02": {
+      "id": "RG4",
+      "variant": 2,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/RG4/near_02.wav",
+          "stems": {
+            "body": "Studio/RG4/02/near/body.wav",
+            "low": "Studio/RG4/02/near/low.wav",
+            "attack": "Studio/RG4/02/near/attack.wav",
+            "mech": "Studio/RG4/02/near/mech.wav",
+            "motor": "Studio/RG4/02/near/motor.wav",
+            "tail": "Studio/RG4/02/near/tail.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/RG4/canyon_02.wav",
+        "deck": "Game/RG4/deck_02.wav",
+        "hall": "Game/RG4/hall_02.wav"
+      }
+    },
+    "RG4_03": {
+      "id": "RG4",
+      "variant": 3,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/RG4/near_03.wav",
+          "stems": {
+            "body": "Studio/RG4/03/near/body.wav",
+            "low": "Studio/RG4/03/near/low.wav",
+            "attack": "Studio/RG4/03/near/attack.wav",
+            "mech": "Studio/RG4/03/near/mech.wav",
+            "motor": "Studio/RG4/03/near/motor.wav",
+            "tail": "Studio/RG4/03/near/tail.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/RG4/canyon_03.wav",
+        "deck": "Game/RG4/deck_03.wav",
+        "hall": "Game/RG4/hall_03.wav"
+      }
+    },
+    "RG4_04": {
+      "id": "RG4",
+      "variant": 4,
+      "local": true,
+      "anchors": [],
+      "perspectives": {
+        "near": {
+          "mix": "Game/RG4/near_04.wav",
+          "stems": {
+            "body": "Studio/RG4/04/near/body.wav",
+            "low": "Studio/RG4/04/near/low.wav",
+            "attack": "Studio/RG4/04/near/attack.wav",
+            "mech": "Studio/RG4/04/near/mech.wav",
+            "motor": "Studio/RG4/04/near/motor.wav",
+            "tail": "Studio/RG4/04/near/tail.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/RG4/canyon_04.wav",
+        "deck": "Game/RG4/deck_04.wav",
+        "hall": "Game/RG4/hall_04.wav"
+      }
+    },
+    "Grad_01": {
+      "id": "Grad",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        10,
+        54,
+        115,
+        170
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Grad/near_01.wav",
+          "stems": {
+            "low": "Studio/Grad/01/near/low.wav",
+            "attack": "Studio/Grad/01/near/attack.wav",
+            "tail": "Studio/Grad/01/near/tail.wav",
+            "body": "Studio/Grad/01/near/body.wav",
+            "motor": "Studio/Grad/01/near/motor.wav",
+            "mech": "Studio/Grad/01/near/mech.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/Grad/mid_01.wav",
+          "stems": {
+            "low": "Studio/Grad/01/mid/low.wav",
+            "attack": "Studio/Grad/01/mid/attack.wav",
+            "tail": "Studio/Grad/01/mid/tail.wav",
+            "body": "Studio/Grad/01/mid/body.wav",
+            "motor": "Studio/Grad/01/mid/motor.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/Grad/far_01.wav",
+          "stems": {
+            "low": "Studio/Grad/01/far/low.wav",
+            "attack": "Studio/Grad/01/far/attack.wav",
+            "tail": "Studio/Grad/01/far/tail.wav",
+            "body": "Studio/Grad/01/far/body.wav",
+            "motor": "Studio/Grad/01/far/motor.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Grad/canyon_01.wav",
+        "deck": "Game/Grad/deck_01.wav",
+        "hall": "Game/Grad/hall_01.wav"
+      }
+    },
+    "Grad_02": {
+      "id": "Grad",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        10,
+        54,
+        115,
+        170
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Grad/near_02.wav",
+          "stems": {
+            "low": "Studio/Grad/02/near/low.wav",
+            "attack": "Studio/Grad/02/near/attack.wav",
+            "tail": "Studio/Grad/02/near/tail.wav",
+            "body": "Studio/Grad/02/near/body.wav",
+            "motor": "Studio/Grad/02/near/motor.wav",
+            "mech": "Studio/Grad/02/near/mech.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/Grad/mid_02.wav",
+          "stems": {
+            "low": "Studio/Grad/02/mid/low.wav",
+            "attack": "Studio/Grad/02/mid/attack.wav",
+            "tail": "Studio/Grad/02/mid/tail.wav",
+            "body": "Studio/Grad/02/mid/body.wav",
+            "motor": "Studio/Grad/02/mid/motor.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/Grad/far_02.wav",
+          "stems": {
+            "low": "Studio/Grad/02/far/low.wav",
+            "attack": "Studio/Grad/02/far/attack.wav",
+            "tail": "Studio/Grad/02/far/tail.wav",
+            "body": "Studio/Grad/02/far/body.wav",
+            "motor": "Studio/Grad/02/far/motor.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Grad/canyon_02.wav",
+        "deck": "Game/Grad/deck_02.wav",
+        "hall": "Game/Grad/hall_02.wav"
+      }
+    },
+    "Grad_03": {
+      "id": "Grad",
+      "variant": 3,
+      "local": false,
+      "anchors": [
+        10,
+        54,
+        115,
+        170
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Grad/near_03.wav",
+          "stems": {
+            "low": "Studio/Grad/03/near/low.wav",
+            "attack": "Studio/Grad/03/near/attack.wav",
+            "tail": "Studio/Grad/03/near/tail.wav",
+            "body": "Studio/Grad/03/near/body.wav",
+            "motor": "Studio/Grad/03/near/motor.wav",
+            "mech": "Studio/Grad/03/near/mech.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/Grad/mid_03.wav",
+          "stems": {
+            "low": "Studio/Grad/03/mid/low.wav",
+            "attack": "Studio/Grad/03/mid/attack.wav",
+            "tail": "Studio/Grad/03/mid/tail.wav",
+            "body": "Studio/Grad/03/mid/body.wav",
+            "motor": "Studio/Grad/03/mid/motor.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/Grad/far_03.wav",
+          "stems": {
+            "low": "Studio/Grad/03/far/low.wav",
+            "attack": "Studio/Grad/03/far/attack.wav",
+            "tail": "Studio/Grad/03/far/tail.wav",
+            "body": "Studio/Grad/03/far/body.wav",
+            "motor": "Studio/Grad/03/far/motor.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Grad/canyon_03.wav",
+        "deck": "Game/Grad/deck_03.wav",
+        "hall": "Game/Grad/hall_03.wav"
+      }
+    },
+    "Grad_04": {
+      "id": "Grad",
+      "variant": 4,
+      "local": false,
+      "anchors": [
+        10,
+        54,
+        115,
+        170
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Grad/near_04.wav",
+          "stems": {
+            "low": "Studio/Grad/04/near/low.wav",
+            "attack": "Studio/Grad/04/near/attack.wav",
+            "tail": "Studio/Grad/04/near/tail.wav",
+            "body": "Studio/Grad/04/near/body.wav",
+            "motor": "Studio/Grad/04/near/motor.wav",
+            "mech": "Studio/Grad/04/near/mech.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/Grad/mid_04.wav",
+          "stems": {
+            "low": "Studio/Grad/04/mid/low.wav",
+            "attack": "Studio/Grad/04/mid/attack.wav",
+            "tail": "Studio/Grad/04/mid/tail.wav",
+            "body": "Studio/Grad/04/mid/body.wav",
+            "motor": "Studio/Grad/04/mid/motor.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/Grad/far_04.wav",
+          "stems": {
+            "low": "Studio/Grad/04/far/low.wav",
+            "attack": "Studio/Grad/04/far/attack.wav",
+            "tail": "Studio/Grad/04/far/tail.wav",
+            "body": "Studio/Grad/04/far/body.wav",
+            "motor": "Studio/Grad/04/far/motor.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Grad/canyon_04.wav",
+        "deck": "Game/Grad/deck_04.wav",
+        "hall": "Game/Grad/hall_04.wav"
+      }
+    },
+    "RG4_Hit_01": {
+      "id": "RG4_Hit",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        9,
+        42,
+        99,
+        140
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/RG4_Hit/near_01.wav",
+          "stems": {
+            "low": "Studio/RG4_Hit/01/near/low.wav",
+            "attack": "Studio/RG4_Hit/01/near/attack.wav",
+            "tail": "Studio/RG4_Hit/01/near/tail.wav",
+            "body": "Studio/RG4_Hit/01/near/body.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/RG4_Hit/mid_01.wav",
+          "stems": {
+            "low": "Studio/RG4_Hit/01/mid/low.wav",
+            "attack": "Studio/RG4_Hit/01/mid/attack.wav",
+            "tail": "Studio/RG4_Hit/01/mid/tail.wav",
+            "body": "Studio/RG4_Hit/01/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/RG4_Hit/far_01.wav",
+          "stems": {
+            "low": "Studio/RG4_Hit/01/far/low.wav",
+            "attack": "Studio/RG4_Hit/01/far/attack.wav",
+            "tail": "Studio/RG4_Hit/01/far/tail.wav",
+            "body": "Studio/RG4_Hit/01/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/RG4_Hit/canyon_01.wav",
+        "deck": "Game/RG4_Hit/deck_01.wav",
+        "hall": "Game/RG4_Hit/hall_01.wav"
+      }
+    },
+    "RG4_Hit_02": {
+      "id": "RG4_Hit",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        9,
+        42,
+        99,
+        140
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/RG4_Hit/near_02.wav",
+          "stems": {
+            "low": "Studio/RG4_Hit/02/near/low.wav",
+            "attack": "Studio/RG4_Hit/02/near/attack.wav",
+            "tail": "Studio/RG4_Hit/02/near/tail.wav",
+            "body": "Studio/RG4_Hit/02/near/body.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/RG4_Hit/mid_02.wav",
+          "stems": {
+            "low": "Studio/RG4_Hit/02/mid/low.wav",
+            "attack": "Studio/RG4_Hit/02/mid/attack.wav",
+            "tail": "Studio/RG4_Hit/02/mid/tail.wav",
+            "body": "Studio/RG4_Hit/02/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/RG4_Hit/far_02.wav",
+          "stems": {
+            "low": "Studio/RG4_Hit/02/far/low.wav",
+            "attack": "Studio/RG4_Hit/02/far/attack.wav",
+            "tail": "Studio/RG4_Hit/02/far/tail.wav",
+            "body": "Studio/RG4_Hit/02/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/RG4_Hit/canyon_02.wav",
+        "deck": "Game/RG4_Hit/deck_02.wav",
+        "hall": "Game/RG4_Hit/hall_02.wav"
+      }
+    },
+    "RG4_Hit_03": {
+      "id": "RG4_Hit",
+      "variant": 3,
+      "local": false,
+      "anchors": [
+        9,
+        42,
+        99,
+        140
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/RG4_Hit/near_03.wav",
+          "stems": {
+            "low": "Studio/RG4_Hit/03/near/low.wav",
+            "attack": "Studio/RG4_Hit/03/near/attack.wav",
+            "tail": "Studio/RG4_Hit/03/near/tail.wav",
+            "body": "Studio/RG4_Hit/03/near/body.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/RG4_Hit/mid_03.wav",
+          "stems": {
+            "low": "Studio/RG4_Hit/03/mid/low.wav",
+            "attack": "Studio/RG4_Hit/03/mid/attack.wav",
+            "tail": "Studio/RG4_Hit/03/mid/tail.wav",
+            "body": "Studio/RG4_Hit/03/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/RG4_Hit/far_03.wav",
+          "stems": {
+            "low": "Studio/RG4_Hit/03/far/low.wav",
+            "attack": "Studio/RG4_Hit/03/far/attack.wav",
+            "tail": "Studio/RG4_Hit/03/far/tail.wav",
+            "body": "Studio/RG4_Hit/03/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/RG4_Hit/canyon_03.wav",
+        "deck": "Game/RG4_Hit/deck_03.wav",
+        "hall": "Game/RG4_Hit/hall_03.wav"
+      }
+    },
+    "Grad_Hit_01": {
+      "id": "Grad_Hit",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        12,
+        64,
+        145,
+        190
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Grad_Hit/near_01.wav",
+          "stems": {
+            "low": "Studio/Grad_Hit/01/near/low.wav",
+            "attack": "Studio/Grad_Hit/01/near/attack.wav",
+            "tail": "Studio/Grad_Hit/01/near/tail.wav",
+            "body": "Studio/Grad_Hit/01/near/body.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/Grad_Hit/mid_01.wav",
+          "stems": {
+            "low": "Studio/Grad_Hit/01/mid/low.wav",
+            "attack": "Studio/Grad_Hit/01/mid/attack.wav",
+            "tail": "Studio/Grad_Hit/01/mid/tail.wav",
+            "body": "Studio/Grad_Hit/01/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/Grad_Hit/far_01.wav",
+          "stems": {
+            "low": "Studio/Grad_Hit/01/far/low.wav",
+            "attack": "Studio/Grad_Hit/01/far/attack.wav",
+            "tail": "Studio/Grad_Hit/01/far/tail.wav",
+            "body": "Studio/Grad_Hit/01/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Grad_Hit/canyon_01.wav",
+        "deck": "Game/Grad_Hit/deck_01.wav",
+        "hall": "Game/Grad_Hit/hall_01.wav"
+      }
+    },
+    "Grad_Hit_02": {
+      "id": "Grad_Hit",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        12,
+        64,
+        145,
+        190
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Grad_Hit/near_02.wav",
+          "stems": {
+            "low": "Studio/Grad_Hit/02/near/low.wav",
+            "attack": "Studio/Grad_Hit/02/near/attack.wav",
+            "tail": "Studio/Grad_Hit/02/near/tail.wav",
+            "body": "Studio/Grad_Hit/02/near/body.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/Grad_Hit/mid_02.wav",
+          "stems": {
+            "low": "Studio/Grad_Hit/02/mid/low.wav",
+            "attack": "Studio/Grad_Hit/02/mid/attack.wav",
+            "tail": "Studio/Grad_Hit/02/mid/tail.wav",
+            "body": "Studio/Grad_Hit/02/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/Grad_Hit/far_02.wav",
+          "stems": {
+            "low": "Studio/Grad_Hit/02/far/low.wav",
+            "attack": "Studio/Grad_Hit/02/far/attack.wav",
+            "tail": "Studio/Grad_Hit/02/far/tail.wav",
+            "body": "Studio/Grad_Hit/02/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Grad_Hit/canyon_02.wav",
+        "deck": "Game/Grad_Hit/deck_02.wav",
+        "hall": "Game/Grad_Hit/hall_02.wav"
+      }
+    },
+    "Grad_Hit_03": {
+      "id": "Grad_Hit",
+      "variant": 3,
+      "local": false,
+      "anchors": [
+        12,
+        64,
+        145,
+        190
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Grad_Hit/near_03.wav",
+          "stems": {
+            "low": "Studio/Grad_Hit/03/near/low.wav",
+            "attack": "Studio/Grad_Hit/03/near/attack.wav",
+            "tail": "Studio/Grad_Hit/03/near/tail.wav",
+            "body": "Studio/Grad_Hit/03/near/body.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/Grad_Hit/mid_03.wav",
+          "stems": {
+            "low": "Studio/Grad_Hit/03/mid/low.wav",
+            "attack": "Studio/Grad_Hit/03/mid/attack.wav",
+            "tail": "Studio/Grad_Hit/03/mid/tail.wav",
+            "body": "Studio/Grad_Hit/03/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/Grad_Hit/far_03.wav",
+          "stems": {
+            "low": "Studio/Grad_Hit/03/far/low.wav",
+            "attack": "Studio/Grad_Hit/03/far/attack.wav",
+            "tail": "Studio/Grad_Hit/03/far/tail.wav",
+            "body": "Studio/Grad_Hit/03/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Grad_Hit/canyon_03.wav",
+        "deck": "Game/Grad_Hit/deck_03.wav",
+        "hall": "Game/Grad_Hit/hall_03.wav"
+      }
+    },
+    "Grad_Cluster_01": {
+      "id": "Grad_Cluster",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        12,
+        64,
+        145,
+        190
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Grad_Cluster/near_01.wav",
+          "stems": {
+            "low": "Studio/Grad_Cluster/01/near/low.wav",
+            "attack": "Studio/Grad_Cluster/01/near/attack.wav",
+            "tail": "Studio/Grad_Cluster/01/near/tail.wav",
+            "body": "Studio/Grad_Cluster/01/near/body.wav",
+            "debris": "Studio/Grad_Cluster/01/near/debris.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/Grad_Cluster/mid_01.wav",
+          "stems": {
+            "low": "Studio/Grad_Cluster/01/mid/low.wav",
+            "attack": "Studio/Grad_Cluster/01/mid/attack.wav",
+            "tail": "Studio/Grad_Cluster/01/mid/tail.wav",
+            "body": "Studio/Grad_Cluster/01/mid/body.wav",
+            "debris": "Studio/Grad_Cluster/01/mid/debris.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/Grad_Cluster/far_01.wav",
+          "stems": {
+            "low": "Studio/Grad_Cluster/01/far/low.wav",
+            "attack": "Studio/Grad_Cluster/01/far/attack.wav",
+            "tail": "Studio/Grad_Cluster/01/far/tail.wav",
+            "body": "Studio/Grad_Cluster/01/far/body.wav",
+            "debris": "Studio/Grad_Cluster/01/far/debris.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Grad_Cluster/canyon_01.wav",
+        "deck": "Game/Grad_Cluster/deck_01.wav",
+        "hall": "Game/Grad_Cluster/hall_01.wav"
+      }
+    },
+    "Grad_Cluster_02": {
+      "id": "Grad_Cluster",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        12,
+        64,
+        145,
+        190
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/Grad_Cluster/near_02.wav",
+          "stems": {
+            "low": "Studio/Grad_Cluster/02/near/low.wav",
+            "attack": "Studio/Grad_Cluster/02/near/attack.wav",
+            "tail": "Studio/Grad_Cluster/02/near/tail.wav",
+            "body": "Studio/Grad_Cluster/02/near/body.wav",
+            "debris": "Studio/Grad_Cluster/02/near/debris.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/Grad_Cluster/mid_02.wav",
+          "stems": {
+            "low": "Studio/Grad_Cluster/02/mid/low.wav",
+            "attack": "Studio/Grad_Cluster/02/mid/attack.wav",
+            "tail": "Studio/Grad_Cluster/02/mid/tail.wav",
+            "body": "Studio/Grad_Cluster/02/mid/body.wav",
+            "debris": "Studio/Grad_Cluster/02/mid/debris.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/Grad_Cluster/far_02.wav",
+          "stems": {
+            "low": "Studio/Grad_Cluster/02/far/low.wav",
+            "attack": "Studio/Grad_Cluster/02/far/attack.wav",
+            "tail": "Studio/Grad_Cluster/02/far/tail.wav",
+            "body": "Studio/Grad_Cluster/02/far/body.wav",
+            "debris": "Studio/Grad_Cluster/02/far/debris.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/Grad_Cluster/canyon_02.wav",
+        "deck": "Game/Grad_Cluster/deck_02.wav",
+        "hall": "Game/Grad_Cluster/hall_02.wav"
+      }
+    },
+    "F3_01": {
+      "id": "F3",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        6,
+        27,
+        60,
+        85
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/F3/near_01.wav",
+          "stems": {
+            "low": "Studio/F3/01/near/low.wav",
+            "attack": "Studio/F3/01/near/attack.wav",
+            "tail": "Studio/F3/01/near/tail.wav",
+            "body": "Studio/F3/01/near/body.wav",
+            "debris": "Studio/F3/01/near/debris.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/F3/mid_01.wav",
+          "stems": {
+            "low": "Studio/F3/01/mid/low.wav",
+            "attack": "Studio/F3/01/mid/attack.wav",
+            "tail": "Studio/F3/01/mid/tail.wav",
+            "body": "Studio/F3/01/mid/body.wav",
+            "debris": "Studio/F3/01/mid/debris.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/F3/far_01.wav",
+          "stems": {
+            "low": "Studio/F3/01/far/low.wav",
+            "attack": "Studio/F3/01/far/attack.wav",
+            "tail": "Studio/F3/01/far/tail.wav",
+            "body": "Studio/F3/01/far/body.wav",
+            "debris": "Studio/F3/01/far/debris.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/F3/canyon_01.wav",
+        "deck": "Game/F3/deck_01.wav",
+        "hall": "Game/F3/hall_01.wav"
+      }
+    },
+    "F3_02": {
+      "id": "F3",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        6,
+        27,
+        60,
+        85
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/F3/near_02.wav",
+          "stems": {
+            "low": "Studio/F3/02/near/low.wav",
+            "attack": "Studio/F3/02/near/attack.wav",
+            "tail": "Studio/F3/02/near/tail.wav",
+            "body": "Studio/F3/02/near/body.wav",
+            "debris": "Studio/F3/02/near/debris.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/F3/mid_02.wav",
+          "stems": {
+            "low": "Studio/F3/02/mid/low.wav",
+            "attack": "Studio/F3/02/mid/attack.wav",
+            "tail": "Studio/F3/02/mid/tail.wav",
+            "body": "Studio/F3/02/mid/body.wav",
+            "debris": "Studio/F3/02/mid/debris.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/F3/far_02.wav",
+          "stems": {
+            "low": "Studio/F3/02/far/low.wav",
+            "attack": "Studio/F3/02/far/attack.wav",
+            "tail": "Studio/F3/02/far/tail.wav",
+            "body": "Studio/F3/02/far/body.wav",
+            "debris": "Studio/F3/02/far/debris.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/F3/canyon_02.wav",
+        "deck": "Game/F3/deck_02.wav",
+        "hall": "Game/F3/hall_02.wav"
+      }
+    },
+    "F3_03": {
+      "id": "F3",
+      "variant": 3,
+      "local": false,
+      "anchors": [
+        6,
+        27,
+        60,
+        85
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/F3/near_03.wav",
+          "stems": {
+            "low": "Studio/F3/03/near/low.wav",
+            "attack": "Studio/F3/03/near/attack.wav",
+            "tail": "Studio/F3/03/near/tail.wav",
+            "body": "Studio/F3/03/near/body.wav",
+            "debris": "Studio/F3/03/near/debris.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/F3/mid_03.wav",
+          "stems": {
+            "low": "Studio/F3/03/mid/low.wav",
+            "attack": "Studio/F3/03/mid/attack.wav",
+            "tail": "Studio/F3/03/mid/tail.wav",
+            "body": "Studio/F3/03/mid/body.wav",
+            "debris": "Studio/F3/03/mid/debris.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/F3/far_03.wav",
+          "stems": {
+            "low": "Studio/F3/03/far/low.wav",
+            "attack": "Studio/F3/03/far/attack.wav",
+            "tail": "Studio/F3/03/far/tail.wav",
+            "body": "Studio/F3/03/far/body.wav",
+            "debris": "Studio/F3/03/far/debris.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/F3/canyon_03.wav",
+        "deck": "Game/F3/deck_03.wav",
+        "hall": "Game/F3/hall_03.wav"
+      }
+    },
+    "P8_01": {
+      "id": "P8",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        6,
+        27,
+        60,
+        85
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/P8/near_01.wav",
+          "stems": {
+            "body": "Studio/P8/01/near/body.wav",
+            "low": "Studio/P8/01/near/low.wav",
+            "attack": "Studio/P8/01/near/attack.wav",
+            "electric": "Studio/P8/01/near/electric.wav",
+            "tail": "Studio/P8/01/near/tail.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/P8/mid_01.wav",
+          "stems": {
+            "low": "Studio/P8/01/mid/low.wav",
+            "attack": "Studio/P8/01/mid/attack.wav",
+            "tail": "Studio/P8/01/mid/tail.wav",
+            "body": "Studio/P8/01/mid/body.wav",
+            "electric": "Studio/P8/01/mid/electric.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/P8/far_01.wav",
+          "stems": {
+            "low": "Studio/P8/01/far/low.wav",
+            "attack": "Studio/P8/01/far/attack.wav",
+            "tail": "Studio/P8/01/far/tail.wav",
+            "body": "Studio/P8/01/far/body.wav",
+            "electric": "Studio/P8/01/far/electric.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/P8/canyon_01.wav",
+        "deck": "Game/P8/deck_01.wav",
+        "hall": "Game/P8/hall_01.wav"
+      }
+    },
+    "P8_02": {
+      "id": "P8",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        6,
+        27,
+        60,
+        85
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Game/P8/near_02.wav",
+          "stems": {
+            "body": "Studio/P8/02/near/body.wav",
+            "low": "Studio/P8/02/near/low.wav",
+            "attack": "Studio/P8/02/near/attack.wav",
+            "electric": "Studio/P8/02/near/electric.wav",
+            "tail": "Studio/P8/02/near/tail.wav"
+          },
+          "external": []
+        },
+        "mid": {
+          "mix": "Game/P8/mid_02.wav",
+          "stems": {
+            "low": "Studio/P8/02/mid/low.wav",
+            "attack": "Studio/P8/02/mid/attack.wav",
+            "tail": "Studio/P8/02/mid/tail.wav",
+            "body": "Studio/P8/02/mid/body.wav",
+            "electric": "Studio/P8/02/mid/electric.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/P8/far_02.wav",
+          "stems": {
+            "low": "Studio/P8/02/far/low.wav",
+            "attack": "Studio/P8/02/far/attack.wav",
+            "tail": "Studio/P8/02/far/tail.wav",
+            "body": "Studio/P8/02/far/body.wav",
+            "electric": "Studio/P8/02/far/electric.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/P8/canyon_02.wav",
+        "deck": "Game/P8/deck_02.wav",
+        "hall": "Game/P8/hall_02.wav"
+      }
+    },
+    "T1_01": {
+      "id": "T1",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        8,
+        34,
+        74,
+        110
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T1/t1_molotilka_01.wav",
+          "stems": {
+            "low": "Studio/T1/01/near/low.wav",
+            "attack": "Studio/T1/01/near/attack.wav",
+            "tail": "Studio/T1/01/near/tail.wav",
+            "body": "Studio/T1/01/near/body.wav",
+            "mech": "Studio/T1/01/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T1/mech_01.wav"
+        },
+        "mid": {
+          "mix": "Game/T1/mid_01.wav",
+          "stems": {
+            "low": "Studio/T1/01/mid/low.wav",
+            "attack": "Studio/T1/01/mid/attack.wav",
+            "tail": "Studio/T1/01/mid/tail.wav",
+            "body": "Studio/T1/01/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T1/far_01.wav",
+          "stems": {
+            "low": "Studio/T1/01/far/low.wav",
+            "attack": "Studio/T1/01/far/attack.wav",
+            "tail": "Studio/T1/01/far/tail.wav",
+            "body": "Studio/T1/01/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T1/canyon_01.wav",
+        "deck": "Game/T1/deck_01.wav",
+        "hall": "Game/T1/hall_01.wav"
+      },
+      "existing": "assets/audio/turrets/T1/t1_molotilka_01.wav"
+    },
+    "T1_02": {
+      "id": "T1",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        8,
+        34,
+        74,
+        110
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T1/t1_molotilka_02.wav",
+          "stems": {
+            "low": "Studio/T1/02/near/low.wav",
+            "attack": "Studio/T1/02/near/attack.wav",
+            "tail": "Studio/T1/02/near/tail.wav",
+            "body": "Studio/T1/02/near/body.wav",
+            "mech": "Studio/T1/02/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T1/mech_02.wav"
+        },
+        "mid": {
+          "mix": "Game/T1/mid_02.wav",
+          "stems": {
+            "low": "Studio/T1/02/mid/low.wav",
+            "attack": "Studio/T1/02/mid/attack.wav",
+            "tail": "Studio/T1/02/mid/tail.wav",
+            "body": "Studio/T1/02/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T1/far_02.wav",
+          "stems": {
+            "low": "Studio/T1/02/far/low.wav",
+            "attack": "Studio/T1/02/far/attack.wav",
+            "tail": "Studio/T1/02/far/tail.wav",
+            "body": "Studio/T1/02/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T1/canyon_02.wav",
+        "deck": "Game/T1/deck_02.wav",
+        "hall": "Game/T1/hall_02.wav"
+      },
+      "existing": "assets/audio/turrets/T1/t1_molotilka_02.wav"
+    },
+    "T1_03": {
+      "id": "T1",
+      "variant": 3,
+      "local": false,
+      "anchors": [
+        8,
+        34,
+        74,
+        110
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T1/t1_molotilka_03.wav",
+          "stems": {
+            "low": "Studio/T1/03/near/low.wav",
+            "attack": "Studio/T1/03/near/attack.wav",
+            "tail": "Studio/T1/03/near/tail.wav",
+            "body": "Studio/T1/03/near/body.wav",
+            "mech": "Studio/T1/03/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T1/mech_03.wav"
+        },
+        "mid": {
+          "mix": "Game/T1/mid_03.wav",
+          "stems": {
+            "low": "Studio/T1/03/mid/low.wav",
+            "attack": "Studio/T1/03/mid/attack.wav",
+            "tail": "Studio/T1/03/mid/tail.wav",
+            "body": "Studio/T1/03/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T1/far_03.wav",
+          "stems": {
+            "low": "Studio/T1/03/far/low.wav",
+            "attack": "Studio/T1/03/far/attack.wav",
+            "tail": "Studio/T1/03/far/tail.wav",
+            "body": "Studio/T1/03/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T1/canyon_03.wav",
+        "deck": "Game/T1/deck_03.wav",
+        "hall": "Game/T1/hall_03.wav"
+      },
+      "existing": "assets/audio/turrets/T1/t1_molotilka_03.wav"
+    },
+    "T1_04": {
+      "id": "T1",
+      "variant": 4,
+      "local": false,
+      "anchors": [
+        8,
+        34,
+        74,
+        110
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T1/t1_molotilka_04.wav",
+          "stems": {
+            "low": "Studio/T1/04/near/low.wav",
+            "attack": "Studio/T1/04/near/attack.wav",
+            "tail": "Studio/T1/04/near/tail.wav",
+            "body": "Studio/T1/04/near/body.wav",
+            "mech": "Studio/T1/04/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T1/mech_04.wav"
+        },
+        "mid": {
+          "mix": "Game/T1/mid_04.wav",
+          "stems": {
+            "low": "Studio/T1/04/mid/low.wav",
+            "attack": "Studio/T1/04/mid/attack.wav",
+            "tail": "Studio/T1/04/mid/tail.wav",
+            "body": "Studio/T1/04/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T1/far_04.wav",
+          "stems": {
+            "low": "Studio/T1/04/far/low.wav",
+            "attack": "Studio/T1/04/far/attack.wav",
+            "tail": "Studio/T1/04/far/tail.wav",
+            "body": "Studio/T1/04/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T1/canyon_04.wav",
+        "deck": "Game/T1/deck_04.wav",
+        "hall": "Game/T1/hall_04.wav"
+      },
+      "existing": "assets/audio/turrets/T1/t1_molotilka_04.wav"
+    },
+    "T2_01": {
+      "id": "T2",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        8,
+        45,
+        95,
+        160
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T2/t2_zhalo_01.wav",
+          "stems": {
+            "low": "Studio/T2/01/near/low.wav",
+            "attack": "Studio/T2/01/near/attack.wav",
+            "tail": "Studio/T2/01/near/tail.wav",
+            "body": "Studio/T2/01/near/body.wav",
+            "mech": "Studio/T2/01/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T2/mech_01.wav"
+        },
+        "mid": {
+          "mix": "Game/T2/mid_01.wav",
+          "stems": {
+            "low": "Studio/T2/01/mid/low.wav",
+            "attack": "Studio/T2/01/mid/attack.wav",
+            "tail": "Studio/T2/01/mid/tail.wav",
+            "body": "Studio/T2/01/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T2/far_01.wav",
+          "stems": {
+            "low": "Studio/T2/01/far/low.wav",
+            "attack": "Studio/T2/01/far/attack.wav",
+            "tail": "Studio/T2/01/far/tail.wav",
+            "body": "Studio/T2/01/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T2/canyon_01.wav",
+        "deck": "Game/T2/deck_01.wav",
+        "hall": "Game/T2/hall_01.wav"
+      },
+      "existing": "assets/audio/turrets/T2/t2_zhalo_01.wav"
+    },
+    "T2_02": {
+      "id": "T2",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        8,
+        45,
+        95,
+        160
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T2/t2_zhalo_02.wav",
+          "stems": {
+            "low": "Studio/T2/02/near/low.wav",
+            "attack": "Studio/T2/02/near/attack.wav",
+            "tail": "Studio/T2/02/near/tail.wav",
+            "body": "Studio/T2/02/near/body.wav",
+            "mech": "Studio/T2/02/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T2/mech_02.wav"
+        },
+        "mid": {
+          "mix": "Game/T2/mid_02.wav",
+          "stems": {
+            "low": "Studio/T2/02/mid/low.wav",
+            "attack": "Studio/T2/02/mid/attack.wav",
+            "tail": "Studio/T2/02/mid/tail.wav",
+            "body": "Studio/T2/02/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T2/far_02.wav",
+          "stems": {
+            "low": "Studio/T2/02/far/low.wav",
+            "attack": "Studio/T2/02/far/attack.wav",
+            "tail": "Studio/T2/02/far/tail.wav",
+            "body": "Studio/T2/02/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T2/canyon_02.wav",
+        "deck": "Game/T2/deck_02.wav",
+        "hall": "Game/T2/hall_02.wav"
+      },
+      "existing": "assets/audio/turrets/T2/t2_zhalo_02.wav"
+    },
+    "T2_03": {
+      "id": "T2",
+      "variant": 3,
+      "local": false,
+      "anchors": [
+        8,
+        45,
+        95,
+        160
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T2/t2_zhalo_03.wav",
+          "stems": {
+            "low": "Studio/T2/03/near/low.wav",
+            "attack": "Studio/T2/03/near/attack.wav",
+            "tail": "Studio/T2/03/near/tail.wav",
+            "body": "Studio/T2/03/near/body.wav",
+            "mech": "Studio/T2/03/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T2/mech_03.wav"
+        },
+        "mid": {
+          "mix": "Game/T2/mid_03.wav",
+          "stems": {
+            "low": "Studio/T2/03/mid/low.wav",
+            "attack": "Studio/T2/03/mid/attack.wav",
+            "tail": "Studio/T2/03/mid/tail.wav",
+            "body": "Studio/T2/03/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T2/far_03.wav",
+          "stems": {
+            "low": "Studio/T2/03/far/low.wav",
+            "attack": "Studio/T2/03/far/attack.wav",
+            "tail": "Studio/T2/03/far/tail.wav",
+            "body": "Studio/T2/03/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T2/canyon_03.wav",
+        "deck": "Game/T2/deck_03.wav",
+        "hall": "Game/T2/hall_03.wav"
+      },
+      "existing": "assets/audio/turrets/T2/t2_zhalo_03.wav"
+    },
+    "T3_01": {
+      "id": "T3",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        8,
+        38,
+        85,
+        135
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T3/t3_strekoza_01.wav",
+          "stems": {
+            "low": "Studio/T3/01/near/low.wav",
+            "attack": "Studio/T3/01/near/attack.wav",
+            "tail": "Studio/T3/01/near/tail.wav",
+            "body": "Studio/T3/01/near/body.wav",
+            "mech": "Studio/T3/01/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T3/mech_01.wav"
+        },
+        "mid": {
+          "mix": "Game/T3/mid_01.wav",
+          "stems": {
+            "low": "Studio/T3/01/mid/low.wav",
+            "attack": "Studio/T3/01/mid/attack.wav",
+            "tail": "Studio/T3/01/mid/tail.wav",
+            "body": "Studio/T3/01/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T3/far_01.wav",
+          "stems": {
+            "low": "Studio/T3/01/far/low.wav",
+            "attack": "Studio/T3/01/far/attack.wav",
+            "tail": "Studio/T3/01/far/tail.wav",
+            "body": "Studio/T3/01/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T3/canyon_01.wav",
+        "deck": "Game/T3/deck_01.wav",
+        "hall": "Game/T3/hall_01.wav"
+      },
+      "existing": "assets/audio/turrets/T3/t3_strekoza_01.wav"
+    },
+    "T3_02": {
+      "id": "T3",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        8,
+        38,
+        85,
+        135
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T3/t3_strekoza_02.wav",
+          "stems": {
+            "low": "Studio/T3/02/near/low.wav",
+            "attack": "Studio/T3/02/near/attack.wav",
+            "tail": "Studio/T3/02/near/tail.wav",
+            "body": "Studio/T3/02/near/body.wav",
+            "mech": "Studio/T3/02/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T3/mech_02.wav"
+        },
+        "mid": {
+          "mix": "Game/T3/mid_02.wav",
+          "stems": {
+            "low": "Studio/T3/02/mid/low.wav",
+            "attack": "Studio/T3/02/mid/attack.wav",
+            "tail": "Studio/T3/02/mid/tail.wav",
+            "body": "Studio/T3/02/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T3/far_02.wav",
+          "stems": {
+            "low": "Studio/T3/02/far/low.wav",
+            "attack": "Studio/T3/02/far/attack.wav",
+            "tail": "Studio/T3/02/far/tail.wav",
+            "body": "Studio/T3/02/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T3/canyon_02.wav",
+        "deck": "Game/T3/deck_02.wav",
+        "hall": "Game/T3/hall_02.wav"
+      },
+      "existing": "assets/audio/turrets/T3/t3_strekoza_02.wav"
+    },
+    "T3_03": {
+      "id": "T3",
+      "variant": 3,
+      "local": false,
+      "anchors": [
+        8,
+        38,
+        85,
+        135
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T3/t3_strekoza_03.wav",
+          "stems": {
+            "low": "Studio/T3/03/near/low.wav",
+            "attack": "Studio/T3/03/near/attack.wav",
+            "tail": "Studio/T3/03/near/tail.wav",
+            "body": "Studio/T3/03/near/body.wav",
+            "mech": "Studio/T3/03/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T3/mech_03.wav"
+        },
+        "mid": {
+          "mix": "Game/T3/mid_03.wav",
+          "stems": {
+            "low": "Studio/T3/03/mid/low.wav",
+            "attack": "Studio/T3/03/mid/attack.wav",
+            "tail": "Studio/T3/03/mid/tail.wav",
+            "body": "Studio/T3/03/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T3/far_03.wav",
+          "stems": {
+            "low": "Studio/T3/03/far/low.wav",
+            "attack": "Studio/T3/03/far/attack.wav",
+            "tail": "Studio/T3/03/far/tail.wav",
+            "body": "Studio/T3/03/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T3/canyon_03.wav",
+        "deck": "Game/T3/deck_03.wav",
+        "hall": "Game/T3/hall_03.wav"
+      },
+      "existing": "assets/audio/turrets/T3/t3_strekoza_03.wav"
+    },
+    "T3_04": {
+      "id": "T3",
+      "variant": 4,
+      "local": false,
+      "anchors": [
+        8,
+        38,
+        85,
+        135
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T3/t3_strekoza_04.wav",
+          "stems": {
+            "low": "Studio/T3/04/near/low.wav",
+            "attack": "Studio/T3/04/near/attack.wav",
+            "tail": "Studio/T3/04/near/tail.wav",
+            "body": "Studio/T3/04/near/body.wav",
+            "mech": "Studio/T3/04/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T3/mech_04.wav"
+        },
+        "mid": {
+          "mix": "Game/T3/mid_04.wav",
+          "stems": {
+            "low": "Studio/T3/04/mid/low.wav",
+            "attack": "Studio/T3/04/mid/attack.wav",
+            "tail": "Studio/T3/04/mid/tail.wav",
+            "body": "Studio/T3/04/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T3/far_04.wav",
+          "stems": {
+            "low": "Studio/T3/04/far/low.wav",
+            "attack": "Studio/T3/04/far/attack.wav",
+            "tail": "Studio/T3/04/far/tail.wav",
+            "body": "Studio/T3/04/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T3/canyon_04.wav",
+        "deck": "Game/T3/deck_04.wav",
+        "hall": "Game/T3/hall_04.wav"
+      },
+      "existing": "assets/audio/turrets/T3/t3_strekoza_04.wav"
+    },
+    "T5_01": {
+      "id": "T5",
+      "variant": 1,
+      "local": false,
+      "anchors": [
+        15,
+        70,
+        150,
+        230
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T5/t5_dreadnought_01.wav",
+          "stems": {
+            "low": "Studio/T5/01/near/low.wav",
+            "attack": "Studio/T5/01/near/attack.wav",
+            "tail": "Studio/T5/01/near/tail.wav",
+            "body": "Studio/T5/01/near/body.wav",
+            "mech": "Studio/T5/01/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T5/mech_01.wav"
+        },
+        "mid": {
+          "mix": "Game/T5/mid_01.wav",
+          "stems": {
+            "low": "Studio/T5/01/mid/low.wav",
+            "attack": "Studio/T5/01/mid/attack.wav",
+            "tail": "Studio/T5/01/mid/tail.wav",
+            "body": "Studio/T5/01/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T5/far_01.wav",
+          "stems": {
+            "low": "Studio/T5/01/far/low.wav",
+            "attack": "Studio/T5/01/far/attack.wav",
+            "tail": "Studio/T5/01/far/tail.wav",
+            "body": "Studio/T5/01/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T5/canyon_01.wav",
+        "deck": "Game/T5/deck_01.wav",
+        "hall": "Game/T5/hall_01.wav"
+      },
+      "existing": "assets/audio/turrets/T5/t5_dreadnought_01.wav"
+    },
+    "T5_02": {
+      "id": "T5",
+      "variant": 2,
+      "local": false,
+      "anchors": [
+        15,
+        70,
+        150,
+        230
+      ],
+      "perspectives": {
+        "near": {
+          "mix": "Reference/T5/t5_dreadnought_02.wav",
+          "stems": {
+            "low": "Studio/T5/02/near/low.wav",
+            "attack": "Studio/T5/02/near/attack.wav",
+            "tail": "Studio/T5/02/near/tail.wav",
+            "body": "Studio/T5/02/near/body.wav",
+            "mech": "Studio/T5/02/near/mech.wav"
+          },
+          "external": [
+            "mech"
+          ],
+          "extra": "Game/T5/mech_02.wav"
+        },
+        "mid": {
+          "mix": "Game/T5/mid_02.wav",
+          "stems": {
+            "low": "Studio/T5/02/mid/low.wav",
+            "attack": "Studio/T5/02/mid/attack.wav",
+            "tail": "Studio/T5/02/mid/tail.wav",
+            "body": "Studio/T5/02/mid/body.wav"
+          },
+          "external": []
+        },
+        "far": {
+          "mix": "Game/T5/far_02.wav",
+          "stems": {
+            "low": "Studio/T5/02/far/low.wav",
+            "attack": "Studio/T5/02/far/attack.wav",
+            "tail": "Studio/T5/02/far/tail.wav",
+            "body": "Studio/T5/02/far/body.wav"
+          },
+          "external": []
+        }
+      },
+      "wet": {
+        "canyon": "Game/T5/canyon_02.wav",
+        "deck": "Game/T5/deck_02.wav",
+        "hall": "Game/T5/hall_02.wav"
+      },
+      "existing": "assets/audio/turrets/T5/t5_dreadnought_02.wav"
+    }
+  },
+  "actions": [
+    {
+      "id": "Aster02",
+      "role": "reload_end",
+      "variant": 1,
+      "file": "Game/Actions/Aster02/reload_end_01.wav"
+    },
+    {
+      "id": "Aster02",
+      "role": "reload_end",
+      "variant": 2,
+      "file": "Game/Actions/Aster02/reload_end_02.wav"
+    },
+    {
+      "id": "Aster02",
+      "role": "reload_in",
+      "variant": 1,
+      "file": "Game/Actions/Aster02/reload_in_01.wav"
+    },
+    {
+      "id": "Aster02",
+      "role": "reload_in",
+      "variant": 2,
+      "file": "Game/Actions/Aster02/reload_in_02.wav"
+    },
+    {
+      "id": "Aster02",
+      "role": "reload_out",
+      "variant": 1,
+      "file": "Game/Actions/Aster02/reload_out_01.wav"
+    },
+    {
+      "id": "Aster02",
+      "role": "reload_out",
+      "variant": 2,
+      "file": "Game/Actions/Aster02/reload_out_02.wav"
+    },
+    {
+      "id": "DK12",
+      "role": "pump",
+      "variant": 1,
+      "file": "Game/Actions/DK12/pump_01.wav"
+    },
+    {
+      "id": "DK12",
+      "role": "pump",
+      "variant": 2,
+      "file": "Game/Actions/DK12/pump_02.wav"
+    },
+    {
+      "id": "DK12",
+      "role": "pump",
+      "variant": 3,
+      "file": "Game/Actions/DK12/pump_03.wav"
+    },
+    {
+      "id": "DK12",
+      "role": "shell",
+      "variant": 1,
+      "file": "Game/Actions/DK12/shell_01.wav"
+    },
+    {
+      "id": "DK12",
+      "role": "shell",
+      "variant": 2,
+      "file": "Game/Actions/DK12/shell_02.wav"
+    },
+    {
+      "id": "DK12",
+      "role": "shell",
+      "variant": 3,
+      "file": "Game/Actions/DK12/shell_03.wav"
+    },
+    {
+      "id": "Grenade",
+      "role": "throw",
+      "variant": 1,
+      "file": "Game/Actions/Grenade/throw_01.wav"
+    },
+    {
+      "id": "Grenade",
+      "role": "throw",
+      "variant": 2,
+      "file": "Game/Actions/Grenade/throw_02.wav"
+    },
+    {
+      "id": "Grenade",
+      "role": "throw",
+      "variant": 3,
+      "file": "Game/Actions/Grenade/throw_03.wav"
+    },
+    {
+      "id": "K9",
+      "role": "cut_hit",
+      "variant": 1,
+      "file": "Game/Actions/K9/cut_hit_01.wav"
+    },
+    {
+      "id": "K9",
+      "role": "cut_hit",
+      "variant": 2,
+      "file": "Game/Actions/K9/cut_hit_02.wav"
+    },
+    {
+      "id": "K9",
+      "role": "cut_hit",
+      "variant": 3,
+      "file": "Game/Actions/K9/cut_hit_03.wav"
+    },
+    {
+      "id": "K9",
+      "role": "slash",
+      "variant": 1,
+      "file": "Game/Actions/K9/slash_01.wav"
+    },
+    {
+      "id": "K9",
+      "role": "slash",
+      "variant": 2,
+      "file": "Game/Actions/K9/slash_02.wav"
+    },
+    {
+      "id": "K9",
+      "role": "slash",
+      "variant": 3,
+      "file": "Game/Actions/K9/slash_03.wav"
+    },
+    {
+      "id": "M75",
+      "role": "reload_end",
+      "variant": 1,
+      "file": "Game/Actions/M75/reload_end_01.wav"
+    },
+    {
+      "id": "M75",
+      "role": "reload_end",
+      "variant": 2,
+      "file": "Game/Actions/M75/reload_end_02.wav"
+    },
+    {
+      "id": "M75",
+      "role": "reload_in",
+      "variant": 1,
+      "file": "Game/Actions/M75/reload_in_01.wav"
+    },
+    {
+      "id": "M75",
+      "role": "reload_in",
+      "variant": 2,
+      "file": "Game/Actions/M75/reload_in_02.wav"
+    },
+    {
+      "id": "M75",
+      "role": "reload_out",
+      "variant": 1,
+      "file": "Game/Actions/M75/reload_out_01.wav"
+    },
+    {
+      "id": "M75",
+      "role": "reload_out",
+      "variant": 2,
+      "file": "Game/Actions/M75/reload_out_02.wav"
+    },
+    {
+      "id": "RG4",
+      "role": "reload_end",
+      "variant": 1,
+      "file": "Game/Actions/RG4/reload_end_01.wav"
+    },
+    {
+      "id": "RG4",
+      "role": "reload_end",
+      "variant": 2,
+      "file": "Game/Actions/RG4/reload_end_02.wav"
+    },
+    {
+      "id": "RG4",
+      "role": "reload_in",
+      "variant": 1,
+      "file": "Game/Actions/RG4/reload_in_01.wav"
+    },
+    {
+      "id": "RG4",
+      "role": "reload_in",
+      "variant": 2,
+      "file": "Game/Actions/RG4/reload_in_02.wav"
+    },
+    {
+      "id": "RG4",
+      "role": "reload_out",
+      "variant": 1,
+      "file": "Game/Actions/RG4/reload_out_01.wav"
+    },
+    {
+      "id": "RG4",
+      "role": "reload_out",
+      "variant": 2,
+      "file": "Game/Actions/RG4/reload_out_02.wav"
+    },
+    {
+      "id": "S12",
+      "role": "bolt",
+      "variant": 1,
+      "file": "Game/Actions/S12/bolt_01.wav"
+    },
+    {
+      "id": "S12",
+      "role": "bolt",
+      "variant": 2,
+      "file": "Game/Actions/S12/bolt_02.wav"
+    },
+    {
+      "id": "S12",
+      "role": "reload_in",
+      "variant": 1,
+      "file": "Game/Actions/S12/reload_in_01.wav"
+    },
+    {
+      "id": "S12",
+      "role": "reload_in",
+      "variant": 2,
+      "file": "Game/Actions/S12/reload_in_02.wav"
+    },
+    {
+      "id": "S12",
+      "role": "reload_out",
+      "variant": 1,
+      "file": "Game/Actions/S12/reload_out_01.wav"
+    },
+    {
+      "id": "S12",
+      "role": "reload_out",
+      "variant": 2,
+      "file": "Game/Actions/S12/reload_out_02.wav"
+    },
+    {
+      "id": "K9",
+      "role": "stab",
+      "variant": 1,
+      "file": "Game/Actions/K9/stab_01.wav"
+    },
+    {
+      "id": "K9",
+      "role": "stab_hit",
+      "variant": 1,
+      "file": "Game/Actions/K9/stab_hit_01.wav"
+    },
+    {
+      "id": "Operator",
+      "role": "case",
+      "variant": 1,
+      "file": "Reference/Actions/Operator/case_01.wav"
+    },
+    {
+      "id": "T1",
+      "role": "case",
+      "variant": 1,
+      "file": "Game/Actions/T1/case_01.wav"
+    },
+    {
+      "id": "T3",
+      "role": "case",
+      "variant": 1,
+      "file": "Game/Actions/T3/case_01.wav"
+    },
+    {
+      "id": "DK12",
+      "role": "case",
+      "variant": 1,
+      "file": "Game/Actions/DK12/case_01.wav"
+    },
+    {
+      "id": "K9",
+      "role": "stab",
+      "variant": 2,
+      "file": "Game/Actions/K9/stab_02.wav"
+    },
+    {
+      "id": "K9",
+      "role": "stab_hit",
+      "variant": 2,
+      "file": "Game/Actions/K9/stab_hit_02.wav"
+    },
+    {
+      "id": "Operator",
+      "role": "case",
+      "variant": 2,
+      "file": "Reference/Actions/Operator/case_02.wav"
+    },
+    {
+      "id": "T1",
+      "role": "case",
+      "variant": 2,
+      "file": "Game/Actions/T1/case_02.wav"
+    },
+    {
+      "id": "T3",
+      "role": "case",
+      "variant": 2,
+      "file": "Game/Actions/T3/case_02.wav"
+    },
+    {
+      "id": "DK12",
+      "role": "case",
+      "variant": 2,
+      "file": "Game/Actions/DK12/case_02.wav"
+    },
+    {
+      "id": "K9",
+      "role": "stab",
+      "variant": 3,
+      "file": "Game/Actions/K9/stab_03.wav"
+    },
+    {
+      "id": "K9",
+      "role": "stab_hit",
+      "variant": 3,
+      "file": "Game/Actions/K9/stab_hit_03.wav"
+    },
+    {
+      "id": "Operator",
+      "role": "case",
+      "variant": 3,
+      "file": "Reference/Actions/Operator/case_03.wav"
+    },
+    {
+      "id": "T1",
+      "role": "case",
+      "variant": 3,
+      "file": "Game/Actions/T1/case_03.wav"
+    },
+    {
+      "id": "T3",
+      "role": "case",
+      "variant": 3,
+      "file": "Game/Actions/T3/case_03.wav"
+    },
+    {
+      "id": "DK12",
+      "role": "case",
+      "variant": 3,
+      "file": "Game/Actions/DK12/case_03.wav"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+OK: 55 variants, 350 clips, 539 stems
+AUDIO05 CATALOG checks=1997 failures=0 PCM=350 new=334
+AUDIO-05 OPERATOR 68 checks, 0 failures, { &"shot": 15, &"throw": 2, &"case": 3, &"bolt": 2, &"pump": 2, &"reload_out": 5, &"reload_in": 4, &"reload_end": 3, &"shell": 3, &"empty": 1, &"slash": 2, &"cut_hit": 1, &"stab": 1, &"stab_hit": 1 }
+AUDIO05 ACOUSTICS 53 checks failed=0 {"active":0,"blocked":113,"budget_skips":142,"checks":137,"hits":2,"misses":61,"peak_rays":18,"rays":481,"usec":3528}
+AUDIO ROOMS 19 failures=0 CoreAudio
+AUDIO GAP failures=0 cues={ &"shot": 6, &"reload_out": 1, &"reload_in": 1, &"reload_end": 1 } { &"flyer": 1 } { &"horde_siren": 1, &"breach_siren": 1, &"storm_loop": 1, &"sand_loop": 1 }
+ASTER WEAPON VIEW 386 checks, 0 failures
+ASTER LIVE 163 checks, 0 failures
+FX BALLISTICS failures=0
+ASTER WEAPON CYCLES 19 checks, failures=0
+ASTER WEAPON CYCLES 21 checks, failures=0
+ASTER ALERTS 23/23
+ASTER ALERTS 11/11
+ASTER HORDE checks=11 failures=0
+ASTER CONTACTS shots=24 baseline=false differences={  } failures=0
+ASTER CODEX (1920, 1080) checks=1325 failures=0
+ASTER CODEX (3440, 1440) checks=1325 failures=0
+smoke.gd: 626/626. Log equals docs/fx04/checks/smoke.txt including Dummy Renderer and ObjectDB diagnostics.
+fx03_combat.gd: log equals docs/fx04/checks/fx03_combat.txt.
+A visible FX04 checks=165 failed=0 frames=0
+A hidden FX04 checks=164 failed=0 frames=0
+B visible FX04 checks=165 failed=0 frames=0
+B hidden FX04 checks=164 failed=0 frames=0
+FX04 FIRE [2, 2, 4, 36, 2] damage=1551.32237014771 ticks=1203
+FX04 REPAIR 30.0 -> 31.9333333333333 (-15.88494, 3.381, 18.38493)
+FX04 CONTACTS 63 b9192c97d4bad6eb245d13c3eee13d575911505e1c7146fbcef6cb288b4f3fde
+FX04 PATHS 1777 e3bdf1dd8fd202efb7a79da8a1012680ba29729557f5738de57228cca99e09b7
+FX04 END hp=98308.6776298523 kills=0 rewards=[0, 1] rng=2167297756
+Release PCK: 1997/1997 catalog, 68/68 operator at fixed 15 FPS, 53/53 geometry.
+Unchanged Git paths and status before and after macOS export. No changes to previous audio files.

@@ -95,7 +95,7 @@ func fire() -> void:
 	_player.weapon_view.set_fire_fx_visible(show_flash, _game.daylight.moonlight)
 	_player.weapon_view.fire(show_flash, _player.magazine)
 	_game.effects.operator_gas(_player.weapon_view.salvo, origin, axis, show_flash)
-	_player.weapon_audio.shot(Catalog.PITCH[primary])
+	_player.weapon_audio.shot(Catalog.IDS[primary])
 	_player._shot_timer += 1.0 / tuning.stat(P.RATE)
 	var phase := randf() * TAU
 	for index in pellet_count:
@@ -124,6 +124,7 @@ func strike(stab: bool) -> void:
 	var eye: Camera3D = _player.eye
 	_player._shot_timer = 1.0 / tuning.stat(P.RATE)
 	_player.weapon_view.strike(stab)
+	_player.weapon_audio.swing(stab)
 	var end := eye.global_position - eye.global_basis.z * tuning.stat(P.RANGE)
 	var hit := AsterBallistics.trace(_player.get_world_3d(), eye.global_position, end, MASK)
 	if hit.is_empty():
@@ -134,6 +135,7 @@ func strike(stab: bool) -> void:
 	_player.hit_armored = bug.damage(tuning.stat(P.DAMAGE), hit.position, hit.normal, tuning.stat(P.PENETRATION),
 		int(hit.get("organ", -1)), false, _player, hit.get("surface"))
 	_player.hit_flash = .16
+	_player.weapon_audio.blade_hit(stab, hit.position)
 	if _player.gear_visible():
 		_game.effects.gear.blade(hit.position, hit.normal, eye.global_basis.x, stab, _player.hit_armored)
 
@@ -157,6 +159,7 @@ func advance_throw(delta: float) -> void:
 	if before > release and throw_left <= release:
 		var id := item(_player.tool)
 		grenades[id - Kind.FRAG] -= 1
+		_player.weapon_audio.throw_grenade()
 		var grenade := Grenade.new()
 		_game.add_child(grenade)
 		grenade.launch(_game, _player.eye, id, tunings[id])
@@ -199,6 +202,7 @@ class Grenade extends Node3D:
 			var point: Vector3 = hit.get("position", end)
 			var normal: Vector3 = hit.get("normal", -velocity.normalized())
 			game.artillery_impact(point, normal, power, radius, true, penetration, AsterTurretTuning.Payload.STANDARD, game.player)
+			game.impact_audio.detonation(&"P8" if pulse else &"F3", point)
 			if pulse:
 				game.effects.piercing_impact(point, normal)
 			else:

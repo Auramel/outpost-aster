@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Форпост Астер · Сравнение звука</title>
+<style>
+:root{color-scheme:dark;--accent:#ffbc83;--blue:#8de1d6;--ink:#f7f0e5;--dim:#b3b8b8;--edge:#374145}
+*{box-sizing:border-box}
+body{margin:0;background:#101517;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{width:min(90%,880px);margin:6vh auto 4vh}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header,.tag,.mono{font:13px/1.5 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+header{color:var(--accent);letter-spacing:1.9px;padding-bottom:15px;border-bottom:1px solid var(--edge)}
+h1{font-size:clamp(28px,5vw,46px);margin:22px 0 2px;letter-spacing:-.04em}
+p,footer,label,.tag,.sub{color:var(--dim);font-size:14px}
+p{margin:4px 0 22px}
+a{color:inherit;text-underline-offset:.2em}
+button,select{background:#1b2225;color:var(--ink);font:inherit;border:1px solid #495356;border-radius:6px;cursor:pointer;padding:11px 15px}
+button:hover,select:hover{border-color:var(--ink)}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}
+nav button[aria-pressed=true]{background:var(--ink);color:#161d1f;font-weight:600}
+label{flex:1;min-width:145px}select{font-size:16px;width:100%;margin-top:5px}
+section{padding:clamp(14px,3vw,26px);background:#192124;border:1px solid var(--edge);border-radius:12px;margin:20px 0}
+#tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}
+#tracks button{background:#101618;text-align:left;--tone:var(--accent);padding:16px}
+#tracks button:nth-child(2){--tone:var(--blue)}
+#tracks button[aria-pressed=true]{border-color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone)}
+#tracks b{color:var(--tone);font-size:18px}
+#tracks span{display:block;color:var(--dim);margin-top:5px}
+#tracks svg{display:block;width:100%;height:68px;margin:12px 0;fill:var(--tone)}
+audio{width:100%;height:44px;margin:20px 0 10px}
+footer{padding-top:18px;border-top:1px solid var(--edge)}
+[hidden]{display:none!important}
+</style>
+<main>
+<header><b>ФОРПОСТ АСТЕР</b><span>AUDIO 05　 /　 20.12.26</span></header>
+<h1>Как звучит бой</h1>
+<p>Запись из Godot через CoreAudio. Стерео, 48 кГц, без нормализации. Начните с умеренной громкости.</p>
+<nav aria-label="Группа записей">
+<button type="button" aria-pressed="true">Оружие</button><button type="button" aria-pressed="false">Преграды и помещения</button><button type="button" aria-pressed="false">Общий микс</button><button type="button" aria-pressed="false">Сигналы и шаги</button>
+</nav>
+<div class="row" id="guns">
+<label>Ствол<select id="gun"><option value="lmg">М‑75</option><option value="rifle">Астер‑02</option><option value="sniper">S‑12 AP</option><option value="launcher">RG‑4</option><option value="shotgun">ДК‑12</option></select></label>
+<label>Тюнинг<select id="rank"><option value="r5">Максимальный</option><option value="r0">Базовый</option></select></label>
+<label>Обстановка<select id="scene"><option value="battle">Буря и сирены</option><option value="quiet">Без боя</option><option value="wall">У стены</option></select></label>
+</div>
+<label id="rooms" hidden>Контрольная пара<select id="room"></select></label>
+<label id="signals" hidden>События в игре<select id="signal"><option value="gap">Очередь и перезарядка</option><option value="both">Две сирены одновременно</option><option value="breach">Тревога при прорыве</option><option value="horde">Сирена орды</option></select></label>
+<section>
+<div id="tracks"></div>
+<audio id="sound" controls preload="metadata"></audio>
+<div class="row sub"><span aria-live="polite" id="caption"></span><a id="raw" download>Скачать WAV</a></div>
+</section>
+<p id="hint"></p>
+<p>Нажмите на карточку, чтобы запустить запись или сменить вариант по ходу воспроизведения. Графики используют общий масштаб. События двух запусков могут различаться на несколько кадров.</p>
+<footer><span>Контрольный срез <code>a0b431f</code> · рабочая версия Audio‑05</span><a href="../AUDIO_05.md">Отчёт</a><a href="rooms/README.md">Акустика</a><a href="B/matrix.json">Метрики</a></footer>
+</main>
+<script src="clips.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const pairs = [
+ ["Стена склада", "wall-bypass","Без фильтра","wall","За стеной"],
+ ["Проём склада", "door-bypass","Без фильтра","door","В проёме"],
+ ["Открытое небо и плита", "sky","Открыто","slab","Под плитой"],
+ ["Наружные ворота", "opened","Открыты","closed","Закрыты"],
+ ["Отражение каньона", "dry","Сухой сигнал","canyon","Каньон"],
+ ["Отражение под настилом", "dry","Сухой сигнал","deck","Настил"],
+ ["Отражение склада", "dry","Сухой сигнал","hall","Склад"],
+ ["Командный пункт", "command","Зал","window","Окно"],
+ ["Перекрытие КП", "lift","Проём лифта","roof","Крыша"],
+ ["Два источника", "both","До поворота","turned","Поворот на 180°"],
+ ["Очередь на входе", "m75","М‑75 · 28 выстрелов"]
+];
+const tabs = [...document.querySelectorAll("nav button")];
+const sound = el("sound");
+pairs.forEach(([title],i)=>el("room").add(new Option(title,i)));
+let mode = 0, selected = 1, entries = [];
+function select(i,play){
+ const [key,title] = entries[i];
+ const previous = !sound.paused && i!==selected ? sound.currentTime : 0;
+ selected = i;
+ [...el("tracks").children].forEach((item,j)=>item.setAttribute("aria-pressed",j===i));
+ el("raw").href = sound.src = key+".wav";
+ el("caption").textContent = title;
+ if(previous>0) sound.currentTime = previous < clips[key].seconds ? previous : 0;
+ if(play) sound.play().catch(e=>{if(e.name!=="AbortError") el("caption").textContent="Не удалось воспроизвести WAV"});
+}
+function show(){
+ sound.pause();
+ tabs.forEach((b,j)=>b.setAttribute("aria-pressed",j===mode));
+ el("guns").hidden = mode!==0;
+ el("rooms").hidden = mode!==1;
+ el("signals").hidden = mode!==3;
+ const id = mode===2 ? "swarm_audio" : ["scene","rank","gun"].map(n=>el(n).value).join("-");
+ const pair = pairs[Number(el("room").value)];
+ entries = mode===1 ? [["rooms/"+pair[1], pair[2]]] : [["A/"+id,"До · a0b431f"],["B/"+id,"После · Audio‑05"]];
+ if(mode===1 && pair[3]) entries.push(["rooms/"+pair[3],pair[4]]);
+ if(mode===3) entries = [["signals/"+el("signal").value,el("signal").selectedOptions[0].textContent]];
+ el("hint").textContent = mode===3 ? (el("signal").value==="gap" ? "Летун в двух метрах справа. Между очередями слышны перезарядка и шаги по песку. На третьей секунде камера разворачивается, и Летун оказывается слева." :
+ "Запись шины окружения. При прорыве сирена орды звучит на 6 дБ тише, затем уровень восстанавливается.") :
+ mode===2 ? "Т‑1 в 5 и 60 м, разворот камеры, затем автомат, дрон и жуки." :
+ mode===1 ? (pair[1]==="m75" ? "Переход с настила на склад с непрерывной очередью. Отклик меняется с десятого выстрела." :
+ "Т‑2 «Жало», дубль 03. Расстояние 4,5 м. В паре с поворотом одновременно звучат два источника.") :
+ "Числа показывают реально запущенные атаки и расход патронов. Пик измерен после лимитера. В боевой серии М‑75 стреляет до перезарядки.";
+ el("tracks").replaceChildren();
+ entries.forEach(([key,title],i)=>{
+  const data = clips[key];
+  const button = document.createElement("button");
+  button.type="button";
+  const bars = data.bars.map((h,n)=>'<rect x="'+(n*4)+'" y="'+(50-h)+'" width="2.7" height="'+(2*h)+'"/>').join("");
+  button.innerHTML = '<b>'+title+'</b><span>'+(data.detail||"Стерео")+'</span><svg aria-hidden="true" viewBox="0 0 384 100" preserveAspectRatio="none">'+bars+'</svg><span class="mono">Пик '+data.peak+' дБFS　·　'+data.seconds.toFixed(2).replace(".",",")+' с</span>';
+  button.onclick = ()=>select(i,true);
+  el("tracks").append(button);
+ });
+ select(Math.min(selected,entries.length-1),false);
+}
+tabs.forEach((b,i)=>b.onclick=()=>{mode=i;show()});
+document.querySelectorAll("select").forEach(s=>s.onchange=show);
+show();
+</script>
+</html>

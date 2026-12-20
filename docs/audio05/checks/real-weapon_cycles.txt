@@ -1,0 +1,8 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ASTER T3 ticks=180 process_frames=180 shots=[144, 144, 144, 144] peak_tracers=147
+ASTER T3 mix rifle shots=26 rifle cues=26 turret cues={ &"t3_shot": 702 }
+ASTER T3 mix Weapon frames=144384 peak_dbfs=-13.0829419866867 rms_dbfs=-25.5469078986014
+ASTER T3 mix Turrets frames=144896 peak_dbfs=-17.7390927947534 rms_dbfs=-33.7274976611603
+ASTER T3 mix Master frames=144896 peak_dbfs=-11.3046014875886 rms_dbfs=-24.7275953820689
+ASTER WEAPON CYCLES 21 checks, failures=0

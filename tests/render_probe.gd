@@ -99,6 +99,10 @@ func _measure() -> void:
 	if empty and not max_all and "--max-turrets" not in args:
 		game.balance.initial_turrets = PackedInt32Array([0,0,0,0])
 	root.add_child(game)
+	var audio_profile: RefCounted
+	if "--audio-profile" in args:
+		audio_profile = load(option("--audio-profile", "")).new()
+		audio_profile.setup(game, key, true)
 	# Isolate the observer from keyboard and mouse events in this test process.
 	# Keep player physics, weapons, damage, HUD and focus notifications live.
 	if "--swarm" in args or siege:
@@ -363,6 +367,8 @@ func _measure() -> void:
 	if "--fx-arsenal" in args:
 		arsenal = load(option("--fx-arsenal", "")).new()
 		arsenal.start(game)
+	if audio_profile:
+		audio_profile.start()
 	var firing_test := "--fx-fire" in args
 	if firing_test:
 		Input.action_press("fire")
@@ -476,6 +482,8 @@ func _measure() -> void:
 		"warmup":warmup, "args":Array(args), "display":str(root.size), "gpu_buffers":game.daylight.render_sample.last,
 		"map_ms":map_ms, "spawn_ms":spawn_ms, "build_ms":build_ms, "lost":game.lost,
 		"vsync":DisplayServer.window_get_vsync_mode(), "max_fps":Engine.max_fps})
+	if audio_profile:
+		audio_profile.finish()
 	print("ASTER RESULT ",JSON.stringify(result))
 	if "--capture-tuning" in args:
 		for page in AsterTuningPanel.Page.values():

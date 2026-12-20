@@ -117,17 +117,19 @@ func _shots() -> void:
 	var heavy := ammo._cases[1]
 	var flak := ammo._cases[2]
 	var metrics := player.weapon_audio.metrics
+	var wall_metrics: AsterAudioMetrics = ammo._game.turret_audio.metrics
+	var contacts: int = wall_metrics.totals.get(&"case_events", 0)
 	var events: int = metrics.totals.get(&"events", 0)
 	ammo._process(0.0)
 	_check(ammo._tapered_mesh.visible_instance_count == 0 and ammo._round_mesh.visible_instance_count == 0
 		and ammo._ammo._tips[1].visible_instance_count == 0,
 		"no trails before the rounds leave their physical muzzles")
-	_check(rifle.audio_pending and not heavy.audio_pending and heavy.orientation.y == Vector3.FORWARD
+	_check(rifle.audio_pending and heavy.audio_pending and heavy.orientation.y == Vector3.FORWARD
 		and rifle.orientation.y == Vector3.BACK, "both +Y mouths initially follow the port slots")
 	_check(_brass_count() == 2 and ammo._case_mesh.visible_instance_count == 0
-		and flak.kind == AsterBallistics.CaseKind.DRAGONFLY and not flak.audio_pending
+		and flak.kind == AsterBallistics.CaseKind.DRAGONFLY and flak.audio_pending
 		and ammo._ammo._cases[0].visible_instance_count == 1 and ammo._ammo._cases[1].visible_instance_count == 0,
-		"T-3 ejects one silent detailed shell without a legacy cylinder")
+		"T-3 ejects one sound-enabled detailed shell without a legacy cylinder")
 	ammo.tick(.001)
 	ammo._process(0.0)
 	_check(ammo._tapered_mesh.mesh is ArrayMesh and ammo._tapered_mesh.visible_instance_count == 2
@@ -149,7 +151,9 @@ func _shots() -> void:
 		if flak.velocity.y > 0.0 and absf(flak.position.y - DECK.y - Ammo.CASE_RADIUS) < .001:
 			flak_bounced = true
 	ammo._process(0.0)
-	_check(bounced and metrics.totals.get(&"events", 0) == events + 1, "one audio event despite the bounce")
+	_check(bounced and not heavy.audio_pending and not flak.audio_pending
+		and wall_metrics.totals.get(&"case_events", 0) == contacts + 2
+		and metrics.totals.get(&"events", 0) == events + 1, "one first contact per T-1, T-3 and operator case despite the bounces")
 	_check(flak_bounced and ammo._cases.is_empty() and _brass_count() == 2 and ammo._brass._rest.size() == 2
 		and ammo._ammo._cases[0].visible_instance_count == 0, "T-3 bounces at its own radius and leaves no deposit")
 	for index in ammo._brass._rest.size():

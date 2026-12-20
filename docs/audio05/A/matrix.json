@@ -1,0 +1,2384 @@
+{
+	"driver": "CoreAudio",
+	"environment": {
+		"breach_siren": 1,
+		"canyon_loop": 1,
+		"gust": 1,
+		"horde_siren": 1,
+		"sand_loop": 1,
+		"storm_loop": 1
+	},
+	"failures": 0,
+	"rate": 48000,
+	"rows": [
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 52736,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 52224,
+				"left_dbfs": -38.9178967969777,
+				"peak_dbfs": -26.6190080689833,
+				"right_dbfs": -39.2369479575323,
+				"rms_dbfs": -39.0744931793058,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 52736,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 51200,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 50688,
+				"left_dbfs": -29.2720460544096,
+				"peak_dbfs": -13.7076433921303,
+				"right_dbfs": -29.2720460544096,
+				"rms_dbfs": -29.2720460544096,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 10,
+				"requests": 5,
+				"started": 5,
+				"surface": 5
+			},
+			"frame_max_ms": 22.006,
+			"frame_p95_ms": 19.892,
+			"name": "quiet-r0-rifle",
+			"peak_shots": 4,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 53760,
+				"left_dbfs": -28.942829271055,
+				"peak_dbfs": -13.0706634319602,
+				"right_dbfs": -29.0166479007456,
+				"rms_dbfs": -28.9795817474899,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 53248,
+				"left_dbfs": -28.9055742960935,
+				"peak_dbfs": -13.0706634319602,
+				"right_dbfs": -28.9784042120212,
+				"rms_dbfs": -28.9418365887944,
+				"start_frame": 0
+			},
+			"requests": 5,
+			"spent": 5,
+			"started": 5
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -37.4715493889773,
+				"peak_dbfs": -25.7303005906976,
+				"right_dbfs": -38.048608128458,
+				"rms_dbfs": -37.7505013830036,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 37888,
+				"left_dbfs": -33.290167515084,
+				"peak_dbfs": -14.287572861993,
+				"right_dbfs": -33.290167515084,
+				"rms_dbfs": -33.290167515084,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 24.215,
+			"frame_p95_ms": 22.62,
+			"name": "quiet-r0-sniper",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 39424,
+				"left_dbfs": -32.070525340617,
+				"peak_dbfs": -13.3281235790697,
+				"right_dbfs": -32.2570266526811,
+				"rms_dbfs": -32.1627749458501,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -32.0238880897247,
+				"peak_dbfs": -13.3281235790697,
+				"right_dbfs": -32.2116081211941,
+				"rms_dbfs": -32.1167339299175,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 31232,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -37.770962248604,
+				"peak_dbfs": -26.6532004854526,
+				"right_dbfs": -38.0407413595502,
+				"rms_dbfs": -37.9037573418826,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -31.1386944547046,
+				"peak_dbfs": -14.3000206317101,
+				"right_dbfs": -31.1386944547046,
+				"rms_dbfs": -31.1386944547046,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 23.878,
+			"frame_p95_ms": 22.043,
+			"name": "quiet-r0-launcher",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 31744,
+				"left_dbfs": -30.4721804826853,
+				"peak_dbfs": -13.8002094530029,
+				"right_dbfs": -30.5069174300514,
+				"rms_dbfs": -30.4895142261235,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 31232,
+				"left_dbfs": -30.4147636046036,
+				"peak_dbfs": -13.8002094530029,
+				"right_dbfs": -30.4433623604854,
+				"rms_dbfs": -30.429039441854,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 62464,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 61440,
+				"left_dbfs": -37.5602748125727,
+				"peak_dbfs": -26.0979245837439,
+				"right_dbfs": -37.9797883987682,
+				"rms_dbfs": -37.7649681269847,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 61952,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 60928,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 59904,
+				"left_dbfs": -26.3530232617329,
+				"peak_dbfs": -11.902895327096,
+				"right_dbfs": -26.3530232617329,
+				"rms_dbfs": -26.3530232617329,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 19,
+				"requests": 10,
+				"started": 10,
+				"surface": 9
+			},
+			"frame_max_ms": 23.889,
+			"frame_p95_ms": 19.972,
+			"name": "quiet-r0-lmg",
+			"peak_shots": 7,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 63488,
+				"left_dbfs": -26.2288090051288,
+				"peak_dbfs": -11.2306408489445,
+				"right_dbfs": -26.26062037195,
+				"rms_dbfs": -26.2446855619664,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 62976,
+				"left_dbfs": -26.1970567580561,
+				"peak_dbfs": -11.2306408489445,
+				"right_dbfs": -26.2280310892709,
+				"rms_dbfs": -26.2125163097056,
+				"start_frame": 0
+			},
+			"requests": 10,
+			"spent": 10,
+			"started": 10
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 29184,
+				"left_dbfs": -37.7751601386684,
+				"peak_dbfs": -25.5839916277152,
+				"right_dbfs": -38.4888662564256,
+				"rms_dbfs": -38.1173686336436,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 29184,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 28672,
+				"left_dbfs": -32.3969784851254,
+				"peak_dbfs": -14.284020492187,
+				"right_dbfs": -32.3969784851254,
+				"rms_dbfs": -32.3969784851254,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 2,
+				"requests": 1,
+				"started": 1,
+				"surface": 1
+			},
+			"frame_max_ms": 24.193,
+			"frame_p95_ms": 22.971,
+			"name": "quiet-r0-shotgun",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -31.7033325883786,
+				"peak_dbfs": -14.4388440840792,
+				"right_dbfs": -31.7647435218033,
+				"rms_dbfs": -31.7339295091768,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -31.6495640460164,
+				"peak_dbfs": -14.4388440840792,
+				"right_dbfs": -31.7145581282052,
+				"rms_dbfs": -31.6819395051119,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 44544,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 44032,
+				"left_dbfs": -37.2883633758867,
+				"peak_dbfs": -25.7432822274361,
+				"right_dbfs": -37.5737468478665,
+				"rms_dbfs": -37.4287113946412,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 44544,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 44032,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 43520,
+				"left_dbfs": -28.6595201591582,
+				"peak_dbfs": -12.8643482694162,
+				"right_dbfs": -28.6595201591582,
+				"rms_dbfs": -28.6595201591582,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 10,
+				"requests": 5,
+				"started": 5,
+				"surface": 5
+			},
+			"frame_max_ms": 24.59,
+			"frame_p95_ms": 23.384,
+			"name": "quiet-r5-rifle",
+			"peak_shots": 5,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 45056,
+				"left_dbfs": -28.2183056603026,
+				"peak_dbfs": -12.3085530110095,
+				"right_dbfs": -28.280905605834,
+				"rms_dbfs": -28.2494928432615,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 45056,
+				"left_dbfs": -28.2218561649425,
+				"peak_dbfs": -12.3085530110095,
+				"right_dbfs": -28.2834111567322,
+				"rms_dbfs": -28.252524605074,
+				"start_frame": 0
+			},
+			"requests": 5,
+			"spent": 5,
+			"started": 5
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 39936,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -37.158429051147,
+				"peak_dbfs": -25.6191380815696,
+				"right_dbfs": -37.4986373929985,
+				"rms_dbfs": -37.3252027591311,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 39424,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 37888,
+				"left_dbfs": -33.290167515084,
+				"peak_dbfs": -14.287572861993,
+				"right_dbfs": -33.290167515084,
+				"rms_dbfs": -33.290167515084,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 2,
+				"requests": 1,
+				"started": 1,
+				"surface": 1
+			},
+			"frame_max_ms": 24.289,
+			"frame_p95_ms": 21.728,
+			"name": "quiet-r5-sniper",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 40448,
+				"left_dbfs": -31.8735594673966,
+				"peak_dbfs": -14.1418439062669,
+				"right_dbfs": -32.0256408487827,
+				"rms_dbfs": -31.948934493262,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 39936,
+				"left_dbfs": -31.8380977598569,
+				"peak_dbfs": -14.1418439062669,
+				"right_dbfs": -31.9928601668538,
+				"rms_dbfs": -31.9147896230455,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 31232,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -38.0899176064693,
+				"peak_dbfs": -26.1726721644372,
+				"right_dbfs": -38.4004121612802,
+				"rms_dbfs": -38.2423906619082,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -31.1396190351209,
+				"peak_dbfs": -14.3000206317101,
+				"right_dbfs": -31.1396190351209,
+				"rms_dbfs": -31.1396190351209,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 23.948,
+			"frame_p95_ms": 23.759,
+			"name": "quiet-r5-launcher",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 31744,
+				"left_dbfs": -30.7695654874606,
+				"peak_dbfs": -13.9208945337185,
+				"right_dbfs": -30.7973922159484,
+				"rms_dbfs": -30.7834565648253,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 31744,
+				"left_dbfs": -30.7685707307096,
+				"peak_dbfs": -13.9208945337185,
+				"right_dbfs": -30.7956532807592,
+				"rms_dbfs": -30.7820908949628,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 50176,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 49152,
+				"left_dbfs": -38.2454299214154,
+				"peak_dbfs": -26.7620710748478,
+				"right_dbfs": -38.7474763253597,
+				"rms_dbfs": -38.489202560044,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 49664,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 49152,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 48640,
+				"left_dbfs": -26.6283700078688,
+				"peak_dbfs": -10.4287174157142,
+				"right_dbfs": -26.6283700078688,
+				"rms_dbfs": -26.6283700078688,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 18,
+				"pool": 2,
+				"requests": 10,
+				"started": 8,
+				"surface": 8
+			},
+			"frame_max_ms": 23.101,
+			"frame_p95_ms": 18.512,
+			"name": "quiet-r5-lmg",
+			"peak_shots": 8,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 50688,
+				"left_dbfs": -26.4634178046288,
+				"peak_dbfs": -9.57681918918555,
+				"right_dbfs": -26.4785659259505,
+				"rms_dbfs": -26.4709852607427,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 50176,
+				"left_dbfs": -26.4225419959833,
+				"peak_dbfs": -9.57681918918555,
+				"right_dbfs": -26.4376705606915,
+				"rms_dbfs": -26.4300996908327,
+				"start_frame": 0
+			},
+			"requests": 10,
+			"spent": 10,
+			"started": 8
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -39.1350860212329,
+				"peak_dbfs": -27.1752722192188,
+				"right_dbfs": -39.5092050062006,
+				"rms_dbfs": -39.3181182417578,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -32.5493781506928,
+				"peak_dbfs": -14.284020492187,
+				"right_dbfs": -32.5493781506928,
+				"rms_dbfs": -32.5493781506928,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 4,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 3
+			},
+			"frame_max_ms": 20.271,
+			"frame_p95_ms": 20.213,
+			"name": "quiet-r5-shotgun",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -31.9396911073771,
+				"peak_dbfs": -14.0076102992757,
+				"right_dbfs": -31.9132882162304,
+				"rms_dbfs": -31.9264695973194,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -31.9383911696063,
+				"peak_dbfs": -14.0076102992757,
+				"right_dbfs": -31.916470262754,
+				"rms_dbfs": -31.9274168855403,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 52224,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 51712,
+				"left_dbfs": -39.2296190826405,
+				"peak_dbfs": -27.1104098546221,
+				"right_dbfs": -39.5882450533163,
+				"rms_dbfs": -39.4052313514357,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 51712,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 51200,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 50688,
+				"left_dbfs": -29.2720628727852,
+				"peak_dbfs": -12.7631902096025,
+				"right_dbfs": -29.2720628727852,
+				"rms_dbfs": -29.2720628727852,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 9,
+				"pool": 0,
+				"requests": 5,
+				"started": 5,
+				"surface": 4
+			},
+			"frame_max_ms": 22.768,
+			"frame_p95_ms": 21.78,
+			"name": "wall-r0-rifle",
+			"peak_shots": 4,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 52736,
+				"left_dbfs": -28.9481795410199,
+				"peak_dbfs": -12.7406286353837,
+				"right_dbfs": -28.9605066606959,
+				"rms_dbfs": -28.95433872716,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 52736,
+				"left_dbfs": -28.9492504468787,
+				"peak_dbfs": -12.7406286353837,
+				"right_dbfs": -28.9613545017472,
+				"rms_dbfs": -28.9552982574709,
+				"start_frame": 0
+			},
+			"requests": 5,
+			"spent": 5,
+			"started": 5
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -39.7294907132132,
+				"peak_dbfs": -27.9039299604251,
+				"right_dbfs": -40.029481818755,
+				"rms_dbfs": -39.8768965261573,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 37888,
+				"left_dbfs": -33.290167515084,
+				"peak_dbfs": -14.287572861993,
+				"right_dbfs": -33.290167515084,
+				"rms_dbfs": -33.290167515084,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 2,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 1
+			},
+			"frame_max_ms": 23.681,
+			"frame_p95_ms": 23.169,
+			"name": "wall-r0-sniper",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 39424,
+				"left_dbfs": -32.4753023013835,
+				"peak_dbfs": -13.8701374808598,
+				"right_dbfs": -32.5124589486735,
+				"rms_dbfs": -32.4938408878143,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -32.4234527394534,
+				"peak_dbfs": -13.8701374808598,
+				"right_dbfs": -32.4621329060114,
+				"rms_dbfs": -32.4427497600641,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -39.4674325286094,
+				"peak_dbfs": -29.2529366341816,
+				"right_dbfs": -39.8649437981427,
+				"rms_dbfs": -39.6616417067786,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -31.1396190351209,
+				"peak_dbfs": -14.3000206317101,
+				"right_dbfs": -31.1396190351209,
+				"rms_dbfs": -31.1396190351209,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 18.192,
+			"frame_p95_ms": 17.625,
+			"name": "wall-r0-launcher",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -30.4647293970242,
+				"peak_dbfs": -13.7066580929043,
+				"right_dbfs": -30.5582554050466,
+				"rms_dbfs": -30.5112406437163,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -30.4680966346668,
+				"peak_dbfs": -13.7066580929043,
+				"right_dbfs": -30.5609140237991,
+				"rms_dbfs": -30.5142573723705,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 61440,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 60416,
+				"left_dbfs": -38.249939263845,
+				"peak_dbfs": -25.8840667591465,
+				"right_dbfs": -38.7304077811095,
+				"rms_dbfs": -38.4835325112038,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 60928,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 60416,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 59904,
+				"left_dbfs": -26.3701081416207,
+				"peak_dbfs": -11.902895327096,
+				"right_dbfs": -26.3701081416207,
+				"rms_dbfs": -26.3701081416207,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 18,
+				"pool": 0,
+				"requests": 10,
+				"started": 10,
+				"surface": 8
+			},
+			"frame_max_ms": 20.711,
+			"frame_p95_ms": 20.402,
+			"name": "wall-r0-lmg",
+			"peak_shots": 7,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 61952,
+				"left_dbfs": -26.1772194927656,
+				"peak_dbfs": -11.5612182583466,
+				"right_dbfs": -26.2007015055583,
+				"rms_dbfs": -26.1889446284718,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 61440,
+				"left_dbfs": -26.1427717307045,
+				"peak_dbfs": -11.5612182583466,
+				"right_dbfs": -26.166751084276,
+				"rms_dbfs": -26.1547448574104,
+				"start_frame": 0
+			},
+			"requests": 10,
+			"spent": 10,
+			"started": 10
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -38.8929394811197,
+				"peak_dbfs": -28.0023606305699,
+				"right_dbfs": -39.380845795484,
+				"rms_dbfs": -39.1300445347159,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -32.5493781506928,
+				"peak_dbfs": -14.284020492187,
+				"right_dbfs": -32.5493781506928,
+				"rms_dbfs": -32.5493781506928,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 3,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 2
+			},
+			"frame_max_ms": 23.462,
+			"frame_p95_ms": 20.511,
+			"name": "wall-r0-shotgun",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -31.7019129230723,
+				"peak_dbfs": -14.3524414145293,
+				"right_dbfs": -31.7756833873808,
+				"rms_dbfs": -31.7386415214156,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -31.69490153537,
+				"peak_dbfs": -14.3524414145293,
+				"right_dbfs": -31.7707823533768,
+				"rms_dbfs": -31.7326762208395,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 44544,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 44032,
+				"left_dbfs": -37.7638208174427,
+				"peak_dbfs": -26.1948801624982,
+				"right_dbfs": -38.135787920643,
+				"rms_dbfs": -37.945823278382,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 44032,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 43520,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 43520,
+				"left_dbfs": -28.6741115054647,
+				"peak_dbfs": -13.109320969299,
+				"right_dbfs": -28.6741115054647,
+				"rms_dbfs": -28.6741115054647,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 10,
+				"pool": 0,
+				"requests": 5,
+				"started": 5,
+				"surface": 5
+			},
+			"frame_max_ms": 23.302,
+			"frame_p95_ms": 20.643,
+			"name": "wall-r5-rifle",
+			"peak_shots": 5,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 45056,
+				"left_dbfs": -28.2966241210197,
+				"peak_dbfs": -13.1738558155574,
+				"right_dbfs": -28.3278468561301,
+				"rms_dbfs": -28.3122074299324,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 44544,
+				"left_dbfs": -28.2506595422195,
+				"peak_dbfs": -13.1738558155574,
+				"right_dbfs": -28.2834803404161,
+				"rms_dbfs": -28.2670389369453,
+				"start_frame": 0
+			},
+			"requests": 5,
+			"spent": 5,
+			"started": 5
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 39424,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -38.0630820480613,
+				"peak_dbfs": -26.6279931046182,
+				"right_dbfs": -38.6988918451549,
+				"rms_dbfs": -38.3693619544713,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 39424,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -33.3484629516913,
+				"peak_dbfs": -14.287572861993,
+				"right_dbfs": -33.3484629516913,
+				"rms_dbfs": -33.3484629516913,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 2,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 1
+			},
+			"frame_max_ms": 24.451,
+			"frame_p95_ms": 24.418,
+			"name": "wall-r5-sniper",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 40448,
+				"left_dbfs": -32.2098372985422,
+				"peak_dbfs": -13.795544942356,
+				"right_dbfs": -32.309407883829,
+				"rms_dbfs": -32.259337240901,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 39936,
+				"left_dbfs": -32.1684709337862,
+				"peak_dbfs": -13.795544942356,
+				"right_dbfs": -32.268592196274,
+				"rms_dbfs": -32.2182430498163,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -38.1370880961658,
+				"peak_dbfs": -25.7745776843767,
+				"right_dbfs": -38.5199718758643,
+				"rms_dbfs": -38.3243118649609,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -31.1396190351209,
+				"peak_dbfs": -14.3000206317101,
+				"right_dbfs": -31.1396190351209,
+				"rms_dbfs": -31.1396190351209,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 23.945,
+			"frame_p95_ms": 20.447,
+			"name": "wall-r5-launcher",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -30.4482662259096,
+				"peak_dbfs": -13.7100842294764,
+				"right_dbfs": -30.5132027928398,
+				"rms_dbfs": -30.4806131424618,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -30.4470505114748,
+				"peak_dbfs": -13.7100842294764,
+				"right_dbfs": -30.5120265462063,
+				"rms_dbfs": -30.479417014353,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 49664,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 49152,
+				"left_dbfs": -35.9403193329885,
+				"peak_dbfs": -23.3927255122288,
+				"right_dbfs": -36.1179403907634,
+				"rms_dbfs": -36.028221865031,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 49664,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 49152,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 48640,
+				"left_dbfs": -26.640474794942,
+				"peak_dbfs": -11.1353810151422,
+				"right_dbfs": -26.640474794942,
+				"rms_dbfs": -26.640474794942,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 19,
+				"pool": 2,
+				"requests": 10,
+				"started": 8,
+				"surface": 9
+			},
+			"frame_max_ms": 22.398,
+			"frame_p95_ms": 21.802,
+			"name": "wall-r5-lmg",
+			"peak_shots": 8,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 50176,
+				"left_dbfs": -26.1745973729479,
+				"peak_dbfs": -10.1435399216255,
+				"right_dbfs": -26.1741251900371,
+				"rms_dbfs": -26.1743612750753,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 50176,
+				"left_dbfs": -26.1739273283731,
+				"peak_dbfs": -10.1435399216255,
+				"right_dbfs": -26.1733700343166,
+				"rms_dbfs": -26.1736486724057,
+				"start_frame": 0
+			},
+			"requests": 10,
+			"spent": 10,
+			"started": 8
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -35.3289297451574,
+				"peak_dbfs": -23.2140276833595,
+				"right_dbfs": -35.3893188319405,
+				"rms_dbfs": -35.35901932485,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -160.0,
+				"peak_dbfs": -160.0,
+				"right_dbfs": -160.0,
+				"rms_dbfs": -160.0,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -32.5493781506928,
+				"peak_dbfs": -14.284020492187,
+				"right_dbfs": -32.5493781506928,
+				"rms_dbfs": -32.5493781506928,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 2,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 1
+			},
+			"frame_max_ms": 24.516,
+			"frame_p95_ms": 19.359,
+			"name": "wall-r5-shotgun",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 31232,
+				"left_dbfs": -30.8989471548168,
+				"peak_dbfs": -13.5284396827359,
+				"right_dbfs": -30.9159514789283,
+				"rms_dbfs": -30.9074409945571,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 31232,
+				"left_dbfs": -30.8954340500708,
+				"peak_dbfs": -13.5284396827359,
+				"right_dbfs": -30.9160903586229,
+				"rms_dbfs": -30.9057499234321,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 51712,
+				"left_dbfs": -43.8546097722602,
+				"peak_dbfs": -23.9619749961101,
+				"right_dbfs": -41.7234451080503,
+				"rms_dbfs": -42.6595930781744,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 51200,
+				"left_dbfs": -33.2458096965909,
+				"peak_dbfs": -20.4994993224768,
+				"right_dbfs": -33.1356424665946,
+				"rms_dbfs": -33.1903767652396,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 51200,
+				"left_dbfs": -33.9512046199603,
+				"peak_dbfs": -17.5864135411552,
+				"right_dbfs": -33.9512046199603,
+				"rms_dbfs": -33.9512046199603,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 50688,
+				"left_dbfs": -34.0332195892092,
+				"peak_dbfs": -16.4437858273239,
+				"right_dbfs": -32.0894348074235,
+				"rms_dbfs": -32.9534747548011,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 50688,
+				"left_dbfs": -29.3071568584508,
+				"peak_dbfs": -13.7382350554851,
+				"right_dbfs": -29.3071568584508,
+				"rms_dbfs": -29.3071568584508,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 11,
+				"pool": 0,
+				"requests": 5,
+				"started": 5,
+				"surface": 6
+			},
+			"frame_max_ms": 21.883,
+			"frame_p95_ms": 18.478,
+			"name": "battle-r0-rifle",
+			"peak_shots": 4,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 52224,
+				"left_dbfs": -26.0827295866788,
+				"peak_dbfs": -11.4755960670612,
+				"right_dbfs": -25.6065957508991,
+				"rms_dbfs": -25.8381408848037,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 51712,
+				"left_dbfs": -26.0549896389253,
+				"peak_dbfs": -11.4755960670612,
+				"right_dbfs": -25.5840133017605,
+				"rms_dbfs": -25.8131201407434,
+				"start_frame": 0
+			},
+			"requests": 5,
+			"spent": 5,
+			"started": 5
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -48.6560716004111,
+				"peak_dbfs": -32.4966328146001,
+				"right_dbfs": -43.2054794442378,
+				"rms_dbfs": -45.1265353553618,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -33.8993930910573,
+				"peak_dbfs": -20.1566907778907,
+				"right_dbfs": -33.6929721626261,
+				"rms_dbfs": -33.7949563394021,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -35.6489087658617,
+				"peak_dbfs": -17.5864135411552,
+				"right_dbfs": -35.6489087658617,
+				"rms_dbfs": -35.6489087658617,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -31.6370317006268,
+				"peak_dbfs": -17.92234375391,
+				"right_dbfs": -31.2931199028288,
+				"rms_dbfs": -31.4616724533389,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -33.3484629516913,
+				"peak_dbfs": -14.287572861993,
+				"right_dbfs": -33.3484629516913,
+				"rms_dbfs": -33.3484629516913,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 24.344,
+			"frame_p95_ms": 22.348,
+			"name": "battle-r0-sniper",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 39424,
+				"left_dbfs": -27.4826798413842,
+				"peak_dbfs": -11.613332611583,
+				"right_dbfs": -27.173235025486,
+				"rms_dbfs": -27.3252019343164,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 39424,
+				"left_dbfs": -27.481507268753,
+				"peak_dbfs": -11.613332611583,
+				"right_dbfs": -27.1742995834334,
+				"rms_dbfs": -27.3251876164328,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -47.9596727079914,
+				"peak_dbfs": -31.7810694443347,
+				"right_dbfs": -42.395621749587,
+				"rms_dbfs": -44.3415914092356,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -31.2391354257273,
+				"peak_dbfs": -18.1797868814767,
+				"right_dbfs": -30.6405276274475,
+				"rms_dbfs": -30.9295260767323,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -34.9078770191376,
+				"peak_dbfs": -15.6872876117006,
+				"right_dbfs": -34.9078770191376,
+				"rms_dbfs": -34.9078770191376,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -30.0910709107079,
+				"peak_dbfs": -16.6010084402552,
+				"right_dbfs": -30.9530948501092,
+				"rms_dbfs": -30.5007301844675,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -31.1386944547046,
+				"peak_dbfs": -14.3000206317101,
+				"right_dbfs": -31.1386944547046,
+				"rms_dbfs": -31.1386944547046,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 24.507,
+			"frame_p95_ms": 22.846,
+			"name": "battle-r0-launcher",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 30720,
+				"left_dbfs": -25.2744450094445,
+				"peak_dbfs": -10.1879811183745,
+				"right_dbfs": -25.3541143821352,
+				"rms_dbfs": -25.3140970109927,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -25.2569158838657,
+				"peak_dbfs": -10.1879811183745,
+				"right_dbfs": -25.3377827899294,
+				"rms_dbfs": -25.2971611189285,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 376832,
+				"left_dbfs": -46.4373266691868,
+				"peak_dbfs": -23.731082663747,
+				"right_dbfs": -45.1336546978727,
+				"rms_dbfs": -45.7367559631169,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 372736,
+				"left_dbfs": -32.5773743098926,
+				"peak_dbfs": -17.4003594877407,
+				"right_dbfs": -32.2655356527477,
+				"rms_dbfs": -32.4186566938319,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 374784,
+				"left_dbfs": -34.4802598228328,
+				"peak_dbfs": -14.9118369994158,
+				"right_dbfs": -34.4802598228328,
+				"rms_dbfs": -34.4802598228328,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 370688,
+				"left_dbfs": -31.1284668973511,
+				"peak_dbfs": -16.0082530113179,
+				"right_dbfs": -30.9262553823125,
+				"rms_dbfs": -31.0261843518024,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 368640,
+				"left_dbfs": -24.2713024380001,
+				"peak_dbfs": -11.5089900910432,
+				"right_dbfs": -24.2713024380001,
+				"rms_dbfs": -24.2713024380001,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 115,
+				"pool": 0,
+				"requests": 100,
+				"started": 100,
+				"surface": 15
+			},
+			"frame_max_ms": 24.393,
+			"frame_p95_ms": 19.362,
+			"name": "battle-r0-lmg",
+			"peak_shots": 7,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 380928,
+				"left_dbfs": -22.676614235811,
+				"peak_dbfs": -8.88917529649487,
+				"right_dbfs": -22.6031963840798,
+				"rms_dbfs": -22.6397501699139,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 378880,
+				"left_dbfs": -22.6593564604827,
+				"peak_dbfs": -8.88917529649487,
+				"right_dbfs": -22.5840113745796,
+				"rms_dbfs": -22.6215205257827,
+				"start_frame": 0
+			},
+			"reload": true,
+			"requests": 100,
+			"spent": 100,
+			"started": 100
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 28672,
+				"left_dbfs": -56.2917576222534,
+				"peak_dbfs": -40.5045738621439,
+				"right_dbfs": -55.3953224201348,
+				"rms_dbfs": -55.8204516109888,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 28672,
+				"left_dbfs": -33.1732514920942,
+				"peak_dbfs": -20.1661126478891,
+				"right_dbfs": -32.9775437127303,
+				"rms_dbfs": -33.0742952888861,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 28672,
+				"left_dbfs": -36.0166603238045,
+				"peak_dbfs": -14.9118369994158,
+				"right_dbfs": -36.0166603238045,
+				"rms_dbfs": -36.0166603238045,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 28160,
+				"left_dbfs": -31.655656781564,
+				"peak_dbfs": -18.7607504764586,
+				"right_dbfs": -31.6333240034318,
+				"rms_dbfs": -31.644476037249,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 28160,
+				"left_dbfs": -32.3187251100059,
+				"peak_dbfs": -14.284020492187,
+				"right_dbfs": -32.3187251100059,
+				"rms_dbfs": -32.3187251100059,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 20.465,
+			"frame_p95_ms": 20.102,
+			"name": "battle-r0-shotgun",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 29184,
+				"left_dbfs": -27.0846775849726,
+				"peak_dbfs": -12.6546111743295,
+				"right_dbfs": -27.2068144414031,
+				"rms_dbfs": -27.1453166697138,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 28672,
+				"left_dbfs": -27.0460817142128,
+				"peak_dbfs": -12.6546111743295,
+				"right_dbfs": -27.1566185649233,
+				"rms_dbfs": -27.1009984753721,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 44032,
+				"left_dbfs": -57.0149735099178,
+				"peak_dbfs": -43.2440514610366,
+				"right_dbfs": -55.7238549420286,
+				"rms_dbfs": -56.3216101339632,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 43520,
+				"left_dbfs": -33.3602537490345,
+				"peak_dbfs": -20.8565633366,
+				"right_dbfs": -33.1772322968486,
+				"rms_dbfs": -33.2677789773767,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 44032,
+				"left_dbfs": -34.7795605273712,
+				"peak_dbfs": -15.6872876117006,
+				"right_dbfs": -34.7795605273712,
+				"rms_dbfs": -34.7795605273712,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 43520,
+				"left_dbfs": -32.2808558511387,
+				"peak_dbfs": -16.5030147562867,
+				"right_dbfs": -30.6153723074102,
+				"rms_dbfs": -31.3687611575176,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 43008,
+				"left_dbfs": -28.7192266224333,
+				"peak_dbfs": -12.6797831162626,
+				"right_dbfs": -28.7192266224333,
+				"rms_dbfs": -28.7192266224333,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 5,
+				"pool": 0,
+				"requests": 5,
+				"started": 5,
+				"surface": 0
+			},
+			"frame_max_ms": 23.377,
+			"frame_p95_ms": 19.144,
+			"name": "battle-r5-rifle",
+			"peak_shots": 5,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 44544,
+				"left_dbfs": -25.8719152321277,
+				"peak_dbfs": -11.0287513748837,
+				"right_dbfs": -25.3985981391178,
+				"rms_dbfs": -25.6288117993246,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 44544,
+				"left_dbfs": -25.8711759278846,
+				"peak_dbfs": -11.0287513748837,
+				"right_dbfs": -25.3973945476744,
+				"rms_dbfs": -25.6278277076832,
+				"start_frame": 0
+			},
+			"requests": 5,
+			"spent": 5,
+			"started": 5
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -57.9928875305362,
+				"peak_dbfs": -43.3987954086941,
+				"right_dbfs": -56.5882203269344,
+				"rms_dbfs": -57.2340096587832,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -33.0616464414574,
+				"peak_dbfs": -20.7264855348227,
+				"right_dbfs": -32.9472769394541,
+				"rms_dbfs": -33.0040852176482,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 38912,
+				"left_dbfs": -34.5475498375525,
+				"peak_dbfs": -14.9118369994158,
+				"right_dbfs": -34.5475498375525,
+				"rms_dbfs": -34.5475498375525,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -31.2197065247859,
+				"peak_dbfs": -17.9488594861862,
+				"right_dbfs": -31.2697883323033,
+				"rms_dbfs": -31.2446752375069,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 38400,
+				"left_dbfs": -33.3484629516913,
+				"peak_dbfs": -14.287572861993,
+				"right_dbfs": -33.3484629516913,
+				"rms_dbfs": -33.3484629516913,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 20.793,
+			"frame_p95_ms": 20.129,
+			"name": "battle-r5-sniper",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 39424,
+				"left_dbfs": -26.8157900182631,
+				"peak_dbfs": -11.6161875778137,
+				"right_dbfs": -26.7325219812194,
+				"rms_dbfs": -26.7739564387267,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 39424,
+				"left_dbfs": -26.808682878539,
+				"peak_dbfs": -11.6161875778137,
+				"right_dbfs": -26.723664880796,
+				"rms_dbfs": -26.765965842701,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -58.019126084652,
+				"peak_dbfs": -47.5094339572184,
+				"right_dbfs": -56.6422442477929,
+				"rms_dbfs": -57.2763465572132,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -33.9687434856258,
+				"peak_dbfs": -20.4390262470165,
+				"right_dbfs": -33.5670931956067,
+				"rms_dbfs": -33.76327674654,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -35.6331959906424,
+				"peak_dbfs": -19.1894335948139,
+				"right_dbfs": -35.6331959906424,
+				"rms_dbfs": -35.6331959906424,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 29184,
+				"left_dbfs": -29.8657224318325,
+				"peak_dbfs": -16.6228885891453,
+				"right_dbfs": -30.7612701448214,
+				"rms_dbfs": -30.2904534908438,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 29184,
+				"left_dbfs": -31.0640876562165,
+				"peak_dbfs": -14.3000206317101,
+				"right_dbfs": -31.0640876562165,
+				"rms_dbfs": -31.0640876562165,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 23.447,
+			"frame_p95_ms": 23.221,
+			"name": "battle-r5-launcher",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -26.1709166498076,
+				"peak_dbfs": -12.5213515174546,
+				"right_dbfs": -26.373833117742,
+				"rms_dbfs": -26.2711898771176,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 30208,
+				"left_dbfs": -26.1661792355865,
+				"peak_dbfs": -12.5213515174546,
+				"right_dbfs": -26.3679876770719,
+				"rms_dbfs": -26.2659113546478,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 474112,
+				"left_dbfs": -58.1755034969352,
+				"peak_dbfs": -43.8863576277898,
+				"right_dbfs": -56.8012476793617,
+				"rms_dbfs": -57.4342431969901,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 468992,
+				"left_dbfs": -32.7527642973767,
+				"peak_dbfs": -17.2192230989797,
+				"right_dbfs": -32.3449408968756,
+				"rms_dbfs": -32.5440672826872,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 471552,
+				"left_dbfs": -34.4296039765563,
+				"peak_dbfs": -14.9118369994158,
+				"right_dbfs": -34.4296039765563,
+				"rms_dbfs": -34.4296039765563,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 466432,
+				"left_dbfs": -31.2864059230803,
+				"peak_dbfs": -16.0125807113658,
+				"right_dbfs": -31.0509667008495,
+				"rms_dbfs": -31.1670910568124,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 462848,
+				"left_dbfs": -23.6097862918035,
+				"peak_dbfs": -9.49122706313118,
+				"right_dbfs": -23.6097862918035,
+				"rms_dbfs": -23.6097862918035,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 200,
+				"pool": 54,
+				"requests": 200,
+				"started": 146,
+				"surface": 0
+			},
+			"frame_max_ms": 24.459,
+			"frame_p95_ms": 22.208,
+			"name": "battle-r5-lmg",
+			"peak_shots": 8,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 478720,
+				"left_dbfs": -22.3281433850291,
+				"peak_dbfs": -8.00886384112553,
+				"right_dbfs": -22.2542057612948,
+				"rms_dbfs": -22.2910172287099,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 476672,
+				"left_dbfs": -22.3122997811133,
+				"peak_dbfs": -8.00886384112553,
+				"right_dbfs": -22.2376057253459,
+				"rms_dbfs": -22.2747921728678,
+				"start_frame": 0
+			},
+			"reload": true,
+			"requests": 200,
+			"spent": 200,
+			"started": 146
+		},
+		{
+			"Bugs": {
+				"clipped_samples": 0,
+				"frames": 29184,
+				"left_dbfs": -57.6834741660503,
+				"peak_dbfs": -46.0512010097461,
+				"right_dbfs": -56.363167629565,
+				"rms_dbfs": -56.973339334103,
+				"start_frame": 0
+			},
+			"Environment": {
+				"clipped_samples": 0,
+				"frames": 28672,
+				"left_dbfs": -33.2200796781142,
+				"peak_dbfs": -19.5820479874355,
+				"right_dbfs": -33.1004205312055,
+				"rms_dbfs": -33.1598380035638,
+				"start_frame": 0
+			},
+			"PlayerMovement": {
+				"clipped_samples": 0,
+				"frames": 28672,
+				"left_dbfs": -36.477581496269,
+				"peak_dbfs": -18.0733929972741,
+				"right_dbfs": -36.477581496269,
+				"rms_dbfs": -36.477581496269,
+				"start_frame": 0
+			},
+			"Turrets": {
+				"clipped_samples": 0,
+				"frames": 28160,
+				"left_dbfs": -31.1722060732534,
+				"peak_dbfs": -18.5153811942303,
+				"right_dbfs": -31.3490725753214,
+				"rms_dbfs": -31.2597390250849,
+				"start_frame": 0
+			},
+			"Weapon": {
+				"clipped_samples": 0,
+				"frames": 27648,
+				"left_dbfs": -32.0699940722081,
+				"peak_dbfs": -14.3465735566994,
+				"right_dbfs": -32.0699940722081,
+				"rms_dbfs": -32.0699940722081,
+				"start_frame": 0
+			},
+			"counts": {
+				"events": 1,
+				"pool": 0,
+				"requests": 1,
+				"started": 1,
+				"surface": 0
+			},
+			"frame_max_ms": 31.809,
+			"frame_p95_ms": 23.664,
+			"name": "battle-r5-shotgun",
+			"peak_shots": 1,
+			"post": {
+				"clipped_samples": 0,
+				"frames": 29696,
+				"left_dbfs": -26.9572846723345,
+				"peak_dbfs": -13.1529779249673,
+				"right_dbfs": -26.934866715316,
+				"rms_dbfs": -26.9460612288637,
+				"start_frame": 0
+			},
+			"pre": {
+				"clipped_samples": 0,
+				"frames": 29184,
+				"left_dbfs": -26.9495995671699,
+				"peak_dbfs": -13.1529779249673,
+				"right_dbfs": -26.9164193388521,
+				"rms_dbfs": -26.932977765846,
+				"start_frame": 0
+			},
+			"requests": 1,
+			"spent": 1,
+			"started": 1
+		}
+	],
+	"turrets": {
+		"events": 1430,
+		"requests": 1430,
+		"started": 1430
+	}
+}

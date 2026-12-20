@@ -466,7 +466,10 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 			_game.effects.clear_operator_gas()
 		weapon_view.visible = not scoped()
 		weapon_view.set_load(magazine, reserve)
+		var previous_age := weapon_view._age
 		weapon_view.animate(delta, blend, progress, false)
+		if tool == 1:
+			weapon_audio.cycle(Catalog.IDS[weapons.primary], previous_age, weapon_view._age)
 		var permitted := _fire_fx_visible and alive and weapon_view.visible
 		if permitted and weapon_view.salvo != null and weapon_view.salvo.visible:
 			permitted = AsterArt.ray(get_world_3d(), eye.global_position, weapon_view._flash.global_position, WEAPON_COVER).is_empty()
@@ -630,7 +633,7 @@ func reload_rifle() -> void:
 func _advance_reload(delta: float) -> void:
 	var previous := 1.0 - reload_left / _reload_duration
 	reload_left = maxf(0.0, reload_left - delta)
-	weapon_audio.reload_progress(previous, 1.0 - reload_left / _reload_duration)
+	weapon_audio.reload_progress(previous, 1.0 - reload_left / _reload_duration, Catalog.IDS[weapons.primary])
 	if reload_left == 0.0:
 		var amount := mini(_reload_capacity - magazine, reserve)
 		magazine += amount
@@ -651,7 +654,7 @@ func fire_rifle() -> void:
 		return
 	_barrel.fired()
 	_carbine.update_heat(_visual_heat(), _fire_fx_visible)
-	weapon_audio.shot()
+	weapon_audio.shot(&"rifle")
 	_bolt_left = BOLT_CYCLE
 	_shot_timer += 1.0 / rifle_tuning.stat(AsterRifleTuning.Path.RATE)
 	var from := eye.global_position

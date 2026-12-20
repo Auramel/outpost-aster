@@ -1,0 +1,18 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS CoreAudio
+PASS intruder triggers only breach
+PASS capture starts before the recording's loop point
+BREACH frames=249344 RMS=-34.2283358201885 peak=-18.7208837772536
+PASS saved stereo bus capture BREACH
+PASS breach audible across loop at lift landing without clipping
+BREACH pulses=[0.02, 0.68, 1.32, 1.98, 2.62, 3.28, 3.92, 4.58]
+PASS pulse rhythm survives the loop
+BOTH frames=125440 RMS=-31.1566558634459 peak=-17.5051794728449
+PASS saved stereo bus capture BOTH
+PASS both recordings audible with stable horde attenuation and no clipping or discarded frames
+PASS clear yard restores full horde level
+HORDE frames=144896 RMS=-32.3647862597701 peak=-20.9094894742892
+PASS saved stereo bus capture HORDE
+PASS horde continues after breach ends
+ASTER ALERTS 11/11

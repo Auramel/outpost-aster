@@ -1,0 +1,23 @@
+WARNING: 12 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+WARNING: Image format RGB8 not supported by hardware, converting to RGBA8.
+ENTRY DATA {"active":7,"buffers":{"aa":6,"internal":"(3440, 1440)","upscale":0,"viewport":"(3440, 1440)"},"cached":12,"enabled":true,"first_elapsed":0.133333333333333,"first_tick":8,"focused":true,"input_ms":13484.893,"match":1,"positions":24,"scene_ms":9204.458,"spawn_frame_ms":16.44,"spawn_ms":13970.56,"steady_ms":14118.512,"vsync":0,"worst_after_ms":17.142,"worst_ms":32.207}
+ENTRY DATA {"active":7,"buffers":{"aa":6,"internal":"(3440, 1440)","upscale":0,"viewport":"(3440, 1440)"},"cached":12,"enabled":true,"first_elapsed":0.133333333333333,"first_tick":8,"focused":true,"input_ms":1605.534,"match":2,"positions":24,"scene_ms":1558.802,"spawn_frame_ms":16.096,"spawn_ms":2088.595,"steady_ms":2232.952,"vsync":0,"worst_after_ms":16.351,"worst_ms":16.617}
+ENTRY returning to menu and pressing Exit
+Leaked instance: RefCounted:9223372350202840514 - Reference count: 0
+Leaked instance: RefCounted:9223372320926600813 - Reference count: 0
+Leaked instance: RefCounted:9223372321564135027 - Reference count: 0
+Leaked instance: RefCounted:9223372322000342644 - Reference count: 0
+Leaked instance: RefCounted:9223372382415097537 - Reference count: 0
+Leaked instance: RefCounted:9223372382566092482 - Reference count: 0
+Leaked instance: RefCounted:9223372385434996421 - Reference count: 0
+Leaked instance: RefCounted:9223372386391297737 - Reference count: 0
+Leaked instance: RefCounted:9223372385736986316 - Reference count: 0
+Leaked instance: RefCounted:9223372386626178768 - Reference count: 0
+Leaked instance: RefCounted:9223372386508738258 - Reference count: 0
+Leaked instance: RefCounted:9223372386793950932 - Reference count: 0
