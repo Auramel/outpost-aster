@@ -97,8 +97,10 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 		if _blend > 0. or _tracking:
 			reset()
 		return
-	if not aiming or moving or player.reload_left > 0. or not player.is_on_floor():
-		release(aiming and (moving or _held))
+	if not aiming or moving or not player.prone or not player.is_on_floor() or (player.reload_left > 0. and not active):
+		release(aiming and (moving or _held or active))
+	elif player.eye.position.y > player.PRONE_EYE + .035:
+		_delay = 0.
 	elif not _tracking and not _held:
 		_delay -= delta
 		if _delay <= 0.:
@@ -240,30 +242,26 @@ func _find_support(player: CharacterBody3D) -> void:
 	var step := player.global_basis.x * Config.BIPOD_HALF_WIDTH
 	var eye: Vector3 = player.eye.global_position
 	var world := player.get_world_3d()
-	for i in 17:
-		var top := eye + forward * (.40 + i * .058)
-		var center := AsterArt.ray(world, top, top + Vector3.DOWN * 1.06, MASK)
-		if center.is_empty() or center.normal.y < .91 or eye.y - center.position.y < .27:
-			continue
-		var point: Vector3 = center.position
-		# There must be a drop on one side, and enough flat surface below
-		# both pads. Thin pipes and isolated posts cannot hold the weapon.
-		if _contact(world, point + forward * .34) and _contact(world, point - forward * .34):
-			continue
-		var width := forward * .037
-		if not (_contact(world, point - step) and _contact(world, point + step)
-				and _contact(world, point - step + width) and _contact(world, point + step + width)
-				and _contact(world, point - step - width) and _contact(world, point + step - width)):
-			continue
-		var to := point + Vector3.UP * .035
-		if not AsterArt.ray(world, eye, to, MASK).is_empty():
-			continue
-		# The hinge slides along the fore-end rail for close parapets.
-		feet = PackedVector3Array([point - step, point + step])
-		_anchor = player.global_position
-		_kind = player.weapons.primary
-		_tracking = true
+	var pads := PackedVector3Array()
+	var reach := .62 if player.view.third else .96
+	for side: float in [-1., 1.]:
+		var top := eye + forward * reach + step * side
+		var hit := AsterArt.ray(world, top, top + Vector3.DOWN * .68, MASK)
+		if hit.is_empty() or hit.normal.y < .91 or eye.y - hit.position.y < .29:
+			return
+		var point: Vector3 = hit.position
+		if not _contact(world, point + forward * .035) or not _contact(world, point - forward * .035):
+			return
+		if not AsterArt.ray(world, eye, point + Vector3.UP * .04, MASK).is_empty():
+			return
+		pads.append(point)
+	if absf(pads[0].y - pads[1].y) > .16:
 		return
+	feet = pads
+	_anchor = player.global_position
+	_kind = player.weapons.primary
+	_tracking = true
+	_held = false
 
 
 func _intact(player: CharacterBody3D) -> bool:

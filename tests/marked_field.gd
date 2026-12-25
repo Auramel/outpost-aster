@@ -142,10 +142,12 @@ func _run() -> void:
 	await _wait(5)
 	game.tuning_open = true
 	game.terminal_page = AsterTuningPanel.Page.MAP
-	_check(game.support.order_mines(Vector2(0,40)), "place minefield")
+	_check(preload("res://tests/perimeter_fixture.gd").populate(game), "place minefield")
 	game.set_tuning(false)
-	var mines: Array = game.support.fields[0].charges
-	_check(mines.size()==10, "ten mines")
+	var mines: Array = game.support.active.values()
+	_check(mines.size() == game.support.sites.size() and mines.size() >= 3, "perimeter installed")
+	if mines.size() < 3:
+		return
 	for charge in mines:
 		_check(charge.mesh==mines[0].mesh and charge.mesh.has_meta(&"product_key"), "one stamped mesh")
 	var camera := Camera3D.new()

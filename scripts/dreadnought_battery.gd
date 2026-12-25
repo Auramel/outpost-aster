@@ -192,5 +192,5 @@ func _visible_group(index: int, candidates: Array[AsterBug], contacts: PackedVec
 	return counts
 
 static func _ground_target(enemy: AsterBug) -> bool:
-	return is_instance_valid(enemy) and enemy.is_rocket_target() \
+	return is_instance_valid(enemy) and enemy.turret_visible() and enemy.is_rocket_target() \
 		and enemy.hit_point().z > AsterTerrain.FRONT_APPROACH_Z + 7.0

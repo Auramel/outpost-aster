@@ -79,14 +79,10 @@ func _console() -> void:
 	for frame in 4:
 		await process_frame
 	var card := panel.card_for(tuning, Support.RELOAD)
-	_check(panel.visible and panel._cards.size() == 5 and card != null, "T5 five shared upgrades")
+	_check(panel.visible and panel._cards.size() == 4 and card != null, "T5 four shared upgrades")
 	if card == null:
 		return
 	var initial := card.get_global_rect()
-	var technology := panel.card_for(tuning, Support.SPECIAL_AMMO)
-	_check(technology != null and technology.caption.text == "Осколочно-фугасные снаряды"
-		and panel._scroll.get_global_rect().grow(1.0).encloses(technology.get_global_rect())
-		and technology.button.text == "Приобрести · 10 000 БО", "HE module available instead of salvos")
 	var args := OS.get_cmdline_user_args()
 	if "--capture-dir" in args and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
@@ -116,6 +112,13 @@ func _console() -> void:
 		_check(tuning.stat(Support.RELOAD) == Reload[rank + 1], "completed reload rank")
 	_check(card.button.disabled and not game.purchase_tuning(tuning, Support.RELOAD), "sixth purchase blocked")
 	var prior: int = game.combat_points
+	panel.select_armory(AsterTuningPanel.AMMO_TAB, AsterTuningPanel.AmmoTab.TURRETS)
+	for frame in 4:
+		await process_frame
+	var technology := panel.card_for(tuning, Support.SPECIAL_AMMO)
+	_check(technology != null and technology.caption.text.ends_with("Осколочно-фугасные снаряды")
+		and panel._scroll.get_global_rect().grow(1.0).encloses(technology.get_global_rect())
+		and technology.button.text == "Приобрести · 10 000 БО", "HE module available instead of salvos")
 	technology.button.pressed.emit()
 	_check(game.combat_points == prior - 10000 + 1 and tuning.remaining(Support.SPECIAL_AMMO) == 15.0
 		and tuning.damage() == 440.0 and is_equal_approx(tuning.stat(Support.BLAST_RADIUS), 5.6)
@@ -124,6 +127,7 @@ func _console() -> void:
 	panel.refresh()
 	_check(tuning.damage() == 660.0 and is_equal_approx(tuning.stat(Support.BLAST_RADIUS), 8.4)
 		and technology.button.disabled and not game.purchase_tuning(tuning, Support.SPECIAL_AMMO), "HE boosts radius and damage")
+	panel.select_armory(Type.DREADNOUGHT)
 	var range_card := panel.card_for(tuning, Support.BLAST_RADIUS)
 	_check(range_card.readout[0].text == "8,4" and range_card.readout[2].text == "13,5", "radius values update on HE installation")
 	for rank in 5:

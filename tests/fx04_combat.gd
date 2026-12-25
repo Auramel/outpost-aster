@@ -334,8 +334,11 @@ func _cover() -> void:
 	var slot := game.effects._next_fume
 	player.fire_rifle()
 	var bullet := game.ballistics._rounds.back() as AsterBallistics.Round
-	_check(bullet.position == player.eye.global_position and not player.weapon_view._flash.visible
-		and game.effects._next_fume == slot, "cover redirects to eye and suppresses flash and gas")
+	var contact := AsterArt.ray(player.get_world_3d(), bullet.position, bullet.position + bullet.direction * .04, AsterArt.SOLID)
+	_check(contact.get("collider") == wall and bullet.position.distance_to(player.eye.global_position) > .45
+		and absf(bullet.position.distance_to(contact.position) - .016) < .001
+		and not player.weapon_view._flash.visible
+		and game.effects._next_fume == slot, "shot starts just before cover and suppresses flash and gas")
 	if fx04:
 		_check(not bullet.get("operator_visible") and not player.weapon_view._light.visible, "no body or light inside cover")
 	_tick(false)

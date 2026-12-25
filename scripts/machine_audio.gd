@@ -202,7 +202,7 @@ func _select_loops() -> void:
 		_add_candidate(candidates, ear, worker, 0, AsterAudio03Bank.KSM[&"flight_loop"][0],
 			KSM_ENGINE, -5.0 if worker.working else 0.0)
 		if worker.working:
-			var building := worker.assignment is AsterTurretSite
+			var building := worker.assignment is AsterTurretSite or worker.mine_slot >= 0
 			var key := &"build_loop" if building else &"repair_loop"
 			_add_candidate(candidates, ear, worker, 1 if building else 2,
 				AsterAudio03Bank.KSM[key][0], KSM_BUILD if building else KSM_REPAIR, 0.0)

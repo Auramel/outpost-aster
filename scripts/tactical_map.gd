@@ -17,7 +17,6 @@ var game: Node
 var contacts: Array[AsterBug] = []
 var designation := Vector2.INF
 var designation_radius := 0.0
-var mine_area := false
 var targeting := false
 var zoom := 1.0
 var marker_scale := 1.0

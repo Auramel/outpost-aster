@@ -12,7 +12,7 @@ var _game: Node
 var _camera: Camera3D
 var _flashlight: SpotLight3D
 var _dir := ""
-var _weather := "light-night"
+var _weather := "day"
 var _checks := 0
 var _failures := 0
 var _membrane: Material
@@ -68,7 +68,7 @@ func _run() -> void:
 		_remove(actor)
 		await process_frame
 
-	if _dir != "" and _weather == "light-night":
+	if _dir != "" and _weather == "day":
 		await _lineup()
 		await _carry()
 	print("FAUNA ART %d/%d checks [%s]" % [_checks - _failures, _checks, _weather])
@@ -101,6 +101,25 @@ func _check_specimen(actor: AsterBug) -> void:
 	_check(actor._jaws.size() == 2, "independent jaws")
 	if actor is not AsterFlyingBug:
 		_check(actor._legs.size() == 6, "six existing grounded limb hinges")
+	var expected_parts := {}
+	match actor.kind:
+		Kind.GROUND:
+			expected_parts[Zone.TAIL] = [4]
+		Kind.FLYER, Kind.KAMIKAZE, Kind.TRANSPORTER:
+			expected_parts[Zone.WING] = [2, 2]
+			if actor.kind == Kind.TRANSPORTER:
+				expected_parts[Zone.GRIP] = [2, 2, 2, 2]
+		Kind.SUPER_TANK:
+			expected_parts[Zone.LEG] = [2, 1, 1, 2, 1, 1]
+		Kind.RAM:
+			var head := (actor as AsterSpecialBug)._prow
+			_check(actor._jaws[0].get_parent() == head and actor._jaws[1].get_parent() == head, "both jaws follow the ram prow")
+	for zone: int in expected_parts:
+		var counts := []
+		for organ in actor._organs:
+			if organ.zone == zone:
+				counts.append(organ.visuals.size())
+		_check(counts == expected_parts[zone], "coherent detachable modules for " + AsterDamage.Zone.keys()[zone])
 	if actor.kind == Kind.CATAPULT:
 		_check((actor as AsterSpecialBug)._scoop_socket.position == Vector3(0, .19, .18), "rock launch socket")
 	elif actor.kind == Kind.SHOOTER:

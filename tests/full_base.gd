@@ -170,7 +170,7 @@ func _maximize(points: int, primary: int, occupy_breach := false) -> void:
 		_check(player.weapons._stored[id] == rounds, "stowed ammunition %d" % id)
 	_check(player.weapons.primary == primary and player.magazine == player.magazine_capacity()
 		and player.reserve == player.reserve_capacity(), "issued weapon preserved and refilled")
-	_check(not game.recon.active and not game.orbital.point.is_finite() and game.support.fields.is_empty(), "no tactical abilities triggered")
+	_check(not game.recon.active and not game.orbital.point.is_finite() and game.support.active.is_empty() and game.support.pending.is_empty(), "no tactical abilities triggered")
 	game._tick_supply(.6)
 	game._tick_fleet(.6)
 	_check(game.combat_points == points, "no deferred purchases")
@@ -212,7 +212,7 @@ func _check_fortress() -> void:
 	for gun in game.turrets + game.dreadnoughts + game.player.emplacements:
 		_check(gun.rounds == gun.capacity() and gun.reload_left == 0.0, gun.name + " fully loaded")
 	for gun in game.player.emplacements:
-		_check(gun.reserve == 1000 and gun.rounds == 250 and gun.belt.visible, gun.name + " full reserve")
+		_check(gun.reserve == 10000 and gun.rounds == 1000 and gun.belt.visible, gun.name + " full reserve")
 
 func _check_supply() -> void:
 	var warehouse: AsterSupply = game.warehouse

@@ -4,6 +4,7 @@ extends RefCounted
 const SOURCE_SCALE := 0.52
 const SOURCE_ORIGIN := Vector3(4.16, 0.0, 4.096)
 const CAVE_THROAT_DEPTH := 26.0
+const SAND_STEP := &"r6_sand_step"
 const GROUND := preload("res://assets/art/models/red_canyon/authored_ground.glb")
 const CLIFFS := preload("res://assets/art/models/red_canyon/authored_cliffs.glb")
 const SCREE := preload("res://assets/art/models/red_canyon/authored_scree.glb")
@@ -50,6 +51,64 @@ class GroundSurvey:
 			return a + coord.x * (b - a) + coord.y * (d - a)
 		return c + (1.0 - coord.x) * (d - c) + (1.0 - coord.y) * (b - c)
 
+# Shared by the walkers of this map on the physics thread. Only the authored
+# Wadi and salt pan may be ignored by the clearance box. The support test uses
+# the body's actual capsule and the complete collision mask against Jolt.
+class SandStep:
+	const MASK := AsterArt.SOLID | AsterArt.TANK
+	const LIFT := .12
+	const DOWN := Vector3.DOWN * (2.0 * LIFT)
+	const MIN_UP := .85
+	const WADI_WALK_END := 220.0
+	const MARCH_STEP := .18
+
+	var _clearance := PhysicsShapeQueryParameters3D.new()
+	var _sand: Dictionary[RID, bool] = {}
+	var _contact := KinematicCollision3D.new()
+	var point: Vector3
+	var normal: Vector3
+
+	func _init(terrain: Array[RID]) -> void:
+		for rid in terrain:
+			_sand[rid] = true
+		# Radius .52, half height .565. The standard step reaches .10 m
+		# from the centre. The longer march sweep is centred at halfway,
+		# so both endpoints are within .09 m. Include the vertical sweep.
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.34, 1.58, 1.34)
+		_clearance.shape = box
+		_clearance.collision_mask = MASK
+		_clearance.exclude = terrain
+
+	func support(body: CharacterBody3D, at: Vector3, motion: Vector3, up: Vector3) -> bool:
+		var marching := at.z > WADI_WALK_END
+		if up.y < MIN_UP or motion.length_squared() > (MARCH_STEP * MARCH_STEP if marching else .01):
+			return false
+		# The uphill slide stays in the vertical plane of travel. Descents
+		# retain their horizontal displacement and snap to the ground.
+		if motion.dot(up) < 0.0:
+			motion = Vector3.UP.cross(motion).cross(up).normalized() * motion.slide(up).length()
+			motion.y = 0.0
+		var center := at + Vector3.UP * .58
+		if marching:
+			center += motion * .5
+		_clearance.transform = Transform3D(Basis.IDENTITY, center)
+		if not body.get_world_3d().direct_space_state.intersect_shape(_clearance, 1).is_empty():
+			return false
+		var from := body.global_transform
+		from.origin = at + motion + Vector3.UP * LIFT
+		if not body.test_move(from, DOWN, _contact, body.safe_margin):
+			return false
+		normal = _contact.get_normal()
+		if not _sand.has(_contact.get_collider_rid()) or normal.y < MIN_UP or normal.dot(up) < .995:
+			return false
+		# At creases or a recovery from an initial overlap let the normal
+		# solver resolve the whole step, starting at the unchanged position.
+		var travel := _contact.get_travel()
+		point = from.origin + travel
+		return absf(travel.x) < .00001 and absf(travel.z) < .00001 and absf(point.y - at.y) < .075 \
+			and absf((point - at).dot(up)) < .005
+
 static func authored(point: Vector3) -> Vector3:
 	return point * SOURCE_SCALE + SOURCE_ORIGIN
 
@@ -57,13 +116,16 @@ static func build(world: Node3D) -> PackedVector3Array:
 	var canyon := Node3D.new()
 	canyon.name = "RedCanyon"
 	world.add_child(canyon)
-	_chunk(canyon, GROUND, "Ground")
+	var sand: Array[RID] = []
+	_chunk(canyon, GROUND, "Ground", sand)
+	if not sand.is_empty():
+		world.set_meta(SAND_STEP, SandStep.new(sand))
 	_chunk(canyon, CLIFFS, "Cliffs")
 	_chunk(canyon, SCREE, "Scree")
 	_chunk(canyon, HIVE, "MotherHive")
 	return GUIDES.get_meta(&"nests")
 
-static func _chunk(parent: Node3D, scene: PackedScene, title: String) -> void:
+static func _chunk(parent: Node3D, scene: PackedScene, title: String, sand: Array[RID] = []) -> void:
 	var chunk := scene.instantiate() as Node3D
 	chunk.name = title
 	parent.add_child(chunk)
@@ -77,11 +139,20 @@ static func _chunk(parent: Node3D, scene: PackedScene, title: String) -> void:
 		if title != "Cliffs":
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if title == "Ground":
-			_contact(mesh, false, &"sand")
+			var ground := _contact(mesh, false, &"sand")
+			var surface := String(mesh.name)
+			if surface.begins_with("Sand • Wadi") or surface.begins_with("Sand • Salt pan and distant ridge"):
+				sand.append(ground.get_rid())
 		elif title == "Cliffs":
 			_contact(mesh, true, &"stone")
-		elif title == "MotherHive" and String(mesh.name).begins_with("Cave_"):
-			_contact(mesh, true, &"stone")
+		elif title == "MotherHive":
+			if String(mesh.name).begins_with("Cave_"):
+				_contact(mesh, true, &"stone")
+			else:
+				# The visible hive shell hides the launch shafts. It must not
+				# block flight, movement, cave validation or weapon traces.
+				var screen := _contact(mesh, false, &"stone")
+				screen.collision_layer = AsterArt.HIVE_SCREEN
 
 static func _apply_authored_colors(mesh: ArrayMesh) -> void:
 	for surface in range(mesh.get_surface_count()):
@@ -91,7 +162,7 @@ static func _apply_authored_colors(mesh: ArrayMesh) -> void:
 		if material != null:
 			material.vertex_color_use_as_albedo = true
 
-static func _contact(instance: MeshInstance3D, obstacle: bool, surface: StringName) -> void:
+static func _contact(instance: MeshInstance3D, obstacle: bool, surface: StringName) -> StaticBody3D:
 	var mesh := instance.mesh
 	if not _collision_cache.has(mesh):
 		var concave := mesh.create_trimesh_shape()
@@ -110,6 +181,7 @@ static func _contact(instance: MeshInstance3D, obstacle: bool, surface: StringNa
 	body.add_child(shape)
 	instance.get_parent().add_child(body)
 	body.transform = instance.transform
+	return body
 
 static func ground_size() -> int:
 	return _ground_guides.size() / 2

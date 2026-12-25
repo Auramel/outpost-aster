@@ -4,7 +4,7 @@ extends Resource
 const COMMAND_PRICE_CAP := 5000
 const BASE_GROUND_CAP := 80
 const MAX_GROUND_CAP := 140
-const MAX_HORDE_CAP := 500
+const MAX_HORDE_CAP := 1500
 const MARCH_SLOW := 1.80
 const MARCH_FAST := 2.06
 const MARCH_COMBAT_RADIUS := 65.0
@@ -44,7 +44,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var specialized_turret_hp := PackedFloat32Array([270.0, 225.0, 290.0, 400.0])
 @export var turret_capacity: int = 1000
 @export var turret_rate: float = 7.2
-@export var turret_damage: float = 14.0
+@export var turret_damage: float = 16.0
 @export var turret_range: float = 38.0
 @export var turret_turn_speed: float = 5.2
 
@@ -54,17 +54,17 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var capacity_gain: int = 4000
 @export_range(0.0, 1.0) var thresher_stability_gain: float = 0.48
 @export_range(0.0, 1.0) var stability_gain: float = 0.81
-@export var tuning_prices: Array[int] = [100, 250, 500, 1000, 2000]
+@export var tuning_prices: Array[int] = [100, 200, 425, 900, 1850]
 @export var tuning_effects: Array[float] = [0.10, 0.25, 0.45, 0.70, 1.0]
-@export var tuning_times: Array[float] = [2.0, 3.0, 5.0, 7.0, 10.0]
-@export var turret_price_factors: Array[float] = [1.0, 1.5, 1.5, 2.0, 3.0]
+@export var tuning_times: Array[float] = [2.0, 3.0, 4.0, 6.0, 9.0]
+@export var turret_price_factors: Array[float] = [1.0, 1.4, 1.25, 1.75, 2.5]
 
 @export_group("Экипировка игрока")
-@export var operator_hp_gain: float = 0.50
+@export var operator_hp_gain: float = 0.65
 @export var operator_armor_gain: float = 8.0
 @export var thermal_price := 1500
 @export var thermal_time := 5.0
-@export var repair_rate_gain: float = 0.75
+@export var repair_rate_gain: float = 1.0
 @export var repair_range_gain: float = 0.40
 @export var area_repair_price: int = 10000
 @export var area_repair_time: float = 15.0
@@ -76,19 +76,19 @@ const MARCH_COMBAT_RADIUS := 65.0
 ## Для каждого параметра указаны базовое значение и максимальная прибавка.
 @export var stinger_rate := 0.52
 @export var stinger_damage: float = 83.0
-@export var stinger_damage_gain := 20.0
+@export var stinger_damage_gain := 36.0
 @export var stinger_stats: Array[Vector2] = [Vector2(0, 32), Vector2(72, 43), Vector2(64, 96)]
 @export var stinger_spread := 0.00076
-@export var dragonfly_damage: float = 7.0 / 1.5
+@export var dragonfly_damage: float = 6.5
 @export var dragonfly_round_range := 324.0
 @export var dragonfly_stats: Array[Vector2] = [Vector2(12, 36), Vector2(64, 107), Vector2(1350, 8650)]
-@export var bulba_damage: float = 67.0
+@export var bulba_damage: float = 79.0
 @export var bulba_stats: Array[Vector2] = [Vector2(13.75, -4.25), Vector2(83, 64), Vector2(12, 24), Vector2(4.2, 1.2)]
 @export var bulba_stock_salvo := 3
 @export_range(1, 10) var bulba_group_minimum := 1
 @export var bulba_overlap_penalty := 2.0
 @export var bulba_salvo_prices := PackedInt32Array([1000, 2500])
-@export var dreadnought_damage: float = 440.0
+@export var dreadnought_damage: float = 460.0
 @export var dreadnought_capacity := Vector2(6, 10)
 @export var dreadnought_range := Vector2(138, 60)
 @export var dreadnought_radius := Vector2(5.6, 3.4)
@@ -99,13 +99,13 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var special_ammo_time: float = 15.0
 @export var incendiary_duration: float = 4.0
 @export var incendiary_tick_period: float = 0.5
-@export var incendiary_tick_damage: float = 6.0
+@export var incendiary_tick_damage: float = 7.0
 @export var incendiary_penetration_bonus := 4.0
 @export var piercing_penetration_bonus: float = 40.0
 @export var fragmentation_radius: float = 4.0
 @export var fragmentation_penetration_bonus := 3.0
-@export_range(0.0, 1.0) var fragmentation_damage_fraction: float = 0.65
-@export var cluster_radius_factor: float = 1.45
+@export_range(0.0, 1.0) var fragmentation_damage_fraction: float = 0.72
+@export var cluster_radius_factor: float = 1.55
 @export var high_explosive_radius_factor := 1.5
 @export var high_explosive_damage_factor := 1.5
 
@@ -121,23 +121,33 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var bug_attack_period: float = 0.88
 @export_range(1, MAX_GROUND_CAP) var active_limit: int = 125
 @export_range(1, 80) var assault_opening_population: int = 15
-@export var assault_ground_growth := 1.16
+@export var assault_ground_growth := 1.05
 @export_range(1, 12) var assault_ground_group := 9
-@export var assault_ground_interval := 15.5
-@export var assault_ground_peak := 1.65
+@export var assault_ground_interval := 13.5
+@export var assault_ground_peak := 1.5
 @export var assault_member_interval := 0.10
 @export var assault_follow_interval := 0.62
 @export_range(1, 40) var assault_opening_flyer_population: int = 4
-@export var assault_ramp_time: float = 510.0
+@export var assault_ramp_time: float = 3600.0
 @export var assault_opening_interval: float = 1.30
-@export var assault_peak_interval: float = 0.72
+@export var assault_peak_interval: float = 0.65
 @export var assault_clear_delay: float = 2.0
 
 @export_group("Орда")
-## Total living cap, including the regular siege. Ground weights and fixed air quota.
-@export_range(165, MAX_HORDE_CAP) var horde_limit := 500
+## 1500 new participants. Smaller fixtures retain the historical 500-unit controller.
+@export var horde_limit := MAX_HORDE_CAP
+@export var front_per_tick := 3
+@export var front_lull_lead := 138.
+# Ground walkers fill remaining slots. Passengers are deducted before distribution.
+var front_weights := {
+	AsterBug.Kind.SHOOTER: .175, AsterBug.Kind.RAM: .045, AsterBug.Kind.TANK: .021,
+	AsterBug.Kind.CATAPULT: .023, AsterBug.Kind.BURROWER: .035, AsterBug.Kind.LEVIATHAN: .008,
+	AsterBug.Kind.STORMCALLER: .012, AsterBug.Kind.SCAVENGER: .025,
+}
 @export var horde_composition := Vector3i(308, 92, 100)
 @export var horde_interval := Vector2(600.0, 900.0)
+@export var first_front := Vector2(1140., 1320.)
+@export var late_front := Vector2(540., 690.)
 @export var horde_warning := 30.0
 @export var horde_alert_delay := 2.0
 @export var kill_income_scale := Vector2i(3, 2)
@@ -155,11 +165,11 @@ const MARCH_COMBAT_RADIUS := 65.0
 
 @export_group("Спецжуки")
 @export var special_start: float = 45.0
-@export var special_ramp_time: float = 660.0
-@export_range(0.0, 1.0) var special_peak_chance: float = 0.27
+@export var special_ramp_time: float = 2800.0
+@export_range(0.0, 1.0) var special_peak_chance: float = 0.32
 @export_range(0.0, 1.0) var shooter_share: float = 0.40
-@export var air_special_ramp_time := 390.0
-@export_range(0.0, 1.0) var air_special_chance := 0.40
+@export var air_special_ramp_time := 2400.0
+@export_range(0.0, 1.0) var air_special_chance := 0.46
 @export_range(0.0, 1.0) var kamikaze_share := 0.65
 @export var tank_start: float = 285.0
 @export var tank_hp: float = 650.0
@@ -170,7 +180,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var super_tank_speed := 1.45
 @export var super_tank_damage := 40.0
 @export var super_tank_first := Vector2(960.0, 1380.0)
-@export var super_tank_interval := Vector2(1200.0, 1740.0)
+@export var super_tank_interval := Vector2(840.0, 1080.0)
 @export var super_tank_leg_hp := 400.0
 @export var catapult_hp: float = 185.0
 @export var catapult_speed: float = 3.4
@@ -180,7 +190,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var catapult_period: float = 7.5
 @export var kamikaze_hp: float = 48.0
 @export var kamikaze_speed: float = 13.2
-@export var kamikaze_damage: float = 60.0
+@export var kamikaze_damage: float = 54.0
 @export var kamikaze_radius: float = 3.5
 @export var transporter_hp: float = 250.0
 @export var transporter_speed: float = 8.5
@@ -195,7 +205,38 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var shooter_burst_gap := 0.13
 @export var transporter_pickup_range := 48.0
 @export var shooter_damage: float = 9.0
-@export var shooter_period: float = 2.45
+@export var shooter_period: float = 2.75
+
+@export_group("Виды Анубиса")
+@export var anubis_enabled := true
+@export var anubis_start := 180.
+@export var anubis_ground_share := .115
+@export var thunderwing_share := .08
+# Health, travel speed, contact / egg damage. Ordered by Kind.REAPER onward.
+@export var anubis_stats := PackedVector3Array([
+	Vector3(410, 6.4, 33), Vector3(248, 4.65, 20), Vector3(540, 2.2, 14),
+	Vector3(390, 8.3, 21), Vector3(860, 3.1, 24), Vector3(360, 3.85, 16), Vector3(39, 5.2, 4)
+])
+@export var anubis_rewards: Array[Vector2i] = [
+	Vector2i(68, 14), Vector2i(36, 8), Vector2i(94, 21), Vector2i(78, 13),
+	Vector2i(126, 28), Vector2i(63, 12), Vector2i(12, 3)
+]
+@export var hive_notice := 130.
+@export var guard_restore := 65.
+@export var jammer_charge := 5.
+@export var jammer_duration := 7.
+@export var jammer_pause := 24.
+@export var burrow_length := 64.
+@export var thunderwing_altitude := 32.
+@export var egg_delay := .56
+@export var egg_radius := 3.3
+@export var tunnel_duration := 22.
+@export var tunnel_capacity := 5
+@export var veil_radius := 7.
+@export_range(.1, 1.) var veil_core_fraction := .70
+@export var symbiont_healing := 8.
+@export var anubis_leg_fraction := .12
+@export var anubis_organ_fraction := .24
 
 @export_group("Партия")
 @export var respawn_points: int = 5
@@ -309,7 +350,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 ## T-1 to T-4, in map slot order.
 ## Each entry overrides the map count for that family. Omitted families keep their authored mounts.
 @export var initial_turrets := PackedInt32Array()
-@export var construction_prices := PackedInt32Array([140, 270, 200, 415, 1500])
+@export var construction_prices := PackedInt32Array([140, 245, 180, 375, 1300])
 @export var construction_work := PackedFloat32Array([200.0, 325.0, 260.0, 450.0, 900.0])
 @export var construction_initial_hp := 0.10
 @export_range(0.05, 1.0) var restoration_factor := 0.48
@@ -317,7 +358,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var engineer_limit := 6
 @export var engineer_price := 90
 @export var engineer_speed := 3.25
-@export var engineer_repair := 11.0
+@export var engineer_repair := 13.0
 @export var engineer_work := 20.0
 @export var engineer_hp := 145.0
 @export var engineer_armor := 6.0
@@ -332,7 +373,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var manual_construction_points := 8
 @export var repair_hp_per_point := 150.0
 ## Perimeter walls, perimeter gate, bunker door.
-@export var fortification_hp_gain := PackedFloat32Array([1.0, 0.9, 0.75])
+@export var fortification_hp_gain := PackedFloat32Array([1.35, 1.35, 1.25])
 @export var fortification_armor_gain := PackedFloat32Array([12.0, 14.0, 20.0])
 @export var turret_fortification_hp_gain := 0.50
 @export var turret_fortification_armor_gain := 6.0
@@ -351,12 +392,9 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var threat_critical := 0.86
 
 @export_group("Emergency abilities")
-@export var salvo_price := 2400
+@export var salvo_price := 2100
 @export var salvo_cooldown := 45.0
-@export var minefield_price := 950
-@export var minefield_cooldown := 24.0
-@export var minefield_limit := 3
-@export var mine_damage := 180.0
+@export var mine_damage := 195.0
 @export var mine_penetration := 22.0
 @export var mine_radius := 3.8
 @export var orbital_price := 10000
@@ -367,7 +405,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export_range(2, 10) var barrage_heavy_minimum := 2
 @export var barrage_overlap_penalty := 5.0
 @export var recovery_price := 5000
-@export var recovery_cooldown := 120.0
+@export var recovery_cooldown := 95.0
 @export_range(0.0, 1.0) var recovery_fraction := 0.5
 
 @export_group("Обнаружение игрока")
@@ -389,6 +427,11 @@ static func march_weight(z: float, exit_z: float) -> float:
 
 func bug_armor(kind: AsterBug.Kind) -> PackedFloat32Array:
 	match kind:
+		AsterBug.Kind.REAPER, AsterBug.Kind.STARBREAKER: return ram_zone_armor
+		AsterBug.Kind.THUNDERWING: return transporter_zone_armor
+		AsterBug.Kind.LEVIATHAN: return catapult_zone_armor
+		AsterBug.Kind.STORMCALLER: return shooter_zone_armor
+		AsterBug.Kind.SCAVENGER: return kamikaze_zone_armor
 		AsterBug.Kind.FLYER: return flyer_zone_armor
 		AsterBug.Kind.TANK: return tank_zone_armor
 		AsterBug.Kind.SUPER_TANK: return super_tank_zone_armor
@@ -403,6 +446,8 @@ func tuning_gain(level: int) -> float:
 	return tuning_effects[mini(level, tuning_effects.size()) - 1] if level > 0 else 0.0
 
 func kill_reward(kind: AsterBug.Kind) -> Vector2i:
+	if kind >= AsterBug.Kind.REAPER:
+		return anubis_rewards[kind - AsterBug.Kind.REAPER]
 	match kind:
 		AsterBug.Kind.FLYER: return flyer_reward
 		AsterBug.Kind.KAMIKAZE: return kamikaze_reward

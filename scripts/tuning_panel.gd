@@ -5,6 +5,7 @@ enum Page { ARMORY, BASE, COMMANDER, MAP, RACK }
 const Products := preload("res://scripts/products.gd")
 const AmmoPanel := preload("res://scripts/ammo_panel.gd")
 const AMMO_TAB := 5
+enum AmmoTab { WEAPONS, TURRETS }
 enum BaseTab { BUILD, ECONOMY, DRONES, FORTIFICATIONS, STOCK }
 enum DroneTab { RELOAD, TECHNICAL, ORBITAL }
 
@@ -15,8 +16,6 @@ const DRONE_TABS := ["Курьеры", "Технические", "Доставщ
 const ROLES := ["Сначала стрелки и наземные цели", "Приоритет · броня на земле", "ПВО · камикадзе и десант",
 	"Катапульты и скопления", "Сверхтанки, группы и тяжёлые цели"]
 const AMMO_TITLES := ["Зажигательные патроны", "Бронебойные снаряды", "Осколочные патроны", "Кассетные ракеты", "Осколочно-фугасные снаряды"]
-const AMMO_EFFECTS := ["Поджигают жука после пробития", "Пробивают более толстую броню",
-	"Задевают соседние воздушные цели", "Увеличивают радиус поражения ракеты", "Увеличивают урон и радиус взрыва"]
 const TURRET_FIELDS := ["Скорострельность", "Дальность обнаружения", "Боезапас", "Стабилизация"]
 const TURRET_UNITS := ["выстр./с", "м", "шт.", "%"]
 
@@ -55,6 +54,8 @@ class UpgradeGroup:
 var base_tab := BaseTab.BUILD
 var drone_tab := DroneTab.RELOAD
 var armory_tab := 0
+var ammo_tab := AmmoTab.WEAPONS
+var _ammo_tabs: Array[Button]
 var _ammo_panel: AmmoPanel
 var _game: Node
 var _title: Label
@@ -98,6 +99,7 @@ func setup(game: Node) -> void:
 	_funds.custom_minimum_size.x = 204
 	_funds.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_armory_tabs = AsterUI.tabs(body, ARMORY_TABS, select_armory)
+	_ammo_tabs = AsterUI.tabs(body, ["Оружие", "Турели"], select_ammo)
 	_base_tabs = AsterUI.tabs(body, BASE_TABS, select_base)
 	_drone_tabs = AsterUI.tabs(body, DRONE_TABS, select_drone)
 	_status_row = HBoxContainer.new()
@@ -135,18 +137,34 @@ func show_menu() -> void:
 		select_base(BaseTab.BUILD)
 		_base_tabs[0].grab_focus()
 
-func select_armory(tab: int) -> void:
+func select_armory(tab: int, ammo := AmmoTab.WEAPONS) -> void:
 	armory_tab = tab
 	for index in range(_armory_tabs.size()):
 		_armory_tabs[index].set_pressed_no_signal(index == tab)
+	if tab == AMMO_TAB:
+		select_ammo(ammo)
+		return
 	_start_page(false)
 	match tab:
 		0, 1, 2, 3, 4: _add_turret(_game.turret_tunings[tab])
-		AMMO_TAB:
-			_ammo_panel = AmmoPanel.new()
-			_page_body.add_child(_ammo_panel)
-			_ammo_panel.setup(_game)
 		6: _add_equipment()
+	refresh()
+
+func select_ammo(tab: int) -> void:
+	_start_page(false)
+	ammo_tab = tab as AmmoTab
+	_ammo_tabs[0].get_parent().show()
+	for index in _ammo_tabs.size():
+		_ammo_tabs[index].set_pressed_no_signal(index == tab)
+	if tab == AmmoTab.WEAPONS:
+		_ammo_panel = AmmoPanel.new()
+		_page_body.add_child(_ammo_panel)
+		_ammo_panel.setup(_game)
+	else:
+		_new_grid("", false)
+		for tuning: AsterTurretTuning in _game.turret_tunings:
+			var title := "%s  ·  %s" % [ARMORY_TABS[tuning.type], AMMO_TITLES[tuning.type]]
+			_add(tuning, AsterTurretTuning.Path.SPECIAL_AMMO, title, payload_effect(tuning.type, _game.balance))
 	refresh()
 
 func select_base(tab: int) -> void:
@@ -202,6 +220,7 @@ func select_drone(tab: int) -> void:
 
 func _start_page(drones: bool) -> void:
 	_ammo_panel = null
+	_ammo_tabs[0].get_parent().hide()
 	_drone_tabs[0].get_parent().visible = drones
 	_status_row.visible = not drones or drone_tab == DroneTab.ORBITAL
 	for group in _groups:
@@ -223,7 +242,7 @@ func _start_page(drones: bool) -> void:
 	_page_body = AsterUI.column(_scroll, 10)
 	_scroll.set_deferred(&"scroll_vertical", 0)
 
-func _new_grid(title := "") -> void:
+func _new_grid(title := "", bulk := true) -> void:
 	var heading := _status_row
 	if not title.is_empty():
 		heading = HBoxContainer.new()
@@ -237,6 +256,8 @@ func _new_grid(title := "") -> void:
 	_grid.add_theme_constant_override(&"v_separation", 12)
 	_page_body.add_child(_grid)
 	_grid.sort_children.connect(_match_card_sizes.bind(_grid), CONNECT_DEFERRED)
+	if not bulk:
+		return
 	var group := UpgradeGroup.new()
 	group.grid = _grid
 	group.button = AsterUI.button(heading, "", 31)
@@ -330,7 +351,21 @@ func _add_turret(tuning: AsterTurretTuning) -> void:
 			continue
 		var percent: bool = units[path] == "%"
 		_add_stat(tuning, path, titles[path], units[path], 100.0 if percent else 1.0, 0.0, "Меньше разброс и отдача" if percent else "")
-	_add(tuning, AsterTurretTuning.Path.SPECIAL_AMMO, AMMO_TITLES[tuning.type], AMMO_EFFECTS[tuning.type])
+
+static func payload_effect(kind: int, balance: AsterBalance) -> String:
+	match kind:
+		AsterTurretTuning.Type.THRESHER:
+			return "+%s к пробитию. Горение наносит %s ед. каждые %s с в течение %s с." % [
+				AsterUI.amount(balance.incendiary_penetration_bonus), AsterUI.amount(balance.incendiary_tick_damage),
+				AsterUI.amount(balance.incendiary_tick_period), AsterUI.amount(balance.incendiary_duration)]
+		AsterTurretTuning.Type.STINGER:
+			return "+%s к пробитию на любом ранге." % AsterUI.amount(balance.piercing_penetration_bonus)
+		AsterTurretTuning.Type.DRAGONFLY:
+			return "+%s к пробитию. Осколки поражают другие воздушные цели в радиусе %s м." % [
+				AsterUI.amount(balance.fragmentation_penetration_bonus), AsterUI.amount(balance.fragmentation_radius)]
+		AsterTurretTuning.Type.BULBA:
+			return "Радиус взрыва ×%s." % AsterUI.amount(balance.cluster_radius_factor)
+	return "Урон ×%s, радиус взрыва ×%s." % [AsterUI.amount(balance.high_explosive_damage_factor), AsterUI.amount(balance.high_explosive_radius_factor)]
 
 func _add_equipment() -> void:
 	_new_grid("Снаряжение оператора")
@@ -407,8 +442,12 @@ func refresh() -> void:
 			var tuning: AsterTurretTuning = _game.turret_tunings[armory_tab]
 			var levels := Vector2i.ZERO
 			for path in range(tuning.path_count()):
+				if path == AsterTurretTuning.Path.SPECIAL_AMMO:
+					continue
 				levels += Vector2i(tuning.upgrade_level(path), tuning.level_cap(path))
 			_status.text = "%s  ·  Модернизация семейства %d/%d  ·  Действует на все установки, включая будущие" % [ROLES[armory_tab], levels.x, levels.y]
+		elif armory_tab == AMMO_TAB and ammo_tab == AmmoTab.TURRETS:
+			_status.text = "После установки боеприпас действует на все турели семейства, включая будущие. Запасы на складе не меняются."
 		elif armory_tab == AMMO_TAB:
 			_status.text = "Улучшение действует до конца матча и сохраняется при смене оружия. Запас патронов остаётся прежним."
 			_ammo_panel.refresh()

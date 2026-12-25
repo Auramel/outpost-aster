@@ -91,6 +91,12 @@ func _run() -> void:
 	game.assault.set_physics_process(false)
 	player = game.player
 	await _frames(5)
+	if "--reel" in args and capture_dir != "":
+		await _pose_reel()
+		current_scene = null
+		game.free()
+		quit(int(failures > 0))
+		return
 	await _body()
 	await _shelter()
 	await _rests()
@@ -146,7 +152,8 @@ func _check_views() -> void:
 	Input.action_release(&"aim")
 	await _frames(14)
 	await _view_key(KEY_F1)
-	_check(player.eye.current and not view.requested and not view.body.model.visible, "F1 restores first person")
+	_check(player.eye.current and not view.requested and view.body.model.visible
+		and (player.eye.cull_mask & Config.BODY_LAYER) == 0, "F1 retains legs and hides helmet")
 	await _view_key(KEY_F1)
 	_check(player.eye.current and not view.requested, "F1 does not toggle")
 	await _view_key(KEY_F3)
@@ -162,18 +169,91 @@ func _check_views() -> void:
 	_check(view.third and not view.inspecting, "V still selects shoulder view")
 
 
+# Culling alone misses a belt directly between the eye and the boots.
+# Project the front of the waistband, kneepads and toe caps at rest.
+func _check_boot_projection() -> void:
+	var body := player.view.body
+	var rig := body.skeleton
+	var screen := player.eye.get_viewport().get_visible_rect()
+	var belt := rig.get_bone_global_pose(body._bones.Pelvis).origin + Vector3(0, .1, -.16)
+	var waist := player.eye.unproject_position(rig.to_global(belt))
+	var gap := .02 * screen.size.y
+	for side: String in ["L", "R"]:
+		var joint := rig.get_bone_global_pose(body._bones["Shin" + side]).origin
+		var ankle := rig.get_bone_global_pose(body._bones["Foot" + side]).origin
+		var knee := player.eye.unproject_position(rig.to_global(joint + Vector3(0, 0, -.116)))
+		var toe := player.eye.unproject_position(rig.to_global(ankle + Vector3(0, -.065, -.175)))
+		_check(screen.has_point(toe) and screen.has_point(knee)
+			and toe.y + gap < knee.y and knee.y + gap < waist.y, "boot clears belt and kneepad " + side)
+
+
+# Stage 1 visual samples. Do not bind inputs, change collisions, advance
+# the ammo clock or require an actual malfunction for the demonstration.
+func _poses() -> void:
+	var simulation := player.is_physics_processing()
+	player.set_physics_process(false)
+	var view := player.view
+	view.tick(0.)
+	var body := view.body
+	var legs := body.model.find_child("Lowerbody", true, false) as MeshInstance3D
+	var sleeve := body.model.find_child("LeftSleeve", true, false) as MeshInstance3D
+	_check((player.eye.cull_mask & legs.layers) != 0 and (player.eye.cull_mask & sleeve.layers) == 0, "lower body layer enabled without a duplicate arm")
+	for pitch: float in [-1.32, -1.51]:
+		player.eye.rotation.x = pitch
+		view.tick(0.)
+		_check_boot_projection()
+		await _capture("01-feet" if pitch > -1.4 else "01-feet-limit")
+	player.eye.rotation.x = 0.
+	for value: float in [.2, .5, .8]:
+		body.wipe_progress = value
+		view.tick(0.)
+		_check((sleeve.layers & player.eye.cull_mask) != 0 and (player._support_hand.layers & player.eye.cull_mask) == 0, "wipe replaces only the support glove")
+		_check(body.skeleton.get_bone_global_pose(body._bones.HandL).is_finite(), "visor IK")
+		await _capture("01-wipe-%d" % roundi(value*100.))
+	body.wipe_progress = 0.
+	view.tick(0.)
+	_check((sleeve.layers & player.eye.cull_mask) == 0 and (player._support_hand.layers & player.eye.cull_mask) != 0, "normal grip after wipe")
+	var rounds := player.magazine
+	body.prone_amount = 1.
+	player.eye.position.y = .42
+	view.tick(0.)
+	_check(body.skeleton.get_bone_global_pose(body._bones.Pelvis).origin.y < .28, "prone pose")
+	await _angle("01-prone", Vector3(-1.64,.73,-.84), Vector3(0,.29,.25))
+	player.eye.position.y = player.STAND_EYE
+	body.prone_amount = 0.
+	for level in [1, 2, 3]:
+		body.jam_severity = level
+		body.jam_progress = .53
+		player._update_aim(0., false)
+		view.tick(0.)
+		_check(player.magazine == rounds and player._support_hand.position.is_finite(), "visual jam %d" % level)
+		await _capture("01-jam-%d" % level)
+	body.jam_progress = 0.
+	body.jam_severity = 1
+	player._update_aim(0., false)
+	view.tick(0.)
+	var specimen := preload("res://scripts/codex_equipment.gd").specimen(&"operator", [5, 5, 1, 1])
+	for key in ["WristSeal", "Thermal", "LeftGuard", "Medical5"]:
+		_check(specimen.find_child(key, true, false).visible, "codex equipment " + key)
+	specimen.free()
+	player.set_physics_process(simulation)
+
+
 func _body() -> void:
 	await _warp(Vector3(31.3, 16.193, 5.96))
 	_check(player.eye.current and not player.view.requested, "first person on entry")
+	# Allow the simulated 180-degree teleport turn to settle before the resting projection.
+	await _frames(42)
 	await _measure("visor")
 	await _capture("01-visor")
+	await _poses()
 	await _view_key(KEY_F2)
 	_check(player.view.third and not player.view.inspecting, "F2 selects shoulder camera")
 	await _frames()
 	var body := player.view.body
-	_check(player.view.chase.current and body.model.visible and body.skeleton.get_bone_count() == 19, "rig in chase mode")
+	_check(player.view.chase.current and body.model.visible and body.skeleton.get_bone_count() == 43, "rig in chase mode")
 	_check((player.view.chase.cull_mask & player._support_hand.layers) == 0, "no duplicate sleeves")
-	var finger := body.skeleton.find_bone("TipsL")
+	var finger := body.skeleton.find_bone("TipIndexL")
 	var first := body.skeleton.get_bone_pose(finger)
 	for frame in 20:
 		player.view.tick(0.)
@@ -234,7 +314,8 @@ func _body() -> void:
 	var wall := AsterArt.collider(game, Vector3(2., 2., .1), player.global_position + Vector3(0, 1., -.51), AsterArt.SOLID)
 	await _frames(2)
 	player.view.tick(.1)
-	_check(player.eye.current and not player.view.third and not body.model.visible, "near wall retracts chase")
+	_check(player.eye.current and not player.view.third and body.model.visible
+		and (player.eye.cull_mask & Config.BODY_LAYER) == 0, "near wall retracts chase without clipping helmet")
 	await _view_key(KEY_F3)
 	_check(player.view.inspecting and not player.view.orbiting and player.eye.current, "orbit cannot cross a close wall")
 	wall.queue_free()
@@ -297,17 +378,30 @@ func _shelter() -> void:
 
 
 func _rests() -> void:
+	player.weapons.issue(Kind.LMG)
+	await _warp(Vector3(-15, 12.324, 5.72))
+	Input.action_press(&"aim")
+	await _frames(26)
+	_check(not player.bipod.active, "standing at parapet")
+	_lmg_range()
+	Input.action_press(&"crouch")
+	await _frames(23)
+	_check(not player.bipod.active, "crouched at parapet")
+	Input.action_release(&"crouch")
+	Input.action_release(&"aim")
+	await _frames(14)
+	player._set_stance(false, true)
 	for kind in [Kind.RIFLE, Kind.SNIPER, Kind.LMG, Kind.SHOTGUN, Kind.LAUNCHER]:
 		player.weapons.issue(kind)
-		await _warp(Vector3(-15, 12.324, 5.72))
+		await _warp(Vector3(-15, 12.324, 4.84))
+		_check(player._legs_clear(player.global_transform), "prone footprint fits gallery")
+		await _frames(20)
 		Input.action_press(&"aim")
 		await _frames(26)  # Sample ballistics after the stock has settled.
 		var capable: bool = kind in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]
 		_check(player.bipod.active == capable, "gallery support eligibility %d" % kind)
 		if capable:
 			_check(player.bipod.feet.size() == 2, "both pads %d" % kind)
-			if kind == Kind.LMG:
-				_lmg_range()
 			player.look(Vector2(1700, 650))
 			_check(absf(angle_difference(PI, player.rotation.y)) <= deg_to_rad(Config.BIPOD_YAW)+.001, "sector %d" % kind)
 			player.rotation.y = PI
@@ -324,20 +418,20 @@ func _rests() -> void:
 		await _frames(14)
 	player.weapons.issue(Kind.RIFLE)
 	player.view.toggle()
-	await _warp(Vector3(31.3, 16.193, 7.28))
+	await _warp(Vector3(31.3, 16.193, 3.28))
 	Input.action_press(&"aim")
 	await _frames(26)
 	_check(player.bipod.active and player.view.third, "flight deck height and third person rest")
 	await _capture("07-chase-ads")
-	await _angle("07-legs",Vector3(-1.14,1.52,-.65), Vector3(0,1.245,-.41))
+	await _angle("07-legs",Vector3(-1.14,.76,-.65), Vector3(0,.35,-.41))
 	player.view.toggle()
 	Input.action_release(&"aim")
 	await _warp(Vector3(31.3, 16.193, 3.28))
 	Input.action_press(&"aim")
 	await _frames(18)
-	_check(not player.bipod.active, "no support in open space")
+	_check(player.bipod.active, "flat floor without ledge")
 	Input.action_release(&"aim")
-	var ledge := AsterArt.collider(game, Vector3(1.7, .42, .20), player.global_position + Vector3(0, .59, .79), AsterArt.SOLID)
+	var ledge := AsterArt.collider(game, Vector3(1.7, .10, .28), player.global_position + Vector3(0, .065, .96), AsterArt.SOLID)
 	await _frames()
 	Input.action_press(&"aim")
 	await _frames(19)
@@ -346,6 +440,7 @@ func _rests() -> void:
 	await _frames()
 	_check(not player.bipod.active, "lost support")
 	Input.action_release(&"aim")
+	player._set_stance(false)
 	await _frames()
 
 
@@ -423,7 +518,7 @@ func _emplacements() -> void:
 		_check(gun._heat != null, "barrel material %d" % index)
 		var stock: int = game.warehouse.stock(gun.AMMO)
 		var used: int = gun.rounds
-		_check(used == 250 and gun.reserve == 1000 and gun.belt.visible, "issued belt and reserve %d" % index)
+		_check(used == 1000 and gun.reserve == 10000 and gun.belt.visible, "issued belt and reserve %d" % index)
 		_check(gun.load_from_stock() == 0 and not gun.needs_drone_ammo(80), "no resupply at full load %d" % index)
 		var magazine := player.magazine
 		player.fire_rifle()
@@ -444,7 +539,7 @@ func _emplacements() -> void:
 				"muzzle and profile %d" % index)
 		_check(not gun.trigger(true), "fire interval %d" % index)
 		gun.trigger(false)
-		_check(gun.load_from_stock() == 1 and gun.reserve == 999, "one spent round %d" % index)
+		_check(gun.load_from_stock() == 1 and gun.reserve == 9999, "one spent round %d" % index)
 		_check(not gun.trigger(true) and gun.load_from_stock() == 0, "exclusive reload %d" % index)
 		gun._physics_process(Config.HMG_RELOAD)
 		_check(gun.rounds == gun.capacity() and game.warehouse.stock(gun.AMMO) == stock, "local belt change %d" % index)
@@ -528,16 +623,16 @@ func _reserve_and_courier() -> void:
 		return
 	var personal := Vector2i(player.magazine, player.reserve)
 	var stock: int = game.warehouse.stock(gun.AMMO)
-	gun.rounds = 220
+	gun.rounds = 970
 	gun.reserve = 17
 	Input.action_press(&"reload")
 	await _frames(2)
 	Input.action_release(&"reload")
-	_check(gun.reload_left > 0. and gun.rounds == 220 and gun.reserve == 0, "R takes the remaining reserve once")
+	_check(gun.reload_left > 0. and gun.rounds == 970 and gun.reserve == 0, "R takes the remaining reserve once")
 	gun.leave()
 	gun._physics_process(Config.HMG_RELOAD)
-	_check(gun.rounds == 237 and not gun.needs_drone_ammo(100), "partial belt completes unattended")
-	_check(gun.board() and gun.reserve == 0 and gun.rounds == 237, "no refill on re-entry")
+	_check(gun.rounds == 987 and not gun.needs_drone_ammo(100), "partial belt completes unattended")
+	_check(gun.board() and gun.reserve == 0 and gun.rounds == 987, "no refill on re-entry")
 	_check(game.warehouse.stock(gun.AMMO) == stock, "no depot draw while using the reserve")
 	game.ammo_fleet.tick(.25)
 	var courier: AsterAmmoDrone = gun.delivery_drone
@@ -553,21 +648,21 @@ func _reserve_and_courier() -> void:
 		_check(game.warehouse.stock(gun.AMMO) == stock and gun.delivery_drone == null, "cancel returns cargo")
 	_check(gun.load_from_stock() == 13 and gun.load_from_stock() == 0, "emergency draw for partial belt")
 	gun._physics_process(Config.HMG_RELOAD)
-	_check(game.warehouse.stock(gun.AMMO) == stock - 13 and gun.rounds == 250 and gun.reserve == 0,
+	_check(game.warehouse.stock(gun.AMMO) == stock - 13 and gun.rounds == 1000 and gun.reserve == 0,
 		"emergency draw spends only missing cartridges")
-	# A full belt must not prevent a delivery. Even a maximum-payload courier
-	# takes only the amount missing from the reserve.
-	gun.reserve = 334
+	# A full belt must not prevent a delivery. The courier is limited by its own cargo capacity.
+	gun.reserve = 3334
 	_check(not gun.needs_drone_ammo(100), "above request threshold")
-	gun.reserve = 333
+	gun.reserve = 3333
 	for level in AsterTuning.MAX_LEVEL:
 		game.drone_tuning.apply_upgrade(AsterDroneTuning.Path.PAYLOAD)
 	for tick in 600:
 		game.ammo_fleet.tick(.1)
-		if gun.reserve > 333:
+		if gun.reserve > 3333:
 			break
-	_check(gun.reserve == 1000 and gun.rounds == 250 and gun.reload_left == 0., "courier fills reserve only")
-	_check(game.warehouse.stock(gun.AMMO) == stock - 13 - 667, "depot accounts for both sources")
+	var delivered: int = game.drone_tuning.payload_for(gun.AMMO)
+	_check(gun.reserve == 3333 + delivered and gun.rounds == 1000 and gun.reload_left == 0., "courier fills reserve only")
+	_check(game.warehouse.stock(gun.AMMO) == stock - 13 - delivered, "depot accounts for both sources")
 	gun.leave()
 	_check(Vector2i(player.magazine, player.reserve) == personal, "personal ammunition untouched")
 
@@ -620,3 +715,50 @@ func _support_loss() -> void:
 	gun.global_position += Vector3.UP * 1.1
 	await _frames(3)
 	_check(not gun.supported and not gun.occupied and player.eye.current, "lost support releases camera")
+
+# Demonstration of the pose controls, independent of the storm's random faults.
+func _pose_reel() -> void:
+	await _warp(Vector3(31.3, 16.193, 5.96))
+	game.daylight.set_clock(116., true)
+	player.set_physics_process(false)
+	var body := player.view.body
+	var side := Camera3D.new()
+	game.add_child(side)
+	side.cull_mask = player.view.chase.cull_mask
+	side.fov = 65.
+	side.global_position = player.to_global(Vector3(-1.64, .9, -.84))
+	side.look_at(player.to_global(Vector3(0, .82, .21)))
+	for frame in 240:
+		var t := frame / 24.
+		if frame == 0:
+			player.weather.deposits = Vector3(.91,.82,.52)
+		if frame < 60:
+			var progress := clampf((t - .5) / 1.45, 0., 1.)
+			body.wipe_progress = progress
+			if frame <= 47:
+				player.weather.wipe_lens(progress)
+		elif frame < 108:
+			player.eye.rotation.x = -1.48 * sin(PI * (frame - 60.) / 48.)
+		elif frame < 180:
+			if frame == 108:
+				player.eye.rotation.x = 0.
+				player.weather.reset_lens()
+				game.hud.hide()
+			body.prone_amount = smoothstep(4.5, 5.5, t) * (1. - smoothstep(6.4, 7.45, t))
+			player.eye.position.y = lerpf(player.STAND_EYE, .42, body.prone_amount)
+		else:
+			if frame == 180:
+				player.eye.make_current()
+				game.hud.show()
+			body.jam_severity = 3
+			body.jam_progress = clampf((t - 7.5) / 2.45, 0., 1.)
+		player._update_aim(1./24., false)
+		player.view.tick(1./24.)
+		if frame >= 108 and frame < 180:
+			side.look_at(player.to_global(Vector3(0, lerpf(.82, .29, body.prone_amount), .24)))
+			side.make_current()
+		game.hud._update()
+		await RenderingServer.frame_post_draw
+		var shot := root.get_texture().get_image()
+		_check(shot.save_jpg(capture_dir.path_join("%04d.jpg" % frame), .94) == OK, "reel frame")
+	print("POSE REEL checks=", checks, " failures=", failures)

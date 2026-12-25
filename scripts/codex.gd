@@ -95,6 +95,8 @@ func open(game: Node = null, station := false) -> void:
 	var initial: int = Group.BUGS
 	if _station:
 		var tab: int = _game.hud._tuning.armory_tab
+		if tab == AsterTuningPanel.AMMO_TAB and _game.hud._tuning.ammo_tab == AsterTuningPanel.AmmoTab.TURRETS:
+			tab = AsterTurretTuning.Type.THRESHER
 		initial = Group.EQUIPMENT if tab == 6 else Group.TURRETS if tab < Catalog.FAMILIES.size() else Group.WEAPONS
 		for i in _catalog.groups[initial].size():
 			if _matches_tab(_catalog.groups[initial][i], tab):
@@ -368,7 +370,7 @@ func select_entry(index: int) -> void:
 	var source: AsterTuning = _entry.get("tuning")
 	var tunable: bool = source != null and _entry.tab >= 0
 	_purchase = _station and tunable and (_group != Group.EQUIPMENT or _entry.key == &"operator")
-	if _purchase:
+	if _purchase and not _turret_ammo_open():
 		_sync_terminal()
 	_tuning = source
 	if tunable and not _purchase:
@@ -407,6 +409,12 @@ func _show_identity() -> void:
 	_code.text = "%02d  /  %02d     %s" % [_index + 1, _items.size(), role.to_upper()]
 	_product_index.visible = not _product_index.text.is_empty()
 	_category.visible = not _category.text.is_empty()
+
+func _turret_ammo_open() -> bool:
+	if not _station or _group != Group.TURRETS:
+		return false
+	var panel: AsterTuningPanel = _game.hud._tuning
+	return panel.armory_tab == AsterTuningPanel.AMMO_TAB and panel.ammo_tab == AsterTuningPanel.AmmoTab.TURRETS
 
 func _sync_terminal() -> void:
 	var panel: AsterTuningPanel = _game.hud._tuning
@@ -552,7 +560,7 @@ func _build_branches() -> void:
 			figures.append(_figure_cell(line, "", false))
 		_branches[path] = {"button": button, "ring": ring, "figures": figures}
 		button.pressed.connect(_choose_path.bind(path))
-	_choose_path(_branches.keys()[0])
+	_choose_path(AsterTurretTuning.Path.SPECIAL_AMMO if _turret_ammo_open() else _branches.keys()[0])
 
 func _figure_cell(parent: Control, words: String, header: bool) -> Label:
 	var cell := _text(parent, words, 17 if header else 19, STEEL, &"UIHeading")
@@ -562,6 +570,13 @@ func _figure_cell(parent: Control, words: String, header: bool) -> Label:
 
 func _choose_path(path: int) -> void:
 	_path = path
+	if _purchase and _group == Group.TURRETS:
+		if path == AsterTurretTuning.Path.SPECIAL_AMMO:
+			if not _turret_ammo_open():
+				var panel: AsterTuningPanel = _game.hud._tuning
+				panel.select_armory(AsterTuningPanel.AMMO_TAB, AsterTuningPanel.AmmoTab.TURRETS)
+		else:
+			_sync_terminal()
 	for p: int in _branches:
 		_branches[p].button.set_pressed_no_signal(path == p)
 	_refresh_order()

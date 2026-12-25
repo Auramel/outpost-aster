@@ -49,18 +49,25 @@ func setup(assault: AsterAssault) -> void:
 
 func _interval() -> float:
 	var bounds := _balance.horde_interval
+	if _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
+		bounds = _balance.first_front.lerp(_balance.late_front, _assault.pressure())
 	return _rng.randf_range(bounds.x, bounds.y)
 
 # Deterministic fixtures can replace the next contact before the first tick.
 func schedule(at: float, key: int) -> void:
 	_rng.seed = key
 	contact = at
+	_normal_stop = INF
+	_prepared = false
 	_ground_start = INF
 	_air_start = INF
 
 func tick() -> void:
 	var now := _assault.elapsed
 	if contact == INF:
+		return
+	if _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
+		_tick_front(now)
 		return
 	if _ground_start == INF:
 		if _assault._cave_cursor < AsterRedCanyon.ground_size():
@@ -100,6 +107,8 @@ func tick() -> void:
 func reinforcement_factor(flying: bool) -> float:
 	var now := _assault.elapsed
 	var start := _air_start if flying else _ground_start
+	if _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
+		start = _normal_stop
 	var lull := _balance.horde_lull
 	if now >= start:
 		return 0.0
@@ -206,6 +215,13 @@ func _release_ground(now: float) -> void:
 	_register(bug)
 
 func _register(bug: AsterBug) -> void:
+	if _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
+		var air := int(bug is AsterFlyingBug)
+		issued[air] += 1
+		living[air] += 1
+		launched[2 if air else int(bug.kind == Kind.SHOOTER)] += 1
+		first_release = minf(first_release,_assault.elapsed)
+		last_release = _assault.elapsed
 	if _alive == 0:
 		_alarm_at = _assault.elapsed + _balance.horde_alert_delay
 	bug.horde_number = number
@@ -213,6 +229,10 @@ func _register(bug: AsterBug) -> void:
 	released.emit(bug)
 
 func removed(bug: AsterBug) -> void:
+	if bug.horde_number == number and _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
+		var air := int(bug is AsterFlyingBug)
+		living[air] -= 1
+		losses[air] += 1
 	if not active or bug.horde_number != number:
 		return
 	_alive -= 1
@@ -242,7 +262,7 @@ func _branch(mouth: Mouth, target: float) -> int:
 
 func _available(point: Vector3) -> bool:
 	var game: Node = _assault._game
-	return _assault._clear_of_swarm(point, []) and _assault.screened_from_camera(game.get_world_3d(), game.player.eye.global_position, point)
+	return _assault._clear_of_swarm(point, []) and _assault.screened_from_camera(game.get_world_3d(), game.get_viewport().get_camera_3d().global_position, point)
 
 # Separation can push a walker down a bank beside the original lane.
 # Only try another certified route after a failed local obstacle detour.
@@ -293,3 +313,194 @@ func _release_air(now: float) -> void:
 		_air_left -= 1
 		launched.z += 1
 		_register(flyer)
+
+# Event tickets are independent from the normal siege and never replenished.
+var plan := Vector2i.ZERO
+var background := Vector2i.ZERO
+var guards_at_start := 0
+var tunnel_recruits := 0
+var issued := Vector2i.ZERO
+var living := Vector2i.ZERO
+var losses := Vector2i.ZERO
+var finished := false
+var last_eta := INF
+var frozen_at := INF
+var first_release := INF
+var last_release := -INF
+var peak_batch := 0
+var _air_cursor := 0
+var _front := preload("res://scripts/horde_ground.gd").new()
+var _air: RefCounted
+var _prepared := false
+var _normal_stop := INF
+var _air_blocked := false
+var _shaft_next := {}
+var _shaft_top := {}
+
+func _prepare_front() -> void:
+	if _mouths.is_empty():
+		for i in _assault._cave_routes.size():
+			var mouth := Mouth.new()
+			mouth.paths.assign(_assault._cave_branches[i])
+			mouth.costs = _assault._route_costs[i].duplicate()
+			_mouths.append(mouth)
+	_ground_start = contact - _front.lead(_assault)
+	_normal_stop = contact - _balance.front_lull_lead
+	_prepared = true
+
+func _freeze(now: float) -> void:
+	frozen_at = now
+	number += 1
+	finished = false
+	active = true
+	_alive = 0
+	_air_cursor = 0
+	_air_blocked = false
+	_shaft_next.clear()
+	_shaft_top.clear()
+	_sounding = false
+	_warned = false
+	_alarm_at = INF
+	_lanes.clear()
+	launched = Vector3i.ZERO
+	issued = Vector2i.ZERO
+	living = Vector2i.ZERO
+	losses = Vector2i.ZERO
+	peak_batch = 0
+	first_release = INF
+	last_release = -INF
+	background = Vector2i(_assault.ground_count(), _assault.flyer_count)
+	guards_at_start = _assault.guard_count
+	tunnel_recruits = 0
+	var can_fly := false
+	last_eta = INF
+	if not _assault._game.daylight.storm_active():
+		_air = load("res://scripts/horde_air.gd").new()
+		var shafts := PackedVector3Array()
+		for nest: Vector3 in _assault._game.nests:
+			if _hidden(nest - Vector3.UP * NEST_DEPTH):
+				shafts.append(nest)
+		can_fly = _air.plan(_assault._game, contact - now, _rng.randi(), shafts)
+		last_eta = now + _air.last_eta
+	plan = Vector2i(1000,500) if can_fly else Vector2i(1500,0)
+	_air_start = now + _air.first_start if can_fly else INF
+	ground_cap = plan.x + maxi(background.x, _assault._regular_ground_cap())
+	flyer_cap = plan.y + maxi(background.y, _assault._regular_flyer_cap())
+	_front.plan_wave(_assault,contact,plan.x - (_air.passengers if can_fly else 0),_rng.randi())
+
+func _tick_front(now: float) -> void:
+	if _assault._cave_cursor < AsterRedCanyon.ground_size():
+		return
+	if not _prepared:
+		_prepare_front()
+	_front.survey(_assault)
+	_prepare_shoulder()
+	if now < _ground_start or _front._survey < _mouths.size() * 3:
+		return
+	if not active:
+		_freeze(now)
+	var before := issued
+	_front.dispatch(self, now)
+	if _air_cursor < plan.y:
+		_flight_tick(now)
+	var batch := issued - before
+	peak_batch = maxi(peak_batch,batch.x + batch.y)
+	if not _warned and now >= contact - _balance.horde_warning and _alive > 0:
+		_warned = true
+		_assault._game.notify("Орда на подходе! До штурма около %d с" % maxi(0,roundi(contact-now)))
+	if not _sounding and _alive > 0 and now + .000001 >= _alarm_at:
+		_sounding = true
+		_assault._game.environment_audio.set_horde_alert(true)
+	if issued == plan and now >= contact + _balance.horde_duration:
+		active = false
+		finished = true
+		_sounding = false
+		_alarm_at = INF
+		_assault._game.environment_audio.set_horde_alert(false)
+		_recovery = now
+		_normal_stop = INF
+		contact = now + _interval()
+		_prepared = false
+		_ground_start = INF
+		_air_start = INF
+
+func _hidden(origin: Vector3) -> bool:
+	var game: Node = _assault._game
+	return _assault.screened_from_camera(game.get_world_3d(), game.get_viewport().get_camera_3d().global_position, origin)
+
+func _flight_tick(now: float) -> void:
+	var flight = _air.starts[_air_cursor]
+	if now - frozen_at + .000001 < flight.start:
+		return
+	if _assault._game.daylight.storm_active():
+		_air_blocked = true
+		return
+	# Only redirect a departure still inside the hive, never a live actor.
+	# Recheck spacing if a moving observer has exposed the scheduled exit.
+	var hz := maxi(1, roundi(Engine.physics_ticks_per_second / Engine.time_scale))
+	var tick := roundi((now - frozen_at) * hz)
+	var found := false
+	for offset in _air.shafts.size():
+		var shaft: int = (flight.nest + offset) % _air.shafts.size()
+		if tick < _shaft_next.get(shaft, 0) or tick + flight.ticks[2] < _shaft_top.get(shaft, 0):
+			continue
+		var point: Vector3 = _air.shafts[shaft] - Vector3.UP * NEST_DEPTH
+		if not _hidden(point):
+			continue
+		if offset:
+			flight.redirect(shaft, point, hz)
+		found = true
+		break
+	if not found:
+		_air_blocked = true
+		return
+	var flyer := _assault.spawn_enemy(flight.origin, flight.kind) as AsterFlyingBug
+	if not flyer:
+		return
+	var passenger: AsterBug
+	if flight.passenger:
+		passenger = _assault.spawn_enemy(flight.origin,Kind.GROUND)
+		assert(passenger != null)
+	_shaft_next[flight.nest] = tick + ceili(.68 * hz)
+	_shaft_top[flight.nest] = tick + flight.ticks[2] + ceili(.48 * hz)
+	_air.launch(flyer,flight,passenger)
+	_air_cursor += 1
+	if passenger:
+		_register(passenger)
+	_register(flyer)
+
+# Leave the contact pocket on foot. Test a short retreat first, then
+# require a clear, descending connection to the certified route ahead.
+func escape(bug: AsterBug, clearance: float, attempt: int) -> PackedVector3Array:
+	var world: World3D = _assault._game.get_world_3d()
+	var at := bug.global_position
+	var lift := Vector3.UP * maxf(.62, clearance * .78)
+	var options: Array[Vector3] = []
+	for i in 12:
+		var angle := (i + attempt - 1) * TAU / 12.
+		var step := at + Vector3(sin(angle), 0., cos(angle)) * (2.4 + clearance)
+		step.y = AsterTerrain.surface_height(step.x, step.z)
+		if absf(step.y - at.y) < 1.9 and AsterArt.ray(world, at + lift, step + lift, AsterArt.SOLID).is_empty():
+			var start := bug.global_transform
+			start.origin.y += .10
+			if not bug.test_move(start, (step - at).limit_length(.5)):
+				options.append(step)
+	var best := INF
+	var path := PackedVector3Array()
+	for mouth in _mouths:
+		var route := mouth.paths[0]
+		for i in range(route.size() - 1, 0, -1):
+			var goal := route[i]
+			if goal.z > at.z + 1.:
+				break
+			if goal.z < at.z - 24. or at.distance_squared_to(goal) > 784.:
+				continue
+			for step in options:
+				var cost := step.distance_to(goal) + options.find(step) * .18 + 2. * maxf(0., step.z - at.z) + 2. * maxf(0., goal.z - at.z + 3.)
+				if cost >= best:
+					continue
+				if _assault._entry_is_clear(world, PackedVector3Array([step, goal]), clearance, lift.y, AsterArt.SOLID):
+					best = cost
+					path = route.slice(i)
+					path.insert(0, step)
+	return path

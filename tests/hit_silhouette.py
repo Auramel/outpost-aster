@@ -8,15 +8,22 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 SAMPLES = {
-    "ground":("Обычный жук","walk","right","шаг, справа"),
-    "shooter":("Стрелок","shooter_aim","left","прицеливание, слева"),
+    "ground":("Потрошитель","walk","right","шаг, справа"),
+    "shooter":("Игломёт","shooter_aim","left","прицеливание, слева"),
     "ram":("Таран","ram_charge","wall","разбег, со стены"),
     "catapult":("Катапульта","catapult_throw","right","бросок, справа"),
-    "tank":("Танк","walk","front","долина, спереди"),
-    "super_tank":("Сверхтанк","strike","wall","удар, со стены"),
-    "flyer":("Летун","cruise","wall","полёт, со стены"),
-    "kamikaze":("Камикадзе","dive","wall","пике, со стены"),
-    "transporter":("Транспортировщик","carry","front","перенос, спереди"),
+    "tank":("Бастион","walk","front","долина, спереди"),
+    "super_tank":("Крушитель","strike","wall","удар, со стены"),
+    "flyer":("Шершень","cruise","wall","полёт, со стены"),
+    "kamikaze":("Смертник","dive","wall","пике, со стены"),
+    "transporter":("Хватун","carry","front","перенос, спереди"),
+    "reaper":("Жнец","phase1","wall","движение, со стены"),
+    "burrower":("Землерой","phase1","wall","движение, со стены"),
+    "starbreaker":("Звездобой","phase1","wall","движение, со стены"),
+    "thunderwing":("Громокрыл","phase1","wall","движение, со стены"),
+    "leviathan":("Левиафан","phase1","wall","движение, со стены"),
+    "stormcaller":("Буревестник","phase1","wall","движение, со стены"),
+    "scavenger":("Падальщик","phase1","wall","движение, со стены"),
 }
 ZONES = {
     "BODY":("#6a94ba","Тело"), "LEG":("#51ceaf","Ноги"), "TAIL":("#b692f6","Хвост"),
@@ -164,12 +171,12 @@ def tile(view,mark):
     return Image.fromarray(pixels).resize((240,240),Image.Resampling.NEAREST)
 
 def sheet(path,samples):
-    sheet = Image.new("RGB",(2352,1176),"#081019")
+    sheet = Image.new("RGB",(2352,2190),"#081019")
     draw = ImageDraw.Draw(sheet)
     title,heading,body,small = font(36,True),font(25,True),font(22),font(19)
     white,gray = "#eef3fa","#acbfd1"
     draw.text((36,21),"ФОРПОСТ АСТЕР     /     Прямые попадания",font=title,fill=white)
-    draw.text((2315,34),"9 видов    /    Показан один из пяти ракурсов каждой выбранной позы    /    120 × 120 лучей",font=body,anchor="ra",fill=gray)
+    draw.text((2315,34),"16 видов    /    Показан один из пяти ракурсов каждой выбранной позы    /    120 × 120 лучей",font=body,anchor="ra",fill=gray)
     x = 36
     for key,(color,label) in {**ZONES,**ERRORS}.items():
         if key=="miss":
@@ -197,8 +204,8 @@ def table(path,rows):
 def summarize(source,candidate,output):
     output.mkdir(parents=True,exist_ok=True)
     names = {path.name for path in source.glob("*.bin")}
-    if len(names)!=155 or (candidate and names!={path.name for path in candidate.glob("*.bin")}):
-        raise ValueError("Expected 155 matching views")
+    if len(names)!=260 or (candidate and names!={path.name for path in candidate.glob("*.bin")}):
+        raise ValueError("Expected 260 matching views")
     poses,parts = defaultdict(set),defaultdict(Counter)
     details,groups,samples,examples,residuals = [],defaultdict(Counter),{},{},[]
     for name in sorted(names):
@@ -218,7 +225,7 @@ def summarize(source,candidate,output):
             groups[kind,side].update(c)
             groups["all",side].update(c)
         report_parts(views,parts,examples,residuals)
-    if len(poses)!=31 or any(angles!=VIEWS for angles in poses.values()) or set(samples)!=set(SAMPLES):
+    if len(poses)!=52 or any(angles!=VIEWS for angles in poses.values()) or set(samples)!=set(SAMPLES):
         raise ValueError("Incomplete pose or view selection")
     summary = [dict(kind=kind,version=side,**groups[kind,side]) for kind in [*SAMPLES,"all"] for side in views]
     rows = [dict(kind=k,slot=s,part=p,zone=z,id=i,**data) for (k,s,p,z,i),data in sorted(parts.items())]

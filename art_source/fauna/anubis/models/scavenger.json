@@ -1,0 +1,260 @@
+{
+  "family": "scavenger",
+  "space": "Blender: X right, Y forward, Z up, metres, intrinsic XYZ radians",
+  "fps": 24,
+  "frames": 96,
+  "pivots": {
+    "Creature": {
+      "part": "Body",
+      "parent": null,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.174,
+        0.174,
+        0.174
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "JawL": {
+      "part": "Jaw",
+      "parent": "Creature",
+      "position": [
+        -0.212,
+        0.861,
+        0.259
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "JawR": {
+      "part": "Jaw",
+      "parent": "Creature",
+      "position": [
+        0.212,
+        0.861,
+        0.259
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "ForeL": {
+      "part": "Fore",
+      "parent": "Creature",
+      "position": [
+        -0.316,
+        0.513,
+        0.343
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "ForeL"
+    },
+    "ForeR": {
+      "part": "Fore",
+      "parent": "Creature",
+      "position": [
+        0.316,
+        0.513,
+        0.343
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "ForeR"
+    },
+    "MidL": {
+      "part": "Mid",
+      "parent": "Creature",
+      "position": [
+        -0.42,
+        -0.036,
+        0.357
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "MidL"
+    },
+    "MidR": {
+      "part": "Mid",
+      "parent": "Creature",
+      "position": [
+        0.42,
+        -0.036,
+        0.357
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "MidR"
+    },
+    "HindL": {
+      "part": "Hind",
+      "parent": "Creature",
+      "position": [
+        -0.372,
+        -0.56,
+        0.337
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "HindL"
+    },
+    "HindR": {
+      "part": "Hind",
+      "parent": "Creature",
+      "position": [
+        0.372,
+        -0.56,
+        0.337
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "HindR"
+    },
+    "FeelerL": {
+      "part": "Feeler",
+      "parent": "Creature",
+      "position": [
+        -0.195,
+        0.86,
+        0.367
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "FeelerR": {
+      "part": "Feeler",
+      "parent": "Creature",
+      "position": [
+        0.195,
+        0.86,
+        0.367
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "Palp": {
+      "part": "Palp",
+      "parent": "Creature",
+      "position": [
+        0,
+        0.826,
+        0.271
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "repair"
+    }
+  },
+  "events": [
+    {
+      "frame": 51,
+      "name": "attach",
+      "node": "Palp"
+    },
+    {
+      "frame": 67,
+      "name": "repair",
+      "node": "Palp"
+    }
+  ]
+}

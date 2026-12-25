@@ -45,11 +45,14 @@ class Blast:
 	var size := 0.0
 	var duration := 0.0
 	var drift := Vector3.ZERO
+	var gust_offset := Vector3.ZERO
 	var tall := false
 
+var squall := Vector3.ZERO
 var daylight: AsterDaylight
 var operator: AsterPlayer
 var gear := Gear.new()
+var payload_fx := preload("res://scripts/payload_fx.gd").new()
 var quality := AsterGraphics.Quality.ULTRA
 var _blast_rng := RandomNumberGenerator.new()
 static var _blast_noise: ImageTexture
@@ -92,6 +95,7 @@ func _physics_process(delta: float) -> void:
 func _ready() -> void:
 	prepare_fire()
 	gear.setup(self)
+	payload_fx.setup(self)
 	visibility_changed.connect(_sync_visibility)
 	for slot in range(COUNT):
 		_beams.append(AsterArt.box(self, Vector3.ONE, Vector3.ZERO, AsterArt.CYAN, true))
@@ -501,15 +505,19 @@ func fragmentation_impact(point: Vector3, normal: Vector3) -> void:
 		_fume(point + eject * 0.31, eject * 3.3, 0.60, 0.35 + index * 0.07, Color("#a69788"))
 
 func cluster_impact(point: Vector3, normal: Vector3, radius: float) -> void:
-	var start := randf() * TAU
+	# Keep the original random sample count, with jitter around the four deployed arms.
+	var start := (randf() - .5) * .19
 	for index in range(4):
 		var bearing := start + index * TAU * 0.25
 		var outward := Vector3(cos(bearing), 0, sin(bearing))
-		var at := point + outward * radius * randf_range(0.43, 0.73)
+		var at := point + outward * radius * randf_range(.52, .60)
 		var floor_hit := AsterArt.ray(get_world_3d(), at + Vector3.UP * 1.6, at + Vector3.DOWN * 2.5, AsterArt.SOLID)
 		if floor_hit.is_empty() or floor_hit.normal.y < 0.48:
 			continue
 		at = floor_hit.position + Vector3.UP * 0.16
+		if point.distance_to(at) >= radius or not AsterArt.ray(get_world_3d(), point + normal * .08, at, AsterArt.SOLID).is_empty():
+			continue
+		payload_fx.spray(at, floor_hit.normal, 7, 5., .14, Color("#ffb972"), 1.5)
 		_spark(_claim(0.13), at, Color("#ffb96c"), 0.42)
 		_fume(at, outward * 1.22 + Vector3.UP * 1.40 + normal * 0.30, 0.88, 0.87 + index * 0.11, Color("#8e7760"))
 
@@ -537,6 +545,7 @@ func _blast_at(point: Vector3, normal: Vector3, size: float, superheavy: bool) -
 	var blast := _blasts[_next_blast]
 	_next_blast = (_next_blast + 1) % BLAST_COUNT
 	blast.age = 0.0
+	blast.gust_offset = Vector3.ZERO
 	blast.point = point
 	blast.normal = normal
 	blast.size = size
@@ -585,7 +594,7 @@ func _update_blast(blast: Blast, camera: Camera3D) -> void:
 	var extent := blast.size * (0.69 + bloom * 0.92 + progress * 0.92)
 	var center := blast.point + blast.normal * 0.4 + Vector3.UP * (extent * 0.27 + progress * blast.size * 0.37)
 	var orientation := camera.global_basis if is_instance_valid(camera) else Basis.IDENTITY
-	var motion := blast.drift * age * smoothstep(0.08, 1.05, age)
+	var motion := blast.drift * age * smoothstep(0.08, 1.05, age) + blast.gust_offset
 	blast.plate.global_transform = Transform3D(orientation.scaled_local(Vector3(extent, extent * 0.91, 1.0)), center + motion * 0.6)
 	blast.plate.set_instance_shader_parameter(&"age", age * (0.86 if blast.tall else 1.25))
 	blast.plate.set_instance_shader_parameter(&"fade", 1.0 - smoothstep(0.16, 0.97, progress))
@@ -732,6 +741,7 @@ func _process(delta: float) -> void:
 	if gear.repairing() and is_instance_valid(operator):
 		tip = operator.repair_tip()
 	gear.tick(delta, tip)
+	payload_fx.draw(self, delta)
 	if not _pending_scorches.is_empty():
 		var scar: Vector4 = _pending_scorches.pop_front()
 		_ground_residue(Vector3(scar.x, scar.y, scar.z), scar.w, true)
@@ -754,6 +764,7 @@ func _process(delta: float) -> void:
 		if not blast.plate.visible:
 			continue
 		blast.age += delta
+		blast.gust_offset += squall * delta * smoothstep(.07, .8, blast.age)
 		if blast.age >= blast.duration:
 			blast.plate.hide()
 			blast.plume.hide()
@@ -770,6 +781,6 @@ func _process(delta: float) -> void:
 			fume.sprite.hide()
 			continue
 		var progress := fume.age / fume.duration
-		fume.sprite.position += fume.velocity * (1.0 - progress * 0.76) * delta
+		fume.sprite.position += (fume.velocity * (1.0 - progress * 0.76) + squall * smoothstep(.03, .4, progress)) * delta
 		fume.sprite.scale = Vector3.ONE * fume.size * (0.48 + progress * 1.58)
 		fume.sprite.modulate.a = Gas.opacity(progress, fume.peak)

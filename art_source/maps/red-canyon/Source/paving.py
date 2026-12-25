@@ -28,7 +28,7 @@ def tint(x,y,c):
     hue=.35+.33*n(x*.047,y*.028)+.19*reef
     slab=np.array([.352,.288,.252])+hue[...,None]*np.array([.312,.117,.045])
     out=c*(1-.8*cover[...,None])+slab*(.8*cover[...,None])
-    gravel=wash*(.46+.33*n(x*.21,y*.146)+.13*n(x*.49,y*.26))
+    gravel=.15*wash*(.46+.33*n(x*.21,y*.146)+.13*n(x*.49,y*.26))
     return out*(1-gravel[...,None])+np.array([.359,.318,.288])*gravel[...,None]
 
 class Mesh:

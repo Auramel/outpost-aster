@@ -16,13 +16,15 @@ const NOTICE_TIME := 3.8
 const NOTICE_FADE := 0.45
 const KILL_FEED_LIMIT := 5
 const WOUND_THRESHOLD := 0.40
-const BUG_NAMES := ["Обычный жук", "Летун", "Танк", "Катапульта", "Камикадзе",
-	"Транспортировщик", "Таран", "Стреляющий жук", "Сверхтанк"]
+const BUG_NAMES := ["Потрошитель", "Шершень", "Бастион", "Катапульта", "Смертник",
+	"Хватун", "Таран", "Игломёт", "Крушитель", "Жнец", "Землерой", "Звездобой",
+	"Громокрыл", "Левиафан", "Буревестник", "Падальщик"]
 
 class Visor extends Control:
 	var lens := ShaderMaterial.new()
 	var phase := 0.
 	var exertion := 0.
+	var soiled := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -41,19 +43,36 @@ class Visor extends Control:
 		lens.set_shader_parameter(&"patina", patina)
 		material = lens
 
-	func update_fit(player: AsterPlayer, sun: float, delta: float) -> void:
-		exertion = move_toward(exertion, 1. if player.sprinting else 0., delta * .6)
-		phase = fposmod(phase + delta * lerpf(1.47, 3.2, exertion), TAU)
+	func update_fit(player: AsterPlayer, sun: float, _delta: float) -> void:
+		exertion = player.effort.breath
+		phase = player.effort.phase
 		var breath := smoothstep(-.4, .94, sin(phase))
 		var stride := minf(1., AsterArt.horizontal(player.velocity).length() / 8.)
 		var shift := stride * Vector2(.0028 * sin(player._walk_phase), .002 * cos(2. * player._walk_phase))
 		shift.y += .0014 * sin(phase)
 		shift *= 1. - player.aim_amount
+		var surface = player.weather
+		var active: bool = surface.deposits != Vector3.ZERO or surface.residual != Vector3.ZERO or surface.condensation > .01
+		if not active and soiled:
+			lens.set_shader_parameter(&"deposits", Vector3.ZERO)
+			lens.set_shader_parameter(&"residual", Vector3.ZERO)
+			lens.set_shader_parameter(&"wipe", 0.0)
+		if active != soiled:
+			soiled = active
+			queue_redraw()
+		if active:
+			lens.set_shader_parameter(&"deposits", surface.deposits)
+			lens.set_shader_parameter(&"residual", surface.residual)
+			lens.set_shader_parameter(&"wipe", surface.wipe)
+		lens.set_shader_parameter(&"moisture", surface.condensation)
 		var wet := breath * (.36 + .42 * exertion) * (1. - .75 * player.aim_amount)
 		lens.set_shader_parameter(&"motion", Vector4(shift.x, shift.y, wet, .48 + .50 * sun))
 
 	func _draw() -> void:
 		lens.set_shader_parameter(&"canvas_size", size)
+		if soiled:
+			draw_rect(Rect2(Vector2.ZERO, size), Color.WHITE)
+			return
 		var rim := size.y * .34
 		var side := size.y * .20
 		draw_rect(Rect2(0, 0, size.x, rim), Color.WHITE)
@@ -90,6 +109,7 @@ var _rack := preload("res://scripts/rack_panel.gd").new()
 var _pouches: Label
 var _health: Label
 var _health_bar: ProgressBar
+var _stamina: ProgressBar
 var _health_fill: StyleBoxFlat
 var _respawns: Label
 var _weapon: Label
@@ -271,6 +291,15 @@ func _build_operator_status() -> void:
 	_health = _reading(health_row, "", 23)
 	_health.custom_minimum_size.x = 48
 	_health.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_stamina = ProgressBar.new()
+	_stamina.show_percentage = false
+	_stamina.custom_minimum_size.y = 4
+	_stamina.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stamina.add_theme_stylebox_override(&"background", _style(Color("#181b1ebd"), Color.TRANSPARENT, 0, 0))
+	_stamina.add_theme_stylebox_override(&"fill", _style(Color("#8bc9d9"), Color.TRANSPARENT, 0, 0))
+	_stamina.step = .1
+	_stamina.hide()
+	panel.add_child(_stamina)
 
 func _build_feed() -> void:
 	_feed = VBoxContainer.new()
@@ -600,7 +629,7 @@ func show_loss() -> void:
 	_settings.hide()
 	_pause_card.show()
 	_menu_title.text = "Форпост потерян"
-	_menu_detail.text = "%s\nОборона %s  ·  Уничтожено %d" % [game.loss_reason, _time_label(game.assault.elapsed), game.kills]
+	_menu_detail.text = "%s\nОборона %s  ·  Уничтожено %d" % [game.loss_reason, AsterUI.defense_time(game.assault.elapsed), game.kills]
 	_resume.hide()
 	_codex_button.hide()
 	_options.hide()
@@ -656,7 +685,7 @@ func _process(delta: float) -> void:
 	_visor.visible = player.alive and not (game.paused or game.lost or game.tuning_open) \
 		and not (player.view.third or player.view.remote or player.mounted or player.scoped() or player.binoculars_raised())
 	if _visor.visible:
-		_visor.update_fit(player, 1. - game.daylight.moonlight, delta)
+		_visor.update_fit(player, 1. - game.daylight.sky_brightness, delta)
 	if _binocular_mask.visible:
 		_sync_eyepiece()
 	_reticle_gap = lerpf(_reticle_gap, player.reticle_gap(), 1.0 - exp(-22.0 * delta))
@@ -696,6 +725,12 @@ func _update_render_stats() -> void:
 		AsterGraphics.size_text(window.size), AsterGraphics.size_text(frame.viewport),
 		AsterGraphics.size_text(frame.internal), frame.scale,
 		AsterGraphics.UPSCALE_TITLES[frame.upscale], AsterGraphics.AA_TITLES[frame.aa], AsterSettings.preset_title()]
+	var wave: RefCounted = game.assault.horde
+	if wave.number > 0 and wave.plan != Vector2i.ZERO:
+		_fps.text += "\nОрда №%d · земля / воздух · %s" % [wave.number, "выпуск завершён" if wave.finished else "идёт штурм"]
+		_fps.text += "\nФон %d / %d · охрана %d · из нор +%d" % [wave.background.x, wave.background.y, wave.guards_at_start, wave.tunnel_recruits]
+		_fps.text += "\nПлан %d / %d · вышло %d / %d" % [wave.plan.x, wave.plan.y, wave.issued.x, wave.issued.y]
+		_fps.text += "\nЖивы %d / %d · потери %d / %d" % [wave.living.x, wave.living.y, wave.losses.x, wave.losses.y]
 
 func _update() -> void:
 	var player: AsterPlayer = game.player
@@ -705,6 +740,9 @@ func _update() -> void:
 	_health.text = str(ceili(player.hp))
 	_health_bar.max_value = player.max_hp
 	_health_bar.value = player.hp
+	_stamina.value = player.effort.stamina
+	_stamina.visible = player.alive and player.effort.stamina < 100.
+	_stamina.self_modulate = AMBER if player.effort.exhausted else Color.WHITE
 	var low_health := player.hp <= player.max_hp * 0.30
 	_health.add_theme_color_override(&"font_color", DANGER if low_health else INK)
 	_health_fill.bg_color = DANGER if low_health else ACTIVE
@@ -729,7 +767,9 @@ func _update() -> void:
 				_weapon.text += "  ×%d" % player.binocular_magnification()
 	_rifle.visible = player.tool == 1
 	_rifle.text = "%02d  /  %03d" % [player.magazine, player.reserve]
-	if player.reload_left > 0.0:
+	if player.tool == 1 and player.fault.severity:
+		_weapon.text = player.fault.label()
+	elif player.reload_left > 0.0:
 		_weapon.text = "ПЕРЕЗАРЯДКА   ·   %.1f С" % player.reload_left
 	if _thermal_view.visible:
 		_weapon.text += "  ·  ИК"
@@ -737,7 +777,9 @@ func _update() -> void:
 	if player.mounted:
 		var gun := player.mounted
 		_weapon.text = Products.compact(&"hmg") + "   /   " + Operator.HMG_OPTIC
-		if gun.reload_left > 0.:
+		if gun.fault.severity:
+			_weapon.text = gun.fault.label()
+		elif gun.reload_left > 0.:
 			_weapon.text = "ПЕРЕЗАРЯДКА   ·   %.1f С" % gun.reload_left
 		elif _thermal_view.visible:
 			_weapon.text += "  ·  ИК"
@@ -752,10 +794,6 @@ func _update() -> void:
 	_weather.add_theme_color_override(&"font_color", DANGER if _weather.text.contains("−") else ACTIVE)
 	_context.text = _local_context(player)
 	_context.get_parent().get_parent().visible = not _context.text.is_empty()
-
-func _time_label(seconds: float) -> String:
-	var whole := floori(seconds)
-	return "%02d:%02d" % [floori(whole / 60.0), whole % 60]
 
 func _local_context(player: AsterPlayer) -> String:
 	if game.lost or game.tuning_open or player.view.inspecting:

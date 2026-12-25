@@ -7,6 +7,9 @@ uniform sampler2D moon_albedo : source_color, filter_linear_mipmap, repeat_enabl
 uniform vec3 moonward = vec3(0.0, 0.4, 0.9165);
 uniform float moonlight = 0.0;
 uniform float dust_storm = 0.0;
+uniform vec3 sunward = vec3(0.0, 0.8, 0.6);
+uniform float daylight = 0.0;
+uniform float heat = 0.0;
 uniform float darkness = 0.0;
 
 uniform float moon_radius = 0.054;
@@ -53,9 +56,26 @@ void sky() {
 		vec3 face = albedo * vec3(2.15, 3.45, 4.0) * mix(0.6, 1.0, face_depth);
 		sky_color = mix(sky_color, face, coverage * (0.45 + 0.55 * sqrt(moonlight)));
 	}
+	if (daylight > 0.0) {
+		float sun_angle = max(dot(EYEDIR, sunward), 0.0);
+		float haze = exp(-4.6 * altitude);
+		vec3 amber = mix(vec3(1.35, 0.54, 0.20), vec3(1.06, 0.88, 0.68), heat);
+		vec3 zenith = mix(vec3(0.085, 0.135, 0.215), vec3(0.14, 0.32, 0.60), heat);
+		vec3 air = mix(zenith, amber, haze * (0.50 + 0.45 * sun_angle));
+		float clouds = smoothstep(0.19, 0.76, sample_color.r);
+		vec3 veil = mix(vec3(0.45, 0.49, 0.53), amber, pow(sun_angle, 5.0));
+		vec3 day = mix(air, veil * (0.42 + sample_color), clouds);
+		day += amber * (0.33 * pow(sun_angle, 9.0) + 1.4 * pow(sun_angle, 260.0));
+		if (!AT_CUBEMAP_PASS) {
+			float disk = smoothstep(0.99990, 0.99996, sun_angle);
+			day += amber * disk * (8.0 - 6.7 * clouds) * smoothstep(0.0, 0.02, altitude);
+		}
+		sky_color = mix(sky_color, day, daylight);
+	}
 	// Scattering is denser across the canyon floor and thins toward the zenith.
 	float low_dust = 1.0 - smoothstep(0.06, 0.45, altitude);
 	vec3 dust = canyon_dust(altitude, moonlight) * mix(1.0, 0.34, darkness);
+	dust = mix(dust, mix(vec3(0.20, 0.11, 0.055), vec3(0.37, 0.20, 0.085), low_dust), daylight);
 	float dusty_air = (0.88 + 0.12 * low_dust) * dust_storm;
 	COLOR = mix(sky_color, dust, dusty_air);
 }

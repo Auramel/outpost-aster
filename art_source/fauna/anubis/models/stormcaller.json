@@ -1,0 +1,480 @@
+{
+  "family": "stormcaller",
+  "space": "Blender: X right, Y forward, Z up, metres, intrinsic XYZ radians",
+  "fps": 24,
+  "frames": 96,
+  "pivots": {
+    "Creature": {
+      "part": "Body",
+      "parent": null,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "JawL": {
+      "part": "Jaw",
+      "parent": "Creature",
+      "position": [
+        -0.177,
+        0.982,
+        0.459
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "JawR": {
+      "part": "Jaw",
+      "parent": "Creature",
+      "position": [
+        0.177,
+        0.982,
+        0.459
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "ForeL": {
+      "part": "Fore",
+      "parent": "Creature",
+      "position": [
+        -0.434,
+        0.647,
+        0.556
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "ForeL"
+    },
+    "ForeR": {
+      "part": "Fore",
+      "parent": "Creature",
+      "position": [
+        0.434,
+        0.647,
+        0.556
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "ForeR"
+    },
+    "MidL": {
+      "part": "Mid",
+      "parent": "Creature",
+      "position": [
+        -0.581,
+        -0.027,
+        0.639
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "MidL"
+    },
+    "MidR": {
+      "part": "Mid",
+      "parent": "Creature",
+      "position": [
+        0.581,
+        -0.027,
+        0.639
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "MidR"
+    },
+    "HindL": {
+      "part": "Hind",
+      "parent": "Creature",
+      "position": [
+        -0.466,
+        -0.646,
+        0.56
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "HindL"
+    },
+    "HindR": {
+      "part": "Hind",
+      "parent": "Creature",
+      "position": [
+        0.466,
+        -0.646,
+        0.56
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "HindR"
+    },
+    "Fan-3": {
+      "part": "WingFan",
+      "parent": "Creature",
+      "position": [
+        -0.42299999999999993,
+        -0.18900000000000006,
+        0.9019999999999999
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.064,
+        -1.2389999999999999,
+        -0.10799999999999998
+      ],
+      "zone": "Fan-3"
+    },
+    "Rib-3": {
+      "part": "Rib",
+      "parent": "Fan-3",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "Fan-3"
+    },
+    "Fan-2": {
+      "part": "WingFan",
+      "parent": "Creature",
+      "position": [
+        -0.282,
+        -0.31300000000000006,
+        0.941
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.103,
+        -0.826,
+        -0.072
+      ],
+      "zone": "Fan-2"
+    },
+    "Rib-2": {
+      "part": "Rib",
+      "parent": "Fan-2",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "Fan-2"
+    },
+    "Fan-1": {
+      "part": "WingFan",
+      "parent": "Creature",
+      "position": [
+        -0.141,
+        -0.43700000000000006,
+        0.9799999999999999
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.142,
+        -0.413,
+        -0.036
+      ],
+      "zone": "Fan-1"
+    },
+    "Rib-1": {
+      "part": "Rib",
+      "parent": "Fan-1",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "Fan-1"
+    },
+    "Fan0": {
+      "part": "WingFan",
+      "parent": "Creature",
+      "position": [
+        0.0,
+        -0.561,
+        1.019
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.181,
+        0.0,
+        0.0
+      ],
+      "zone": "Fan0"
+    },
+    "Rib0": {
+      "part": "Rib",
+      "parent": "Fan0",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "Fan0"
+    },
+    "Fan1": {
+      "part": "WingFan",
+      "parent": "Creature",
+      "position": [
+        0.141,
+        -0.43700000000000006,
+        0.9799999999999999
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.142,
+        0.413,
+        0.036
+      ],
+      "zone": "Fan1"
+    },
+    "Rib1": {
+      "part": "Rib",
+      "parent": "Fan1",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "Fan1"
+    },
+    "Fan2": {
+      "part": "WingFan",
+      "parent": "Creature",
+      "position": [
+        0.282,
+        -0.31300000000000006,
+        0.941
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.103,
+        0.826,
+        0.072
+      ],
+      "zone": "Fan2"
+    },
+    "Rib2": {
+      "part": "Rib",
+      "parent": "Fan2",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "Fan2"
+    },
+    "Fan3": {
+      "part": "WingFan",
+      "parent": "Creature",
+      "position": [
+        0.42299999999999993,
+        -0.18900000000000006,
+        0.9019999999999999
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.064,
+        1.2389999999999999,
+        0.10799999999999998
+      ],
+      "zone": "Fan3"
+    },
+    "Rib3": {
+      "part": "Rib",
+      "parent": "Fan3",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "Fan3"
+    }
+  },
+  "events": [
+    {
+      "frame": 31,
+      "name": "veil_on",
+      "node": "Fan0"
+    },
+    {
+      "frame": 81,
+      "name": "veil_off",
+      "node": "Fan0"
+    }
+  ]
+}

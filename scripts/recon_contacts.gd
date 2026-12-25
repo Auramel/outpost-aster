@@ -112,7 +112,7 @@ func _visible(bug: AsterBug, camera: Camera3D, game: Node) -> bool:
 	var source := camera.global_position
 	if not camera.is_position_in_frustum(at):
 		return false
-	var limit := lerpf(Config.MAX_SCAN_RANGE, game.balance.storm_visibility, game.daylight.storm_strength)
+	var limit: float = game.daylight.visual_range(Config.MAX_SCAN_RANGE, game.recon.thermal)
 	if source.distance_squared_to(at) > limit * limit:
 		return false
 	var hit := AsterArt.ray(camera.get_world_3d(), source, at,

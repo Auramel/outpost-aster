@@ -1,6 +1,7 @@
 class_name AsterFlyingBug
 extends AsterBug
 
+const Roles := preload("res://scripts/legacy_roles.gd")
 const LAUNCH_SPEED_FACTOR := 0.62
 const FLIGHT_HEIGHT := 4.8
 const DESCENT_SPEED := 6.4
@@ -28,6 +29,68 @@ var _wing_speed_factor := 1.0
 var _wing_yaw := 0.0
 var _wing_bank := 0.0
 var _wing_tuck := 0.0
+var _needle: Node3D
+var _needle_spent := false
+
+var gate_reached := false
+var _formation_path := PackedVector3Array()
+var _formation_ticks := PackedInt32Array()
+var _formation_end := 0
+var _formation_step := 0
+var _formation_leg := 1
+var _sidestep := Vector2.ZERO
+
+func start_formation(path: PackedVector3Array, ticks: PackedInt32Array, end: int) -> void:
+	_formation_path = path
+	_formation_ticks = ticks
+	_formation_end = end
+	_formation_step = 0
+	_formation_leg = 1
+	_sidestep = Vector2.ZERO
+	gate_reached = false
+	state = &"launch"
+	_nest_top = path[2]
+	_launch_wait = float(ticks[1]) * Engine.time_scale / Engine.physics_ticks_per_second
+
+func _formation(delta: float) -> bool:
+	if _formation_end == 0:
+		return false
+	var trial := _formation_end == _formation_path.size() - 1
+	if _wing_speed_factor < 1. or (not trial and _player_visible and state != &"launch"):
+		_formation_end = 0
+		return false
+	_formation_step += 1
+	var leg := _formation_leg
+	var from := _formation_ticks[leg - 1]
+	var until := _formation_ticks[leg]
+	if leg == 1:
+		_launch_wait = maxf(0., _launch_wait - delta)
+	else:
+		var ratio := float(_formation_step - from) / (until - from)
+		var point := _formation_path[leg - 1].lerp(_formation_path[leg], ratio)
+		if leg > 2:
+			# The local separation field can steer across the front or bank
+			# above another actor. It cannot change the forward clock.
+			var steer := Vector2(air_drift.x, air_drift.z * .6).limit_length(2.4)
+			var left := (_formation_ticks[_formation_end] - _formation_step) * delta
+			_sidestep = (_sidestep.move_toward(Vector2.ZERO, delta * .67) + steer * delta).limit_length(minf(1.6, left * 2.4))
+			point += Vector3(_sidestep.x, _sidestep.y, 0)
+		velocity = (point - global_position) / delta
+		_turn(AsterArt.horizontal(velocity), delta)
+		move_and_slide()
+		if global_position.distance_squared_to(point) > .0001:
+			# Interrupted routes hand control back to ordinary collision-aware AI.
+			_formation_end = 0
+			return true
+	if _formation_step == until:
+		if leg == 2:
+			state = &"cruise"
+		if leg == _formation_end:
+			gate_reached = trial
+			_formation_end = 0
+		else:
+			_formation_leg += 1
+	return true
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	super.setup(game, enemy_kind, formation_offset)
@@ -64,7 +127,9 @@ func _build_shell() -> void:
 	_build_flight_legs()
 	_tail.position = Vector3(0, 0.63, 0.52)
 	_look.add_child(_tail)
-	_new_part(_tail, &"Tail", &"flyer_tail", Vector3.ZERO, Vector3.ONE, false)
+	var abdomen := _new_part(_tail, &"Tail", &"flyer_tail", Vector3.ZERO, Vector3.ONE, false)
+	_needle = _hinge(_tail, Vector3(0, -.985, .035))
+	var stylet := _new_part(_needle, &"Needle", &"flight_needle", Vector3.ZERO, Vector3.ONE, false)
 	for side: float in [-1.0, 1.0]:
 		var wing := Node3D.new()
 		wing.position = Vector3(side * 0.22, 0.80, -0.06)
@@ -72,7 +137,11 @@ func _build_shell() -> void:
 		_wings.append(wing)
 		var membrane := _new_part(wing, &"WingPrimary", &"flyer_wing", Vector3.ZERO,
 			Vector3(side, 1.0, 1.0), false, &"flyer_wing")
-		_register_organ(Zone.WING, _balance.wing_hp, [membrane])
+		var hindwing := _new_part(wing, &"WingTrailing", &"hindwing", Vector3(0, -.065, .33),
+			Vector3(side * .77, .86, .79), false, &"flyer_wing")
+		hindwing.rotation.y = -side * .48
+		_register_organ(Zone.WING, _balance.wing_hp, [membrane, hindwing])
+	_register_organ(Zone.TAIL, _balance.tail_hp, [abdomen, stylet])
 
 func _build_flight_legs() -> void:
 	for side: float in [-1, 1]:
@@ -112,6 +181,8 @@ func _on_death() -> void:
 	_body_hitbox.position = Vector3(0, 0.585, 0)
 
 func _move(delta: float) -> void:
+	if _formation(delta):
+		return
 	if state == &"launch":
 		_launch(delta)
 		return
@@ -130,12 +201,16 @@ func _move(delta: float) -> void:
 			_base_scan_left = 0.41
 		victim = _base_victim
 	if not is_instance_valid(victim):
+		if state == &"needle_aim":
+			state = &"cruise"
 		return
 	if victim != _victim:
 		_victim = victim
 		state = &"cruise"
 	_flight_left = maxf(0.0, _flight_left - delta)
 	var point := _aim_position(victim)
+	if kind == Kind.FLYER and _needle_attack(victim, point, delta):
+		return
 	match state:
 		&"dive":
 			_dive(victim, point, delta)
@@ -156,6 +231,34 @@ func _move(delta: float) -> void:
 				_dive(victim, point, delta)
 			else:
 				_approach(point + Vector3.UP * FLIGHT_HEIGHT, delta)
+
+func _needle_attack(victim: Node3D, point: Vector3, delta: float) -> bool:
+	if _tail_disabled or _needle_spent:
+		if state == &"needle_aim":
+			state = &"cruise"
+		return false
+	var reach := minf(Roles.NEEDLE_RANGE, _balance.shooter_range)
+	var offset := point - hit_point()
+	if state == &"cruise" and offset.length_squared() <= reach * reach and AsterArt.horizontal(offset).length() > DIVE_RANGE and _clear_to(point, victim):
+		state = &"needle_aim"
+		_flight_left = Roles.NEEDLE_AIM
+	if state != &"needle_aim":
+		return false
+	if offset.length_squared() > reach * reach or not _clear_to(point, victim):
+		state = &"cruise"
+		return false
+	velocity = Vector3.ZERO
+	_turn(AsterArt.horizontal(offset), delta)
+	if _flight_left <= 0.:
+		# Distal point of the animated stylet, in joint-local coordinates.
+		var origin := _needle.to_global(Vector3(0, .038, -.889))
+		var block := AsterArt.ray(get_world_3d(), origin, point, COVER)
+		if block.is_empty() or AsterArt.hit_target(block.collider) == victim:
+			_game.fire_quill(origin, point, self)
+			_strike_left = STRIKE_TIME
+		_needle_spent = true
+		state = &"cruise"
+	return true
 
 func _launch(delta: float) -> void:
 	_launch_wait -= delta
@@ -225,6 +328,7 @@ func _dive(victim: Node3D, point: Vector3, delta: float) -> void:
 		_recover(point)
 
 func _recover(point: Vector3) -> void:
+	_needle_spent = false
 	var away := AsterArt.horizontal(global_position - point).normalized()
 	if away.is_zero_approx():
 		away = global_basis.z
@@ -283,8 +387,9 @@ func _update_pose(delta: float) -> void:
 	if state == &"launch" and _launch_wait > 0.0:
 		swing = -0.65
 	var strike := smoothstep(0.0, 1.0, _strike_left / STRIKE_TIME)
+	var phase_sine := sin(_phase)
 	var body_position := _look.position
-	body_position.y = sin(_phase) * 0.064
+	body_position.y = phase_sine * 0.064
 	var tilt := _look.rotation
 	tilt.x = lerpf(tilt.x, clampf(velocity.y * 0.054, -0.35, 0.29) - strike * 0.16, minf(delta * 10.0, 1.0))
 	var bank := clampf(global_basis.x.dot(velocity) * 0.042, -0.26, 0.26)
@@ -297,28 +402,44 @@ func _update_pose(delta: float) -> void:
 	tail.x = sin(_phase - 0.8) * 0.12 + strike * 0.48
 	tail.y = sin(_phase * 0.68) * 0.08
 	if responsive:
-		var turn := angle_difference(_wing_yaw, rotation.y)
-		_wing_yaw = rotation.y
+		var heading := rotation.y
+		var turn := angle_difference(_wing_yaw, heading)
+		_wing_yaw = heading
 		_wing_bank = lerpf(_wing_bank, clampf(turn / delta * .095, -.35, .35), minf(1.0, delta * 6.0))
 		_wing_tuck = move_toward(_wing_tuck, 1.0 if state == &"dive" else 0.0, delta * 5.0)
 		body_position.x = _hit_recoil.x * (_flash / .16) * .065
 		tail.y -= _wing_bank * .69
+		tail.x += _wing_tuck * .39
+		_needle.rotation = Vector3(.12 * sin(_phase - 1.04) + .21 * _wing_tuck, -.37 * _wing_bank, 0)
+		if state == &"needle_aim":
+			var aim := smoothstep(0., .72, 1. - _flight_left / Roles.NEEDLE_AIM)
+			tail.x += .68 * aim
+			tail.y *= 1. - aim
+			_needle.rotation = _needle.rotation.lerp(Vector3(-.96, 0, 0), aim)
+			tilt.x += .13 * aim
 	_look.position = body_position
 	_look.rotation = tilt
 	_tail.rotation = tail
 	_pose_jaws(.10 + .14 * swing, strike)
 	if not _flight_legs.is_empty():
 		var rest := .035 * swing
-		_flight_legs[0].rotation = Vector3(sin(_phase) * .16 + rest, 0, 0)
+		_flight_legs[0].rotation = Vector3(phase_sine * .16 + rest, 0, 0)
 		_flight_legs[1].rotation = Vector3(sin(_phase + PI) * .16 + rest, 0, 0)
-	for index in range(_wings.size()):
-		var side := -1.0 if index == 0 else 1.0
-		var pose := Vector3(0.055 * swing, side * 0.08 * swing, side * (0.20 + swing * 0.58))
-		if responsive:
-			pose.y -= side * _wing_tuck * .24
-			pose.z = side * (.20 + swing * lerpf(.56, .31, _wing_tuck)) - _wing_bank * .30
-			pose.x += .11 * _wing_tuck + .035 * sin(_phase * 15.0 - .7 * side)
-		_wings[index].rotation = pose
+	# All three flight rigs have two wing hinges. Preserve the initial
+	# Vector3 rounding before applying the Flyer's asymmetric tuck and bank.
+	var left := Vector3(0.055 * swing, -0.08 * swing, -(0.20 + swing * 0.58))
+	var right := Vector3(left.x, -left.y, -left.z)
+	if responsive:
+		var flap := .20 + swing * lerpf(.56, .31, _wing_tuck)
+		var lean := _wing_bank * .30
+		left.y += _wing_tuck * .24
+		right.y -= _wing_tuck * .24
+		left.z = -flap - lean
+		right.z = flap - lean
+		left.x += .11 * _wing_tuck + .035 * sin(_phase * 15.0 + .7)
+		right.x += .11 * _wing_tuck + .035 * sin(_phase * 15.0 - .7)
+	_wings[0].rotation = left
+	_wings[1].rotation = right
 
 func _update_fall(delta: float) -> void:
 	# Damp horizontal drift only so the body reaches the sand from cruise height.

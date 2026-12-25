@@ -46,7 +46,7 @@ class TargetScan:
 		masks.resize(enemies.size())
 		for index in range(enemies.size()):
 			var enemy: AsterBug = enemies[index]
-			if not is_instance_valid(enemy) or enemy.hp <= 0.0:
+			if not is_instance_valid(enemy) or enemy.hp <= 0.0 or not enemy.turret_visible():
 				masks[index] = 0
 				continue
 			var point := enemy.hit_point()
@@ -72,6 +72,7 @@ var site: AsterTurretSite
 var direct_ramp := false
 var facing := Vector3.BACK
 var target: AsterBug
+var fault := preload("res://scripts/sand_fault.gd").new()
 var shots_fired := 0
 var delivery_drone: AsterAmmoDrone
 var reload_left := 0.0
@@ -118,6 +119,7 @@ static func base_health(balance: AsterBalance, kind: int) -> float:
 
 func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp: bool, upgrades: AsterTurretTuning) -> void:
 	_game = game
+	fault.attach(self, 2.4)
 	_balance = game.balance
 	tuning = upgrades
 	if tuning.type == Type.DRAGONFLY:
@@ -308,7 +310,7 @@ func service_position() -> Vector3:
 	return global_position - facing * 0.75 + Vector3.UP * 0.77
 
 func ready_to_fire() -> bool:
-	return not rebuilding and reload_left <= 0.0 and has_box and rounds > 0
+	return fault.severity == 0 and not rebuilding and reload_left <= 0.0 and has_box and rounds > 0
 
 func _mount_ready() -> bool:
 	return not is_instance_valid(wall) or wall.supports_turret()
@@ -390,9 +392,9 @@ func _refresh_visual() -> void:
 func set_fire_fx_visible(active: bool) -> void:
 	_fire_fx_visible = active
 	if _salvo != null:
-		_salvo.set_view(active, _game.daylight.moonlight)
+		_salvo.set_view(active, _game.daylight.sky_brightness)
 	if charge != null:
-		charge.set_view(active, _game.daylight.moonlight)
+		charge.set_view(active, _game.daylight.sky_brightness)
 	if _dragonfly_kit != null:
 		_dragonfly_kit.set_fire_fx_visible(active)
 	if _kit != null:
@@ -401,7 +403,7 @@ func set_fire_fx_visible(active: bool) -> void:
 			_update_barrel_heat(index)
 
 func _update_barrel_heat(index: int) -> void:
-	var gain := lerpf(.90, 1.0, _game.daylight.moonlight)
+	var gain := lerpf(.90, 1.0, _game.daylight.sky_brightness)
 	_barrel_heat[index].update(_barrel_states[index].heat * gain, _fire_fx_visible)
 
 func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
@@ -416,10 +418,10 @@ func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 
 func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 	if _salvo != null:
-		_salvo.set_view(_fire_fx_visible, _game.daylight.moonlight)
+		_salvo.set_view(_fire_fx_visible, _game.daylight.sky_brightness)
 		_salvo.tick(delta)
 	if charge != null:
-		charge.set_view(_fire_fx_visible, _game.daylight.moonlight)
+		charge.set_view(_fire_fx_visible, _game.daylight.sky_brightness)
 		charge.tick(delta)
 	_shot_timer = maxf(-delta, _shot_timer - delta)
 	if _kick > 0.0:
@@ -506,6 +508,8 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 		if not _clear_shot_path(world, pivot, tip, intercept):
 			_search = 0.0
 			return
+	if not fault.feed(_game.daylight.storm_strength, tuning.type):
+		return
 	var stinger := tuning.type == Type.STINGER
 	var steadiness := 1.0 if stinger else 1.0 - tuning.stat(Path.STABILITY)
 	var spread: float = _game.balance.stinger_spread if stinger else [0.008, 0.0, 0.013][tuning.type] * steadiness
@@ -584,6 +588,11 @@ func _launch_bulba(detection: float) -> void:
 	if _game.daylight.storm_strength > 0.0 and _head.global_position.distance_squared_to(aim) > detection * detection:
 		_finish_bulba_salvo()
 		return
+	if _game._rocket_launch_wait > 0.:
+		return
+	if not fault.feed(_game.daylight.storm_strength, tuning.type):
+		_finish_bulba_salvo()
+		return
 	# Snapshot the visible port before recoil. The simulated launch still starts at tip.
 	var marker := _bulba_kit.muzzle(side, (shots_fired / 2) % AsterBulbaKit.PORTS_PER_POD)
 	if not _game.fire_rocket(tip, aim, tuning.damage(), self, marker.global_position, -marker.global_basis.z.normalized()):
@@ -657,6 +666,8 @@ func _refresh_air_targets() -> void:
 	_search = 0.0
 
 func _can_track(enemy: AsterBug) -> bool:
+	if not enemy.turret_visible():
+		return false
 	match tuning.type:
 		Type.STINGER: return enemy.is_ground_target()
 		Type.DRAGONFLY: return enemy.is_airborne()

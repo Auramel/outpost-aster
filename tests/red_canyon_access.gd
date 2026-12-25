@@ -311,6 +311,8 @@ func _inside(zone: String, p: Vector3) -> bool:
 
 
 func _jump(label: String, start: Vector3, end: Vector3) -> void:
+	# Each independent rail trial begins rested, including after an open edge.
+	player.effort.reset()
 	await _warp(start)
 	var zone := label.get_slice(" ", 0)
 	var direction := start.direction_to(end)

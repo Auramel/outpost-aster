@@ -6,6 +6,10 @@ render_mode unshaded;
 uniform vec2 canvas_size;
 uniform sampler2D patina : repeat_enable, filter_linear_mipmap;
 uniform vec4 motion; // seal drift x/y, exhalation, available light
+uniform vec3 deposits = vec3(0.0);
+uniform vec3 residual = vec3(0.0);
+uniform float wipe = 0.0;
+uniform float moisture = 0.0;
 varying vec2 point;
 
 void vertex() {
@@ -81,6 +85,26 @@ void fragment() {
 	float reflection = ridge(upper - 0.008, 0.013) * 0.12 * light * mottling;
 	float amount = sand + scatter + fog + reflection;
 	vec3 glass = (vec3(0.79, 0.656, 0.478) * sand * light + vec3(0.57, 0.65, 0.71) * (scatter + fog) + vec3(0.95, 0.80, 0.57) * reflection);
+	// The glove follows an arc across the outer pane. Condensation stays inside.
+	float t = clamp((point.x / canvas_size.x - 0.22) / 0.56, 0.0, 1.0);
+	vec2 path = vec2(0.22 + 0.56 * t, 0.55 - 0.14 * sin(3.141593 * t));
+	float band = 1.0 - smoothstep(0.16, 0.235, length((point - path * canvas_size) / canvas_size.y) + irregular * 18.0);
+	float sweep = smoothstep(0.20, 0.80, wipe);
+	float wiped = band * smoothstep(0.14, 0.22, wipe) * (1.0 - smoothstep(sweep - 0.035, sweep + 0.035, t));
+	vec3 film = deposits * (1.0 - wiped) + residual * (1.0 - band);
+	float dust = film.x * (0.045 + 0.24 * dirt + 0.18 * smoothstep(0.59, 0.79, grain));
+	vec2 blot = p + 0.036 * vec2(mottling - 0.5, speck - 0.5);
+	float stain = min(length((blot - vec2(-0.49, 0.16)) * vec2(0.7, 1.6)),
+		length((blot - vec2(0.30, -0.22)) * vec2(1.3, 0.8)));
+	stain = min(stain, length((blot - vec2(-0.08, -0.07)) * vec2(2.4, 2.3)));
+	float droplets = 1.0 - smoothstep(0.055, 0.073, stain + (0.50 - mottling) * 0.22);
+	droplets += smoothstep(0.84, 0.93, speck) * (1.0 - smoothstep(0.05, 0.31, stain));
+	float red = film.y * (0.92 * droplets + 0.012 * dirt);
+	float soot = film.z * 0.52 * smoothstep(0.60, 0.92, mottling + grain * 0.10) * smoothstep(0.08, 0.52, length(p));
+	float steam = moisture * (0.06 + 0.22 * motion.z + 0.16 * dirt) * smoothstep(0.08, 0.4, length(p));
+	amount += dust + red + soot + steam;
+	glass += (vec3(0.83, 0.61, 0.39) * dust + vec3(0.32, 0.065, 0.026) * red
+		+ vec3(0.058, 0.046, 0.038) * soot + vec3(0.73, 0.78, 0.81) * steam) * light;
 	float shadow = 0.33 * vig + 0.19 * (1.0 - smoothstep(0.0, 0.112, temple));
 	float cover = max(seal, flank);
 	float alpha = clamp(shadow + amount, 0.0, 1.0);

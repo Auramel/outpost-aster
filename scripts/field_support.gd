@@ -1,25 +1,21 @@
 extends Node3D
-## A map click is only a preview. Both orders revalidate in the simulation
-## before spending BO. Reserved rockets remain in the physical magazine.
+## Salvos reserve physical rockets. Each paid perimeter slot survives loss of its carrier.
 
 const Products := preload("res://scripts/products.gd")
 const SALVO := 12
-const CHARGES := 10
-const TRIGGER_SQ := 1.65 * 1.65
-const FIELD_EXTENT := 7.8
-const MINE_AREA := Rect2(-46., 21., 92., 84.)
+const Perimeter := preload("res://scripts/perimeter.gd")
 const CONTACT_PERIOD := .10
 const MINE_MODEL = preload("res://scripts/mine_model.gd")
 
-class Field:
-	var center: Vector2
-	var charges: Array[Node3D] = []
-
+var sites: Array[Transform3D] = []
+var active: Dictionary[int, MeshInstance3D] = {}
+# Zero is prepaid but unclaimed. Positive values identify the sole carrier.
+var pending: Dictionary[int, int] = {}
+var cargo: Dictionary[int, MeshInstance3D] = {}
+var surveyed := false
 var game: Node
 var salvo_left := 0.0
-var mines_left := 0.0
 var aim := Vector3.INF
-var fields: Array[Field] = []
 var launched := 0
 var detonated := 0
 var _queue: Array[AsterTurret] = []
@@ -67,6 +63,8 @@ func availability(at: Vector2, ready: Array[AsterTurret]) -> String:
 		var text := "готова"
 		if t.rebuilding or not t._mount_ready():
 			text = "ремонт"
+		elif t.fault.severity:
+			text = "клин"
 		elif reserved(t) or t._salvo_left > 0:
 			text = "огонь"
 		elif t.reload_left > 0. or t._shot_timer > 0.:
@@ -140,91 +138,91 @@ func guide(turret: AsterTurret, delta: float) -> bool:
 	return true
 
 func mine_count() -> int:
-	var count := 0
-	for field in fields:
-		count += field.charges.size()
-	return count
+	return active.size()
 
-func _position(at: Vector2, index: int) -> Vector3:
-	var x := at.x + (index % 5 - 2) * 3.2 + (-.8 if index < 5 else .8)
-	var z := at.y + (-1.6 if index < 5 else 1.6)
-	return Vector3(x, AsterTerrain.surface_height(x, z), z)
+func quote() -> int:
+	return (sites.size() - active.size() - pending.size()) * Perimeter.PRICE
 
-func mine_refusal(at: Vector2) -> String:
-	if fields.size() >= game.balance.minefield_limit:
-		return "Достигнут лимит полей"
-	if not at.is_finite() or not MINE_AREA.has_point(at):
-		return "Выберите песок перед стеной"
-	for other in fields:
-		if absf(other.center.x - at.x) < 16. and absf(other.center.y - at.y) < 6.4:
-			return "Здесь уже стоит поле"
-	for index in CHARGES:
-		var p := _position(at, index)
-		var hit := AsterArt.ray(get_world_3d(), p + Vector3.UP * 4., p + Vector3.DOWN * 1., AsterArt.SOLID)
-		if hit.is_empty() or absf(hit.position.y - p.y) > .25 or hit.normal.y < .91:
-			return "Мешает рельеф"
-	return ""
-
-func order_mines(at: Vector2) -> bool:
-	if not game.map_open() or mines_left > 0. or game.combat_points < game.balance.minefield_price:
+func order_mines(shown_price: int) -> bool:
+	if not game.map_open() or shown_price <= 0 or shown_price != quote() or game.combat_points < shown_price:
 		return false
-	if not mine_refusal(at).is_empty():
-		return false
+	for index in sites.size():
+		if not active.has(index) and not pending.has(index):
+			pending[index] = 0
+	game.combat_points -= shown_price
+	game.notify("Минирование периметра · оплачено %d × %s" % [int(shown_price / Perimeter.PRICE), Products.code(&"mine")])
+	return true
+
+func claim(robot: AsterEngineer) -> int:
+	if robot.mine_slot >= 0 or robot.mining_suspended or robot.hp <= 0. or pending.values().has(robot.number):
+		return -1
+	for index in pending:
+		if pending[index] == 0:
+			pending[index] = robot.number
+			return index
+	return -1
+
+func release(index: int, owner: int) -> void:
+	if pending.get(index) == owner:
+		if cargo.has(index):
+			cargo[index].hide()
+			cargo[index].queue_free()
+			cargo.erase(index)
+		# Retry blocked approaches after the other sites.
+		pending.erase(index)
+		pending[index] = 0
+
+func pickup(index: int, owner: int) -> MeshInstance3D:
+	if owner <= 0 or pending.get(index) != owner or cargo.has(index):
+		return null
 	if _mine == null:
 		_mine = MINE_MODEL.build()
-	var field := Field.new()
-	field.center = at
-	for index in CHARGES:
-		var p := _position(at, index)
-		var hit := AsterArt.ray(get_world_3d(), p + Vector3.UP * 4., p + Vector3.DOWN, AsterArt.SOLID)
-		var charge := MeshInstance3D.new()
-		charge.mesh = _mine
-		charge.visibility_range_end = 160.
-		charge.position = hit.position
-		charge.basis = Basis(Quaternion(Vector3.UP, hit.normal)) * Basis(Vector3.UP, index * 1.83)
-		add_child(charge)
-		field.charges.append(charge)
-	fields.append(field)
-	game.combat_points -= game.balance.minefield_price
-	mines_left = game.balance.minefield_cooldown
-	game.set_tuning(false)
-	game.notify("Минное поле установлено · %d × %s" % [CHARGES, Products.title(&"mine")])
+	var charge := MeshInstance3D.new()
+	charge.mesh = _mine
+	charge.visibility_range_end = 160.
+	add_child(charge)
+	cargo[index] = charge
+	return charge
+
+func install(index: int, owner: int, charge: MeshInstance3D) -> bool:
+	if pending.get(index) != owner or not is_instance_valid(charge) or cargo.get(index) != charge:
+		return false
+	pending.erase(index)
+	cargo.erase(index)
+	charge.global_transform = sites[index]
+	active[index] = charge
 	return true
 
 func tick(delta: float) -> void:
 	salvo_left = maxf(0., salvo_left - delta)
-	mines_left = maxf(0., mines_left - delta)
+	if not surveyed:
+		sites = Perimeter.survey(game.engineering)
+		surveyed = true
 	if not _queue.is_empty():
 		for turret in _queue.duplicate():
 			if not is_instance_valid(turret) or not game.turrets.has(turret):
 				_release(turret)
-	if fields.is_empty():
+	if active.is_empty():
 		return
 	_contact_left -= delta
 	if _contact_left > 0.:
 		return
 	_contact_left += CONTACT_PERIOD
-	for field: Field in fields.duplicate():
-		for bug: AsterBug in game.assault.enemies.duplicate():
-			if bug.hp <= 0. or bug.is_airborne():
+	var armed := active.keys()
+	for bug: AsterBug in game.assault.enemies.duplicate():
+		if not bug.is_ground_target():
+			continue
+		var at := Vector2(bug.global_position.x, bug.global_position.z)
+		for index: int in armed:
+			var p := sites[index].origin
+			if at.distance_squared_to(Vector2(p.x, p.z)) > Perimeter.TRIGGER_SQ or not active.has(index):
 				continue
-			var at := Vector2(bug.global_position.x, bug.global_position.z)
-			if at.distance_squared_to(field.center) > 100.:
-				continue
-			for i in range(field.charges.size() - 1, -1, -1):
-				var charge := field.charges[i]
-				var p := charge.position
-				if at.distance_squared_to(Vector2(p.x, p.z)) > TRIGGER_SQ:
-					continue
-				# Consume before damage signals so another contact cannot reuse this charge.
-				field.charges.remove_at(i)
-				charge.hide()
-				charge.queue_free()
-				_detonate(p + Vector3.UP * .19)
-				if bug.hp <= 0.:
-					break
-			if field.charges.is_empty():
-				fields.erase(field)
+			var charge := active[index]
+			active.erase(index)
+			charge.hide()
+			charge.queue_free()
+			_detonate(p + Vector3.UP * .19)
+			if bug.hp <= 0.:
 				break
 
 func _detonate(p: Vector3) -> void:
@@ -234,7 +232,7 @@ func _detonate(p: Vector3) -> void:
 	game.dust.artillery(p)
 	game.impact_audio.detonation(&"F3", p)
 	for bug: AsterBug in game.assault.enemies.duplicate():
-		if bug.hp <= 0. or bug.is_airborne():
+		if not bug.is_ground_target():
 			continue
 		var point := bug.hit_point()
 		var distance := point.distance_to(p)
@@ -243,13 +241,17 @@ func _detonate(p: Vector3) -> void:
 				point.direction_to(p), game.balance.mine_penetration, -1, true, self)
 
 func draw_map(map: AsterTacticalMap, plot: Rect2) -> void:
-	if map.mine_area:
-		map._draw_bounds(MINE_AREA, plot, Color("#6fe9bb17"), Color("#78d8b7b0"))
-	for field in fields:
-		for charge in field.charges:
-			var center := map._pixel(Vector2(charge.position.x, charge.position.z), plot)
-			if plot.has_point(center):
-				map.draw_circle(center, clampf(map.pixels_per_metre() * .66, 1.65, 5.), AsterUI.READY)
+	for index in sites.size():
+		if not active.has(index) and not pending.has(index):
+			continue
+		var point := sites[index].origin
+		var center := map._pixel(Vector2(point.x, point.z), plot)
+		if plot.has_point(center):
+			var radius := clampf(map.pixels_per_metre() * .66, 1.65, 5.)
+			if active.has(index):
+				map.draw_circle(center, radius, AsterUI.READY)
+			else:
+				map.draw_arc(center, radius, 0., TAU, 12, AsterUI.WARNING, 1., true)
 	if aim.is_finite():
 		var marker := map._pixel(Vector2(aim.x, aim.z), plot)
 		if plot.has_point(marker):

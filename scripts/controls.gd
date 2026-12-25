@@ -5,6 +5,7 @@ extends RefCounted
 const DEFAULTS := {
 	&"forward": KEY_W, &"back": KEY_S, &"left": KEY_A, &"right": KEY_D,
 	&"jump": KEY_SPACE, &"sprint": KEY_SHIFT, &"crouch": KEY_CTRL,
+	&"prone": KEY_Z, &"wipe": KEY_F,
 	&"interact": KEY_E, &"flashlight": KEY_L, &"thermal": KEY_N, &"view": KEY_V,
 	&"view_first": KEY_F1, &"view_follow": KEY_F2, &"view_free": KEY_F3,
 	&"fire": -MOUSE_BUTTON_LEFT, &"aim": -MOUSE_BUTTON_RIGHT, &"reload": KEY_R,

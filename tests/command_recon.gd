@@ -307,6 +307,13 @@ func _track() -> void:
 	await physics_frame
 	recon.tick(.12)
 	var info = recon.contacts
+	_check(not info.frames.has(bug), "night optical range excludes distant orbit center")
+	recon.toggle_thermal()
+	recon.tick(.12)
+	_check(info.frames.has(bug), "IR resolves same night contact")
+	recon.toggle_thermal()
+	game.daylight.set_clock(150., true)
+	recon.tick(.12)
 	_check(info.frames.has(bug), "visible contact framed")
 	if not info.frames.has(bug):
 		return
@@ -394,8 +401,16 @@ func _flyby() -> void:
 
 func _weather() -> void:
 	game.daylight._storm_left = 100.0
+	game.daylight.storm_strength = .35
+	ship.sand._rng.seed = 723
+	recon.tick(.1)
+	_check(recon.active and recon.scouting and ship.phase == Phase.HOME and recon.feed.interference.visible and recon.feed.interference.color.a > 0., "noisy recall before signal loss")
+	game.daylight.storm_strength = Config.SIGNAL_LOSS
 	recon.tick(.1)
 	_check(not recon.active and game.map_open() and ship.phase == Phase.HOME, "storm interrupts feed and recalls patrol")
+	game.daylight.storm_strength = .2
+	_check(not recon.online(), "fading storm does not restore downlink early")
+	game.daylight.storm_strength = 0.
 	for i in 90:
 		recon.tick(.1)
 	_check(ship.phase == Phase.REFUEL, "landed at service")

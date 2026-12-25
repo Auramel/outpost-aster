@@ -16,8 +16,9 @@ func _run() -> void:
 	booth.size = Vector2(904, 616)
 	root.add_child(booth)
 	await process_frame
-	for entry: Dictionary in Catalog.new(null).groups[Catalog.Group.EQUIPMENT]:
-		booth.exhibit(Catalog.Group.EQUIPMENT, entry.key, Catalog.levels(entry.get("tuning")))
+	var group := Catalog.Group.BUGS if "--bugs" in args else Catalog.Group.EQUIPMENT
+	for entry: Dictionary in Catalog.new(null).groups[group]:
+		booth.exhibit(group, entry.key, Catalog.levels(entry.get("tuning")))
 		booth._render()
 		await process_frame
 		await RenderingServer.frame_post_draw

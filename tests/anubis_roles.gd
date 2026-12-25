@@ -1,0 +1,212 @@
+extends SceneTree
+# --headless --fixed-fps 60 --script tests/anubis_roles.gd -- --automated
+
+const K := AsterBug.Kind
+const DT := 1. / 60.
+var game: Node
+var assault: AsterAssault
+var player: AsterPlayer
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("FAIL ", label)
+
+func _sand(x: float, z: float) -> Vector3:
+	return Vector3(x, AsterTerrain.surface_height(x, z) + .04, z)
+
+func _spawn(kind: AsterBug.Kind, at: Vector3) -> AsterBug:
+	var actor := assault.spawn_enemy(at, kind)
+	actor.set_physics_process(false)
+	if kind >= K.REAPER:
+		_check(actor.rig != null and not actor._parts.is_empty() and not actor._organs.is_empty(), "rig %d" % kind)
+		_check(actor.hp == actor.max_hp and actor.hit_point().is_finite(), "vitals %d" % kind)
+	return actor
+
+func _step(bug: AsterBug, count: int) -> void:
+	for i in count:
+		bug._physics_process(DT)
+
+func _break_part(bug: AsterBug, key: String) -> void:
+	for i in bug._organs.size():
+		var organ := bug._organs[i]
+		if bug.rig.organ_key(organ) == key:
+			var before := bug.hp
+			bug.damage(organ.hp + .1, Vector3.INF, Vector3.UP, INF, i)
+			_check(organ.hp == 0. and bug.hp < before and not organ.visuals[0].visible, "functional hit " + key)
+			return
+	_check(false, "missing " + key)
+
+func _clear() -> void:
+	for bug: AsterBug in assault.enemies.duplicate():
+		bug.damage(INF, Vector3.INF, Vector3.UP, INF)
+	_check(assault.enemies.is_empty() and assault.flyer_count == 0 and assault.ground_count() == 0 and assault.guard_count == 0, "all slots returned")
+
+func _guards() -> void:
+	var start := player.global_position
+	player.global_position = _sand(0., 62.)
+	var guard := _spawn(K.REAPER, _sand(-1., 62.))
+	var star := _spawn(K.STARBREAKER, _sand(22., 63.))
+	_check(assault.ground_count() == 0 and assault.guard_count == 2, "independent guard quota")
+	_check(assault.spawn_enemy(_sand(2., 64.), K.REAPER) == null, "no duplicate post")
+	var strength := guard._power
+	_break_part(guard, "armL")
+	_check(guard._power < strength, "weaker sickle")
+	_step(guard, 20)
+	_check(guard._windup_left > 0., "sickle windup")
+	var before := player.hp
+	_step(guard, 18)
+	_check(player.hp < before, "guard hits intruder")
+	_step(star, 12)
+	_check(star.state == &"charging" and not assault.supply_jammed, "charge before interruption")
+	_step(star, ceili(game.balance.jammer_charge / DT))
+	_check(assault.supply_jammed, "supply interrupted")
+	game._tick_supply(DT)
+	_check(not game.warehouse.fleet_ready and game.warehouse.interdicted and "Звездобой" in game.warehouse.link_status(), "supply hold distinct from weather")
+	_break_part(star, "weapon")
+	_check(not assault.supply_jammed and star.hp > 0., "disable AA organ")
+	game._tick_supply(DT)
+	_check(game.warehouse.fleet_ready and not game.warehouse.interdicted, "link restored")
+	_clear()
+	player.global_position = AsterRedCanyon.route(5)[27]
+	assault._watch_hive()
+	_check(assault.guard_count == 0, "guard cooldown")
+	assault.elapsed += game.balance.guard_restore + 1.
+	assault._watch_hive()
+	_check(assault.guard_count == 2 and assault.ground_count() == 0, "guard posts restored")
+	_clear()
+	player.respawn(start, true)
+
+func _diggers() -> void:
+	var bug := _spawn(K.BURROWER, _sand(-6., 44.))
+	_step(bug, 10)
+	_check(bug.state == &"dig" and bug.turret_visible(), "digging telegraph")
+	_break_part(bug, "digL")
+	_step(bug, 2)
+	_check(bug.state != &"dig" and bug.is_ground_target(), "broken spade stops burrow")
+	_clear()
+	bug = _spawn(K.BURROWER, _sand(-6., 44.))
+	_step(bug, 110)
+	_check(bug.state == &"burrowing" and not bug.turret_visible() and bug.collision_layer == 0 and not bug._look.visible, "below sand")
+	_step(bug, 130)
+	_check(bug.turret_visible() and bug._look.visible and bug.global_position.z > AsterTerrain.OUTWORK_Z and bug.global_position.z < 28., "emerges outside")
+	_clear()
+
+func _tunnel() -> void:
+	var worm := _spawn(K.LEVIATHAN, _sand(0., 54.))
+	_step(worm, 15)
+	_check(worm.state == &"tunnel" and not worm.tunnel_open, "mouth telegraph")
+	_step(worm, 120)
+	_check(worm.tunnel_open and assault._from_tunnel(K.GROUND), "real reinforcement")
+	_check(assault.ground_count() == 2 and worm.tunnel_sent == 1 and assault.enemies.back().global_position.distance_to(worm.global_position) < 4., "one slot at mouth")
+	_break_part(worm, "mouth")
+	_check(not worm.tunnel_open and not assault._from_tunnel(K.GROUND), "mouth disabled")
+	_clear()
+
+func _veil() -> void:
+	var caller := _spawn(K.STORMCALLER, _sand(0., 52.))
+	var inside := _spawn(K.GROUND, _sand(1., 52.))
+	var edge := _spawn(K.GROUND, _sand(5.8, 52.))
+	var weather: float = game.daylight.storm_strength
+	for i in 220:
+		caller._screen(DT)
+	assault._rebuild_grid()
+	_check(edge.global_position.distance_to(caller.global_position) < caller.veil_radius, "edge within visible dust")
+	_check(not inside.turret_visible() and edge.turret_visible() and game.daylight.storm_strength == weather, "local concealed centre and visible edge")
+	for key in ["Fan-1", "Fan0", "Fan1"]:
+		_break_part(caller, key)
+	_check(inside.turret_visible() and caller.hp > 0., "fans disable veil immediately")
+	_clear()
+
+func _symbiont() -> void:
+	var tank := _spawn(K.TANK, _sand(0., 55.))
+	var medic := _spawn(K.SCAVENGER, tank.global_position + Vector3.BACK * 1.5)
+	tank.hp -= 50.
+	var before := tank.hp
+	_step(medic, 10)
+	_check(medic.state == &"shelter" and tank.hp == before, "hides behind shell")
+	_step(medic, 150)
+	_check(medic.state == &"attached" and tank.hp > before and tank.hp <= tank.max_hp, "heals on carapace")
+	_break_part(medic, "repair")
+	before = tank.hp
+	_step(medic, 30)
+	_check(medic.state != &"attached" and tank.hp == before, "palp disabled")
+	_clear()
+
+func _bomber() -> void:
+	player.respawn(_sand(0., 45.), true)
+	var at := player.global_position
+	at.y = game.balance.thunderwing_altitude
+	var wing := _spawn(K.THUNDERWING, at) as AsterFlyingBug
+	wing._base_victim = player
+	_check(wing._cruise_y() > game.balance.flyer_cruise_height and assault.flyer_count == 1, "bomber altitude and slot")
+	_break_part(wing, "egg00")
+	_step(wing, 40)
+	_check(wing.state == &"bombing" and wing.released == 0, "warning before release")
+	_step(wing, 90)
+	_check(wing.released == 1 and wing._next_egg == 2, "damaged egg skipped")
+	_step(wing, ceili(game.balance.egg_delay / DT))
+	_check(wing.released == 2, "staggered release")
+	var before := player.hp
+	_break_part(wing, "wingL")
+	_check(wing.hp == 0. and assault.flyer_count == 0 and assault.enemies.is_empty(), "intercept during attack")
+	for i in 142:
+		await physics_frame
+	_check(player.hp < before, "released eggs explode after interception")
+
+func _composition() -> void:
+	assault.elapsed = 730.
+	assault._special_rng.seed = 751
+	game.daylight.set_clock(380.)
+	var seen := {}
+	for i in 2000:
+		seen[assault._reinforcement_kind(false)] = true
+		seen[assault._reinforcement_kind(true)] = true
+	for kind in [K.BURROWER, K.LEVIATHAN, K.STORMCALLER, K.SCAVENGER, K.THUNDERWING]:
+		_check(seen.has(kind), "regular role %d" % kind)
+	_check(not seen.has(K.REAPER) and not seen.has(K.STARBREAKER), "guards remain at hive")
+	game.balance.anubis_enabled = false
+	for i in 100:
+		for air in [false, true]:
+			var at := assault._special_rng.state
+			var original := assault._wave_kind(air)
+			assault._special_rng.state = at
+			_check(assault._reinforcement_kind(air) == original, "baseline unchanged")
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not "--automated" in args:
+		quit(2)
+		return
+	if "--settings-file" in args:
+		AsterSettings.config_path = args[args.find("--settings-file") + 1]
+	RenderingServer.render_loop_enabled = false
+	game = preload("res://scenes/outpost.tscn").instantiate()
+	root.add_child(game)
+	current_scene = game
+	assault = game.assault
+	player = game.player
+	game.set_physics_process(false)
+	assault.set_physics_process(false)
+	player.set_physics_process(false)
+	await physics_frame
+	await physics_frame
+	_guards()
+	_diggers()
+	_tunnel()
+	_veil()
+	_symbiont()
+	await _bomber()
+	_composition()
+	current_scene = null
+	game.free()
+	for i in 5:
+		await process_frame
+	print("ASTER ANUBIS checks=%d failures=%d" % [checks, failures])
+	quit(int(failures > 0))

@@ -282,8 +282,9 @@ func _screens_and_deck() -> void:
 	var screens: Array[AsterCommandDisplay] = game._command_screens
 	_check(screens.size() == 7 and screens[0]._title.text == "СКЛАД" and screens[4]._ring.value == "НЕДОСТУПНА"
 		and screens[4]._ring.fraction == 1.0 and screens[5]._ring.value == "00:18"
-		and screens[6]._title.text == "НОЧЬ" and screens[6]._ring.value == "07:20"
-		and is_equal_approx(screens[6]._ring.fraction, 440.0 / 450.0),
+		and screens[3]._title.text == "ВРЕМЯ ОБОРОНЫ" and screens[3]._clock.text == AsterUI.defense_time(game.assault.elapsed)
+		and screens[6]._title.text == "ДЕНЬ" and screens[6]._ring.value == "01:32"
+		and is_equal_approx(screens[6]._ring.fraction, 92.0 / 204.0),
 		"seven physical displays use actual stocks, fleet counts and scheduled timers")
 	game.set_tuning(false)
 	await physics_frame

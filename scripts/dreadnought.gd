@@ -15,6 +15,7 @@ var delivery_drone: AsterAmmoDrone
 var rounds := 0
 var reload_left := 0.0
 var cooldown := 0.0
+var fault := preload("res://scripts/sand_fault.gd").new()
 var shots_fired := 0
 var _reload_rounds := 0
 var aim_point := Vector3.INF
@@ -33,6 +34,7 @@ var ordinal: int
 
 func setup(game: Node, upgrades: AsterTurretTuning) -> void:
 	_game = game
+	fault.attach(self, 2.65)
 	_path_query.collision_mask = AsterArt.SOLID
 	tuning = upgrades
 	title = "%s №%02d" % [AsterTurretTuning.TITLES[KIND], ordinal]
@@ -93,17 +95,17 @@ func start_drone_reload(amount: int) -> int:
 	return _reload_rounds
 
 func can_track() -> bool:
-	return rounds > 0 and reload_left <= 0.0 and cooldown <= _game.balance.dreadnought_aim_ahead
+	return fault.severity == 0 and rounds > 0 and reload_left <= 0.0 and cooldown <= _game.balance.dreadnought_aim_ahead
 
 func ready_to_fire() -> bool:
-	return cooldown <= 0.0 and reload_left <= 0.0 and rounds > 0
+	return fault.severity == 0 and cooldown <= 0.0 and reload_left <= 0.0 and rounds > 0
 
 func set_fire_fx_visible(active: bool) -> void:
 	_fire_fx_visible = active
-	charge.set_view(active, _game.daylight.moonlight)
+	charge.set_view(active, _game.daylight.sky_brightness)
 
 func tick(delta: float, alert: float) -> void:
-	charge.set_view(_fire_fx_visible, _game.daylight.moonlight)
+	charge.set_view(_fire_fx_visible, _game.daylight.sky_brightness)
 	charge.tick(delta)
 	cooldown = maxf(0.0, cooldown - delta)
 	if reload_left > 0.0:
@@ -197,6 +199,8 @@ func fire() -> void:
 	var tip := _barrels.to_global(_muzzle())
 	var aim := AsterBallistics.intercept(tip, aim_point, Vector3.ZERO, SPEED)
 	if not _clear_path(_elevation.global_position, tip, aim):
+		return
+	if not fault.feed(_game.daylight.storm_strength, KIND):
 		return
 	var radius := tuning.stat(Support.BLAST_RADIUS)
 	_game.fire_artillery(tip, tip.direction_to(aim), tuning.damage(), radius, tip.distance_to(aim), self, tip)

@@ -2,6 +2,7 @@ extends Control
 
 const Config := preload("res://scripts/fleet_config.gd")
 var recon: Node
+var interference := ColorRect.new()
 var thermal := ColorRect.new()
 var _title: Label
 var _signal: Label
@@ -45,6 +46,11 @@ func setup(system: Node) -> void:
 	add_child(thermal)
 	thermal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	thermal.hide()
+	interference.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	interference.color = Color(.78,.62,.44,0.)
+	add_child(interference)
+	interference.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	interference.hide()
 	var header := _bar(Control.PRESET_TOP_LEFT, 24)
 	var line := AsterUI.column(header, 2)
 	_title = AsterUI.label(line, "", 25, AsterUI.INK, &"UIHeading")

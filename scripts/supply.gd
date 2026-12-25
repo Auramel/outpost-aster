@@ -21,6 +21,13 @@ class Shipment:
 
 var transport: AsterOrbitalTuning
 var fleet_ready := true
+var interdicted := false
+
+func link_status() -> String:
+	if fleet_ready:
+		return "Флотилия на связи"
+	return "Снабжение прервано · Звездобой" if interdicted else "Флотилия недоступна · буря"
+
 var _stock: PackedInt32Array
 var _reserved := PackedInt32Array()
 var _orders: Array[Shipment] = []

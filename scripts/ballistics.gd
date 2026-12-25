@@ -57,6 +57,7 @@ class Round:
 	var muzzle_delta := Vector3.ZERO
 	var tapered := false
 	var payload := Payload.STANDARD
+	var enhanced := false
 	var source: Node3D
 	var fx03 := false
 	var marker_point := Vector3.ZERO
@@ -173,6 +174,8 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 	bullet.source = source
 	if operator_id != &"":
 		bullet.operator_id = operator_id
+		if source is AsterPlayer:
+			bullet.enhanced = source.weapons.has_ammo_upgrade(preload("res://scripts/weapon_tuning.gd").IDS.find(operator_id))
 		if operator_id == &"launcher":
 			bullet.impact_id = &"RG4_Hit"
 		bullet.tapered = not gauss
@@ -295,6 +298,7 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 	bullet.traveled = 0.0
 	bullet.fx03 = false
 	bullet.operator_id = &""
+	bullet.enhanced = false
 	bullet.impact_id = &""
 	bullet.operator_visible = false
 	bullet.lip_delta = Vector3.ZERO
@@ -421,6 +425,8 @@ static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs 
 func _detonate(bullet: Round, point: Vector3, normal: Vector3, rocket: bool) -> void:
 	var source := bullet.source if is_instance_valid(bullet.source) else null
 	_game.artillery_impact(point, normal, bullet.damage, bullet.blast_radius, rocket, bullet.penetration, bullet.payload, source)
+	if bullet.payload == Payload.HIGH_EXPLOSIVE or (bullet.enhanced and bullet.operator_id == &"launcher"):
+		_game.effects.payload_fx.he(_game.effects, point, normal, bullet.blast_radius, bullet.heavy)
 	if bullet.impact_id != &"":
 		_game.impact_audio.detonation(bullet.impact_id, point)
 		bullet.impact_id = &""
@@ -473,6 +479,8 @@ func tick(delta: float) -> void:
 						_game.player.hit_armored = glanced
 				elif bug == null:
 					_game.projectile_impact(hit.position, hit.normal)
+				if (bullet.heavy and bullet.payload == Payload.PIERCING) or (bullet.enhanced and bullet.operator_id != &"lmg"):
+					_game.effects.payload_fx.contact(bullet.operator_id, hit.position, hit.normal, bullet.direction, bug != null, glanced)
 				if bullet.payload != Payload.STANDARD:
 					_game.special_round_impact(bullet.payload, hit.position, hit.normal, bullet.damage, bullet.penetration, bug, glanced, source)
 			_free_rounds.append(bullet)
@@ -484,6 +492,10 @@ func tick(delta: float) -> void:
 			_rounds.remove_at(index)
 		elif rocket:
 			_game.effects.rocket_trail(bullet, step)
+			if bullet.payload == Payload.CLUSTER:
+				_game.effects.payload_fx.open_cluster(world, bullet)
+		elif bullet.enhanced and bullet.operator_id == &"lmg" and bullet.operator_visible:
+			_game.effects.payload_fx.stream(bullet.position, bullet.direction, minf(2.4, bullet.traveled), .039, Color("#8bdffa"))
 
 	_case_time += delta
 	for index in range(_cases.size() - 1, -1, -1):
@@ -605,6 +617,8 @@ func _draw_rounds(eye: Vector3) -> void:
 			continue
 		drawn += 1
 		var color: Color = TRACER_COLORS[bullet.payload]
+		if bullet.enhanced and bullet.operator_id == &"lmg":
+			color = Color("#99e9ff")
 		if bullet.operator_visible and _operator_fx.push_projectile(bullet.operator_id, bullet.position,
 				bullet.direction, bullet.traveled, bullet.position.distance_squared_to(eye), color, bullet.lip_delta):
 			continue

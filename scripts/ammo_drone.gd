@@ -9,6 +9,7 @@ const Config := preload("res://scripts/fleet_config.gd")
 const Models := preload("res://scripts/fleet_models.gd")
 
 var flight := Flight.PARKED
+var sand := preload("res://scripts/drone_weather.gd").new()
 var payload := 0
 var flights_completed := 0
 var turret: Node3D
@@ -120,7 +121,7 @@ func _advance(delta: float) -> bool:
 	if horizontal.length_squared() > 0.045:
 		var yaw := atan2(-horizontal.x, -horizontal.z)
 		rotation.y = rotate_toward(rotation.y, yaw, delta * 7.0)
-	global_position = global_position.move_toward(point, upgrades.stat(AsterDroneTuning.Path.SPEED) * delta)
+	global_position = global_position.move_toward(point, sand.speed(travel, upgrades.stat(AsterDroneTuning.Path.SPEED)) * delta)
 	if global_position.distance_squared_to(point) < 0.0001:
 		_waypoint += 1
 	return _waypoint >= _route.size()
@@ -173,6 +174,8 @@ func servicing() -> bool:
 	return flight == Flight.PARKED and hp < max_hp
 
 func tick(delta: float) -> void:
+	if sand.update(self, _game, delta, flight != Flight.PARKED):
+		return
 	if flight == Flight.PARKED:
 		if servicing():
 			var rate: float = _game.ammo_fleet.station_tuning.stat(AsterEngineeringTuning.Station.HEAL)
@@ -220,6 +223,10 @@ func tick(delta: float) -> void:
 				_depart(_dock(), Flight.RETURNING)
 		Flight.RETURNING:
 			if _advance(delta):
+				if payload:
+					_warehouse.return_rounds(_kind, payload)
+					payload = 0
+					_crate.hide()
 				flight = Flight.PARKED
 				rotation.y = PI
 				_game.machine_audio.play_event(self, AsterAudio03Bank.DRONE, &"dock")

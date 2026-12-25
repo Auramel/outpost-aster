@@ -13,6 +13,8 @@ def ground_layout():
             x,y,z = position
             layout.append((part+str(side),part,"Creature",(x*side,y,z),side<0))
         layout.append(("Jaw"+str(side),"Jaw","Creature",(side*.141,.793,.427),side<0))
+    for side in (-1,1):
+        layout.append(("Fork"+str(side),"Fork","Forked Sting",(.035*side,1.12,.744),side<0))
     return layout
 
 
@@ -45,7 +47,8 @@ def flight_layout(kind, tail, jaw, wing, trailing):
 
 
 def flyer_layout():
-    return flight_layout("flyer",(0,-.52,.63),(.114,.668,.433),(.22,.06,.80),False)
+    return flight_layout("flyer",(0,-.52,.63),(.114,.668,.433),(.22,.06,.80),True) + [
+        ("Caudal lancet","Needle","Tail",(0,-.035,-.985),False)]
 
 
 def kamikaze_layout():
@@ -53,7 +56,11 @@ def kamikaze_layout():
 
 
 def transporter_layout():
-    return flight_layout("transporter",(0,-.91,.64),(.222,1.027,.464),(.39,.14,.95),True)
+    layout = flight_layout("transporter",(0,-.91,.64),(.222,1.027,.464),(.39,.14,.95),True)
+    for side in (-1,1):
+        for label,y in (("Fore",.071),("Rear",.277)):
+            layout.append(("Talon"+label+str(side),"Talon","Cargo"+label+str(side),(.088,y,-.563),False))
+    return layout
 
 
 def projectile_rock(m):
@@ -95,11 +102,17 @@ def tank_layout():
 
 
 def super_tank_layout():
-    return tank_layout()
+    layout = tank_layout()
+    for side in (-1, 1):
+        layout.append(("Hammer"+str(side),"Hammer","Fore"+str(side),(.723/2.4,.661/1.83,.086/1.71),False))
+    return layout
 
 
 def ram_layout():
-    return siege_layout((1.34,1.12,1.13),(.209,1.04,.331))
+    layout = siege_layout((1.34,1.12,1.13),(.209,1.04,.331))
+    return [layout[0],("Prow","Prow","Creature",(0,.38,.641),False)] + [
+        (name,module,"Prow",(pos[0],pos[1]-.38,pos[2]-.641),mirror) if module=="Jaw"
+        else (name,module,parent,pos,mirror) for name,module,parent,pos,mirror in layout[1:]]
 
 
 def catapult_layout():
@@ -107,8 +120,8 @@ def catapult_layout():
 
 
 def shooter_layout():
-    layout = ground_layout()
-    layout.append(("Quills","Quills","Creature",(0,0,0),False))
+    layout = [item for item in ground_layout() if item[1]!="Fork"]
+    layout.append(("Quills","Quills","Creature",(0,.34,.78),False))
     return [(label,part,parent,(side*.146,.776,.396) if part=="Jaw" else loc,mirrored)
             for label,part,parent,loc,mirrored in layout
             for side in (-1 if mirrored else 1,)]

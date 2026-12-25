@@ -56,6 +56,8 @@ func _run() -> void:
 		game.balance = game.balance.duplicate()
 		if horde_limit:
 			game.balance.horde_limit = horde_limit
+			if horde_limit == 500:
+				game.balance.anubis_enabled = false
 		if "--clear" in args:
 			game.balance.first_storm_delay = Vector2(10000,10000)
 		if "--ground-limit" in args:
@@ -189,7 +191,9 @@ func _mount_totals() -> Dictionary:
 	return counts
 
 func _sample() -> Dictionary:
-	var units := [0,0,0,0,0,0,0,0,0]
+	var units := []
+	units.resize(AsterBug.Kind.size())
+	units.fill(0)
 	var near := 0
 	var drones := 0
 	var workers := 0

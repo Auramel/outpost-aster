@@ -69,10 +69,10 @@ func _open(page: int) -> void:
 func _armory() -> void:
 	var t1: AsterTurretTuning = game.turret_tunings[Type.THRESHER]
 	var group := panel._groups[0]
-	_check(group.price == 10400 and group.available.size() == 5, "T1 single group includes special ammo")
+	_check(group.price == 400 and group.available.size() == 4, "T1 single group excludes special ammo")
 	game.combat_points = group.price - 1
 	group.button.pressed.emit()
-	_check(group.button.disabled and t1._pending.is_empty() and game.combat_points == 10399
+	_check(group.button.disabled and t1._pending.is_empty() and game.combat_points == 399
 		and "Не хватает 1 БО" in group.button.tooltip_text, "funds rechecked without a partial order")
 	game.set_test_funds()
 	panel.refresh()
@@ -81,13 +81,13 @@ func _armory() -> void:
 	var funds: int = game.combat_points
 	_click(group.button)
 	group.button.pressed.emit()
-	_check(game.combat_points == funds - 10400 + 5
-		and t1._pending.size() == 5 and t1.remaining(Path.SPECIAL_AMMO) == 15.0 and t1.remaining(Path.RATE) == 2.0
+	_check(game.combat_points == funds - 400 + 4
+		and t1._pending.size() == 4 and t1.remaining(Path.SPECIAL_AMMO) == 0.0 and t1.remaining(Path.RATE) == 2.0
 		and group.button.disabled and "00:02" in group.button.text, "one charge and ordinary concurrent timers after double click")
 	_check(game.turret_tunings[Type.STINGER]._pending.is_empty(), "other families untouched")
 	t1.advance_upgrades(2.0)
 	panel.refresh()
-	_check(group.price == 1000 and group.available.size() == 4, "skip ongoing technology")
+	_check(group.price == 1000 and group.available.size() == 4, "four next ranks")
 	var prior: int = game.combat_points
 	panel.card_for(t1, Path.RATE).button.pressed.emit()
 	_check(group.price == 750 and game.combat_points == prior - 250 + 1,
@@ -103,8 +103,8 @@ func _armory() -> void:
 		await _layout(1)
 		var tuning: AsterTurretTuning = game.turret_tunings[family]
 		_click(panel._groups[0].button)
-		_check(tuning._pending.size() == panel._cards.size() and tuning.remaining(Path.SPECIAL_AMMO) > 0.0,
-			"all supported upgrades including technology for T%d" % (family + 1))
+		_check(tuning._pending.size() == panel._cards.size() and tuning.remaining(Path.SPECIAL_AMMO) == 0.0,
+			"all supported upgrades excluding technology for T%d" % (family + 1))
 	panel.select_armory(5)
 	await _layout(0)
 	var rifle: AsterRifleTuning = game.player.rifle_tuning
@@ -115,6 +115,20 @@ func _armory() -> void:
 	_click(panel._ammo_panel.buttons[0])
 	_check(game.combat_points == prior - 2000, "direct ammunition orders receive no tuning rebate")
 	_check(rifle._pending.is_empty() and rifle.enhanced, "ammunition installs immediately")
+	_click(panel._ammo_tabs[AsterTuningPanel.AmmoTab.TURRETS])
+	await _layout(0)
+	_check(panel._cards.size() == Type.size() and not game.purchase_personal_ammo(1), "only turret modules on the turret subtab")
+	for card in panel._cards:
+		_check(card.index == Path.SPECIAL_AMMO and panel._scroll.get_global_rect().encloses(card.get_global_rect()), "visible family module")
+	await _capture("02-turret-ammo")
+	prior = game.combat_points
+	_click(panel.card_for(t1, Path.SPECIAL_AMMO).button)
+	await _layout(0)
+	_check(game.combat_points == prior - game.balance.special_ammo_price + 1 and t1.remaining(Path.SPECIAL_AMMO) > 0, "single paid installation")
+	await _capture("02-turret-install")
+	_click(panel._ammo_tabs[AsterTuningPanel.AmmoTab.WEAPONS])
+	await _layout(0)
+	_check(panel._ammo_panel.buttons[0].disabled and not panel.accepts(t1, Path.SPECIAL_AMMO), "personal upgrade retained")
 	panel.select_armory(6)
 	await _layout(1)
 	await _capture("02-equipment")

@@ -14,6 +14,7 @@ const PLAYER_DIVE_LIMIT := 3
 const BASE_REAR_Z := -24.5
 const BASE_EAST_X := 36.7
 const CELL_SIZE := 2.0
+const DENSE_GROUND := 512
 const NEIGHBORS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(-1, 1),
 	Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 1),
@@ -32,9 +33,21 @@ const GROUND_SCREEN_OFFSETS: Array[Vector3] = [
 ]
 var horde := preload("res://scripts/horde.gd").new()
 var elapsed := 0.0
+var regular_enabled := true
 var enemies: Array[AsterBug] = []
 var _thermal_material: ShaderMaterial
 var flyer_count := 0
+var guard_count := 0
+var _guard_posts: Dictionary[int, AsterBug] = {}
+var _guard_due: Dictionary[int, float] = {}
+var _watch_check := 0.
+var _tunnels: Array[AsterBug] = []
+var _next_tunnel := 0.
+var _callers: Array[AsterBug] = []
+var supply_jammed: bool:
+	get:
+		var guard: AsterBug = _guard_posts.get(AsterBug.Kind.STARBREAKER)
+		return is_instance_valid(guard) and guard.hp > 0. and guard.jamming
 var _timer := 0.65
 var _ground_timer := 0.65
 var _group_left := 0
@@ -50,6 +63,8 @@ var _cells: Dictionary[Vector2i, Array] = {}
 var _neighborhoods: Dictionary[Vector2i, Array] = {}
 var _airborne: Array[AsterFlyingBug] = []
 var _grid_has_tank := false
+var _tank_neighborhoods: Dictionary[Vector2i, bool] = {}
+var _dense_march := false
 var _intrusion := false
 var _cluster_frame := -1
 var _cluster_radius_squared := 0.0
@@ -96,6 +111,9 @@ func setup(game: Node) -> void:
 func _exit_tree() -> void:
 	AsterFaunaModels.finish_requests()
 
+func ground_count() -> int:
+	return enemies.size() - flyer_count - guard_count
+
 func _regular_ground_cap() -> int:
 	return clampi(_balance.active_limit, 1, AsterBalance.MAX_GROUND_CAP)
 
@@ -112,7 +130,9 @@ func active_cap() -> int:
 	return ground_cap() + flyer_cap()
 
 func pressure() -> float:
-	return clampf(elapsed / maxf(1.0, _balance.assault_ramp_time), 0.0, 1.0)
+	var hour := clampf(elapsed / maxf(1.0, _balance.assault_ramp_time), 0., 1.)
+	# Make the first quarter matter but reserve half the growth for later.
+	return lerpf(0., .40, hour * 4.) if hour < .25 else lerpf(.40, 1., (hour - .25) / .75)
 
 func target_population(cap: int, flying := false) -> int:
 	var opening := _balance.assault_opening_flyer_population if flying else _balance.assault_opening_population
@@ -131,6 +151,9 @@ func _physics_process(delta: float) -> void:
 	if _game.lost:
 		return
 	elapsed += delta
+	if _balance.anubis_enabled and elapsed >= _watch_check:
+		_watch_check = elapsed + 1.
+		_watch_hive()
 	if not _warm_queue.is_empty() and elapsed >= _warm_queue[0][0]:
 		AsterFaunaModels.request(_warm_queue.pop_front()[1])
 	if _cave_cursor < AsterRedCanyon.ground_size():
@@ -140,6 +163,15 @@ func _physics_process(delta: float) -> void:
 		_grid_timer = 0.085
 		_rebuild_grid()
 	horde.tick()
+	if not regular_enabled:
+		return
+	# A live Leviathan may use free regular slots during the departure lull.
+	# Its recruits never consume event tickets or replace dead participants.
+	if horde.active and _balance.horde_limit == AsterBalance.MAX_HORDE_CAP and elapsed >= _next_tunnel \
+			and not _tunnels.is_empty() and horde.reinforcement_factor(false) <= 0.:
+		_next_tunnel = elapsed + _balance.assault_follow_interval
+		if ground_count() - horde.living.x < target_population(_regular_ground_cap()):
+			_from_tunnel(AsterBug.Kind.GROUND)
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = spawn_interval() if _spawn_wave(true) else 0.23
@@ -167,7 +199,9 @@ func _spawn_wave(flying: bool) -> bool:
 		return false
 	# The regular director never refills the horde's temporary quota.
 	var cap := _regular_flyer_cap() if flying else _regular_ground_cap()
-	var count := flyer_count if flying else enemies.size() - flyer_count
+	var count := flyer_count if flying else ground_count()
+	if horde.active and _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
+		count -= horde.living[int(flying)]
 	var slots := roundi(target_population(cap, flying) * horde.reinforcement_factor(flying)) - count
 	if slots <= 0:
 		return false
@@ -179,7 +213,7 @@ func _spawn_wave(flying: bool) -> bool:
 		# Adjacent small refills can join the same sector without reserving slots.
 		if elapsed - _rush_start > 5.0 or _rush_members >= _balance.assault_ground_group:
 			_approach = Vector2.INF
-		if _try_super_tank():
+		if not horde.active and _try_super_tank():
 			return true
 	else:
 		_group_left -= 1
@@ -187,7 +221,9 @@ func _spawn_wave(flying: bool) -> bool:
 
 func _spawn_ground(count: int) -> bool:
 	var previous := _special_rng.state
-	var kind := _wave_kind(false)
+	var kind := _reinforcement_kind(false)
+	if count == 1 and kind in [AsterBug.Kind.GROUND, AsterBug.Kind.SHOOTER] and _from_tunnel(kind):
+		return true
 	var speed := _balance.ground_speed
 	match kind:
 		AsterBug.Kind.RAM:
@@ -205,7 +241,7 @@ func _spawn_ground(count: int) -> bool:
 	for index in routes.size():
 		var path := routes[index]
 		if index > 0:
-			kind = _wave_kind(false)
+			kind = _reinforcement_kind(false)
 		var offset := Vector2(_rng.randf_range(-1.7, 1.7), _rng.randf_range(0.0, 1.50))
 		var bug := spawn_enemy(path[0], kind, offset)
 		if bug != null:
@@ -230,7 +266,7 @@ func _cave_throat_points(path: PackedVector3Array) -> int:
 	return path.size() - 1
 
 func _try_super_tank() -> bool:
-	if elapsed < _next_super_tank or not _game.daylight.dark:
+	if elapsed < _next_super_tank or not _game.daylight.special_waves_available():
 		return false
 	for bug in enemies:
 		if bug.kind == AsterBug.Kind.SUPER_TANK:
@@ -264,12 +300,12 @@ func _wave_kind(flying: bool) -> AsterBug.Kind:
 	if progress <= 0.0:
 		return AsterBug.Kind.FLYER if flying else AsterBug.Kind.GROUND
 	if flying:
-		if not _game.daylight.dark or _special_rng.randf() >= _balance.air_special_chance * progress:
+		if not _game.daylight.special_waves_available() or _special_rng.randf() >= _balance.air_special_chance * progress:
 			return AsterBug.Kind.FLYER
 		return AsterBug.Kind.KAMIKAZE if _special_rng.randf() < _balance.kamikaze_share else AsterBug.Kind.TRANSPORTER
 	var tank_weight := smoothstep(_balance.tank_start, _balance.tank_start + 105.0, elapsed) * 0.85
 	var other_weight := 2.0 + tank_weight
-	if _game.daylight.dark and _special_rng.randf() < _balance.special_peak_chance * progress * other_weight / (1.0 + other_weight):
+	if _game.daylight.special_waves_available() and _special_rng.randf() < _balance.special_peak_chance * progress * other_weight / (1.0 + other_weight):
 		var roll := _special_rng.randf() * other_weight
 		if roll < 1.0:
 			return AsterBug.Kind.RAM
@@ -282,12 +318,51 @@ func set_thermal(material: ShaderMaterial) -> void:
 		if is_instance_valid(bug) and bug.hp > 0.0:
 			bug.set_thermal(material)
 
-func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, formation_offset := Vector2.ZERO) -> AsterBug:
-	var flying := kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER]
-	var count := flyer_count if flying else enemies.size() - flyer_count
-	var cap := flyer_cap() if flying else ground_cap()
-	if count >= cap or enemies.size() >= active_cap() or (flying and _game.daylight.storm_active()):
-		return null
+func _reinforcement_kind(flying: bool) -> AsterBug.Kind:
+	if _balance.anubis_enabled and elapsed >= _balance.anubis_start and _game.daylight.special_waves_available():
+		if flying:
+			if _special_rng.randf() < _balance.thunderwing_share * lerpf(.55, 1.25, pressure()):
+				return AsterBug.Kind.THUNDERWING
+		elif _special_rng.randf() < _balance.anubis_ground_share * lerpf(.55, 1.25, pressure()):
+			match _special_rng.randi_range(0, 7):
+				0: return AsterBug.Kind.LEVIATHAN
+				1, 2: return AsterBug.Kind.STORMCALLER
+				3, 4: return AsterBug.Kind.SCAVENGER
+				_: return AsterBug.Kind.BURROWER
+	return _wave_kind(flying)
+
+func _watch_hive() -> void:
+	var player: AsterPlayer = _game.player
+	if not player.alive or player.global_position.z < _game.nests[0].z - _balance.hive_notice - 120.:
+		return
+	for kind: AsterBug.Kind in [AsterBug.Kind.REAPER, AsterBug.Kind.STARBREAKER]:
+		if _guard_posts.has(kind) or elapsed < _guard_due.get(kind, 0.):
+			continue
+		var path := AsterRedCanyon.route(5 if kind == AsterBug.Kind.REAPER else 6)
+		var post := mini(_cave_throat_points(path) + 2, path.size() - 1)
+		if path[post].distance_to(player.global_position) > _balance.hive_notice or not _clear_of_swarm(path[0], []):
+			continue
+		var guard := spawn_enemy(path[0], kind)
+		if guard != null:
+			guard.set_entry_path(path.slice(1, post + 1), post)
+
+func _from_tunnel(kind: AsterBug.Kind) -> bool:
+	for mouth in _tunnels:
+		if mouth.hp <= 0. or not mouth.tunnel_open:
+			continue
+		var point: Vector3 = mouth.rig.socket("Maw") - mouth.global_basis.z * 1.8
+		point.y = AsterTerrain.surface_height(point.x, point.z) + .06
+		if not _clear_of_swarm(point, [], mouth) or not _entry_is_clear(_game.get_world_3d(), PackedVector3Array([point]), .55, .57, AsterArt.SPAWN_SCREEN):
+			continue
+		if spawn_enemy(point, kind) != null:
+			mouth.tunnel_sent += 1
+			if horde.active:
+				horde.tunnel_recruits += 1
+			_game.dust.artillery(point, 1.1)
+			return true
+	return false
+
+static func make_bug(kind: AsterBug.Kind) -> AsterBug:
 	var bug: AsterBug
 	match kind:
 		AsterBug.Kind.GROUND:
@@ -296,8 +371,24 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 			bug = AsterFlyingBug.new()
 		AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER:
 			bug = AsterSpecialFlyer.new()
+		AsterBug.Kind.THUNDERWING:
+			bug = preload("res://scripts/thunderwing.gd").new()
+		AsterBug.Kind.REAPER, AsterBug.Kind.BURROWER, AsterBug.Kind.STARBREAKER, AsterBug.Kind.LEVIATHAN, AsterBug.Kind.STORMCALLER, AsterBug.Kind.SCAVENGER:
+			bug = preload("res://scripts/anubis_ground.gd").new()
 		_:
 			bug = AsterSpecialBug.new()
+	return bug
+
+func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, formation_offset := Vector2.ZERO) -> AsterBug:
+	var flying := kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER, AsterBug.Kind.THUNDERWING]
+	var guard := kind == AsterBug.Kind.REAPER or kind == AsterBug.Kind.STARBREAKER
+	var count := flyer_count if flying else ground_count()
+	var cap := flyer_cap() if flying else ground_cap()
+	if guard and _guard_posts.has(kind):
+		return null
+	if not guard and (count >= cap or enemies.size() - guard_count >= active_cap() or (flying and _game.daylight.storm_active())):
+		return null
+	var bug := make_bug(kind)
 	_game.add_child(bug)
 	point.y = maxf(point.y, AsterTerrain.surface_height(point.x, point.z) + (0.67 if flying else 0.025))
 	bug.global_position = point
@@ -309,6 +400,13 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 	_cluster_frame = -1
 	if flying:
 		flyer_count += 1
+	elif guard:
+		_guard_posts[kind] = bug
+		guard_count += 1
+	elif kind == AsterBug.Kind.LEVIATHAN:
+		_tunnels.append(bug)
+	elif kind == AsterBug.Kind.STORMCALLER:
+		_callers.append(bug)
 	return bug
 
 func ground_flyers_in_storm() -> void:
@@ -324,7 +422,7 @@ func _spawn_flyers(count: int) -> bool:
 		var point := nests[(first + attempt) % nests.size()]
 		if not _clear_of_swarm(point, []):
 			continue
-		var flyer := spawn_enemy(point, _wave_kind(true)) as AsterFlyingBug
+		var flyer := spawn_enemy(point, _reinforcement_kind(true)) as AsterFlyingBug
 		if flyer == null:
 			break
 		flyer.launch_from_nest()
@@ -341,7 +439,18 @@ func _remove_enemy(bug: AsterBug) -> void:
 		_cluster_frame = -1
 		if bug is AsterFlyingBug:
 			flyer_count -= 1
-		if enemies.is_empty():
+		elif bug.kind == AsterBug.Kind.REAPER or bug.kind == AsterBug.Kind.STARBREAKER:
+			_guard_posts.erase(bug.kind)
+			guard_count -= 1
+			_guard_due[bug.kind] = elapsed + _balance.guard_restore
+			if bug.awards_kill:
+				bug_defeated.emit(bug.global_position, bug.kind, bug.killed_by)
+			return
+		elif bug.kind == AsterBug.Kind.LEVIATHAN:
+			_tunnels.erase(bug)
+		elif bug.kind == AsterBug.Kind.STORMCALLER:
+			_callers.erase(bug)
+		if enemies.size() == guard_count:
 			_group_left = 0
 			_ground_timer = _balance.assault_clear_delay
 			_timer = maxf(_timer, _balance.assault_clear_delay)
@@ -575,6 +684,25 @@ static func cluster_sizes(positions: PackedVector3Array, radius_squared: float) 
 	var counts := PackedInt32Array()
 	counts.resize(positions.size())
 	counts.fill(1)
+	if positions.size() >= 192 and radius_squared > 0.:
+		# Visit each pair once. XZ cells reject distant pairs only.
+		# The final check still uses all three coordinates and a strict radius.
+		var size := sqrt(radius_squared) * 1.000001
+		var bins := {}
+		for i in positions.size():
+			var p := positions[i]
+			var key := Vector2i(floori(p.x / size), floori(p.z / size))
+			for delta in NEIGHBORS:
+				var members: Variant = bins.get(key + delta)
+				if members != null:
+					for j: int in members:
+						if p.distance_squared_to(positions[j]) < radius_squared:
+							counts[i] += 1
+							counts[j] += 1
+			if not bins.has(key):
+				bins[key] = []
+			bins[key].append(i)
+		return counts
 	var by_x: Array[Vector2] = []
 	for index in range(positions.size()):
 		by_x.append(Vector2(positions[index].x, index))
@@ -635,25 +763,58 @@ func _rebuild_grid() -> void:
 	_neighborhoods.clear()
 	_airborne.clear()
 	_grid_has_tank = false
+	_tank_neighborhoods.clear()
+	_dense_march = ground_count() >= DENSE_GROUND
 	var flight_positions := PackedVector3Array()
+	# The grid pass is synchronous. Preserve source order on ties and
+	# evaluate each field once, even when thousands of actors share it.
+	var clouds: Array[AsterBug] = []
+	var centers := PackedVector3Array()
+	var cores := PackedFloat64Array()
+	for source in _callers:
+		if source.veil_radius > 0.:
+			clouds.append(source)
+			centers.append(source.global_position)
+			cores.append(source.veil_core_squared())
 	var intruder := false
 	for bug in enemies:
 		var at := bug.global_position
+		if bug.state == &"burrowing":
+			continue
+		if not _callers.is_empty():
+			bug.veil_source = null
+			var nearest := INF
+			for i in clouds.size():
+				var distance_sq := at.distance_squared_to(centers[i])
+				if distance_sq < cores[i] and distance_sq < nearest:
+					nearest = distance_sq
+					bug.veil_source = clouds[i]
 		if not intruder and at.z < AsterTerrain.FLANK_PASS_Z:
 			intruder = _in_base(bug, at)
-		if not _grid_has_tank and bug.is_tank():
-			_grid_has_tank = true
 		if bug is AsterFlyingBug and bug.state != &"launch":
 			bug.air_drift = Vector3.ZERO
 			_airborne.append(bug)
 			flight_positions.append(at)
 		var cell := _cell(at)
-		if not _cells.has(cell):
-			_cells[cell] = []
-		_cells[cell].append(bug)
+		if (_dense_march or not _grid_has_tank) and bug.is_tank():
+			_grid_has_tank = true
+			if _dense_march:
+				# Exactly the same set of query cells as _nearby, including
+				# stale membership until the next regular grid rebuild.
+				for offset in NEIGHBORS:
+					_tank_neighborhoods[cell - offset] = true
+		var occupants: Variant = _cells.get(cell)
+		if occupants == null:
+			var first_occupant: Array[AsterBug] = [bug]
+			_cells[cell] = first_occupant
+		else:
+			occupants.append(bug)
 	if intruder != _intrusion:
 		_intrusion = intruder
 		intrusion_changed.emit(intruder)
+	if flight_positions.size() >= 96:
+		_separate_aircraft(flight_positions)
+		return
 	for index in range(_airborne.size()):
 		var first := _airborne[index]
 		var at := flight_positions[index]
@@ -669,6 +830,35 @@ func _rebuild_grid() -> void:
 			var second := _airborne[neighbor]
 			second.air_drift -= separation
 
+# Sphere broad phase in XZ, with the original pair order per actor.
+# Scanning the small roster directly costs less than building this index.
+func _separate_aircraft(positions: PackedVector3Array) -> void:
+	var size := positions.size()
+	var bins: Dictionary[Vector2i, Array] = {}
+	var nearby: Array[int] = []
+	for j in size:
+		var at := positions[j]
+		var key := Vector2i(floori(at.x / AIR_SPACING), floori(at.z / AIR_SPACING))
+		nearby.clear()
+		for offset in NEIGHBORS:
+			var group: Variant = bins.get(key + offset)
+			if group != null:
+				for i: int in group:
+					if positions[i].distance_squared_to(at) < AIR_SPACING * AIR_SPACING:
+						nearby.append(i)
+		nearby.sort()
+		var second := _airborne[j]
+		for i in nearby:
+			var offset := at - positions[i]
+			var distance := sqrt(offset.length_squared())
+			var away := -offset / distance if distance > 0.01 else Vector3.RIGHT
+			var separation := away * (2.7 * (1.0 - distance / AIR_SPACING))
+			_airborne[i].air_drift += separation
+			second.air_drift -= separation
+		if not bins.has(key):
+			bins[key] = []
+		bins[key].append(j)
+
 func can_dive_at_player() -> bool:
 	var diving := 0
 	for bug in _airborne:
@@ -680,11 +870,11 @@ func can_dive_at_player() -> bool:
 
 # Cache membership only, in the same x/z and spawn order used for steering.
 # Actors can move, die or cross cells between grid updates.
-func _nearby(cell: Vector2i) -> Array:
+func _nearby(cell: Vector2i) -> Array[AsterBug]:
 	var cached: Variant = _neighborhoods.get(cell)
 	if cached != null:
 		return cached
-	var nearby := []
+	var nearby: Array[AsterBug] = []
 	for offset in NEIGHBORS:
 		var occupants: Variant = _cells.get(cell + offset)
 		if occupants != null:
@@ -694,7 +884,8 @@ func _nearby(cell: Vector2i) -> Array:
 
 func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 	var at := bug.global_position
-	var nearby := _nearby(_cell(at))
+	var cell := _cell(at)
+	var nearby := _nearby(cell)
 	if nearby.is_empty() or (nearby.size() == 1 and nearby[0] == bug):
 		return direction
 	var lateral := Vector3(-direction.z, 0, direction.x)
@@ -703,9 +894,9 @@ func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 	# Most horde cells contain only light actors. Reject distant pairs
 	# before dispatching any neighbour methods, preserving traversal order.
 	var tank := bug.is_tank()
-	var has_tanks := tank or _grid_has_tank
-	var limit := TANK_SPACING * TANK_SPACING if has_tanks else SPACING * SPACING
-	for other: AsterBug in nearby:
+	var mixed := not tank and _grid_has_tank and (not _dense_march or _tank_neighborhoods.has(cell))
+	var limit := TANK_SPACING * TANK_SPACING if tank or mixed else SPACING * SPACING
+	for other in nearby:
 		if other == bug or not is_instance_valid(other) or other.hp <= 0.0:
 			continue
 		var offset := other.global_position - at
@@ -715,9 +906,12 @@ func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
 		var distance_sq := offset.length_squared()
 		if distance_sq >= limit:
 			continue
-		var clearance := TANK_SPACING if tank or (has_tanks and other.is_tank()) else SPACING
-		if distance_sq >= clearance * clearance:
-			continue
+		var clearance := TANK_SPACING if tank else SPACING
+		if mixed:
+			if other.is_tank():
+				clearance = TANK_SPACING
+			elif distance_sq >= SPACING * SPACING:
+				continue
 		var distance := sqrt(distance_sq)
 		var closeness := 1.0 - distance / clearance
 		var across := offset.dot(lateral)
@@ -739,15 +933,15 @@ func screened_from_camera(world: World3D, eye: Vector3, point: Vector3, offsets:
 		return false
 	var windows: Array[RID] = _game.command_lift.window_bodies
 	for offset in offsets:
-		if AsterArt.ray(world, eye, point + offset, AsterArt.SOLID | AsterArt.SPAWN_SCREEN, false, windows).is_empty():
+		if AsterArt.ray(world, eye, point + offset, AsterArt.SOLID | AsterArt.SPAWN_SCREEN | AsterArt.HIVE_SCREEN, false, windows).is_empty():
 			return false
 	return true
 
-func _clear_of_swarm(point: Vector3, routes: Array[PackedVector3Array]) -> bool:
+func _clear_of_swarm(point: Vector3, routes: Array[PackedVector3Array], origin: AsterBug = null) -> bool:
 	for route in routes:
 		if route[0].distance_squared_to(point) < 5.0:
 			return false
 	for bug in enemies:
-		if bug.global_position.distance_squared_to(point) < 4.4:
+		if bug != origin and bug.global_position.distance_squared_to(point) < 4.4:
 			return false
 	return true

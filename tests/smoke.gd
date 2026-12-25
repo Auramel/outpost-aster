@@ -369,22 +369,24 @@ func _special_ammunition() -> void:
 	var stock: int = game.warehouse.stock(AsterSupply.Ammo.STINGER)
 	await _reach_tuning()
 	var panel: AsterTuningPanel = game.hud._tuning
+	panel.select_armory(AsterTuningPanel.AMMO_TAB, AsterTuningPanel.AmmoTab.TURRETS)
 	game.combat_points = 9999
 	panel.refresh()
 	var thresher: AsterTurretTuning = game.turret_tunings[Type.THRESHER]
 	_expect(panel.card_for(thresher, Path).visible and panel.card_for(thresher, Path).button.disabled and not game.purchase_tuning(thresher, Path),
 		"the special ammo card is visible but the 10000 combat point cost is enforced")
 	game.combat_points = 50000
+	panel.refresh()
 	var queued := true
 	for type in range(Type.size()):
 		var tuning: AsterTurretTuning = game.turret_tunings[type]
-		panel.select_armory(type)
 		queued = queued and panel.card_for(tuning, Path).button.text == "Приобрести · 10 000 БО" and panel.card_for(tuning, Path)._time.text.ends_with("15 с")
 		panel.card_for(tuning, Path).button.pressed.emit()
 		queued = queued and tuning.upgrade_level(Path) == 0 and tuning.level_cap(Path) == 1 \
 			and tuning.payload() == Payload.STANDARD and tuning.remaining(Path) == 15.0 and not game.purchase_tuning(tuning, Path)
 	_expect(queued and game.combat_points == 5, "five independent technologies charge once each and stay inactive while installing")
 	panel.select_armory(Type.DREADNOUGHT)
+	panel.select_armory(AsterTuningPanel.AMMO_TAB, AsterTuningPanel.AmmoTab.TURRETS)
 	var support: AsterTurretTuning = game.turret_tunings[Type.DREADNOUGHT]
 	_expect(panel.card_for(support, Path).button.disabled and support.payload() == Payload.STANDARD and not game.purchase_tuning(support, Path),
 		"the shared HE module is locked while installing")
@@ -635,7 +637,7 @@ func _combat_hud() -> void:
 		and game.combat_points == reward + game.balance.kill_bonus_combat_points, "kill bursts and the ten-kill bonus appear as separate HUD lines with the actual points")
 	game.assault.bug_defeated.emit(Vector3.ZERO, kind, game.turrets[0])
 	_expect(hud._kill_rows.size() == 5 and hud._kill_feed.get_parent() == hud
-		and hud._kill_rows[0].text == "Т-1 / 1 Молотилка → Обычный жук" and hud._kill_rows[1].text == "Игрок → Обычный жук"
+		and hud._kill_rows[0].text == "Т-1 / 1 Молотилка → Потрошитель" and hud._kill_rows[1].text == "Игрок → Потрошитель"
 		and hud._kill_count == count, "the unboxed five-row log uses text arrows and keeps turret kills out of the reticle feed")
 	_expect(hud._feed.offset_top > 0.0 and hud._feed.anchor_top == 0.5 and hud._feed.get_parent() == hud
 		and hud._event_lines[0].visible, "the unboxed feed is below the crosshair and can show another event alongside kill rewards")
@@ -1042,10 +1044,10 @@ func _tuning_and_points() -> void:
 	var rate := AsterTurretTuning.Path.RATE
 	var stability := AsterTurretTuning.Path.STABILITY
 	var special_ammo := AsterTurretTuning.Path.SPECIAL_AMMO
-	_expect(_thresher_rank_visible(left, rate, 1, false) and panel.card_for(tuning, special_ammo) != null
-		and panel._cards.size() == AsterTurretTuning.Path.size()
+	_expect(_thresher_rank_visible(left, rate, 1, false) and panel.card_for(tuning, special_ammo) == null
+		and panel._cards.size() == AsterTurretTuning.Path.size() - 1
 		and "включая будущие" in panel._status.text,
-		"terminal explains that the combat paths and special ammo apply to the entire turret family")
+		"terminal explains that the combat paths apply to the entire turret family")
 	var price := tuning.upgrade_price(rate)
 	var stability_price := tuning.upgrade_price(stability)
 	_expect(price == 100 and panel.card_for(tuning, rate).button.text == "Улучшить · 100 БО" and panel.card_for(tuning, rate)._time.text.ends_with("2 с"), "the terminal shows price, currency and duration")
@@ -1070,7 +1072,7 @@ func _tuning_and_points() -> void:
 	_expect(tuning.upgrade_level(rate) == 1 and tuning.upgrade_level(stability) == 1 and all_installed
 		and game.combat_points == 20000 - price - stability_price + 2, "completion upgrades every matching turret without a second debit")
 	await _reach_tuning()
-	_expect(tuning.upgrade_price(rate) == 250, "the next upgrade uses the second price tier")
+	_expect(tuning.upgrade_price(rate) == 200, "the next upgrade uses the second price tier")
 	for path: int in [AsterTurretTuning.Path.RANGE, AsterTurretTuning.Path.CAPACITY, AsterTurretTuning.Path.STABILITY]:
 		var base := tuning.stat(path)
 		_expect(_buy_and_finish(tuning, path) and tuning.stat(path) > base, "completed tuning increases " + AsterTuningPanel.TURRET_FIELDS[path])
@@ -1842,8 +1844,8 @@ func _specialist_upgrade_paths() -> void:
 	var stinger: AsterTurretTuning = game.turret_tunings[Type.STINGER]
 	panel.select_armory(Type.STINGER)
 	_expect(panel.card_for(stinger, Stinger.PENETRATION).caption.text == "Бронепробитие"
-		and panel.card_for(stinger, AsterTurretTuning.Path.STABILITY) == null and panel._cards.size() == 4,
-		"Stinger offers three upgrade branches and special ammo with fixed accuracy")
+		and panel.card_for(stinger, AsterTurretTuning.Path.STABILITY) == null and panel._cards.size() == 3,
+		"Stinger offers three upgrade branches with fixed accuracy")
 	var original_rate := stinger.firing_rate()
 	var original_penetration := stinger.penetration()
 	var stinger_upgraded := _buy_and_finish(stinger, Stinger.PENETRATION)
@@ -1858,6 +1860,7 @@ func _specialist_upgrade_paths() -> void:
 	game.fire_round(shot, Vector3.BACK, 20.0, 83.0, true, shot, Vector3.RIGHT, Type.STINGER)
 	var gauss: AsterBallistics.Round = game.ballistics._rounds.back()
 	_expect(is_equal_approx(gauss.penetration, base_penetration), "the Stinger penetration branch reaches the actual Gauss projectile")
+	panel.select_armory(AsterTuningPanel.AMMO_TAB, AsterTuningPanel.AmmoTab.TURRETS)
 	_expect(_buy_and_finish(stinger, AsterTurretTuning.Path.SPECIAL_AMMO)
 		and is_equal_approx(stinger.penetration(), base_penetration + game.balance.piercing_penetration_bonus),
 		"the armor-piercing ammunition bonus stacks with Stinger tuning")
@@ -1870,8 +1873,8 @@ func _specialist_upgrade_paths() -> void:
 	var cards_correct := panel.card_for(rockets, Bulba.SALVO_PAUSE).caption.text == "Пауза между залпами (с)"
 	cards_correct = cards_correct and panel.card_for(rockets, Bulba.BLAST_RADIUS).caption.text == "Радиус взрыва (м)"
 	_expect(cards_correct and values[0].text == "3" and values[1].text == "4"
-		and values[2].text == "5" and salvo_card.caption.text == "Ракет в залпе (шт.)" and panel.card_for(rockets, Bulba.SPECIAL_AMMO).get_index() > salvo_card.get_index(),
-		"the Bulba panel shows five tuning paths with current, next and max figures followed by cluster ammunition")
+		and values[2].text == "5" and salvo_card.caption.text == "Ракет в залпе (шт.)" and panel.card_for(rockets, Bulba.SPECIAL_AMMO) == null,
+		"the Bulba panel shows five tuning paths with current, next and max figures without cluster ammunition")
 	var salvo_progresses := _buy_and_finish(rockets, Bulba.SALVO_SIZE)
 	var left_block := bulba._visual_carriage.get_node(^"up_salvo_1_carriage") as MeshInstance3D
 	var right_block := bulba._visual_carriage.get_node(^"up_salvo_2_carriage") as MeshInstance3D
@@ -1891,7 +1894,7 @@ func _specialist_upgrade_paths() -> void:
 	_expect(pause < default_pause and radius > default_radius and base_rank.visible,
 		"Bulba cooldown and blast upgrades improve their own stats and install visible components")
 	panel.select_armory(Type.DREADNOUGHT)
-	_expect(panel._cards.size() == 5, "the Dreadnought offers reload, range, blast radius, capacity and HE shells")
+	_expect(panel._cards.size() == 4, "the Dreadnought offers reload, range, blast radius and capacity")
 	game.set_tuning(false)
 
 	var target: AsterBug = game.assault.spawn_enemy(Vector3(bulba.global_position.x, 0.1, 33.0))
@@ -2017,10 +2020,10 @@ func _operator_tuning() -> void:
 		fitted = fitted and tuning._repair_modules[path].visible and tuning._rifle_modules[path].visible
 	_expect(fitted and is_equal_approx(player.move_speed(), stock_speed),
 		"operator gear fits both tools and keeps the existing movement speed")
-	_expect(player.max_hp == 150.0 and player.hp == 122.0, "max health increases while retaining prior injury")
+	_expect(player.max_hp == 165.0 and player.hp == 137.0, "max health increases while retaining prior injury")
 	game.set_tuning(false)
 	player.damage(20.0)
-	_expect(player.hp == 112.0, "upgraded operator armor uses the normal damage calculation")
+	_expect(player.hp == 127.0, "upgraded operator armor uses the normal damage calculation")
 	await _warp(AsterRedCanyon.authored(Vector3(-8.0, 1.18, 12.82)))
 	await _aim(gate.global_position + Vector3.UP)
 	player.interaction.start()
@@ -2034,7 +2037,7 @@ func _operator_tuning() -> void:
 	_expect(player.hp == player.max_hp, "the hospital heals to the improved health maximum")
 	player.damage(10000.0, INF)
 	await _frames(310)
-	_expect(player.alive and player.hp == player.max_hp and player.max_hp == 150.0 and tuning.upgrade_level(Path.ARMOR) == 5,
+	_expect(player.alive and player.hp == player.max_hp and player.max_hp == 165.0 and tuning.upgrade_level(Path.ARMOR) == 5,
 		"respawning keeps operator upgrades during the same session")
 
 func _repair_tuning() -> void:
@@ -2135,9 +2138,9 @@ func _daylight_support_and_hospital() -> void:
 		authored = authored and at.is_equal_approx(_mount_position(id)) and site.can_order()
 	_expect(authored and supports, "both command roof sockets are empty and buildable")
 	var cycle: AsterDaylight = game.daylight
-	_expect(cycle.elapsed < 1.0 and not cycle.dark and cycle.phase_title() == "СВЕТЛАЯ НОЧЬ"
+	_expect(cycle.elapsed < 1.0 and not cycle.dark and cycle.phase_title() == "РАССВЕТ"
 		and AsterDaylight.LIGHT_NIGHT_LENGTH == 150.0 and AsterDaylight.DARK_NIGHT_LENGTH == 450.0,
-		"the match starts in the shorter moonlit phase")
+		"the match starts at dawn")
 	cycle.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 	var light_power := 0.0
 	var light_fixtures := 0
@@ -2198,16 +2201,16 @@ func _autonomous_artillery() -> void:
 		"both T-5 positions start empty and the battery has no activation purchase")
 	if sites.size() != 2:
 		return
-	game.combat_points = 1499
+	game.combat_points = 1299
 	await _construction_terminal()
-	_expect(not game.purchase_site(sites[0].slot) and game.combat_points == 1499 and sites[0].can_order(),
-		"a T-5 site needs its full 1,500 combat points before work begins")
-	game.combat_points = 3000
+	_expect(not game.purchase_site(sites[0].slot) and game.combat_points == 1299 and sites[0].can_order(),
+		"a T-5 site needs its full 1,300 combat points before work begins")
+	game.combat_points = 2600
 	for site in sites:
 		var remaining: int = game.combat_points
 		_expect(game.purchase_site(site.slot) and site.building and site.dreadnought == null
-			and game.combat_points == remaining - 1500 and not game.purchase_site(site.slot),
-			String(site.name) + " paid frame charges 1,500 combat points once")
+			and game.combat_points == remaining - 1300 and not game.purchase_site(site.slot),
+			String(site.name) + " paid frame charges 1,300 combat points once")
 		_expect(site.repair(450.0) and is_equal_approx(site.progress, .5) and site.dreadnought == null,
 			String(site.name) + " requires the full 900 construction work")
 		_expect(site.repair(450.0) and is_instance_valid(site.dreadnought) and not site.can_order(),
@@ -2286,7 +2289,7 @@ func _autonomous_artillery() -> void:
 			"lost targets cost no ammunition or cooldown")
 	var tuning := first.tuning
 	_expect(tuning.apply_upgrade(Support.CAPACITY) and first.capacity() == 7 and second.capacity() == 7
-		and first.rounds == 5 and second.rounds == 5 and second.tuning == tuning and is_equal_approx(tuning.damage(), 440.0),
+		and first.rounds == 5 and second.rounds == 5 and second.tuning == tuning and is_equal_approx(tuning.damage(), 460.0),
 		"the shared magazine upgrade creates space without adding shells or changing damage")
 
 func _artillery_target(director: AsterAssault, kind: AsterBug.Kind, x: float, z: float) -> AsterBug:
@@ -2322,7 +2325,7 @@ func _emergency_recovery() -> void:
 	_expect(not panel._recovery.action.disabled, "the commander map shows emergency repair when affordable")
 	_expect("5 000 БО" in panel._recovery.details.text, "emergency repair costs 5000 combat points")
 	panel._recovery.action.pressed.emit()
-	_expect(game.recovery_left == 120.0 and game.combat_points == 5000 and is_equal_approx(core.hp, core_hp + core.max_hp * 0.5)
+	_expect(game.recovery_left == 95.0 and game.combat_points == 5000 and is_equal_approx(core.hp, core_hp + core.max_hp * 0.5)
 		and wall.hp == wall.max_hp and is_equal_approx(live.hp, turret_hp + live.max_hp * 0.5),
 		"one payment adds half of max health to each live target and clamps to max")
 	_expect(live.rounds == 71 and wreck.hp == 0.0 and broken.hp == 20.0 and game.warehouse.stock(AsterSupply.Ammo.DREADNOUGHT) == shells,
@@ -2331,16 +2334,16 @@ func _emergency_recovery() -> void:
 		"recovery cannot be charged twice during the cooldown")
 	game.set_tuning(false)
 	await _frames(62)
-	_expect(game.recovery_left < 119.1 and game.recovery_left > 118.8, "emergency recovery cooldown advances with game time")
+	_expect(game.recovery_left < 94.1 and game.recovery_left > 93.8, "emergency recovery cooldown advances with game time")
 
 func _night_assault_and_storm() -> void:
 	_hold_fire()
 	var director: AsterAssault = game.assault
 	var cycle: AsterDaylight = game.daylight
-	var moonlit_midpoint := AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5
+	var morning_sample := AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5
 	cycle.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH - 0.1)
 	cycle.advance(0.15)
-	_expect(cycle.dark, "dark night begins on schedule without waiting for a lighting update")
+	_expect(not cycle.dark and cycle.special_waves_available() and cycle.phase_title() == "ДЕНЬ", "specials unlock during daylight at the original boundary")
 	cycle.set_clock(380.0)
 	var lit := 0
 	for light in cycle._fixtures:
@@ -2348,7 +2351,7 @@ func _night_assault_and_storm() -> void:
 	var dark_lunar: float = cycle._sky.get_shader_parameter(&"moonlight")
 	_expect(not cycle._sun.visible and dark_lunar < .02 and cycle._environment.ambient_light_energy > 0.0 and lit > 0,
 		"dark night cuts global moonlight while preserving faint silhouettes and fixtures")
-	cycle.set_clock(moonlit_midpoint)
+	cycle.set_clock(morning_sample)
 	director.elapsed = 840.0
 	director._timer = 0.0
 	director._special_rng.seed = 7753
@@ -2358,35 +2361,51 @@ func _night_assault_and_storm() -> void:
 		var kind := director._wave_kind(false)
 		light_kinds = light_kinds and kind in [AsterBug.Kind.GROUND, AsterBug.Kind.SHOOTER] and director._wave_kind(true) == AsterBug.Kind.FLYER
 		light_shooters += int(kind == AsterBug.Kind.SHOOTER)
-	_expect(light_kinds and absf(float(light_shooters) / 400.0 - .40) < .07, "light night uses the standard wave and forty-percent shooter share")
+	_expect(light_kinds and absf(float(light_shooters) / 400.0 - .40) < .07, "early wave uses the standard wave and forty-percent shooter share")
 	await _frames(100)
 	var moving := false
 	for bug in director.enemies:
 		moving = moving or bug.velocity.length_squared() > 1.0
-	_expect(director.enemies.size() > 6 and moving, "ordinary enemies spawn and advance in light night")
+	_expect(director.enemies.size() > 6 and moving, "ordinary enemies spawn and advance in daylight")
 	cycle.set_clock(AsterDaylight.CYCLE_LENGTH - 0.1)
 	cycle.advance(0.15)
-	_expect(not cycle.dark, "light night resumes at the end of each cycle")
-	cycle.set_clock(AsterDaylight.CYCLE_LENGTH + moonlit_midpoint)
+	_expect(not cycle.dark and not cycle.special_waves_available(), "dawn resumes at the end of each cycle")
+	cycle.set_clock(AsterDaylight.CYCLE_LENGTH + morning_sample)
+	_expect(cycle._sun.visible and cycle.sunlight > .9 and cycle.moonlight == 0.0, "daylight has direct sun without moonlight")
+	cycle.set_clock(AsterDaylight.BLUE_PEAK)
 	_expect(cycle._sun.visible and float(cycle._sky.get_shader_parameter(&"moonlight")) > dark_lunar + .5,
-		"light night restores the directional moonlight and lit sky")
+		"blue hour restores the directional moonlight and lit sky")
 	cycle.set_clock(380.0)
 	director._special_rng.seed = 7781
 	var specials := 0
 	for attempt in range(160):
 		specials += int(director._wave_kind(false) in [AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT, AsterBug.Kind.TANK])
-	_expect(specials > 10 and director.spawn_interval() <= 0.73, "dark night admits heavy specials at the increased siege cadence")
-	cycle.set_clock(moonlit_midpoint)
+	var earlier := specials
+	var interval := director.spawn_interval()
+	_expect(interval > 1.0 and interval < 1.1 and earlier > 0, "specials begin before the first horde")
+	director.elapsed = 3600.
+	director._special_rng.seed = 7781
+	specials = 0
+	for attempt in range(160):
+		specials += int(director._wave_kind(false) in [AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT, AsterBug.Kind.TANK])
+	_expect(specials > 10 and specials > earlier and is_equal_approx(director.spawn_interval(), .65), "dark night admits more heavy specials at the hour mark")
+	cycle.set_clock(morning_sample)
 	director.set_physics_process(false)
 	var constant_stats := true
 	for kind in AsterBug.Kind.values():
 		director.elapsed = 0.0
 		var early: AsterBug = director.spawn_enemy(Vector3(0, 0.05, 25), kind)
-		director.elapsed = 840.0
+		# A hive has one post of each type. Compare two successive occupants.
+		var initial := Vector3(early.max_hp, early._power, early._speed)
+		early.awards_kill = false
+		director._remove_enemy(early)
+		early.free()
+		director.elapsed = 3900.0
 		var late: AsterBug = director.spawn_enemy(Vector3(0, 0.05, 26), kind)
-		constant_stats = constant_stats and early.max_hp == late.max_hp and early._power == late._power and early._speed == late._speed
-		early.set_physics_process(false)
-		late.set_physics_process(false)
+		constant_stats = constant_stats and initial == Vector3(late.max_hp, late._power, late._speed)
+		late.awards_kill = false
+		director._remove_enemy(late)
+		late.free()
 	_expect(constant_stats, "all beetle types have the same health, damage and speed throughout the siege")
 
 	const Path = AsterTurretTuning.Path
@@ -2416,7 +2435,7 @@ func _night_assault_and_storm() -> void:
 	_expect(_top_center_clear(), "a storm leaves the top center of the HUD clear")
 	_expect(cycle.storm_active() and not is_instance_valid(storm_flyer) and director.flyer_count == 0
 		and game.kills == kills_before, "storm onset clears all flyers without awarding kills")
-	for kind: AsterBug.Kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER]:
+	for kind: AsterBug.Kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER, AsterBug.Kind.THUNDERWING]:
 		_expect(director.spawn_enemy(Vector3(-5, 10, 30), kind) == null, "storm blocks new flyers of type %d" % kind)
 	var in_storm := true
 	for turret: AsterTurret in game.turrets:

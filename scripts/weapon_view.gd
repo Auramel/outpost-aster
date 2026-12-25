@@ -235,6 +235,33 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 	_flash.hide()
 	animate(0.0, 0.0, 1.0)
 
+func mark_load(kind: int, rifle: Node3D) -> void:
+	var parts: Array[MeshInstance3D] = []
+	match kind:
+		Catalog.Kind.RIFLE:
+			parts.append(rifle.get_node("MagazineMesh") as MeshInstance3D)
+		Catalog.Kind.SNIPER, Catalog.Kind.LMG:
+			parts.append(_magazine as MeshInstance3D)
+		Catalog.Kind.SHOTGUN:
+			parts.append(_model.find_child("Shells", true, false) as MeshInstance3D)
+		Catalog.Kind.LAUNCHER:
+			parts.append(_cassette)
+			parts.append_array(_charges)
+	for piece in parts:
+		if piece == null or piece.material_overlay != null:
+			continue
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://scripts/ammo_bands.gdshader")
+		var box := piece.get_aabb()
+		var span := Vector2(box.position.y, box.size.y)
+		if kind == Catalog.Kind.LAUNCHER:
+			span = Vector2(.197, .28) if piece == _cassette else Vector2(box.position.x, box.size.x)
+		paint.set_shader_parameter("span", span)
+		paint.set_shader_parameter("longitudinal", kind == Catalog.Kind.LAUNCHER)
+		paint.set_shader_parameter("belt", kind == Catalog.Kind.LMG)
+		paint.set_shader_parameter("paint", Color("#7dbddd") if kind == Catalog.Kind.LMG else Color("#dc942e"))
+		piece.material_overlay = paint
+
 func set_load(magazine: int, reserve: int) -> void:
 	if _key == &"launcher":
 		var count := clampi(magazine, 0, Catalog.TUBES)
@@ -302,7 +329,8 @@ func advance_fx(delta: float) -> void:
 	if salvo and _flash.visible:
 		Fx04Flare.sync(salvo, _flash, _light)
 
-func animate(delta: float, blend: float, progress: float, advance_clock := true, bipod: RefCounted = null) -> void:
+func animate(delta: float, blend: float, progress: float, advance_clock := true,
+		bipod: RefCounted = null, tactical := false, jam := Vector3.ZERO) -> void:
 	if advance_clock:
 		advance_fx(delta)
 	if _key == &"":
@@ -316,16 +344,33 @@ func animate(delta: float, blend: float, progress: float, advance_clock := true,
 			_throw()
 		_:
 			if _key == &"launcher":
-				_launcher(progress)
+				_launcher(progress, tactical)
 			else:
-				_action(progress)
+				_action(progress, tactical)
+			if jam.x > 0.:
+				_clear_action(jam)
 	_reach(_grip, _right_sleeve, true)
 	if _support.visible:
 		if bipod:
 			bipod.guide(_support)
 		_reach(_support, _left_sleeve, false)
 
-func _action(progress: float) -> void:
+func _clear_action(jam: Vector3) -> void:
+	var handle := Vector3(-.064, .027, -.118)
+	if _pump:
+		_pump.position.x = .064 * jam.y
+		handle = _support_rest + Vector3.BACK * _pump.position.x * RIFLE_SCALE
+	elif _key == &"launcher":
+		handle = Vector3(.093, -.018, .425 + .085 * jam.y)
+		_cassette.position.x = .085 * jam.y / LAUNCHER_SCALE
+	elif _bolt:
+		_bolt.position.x = (.015 if _key == &"lmg" else .038) * jam.y
+		handle.z += _bolt.position.x * RIFLE_SCALE
+	_support.position = _support.position.lerp(handle, jam.x)
+	_support.rotation.z += .87 * jam.x
+
+
+func _action(progress: float, tactical := false) -> void:
 	var stroke := smoothstep(.0, .015, _age) * (1.0 - smoothstep(.025, .09, _age))
 	var grip := smoothstep(.06, .25, progress) * (1.0 - smoothstep(.79, .99, progress))
 	var reload_grip := Vector3(-.089, -.159, -.215)
@@ -333,10 +378,12 @@ func _action(progress: float) -> void:
 	var rest_rot := Vector3(.4, 0, 0)
 	var support_position := _support_rest
 	if _magazine:
-		var draw := smoothstep(.24, .47, progress) * (1.0 - smoothstep(.57, .81, progress))
+		var draw := smoothstep(.24, .45, progress) * (1.0 - smoothstep(.53, .72, progress))
 		var box := _key == &"lmg"
 		var offset := draw * Vector3(-.099, -.397 if box else -.288, .017)
-		var swivel := Basis.from_euler(Vector3(.11, -.09, -.18) * draw)
+		if tactical:
+			offset += Vector3(-.09 if box else -.05, -.037, .145) * draw
+		var swivel := Basis.from_euler(Vector3(.11, -.09, -.31 if box else -.18) * draw)
 		# Rotate the entire cassette around the hand, not around the GLB origin.
 		reload_grip = (Vector3(-.132, -.231, -.24) if box else Vector3(-.071, -.152, -.208))
 		var moved := Transform3D(swivel, reload_grip + offset - swivel * reload_grip)
@@ -351,14 +398,25 @@ func _action(progress: float) -> void:
 		var insert := pow(sin(progress * TAU * 3.0), 2)
 		reload_grip = Vector3(-.043, -.194 + .092 * insert, -.187 - .068 * insert)
 		reload_rot = Vector3(.0, -.15, 1.08)
-		stroke = maxf(stroke, smoothstep(.77, .85, progress) * (1.0 - smoothstep(.87, .97, progress)))
+		if tactical:
+			reload_grip += Vector3(-.052, .028, .04) * (1. - insert)
+		var pull := .38 if tactical else 1.
+		stroke = maxf(stroke, pull * smoothstep(.77, .85, progress) * (1.0 - smoothstep(.87, .97, progress)))
 		_pump.position.x = .064 * stroke
 		support_position.z += _pump.position.x * RIFLE_SCALE
 	if _bolt:
-		stroke = maxf(stroke, smoothstep(.8, .875, progress) * (1.0 - smoothstep(.89, .99, progress)))
+		if not _pump:
+			var pull := .25 if tactical else 1.
+			stroke = maxf(stroke, pull * smoothstep(.8, .875, progress) * (1.0 - smoothstep(.89, .99, progress)))
 		_bolt.position.x = (.015 if _key == &"lmg" else .038) * stroke
 	_support.position = support_position.lerp(reload_grip, grip)
 	_support.rotation = rest_rot.lerp(reload_rot, grip)
+	if _magazine and _bolt:
+		var close := smoothstep(.72, .8, progress) * (1. - smoothstep(.87, .99, progress))
+		var feed := Vector3(-.11, .047, -.217) if _key == &"lmg" else Vector3(-.061, .031, -.126)
+		feed.z += _bolt.position.x * RIFLE_SCALE
+		_support.position = _support.position.lerp(feed, close)
+		_support.rotation.z += .72 * close
 
 # Break out the four rear sleeves and their crossbars from the operator's
 # private instance. Keep the GLB and the rack / encyclopedia untouched.
@@ -462,7 +520,7 @@ func _indicate(count: int, seated: bool) -> void:
 		_charges[i].visible = i >= Catalog.TUBES - count
 		_cells[i].visible = seated and i < count
 
-func _launcher(progress: float) -> void:
+func _launcher(progress: float, tactical := false) -> void:
 	# Two points of contact: shoulder and trigger. Let the forward end
 	# kick first and settle back against the pad, even in aimed fire.
 	var kick := smoothstep(.0, .026, _age) * (1.0 - smoothstep(.027, .27, _age))
@@ -481,6 +539,8 @@ func _launcher(progress: float) -> void:
 	position += Vector3(.026, -.031, -.019) * motion + Vector3(0, .009, -.021) * impact
 	var pivot := Vector3(.093, -.018, .425)
 	var offset := Vector3(0, 0, .161 * unlocked) + Vector3(-.101, -.771, -.085) * away
+	if tactical and not incoming:
+		offset += Vector3(-.112, -.02, .116) * away
 	var turn := Basis.from_euler((Vector3(.15, .55, -.43) if incoming else Vector3(.12, .39, -.23)) * away)
 	var move := Transform3D(turn, pivot + offset - turn * pivot)
 	_cassette.transform = _model.transform.affine_inverse() * move * _model.transform

@@ -22,8 +22,17 @@ def setup():
  if not os.getenv('STILL'):
   import strata,paving
   swarm=migration.build(nests)
-  paving.build(swarm['paths'][:25])
-  strata.build(swarm['paths'][:25])
+  # Match the authored scatter pattern even where path lengths changed.
+  import numpy as np
+  surface=basin.H
+  try:
+   basin.H=basin.decor_heights
+   guides=[np.round(migration._walk(i,side)[0],4).tolist() for i in range(12) for side in (-1,1)]
+   guides.append(np.round(migration._walk(12,0)[0],4).tolist())
+  finally:
+   basin.H=surface
+  paving.build(guides)
+  strata.build(guides)
 def cam(name,p,q,f):
  ca=bpy.data.cameras.new(name);ob=bpy.data.objects.new(name,ca);coll('09 | Camera rig').objects.link(ob);ob.location=p;ob.rotation_euler=(Vector(q)-Vector(p)).to_track_quat('-Z','Y').to_euler();ca.angle=radians(f);ca.clip_start=.055;ca.clip_end=3600
  return ob

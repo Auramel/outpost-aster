@@ -36,7 +36,7 @@ func _init(game: Node) -> void:
 				["Установка", "%s БО" % AsterUI.count(balance.construction_prices[kind])],
 				["Сборка", "%s ед. работы" % AsterUI.amount(balance.construction_work[kind])],
 				["Спецбоеприпас", AsterTuningPanel.AMMO_TITLES[kind]],
-				["Эффект", _payload_effect(kind)]
+				["Эффект", AsterTuningPanel.payload_effect(kind, balance)]
 			]
 		})
 	groups = [Fauna.entries(balance), Weapons.entries(balance, game), turrets, Equipment.entries(balance, game)]
@@ -112,21 +112,6 @@ func _turret_stats(t: AsterTurretTuning) -> Array:
 		rows.append(["Броня", AsterUI.amount(_fortification.turret_armor())])
 	rows.append(["Спецбоеприпас", "Установлен" if t.upgrade_level(Path.SPECIAL_AMMO) else "Нет"])
 	return rows
-
-func _payload_effect(kind: int) -> String:
-	match kind:
-		Type.THRESHER:
-			return "+%s к пробитию. Горение наносит %s ед. каждые %s с в течение %s с." % [
-				AsterUI.amount(balance.incendiary_penetration_bonus), AsterUI.amount(balance.incendiary_tick_damage),
-				AsterUI.amount(balance.incendiary_tick_period), AsterUI.amount(balance.incendiary_duration)]
-		Type.STINGER:
-			return "+%s к пробитию на любом ранге." % AsterUI.amount(balance.piercing_penetration_bonus)
-		Type.DRAGONFLY:
-			return "+%s к пробитию. Осколки поражают другие воздушные цели в радиусе %s м." % [
-				AsterUI.amount(balance.fragmentation_penetration_bonus), AsterUI.amount(balance.fragmentation_radius)]
-		Type.BULBA:
-			return "Радиус взрыва ×%s." % AsterUI.amount(balance.cluster_radius_factor)
-	return "Урон ×%s, радиус взрыва ×%s." % [AsterUI.amount(balance.high_explosive_damage_factor), AsterUI.amount(balance.high_explosive_radius_factor)]
 
 static func _turret_fields(kind: int) -> Array:
 	var fields := [["Темп, выстр./с", 1.0], ["Обнаружение, м", 1.0], ["Боезапас, шт.", 1.0],

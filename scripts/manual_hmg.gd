@@ -6,6 +6,7 @@ const Config := preload("res://scripts/operator_config.gd")
 const MODEL := preload("res://assets/art/models/canyon23/operator/hmg.glb")
 const Burst := preload("res://assets/fx01/kit/burst.gd")
 const AMMO := AsterTurretTuning.Type.THRESHER
+const RETURN_TIME := .115
 const PIVOT := Vector3(0, .98, .03)
 const MUZZLE := Vector3(0, 1.06, -1.52)
 const PORT := Vector3(.144, 1.009, .415)
@@ -16,6 +17,7 @@ const BODY_MASK := MASK | AsterArt.OPERATOR_BARRIER | AsterArt.TANK | AsterArt.E
 var tuning := {"type": AMMO}
 var delivery_drone: Node3D
 # Issued with the emplacement. Only subsequent deliveries draw from T-1 stock.
+var fault := preload("res://scripts/sand_fault.gd").new()
 var rounds := Config.HMG_CAPACITY
 var reserve := Config.HMG_RESERVE
 var reload_left := 0.
@@ -37,6 +39,9 @@ var _light := OmniLight3D.new()
 var _barrel := Burst.Barrel.new()
 var _timer := 0.
 var _flash_left := 0.
+var _stroke := 1.
+var _dust_left := 0.
+var _start_offset := 0.
 var _support_left := 0.
 var _pending := 0
 var _empty_click := false
@@ -129,16 +134,34 @@ func start_drone_reload(amount: int) -> int:
 		return 0
 	var received := mini(Config.HMG_RESERVE - reserve, amount)
 	reserve += received
+	if received > 0:
+		_reload_empty()
 	return received
 
 
+func _reload_empty() -> void:
+	if rounds == 0 and reserve > 0 and occupied and supported and _player.mounted == self and _player.alive:
+		_load(false)
+
+
 func load_from_stock() -> int:
+	# Only an explicit R may draw emergency ammunition from the depot.
+	return _load(true)
+
+
+func _load(emergency: bool) -> int:
+	if fault.severity:
+		if occupied and supported and emergency:
+			fault.begin(true)
+		return 0
 	if not occupied or not supported or reload_left > 0. or rounds == capacity():
 		return 0
 	var missing := capacity() - rounds
 	if reserve > 0:
 		_pending = mini(reserve, missing)
 		reserve -= _pending
+	elif not emergency:
+		return 0
 	elif is_instance_valid(delivery_drone):
 		_game.notify("%s · Курьер в пути" % Products.code(&"hmg"))
 		return 0
@@ -149,6 +172,7 @@ func load_from_stock() -> int:
 			_game.notify("%s · На складе нет БК %s" % [Products.code(&"hmg"), Products.code(Products.TURRETS[AMMO])])
 			return 0
 	reload_left = Config.HMG_RELOAD
+	_empty_click = false
 	return _pending
 
 
@@ -181,6 +205,7 @@ func board() -> bool:
 	fork.rotation.y = 0.
 	cradle.rotation.x = 0.
 	camera.make_current()
+	_reload_empty()
 	return true
 
 
@@ -188,6 +213,11 @@ func leave() -> void:
 	if not occupied:
 		return
 	occupied = false
+	fault.cancel()
+	_player.view.body.jam_progress = 0.
+	_animate()
+	camera.h_offset = 0.
+	camera.v_offset = 0.
 	var spot := Vector3.INF
 	for offset: Vector3 in [Vector3(0, 0, 1.48), Vector3(.78, 0, 1.16), Vector3(-.78, 0, 1.16),
 			Vector3(0, 0, 1.27), Vector3(.96, 0, .59), Vector3(-.96, 0, .59)]:
@@ -249,6 +279,8 @@ func trigger(down: bool) -> bool:
 		end = hit.position
 	if (end - origin).dot(direction) <= 0.:
 		return false
+	if not fault.attempt(_game.daylight.storm_strength, fault.STATION):
+		return false
 	var disk := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * Config.HMG_SPREAD
 	direction = (origin.direction_to(end) + camera.global_basis.x * disk.x + camera.global_basis.y * disk.y).normalized()
 	rounds -= 1
@@ -259,8 +291,17 @@ func trigger(down: bool) -> bool:
 	_player.weapon_audio.shot(&"lmg")
 	_barrel.fired()
 	_flash_left = .043
+	_start_offset = _sleeve.position.z
+	_stroke = 0.
+	if _dust_left <= 0. and _player._fire_fx_visible:
+		var foot := global_position - fork.global_basis.z * .57
+		var ground := AsterArt.ray(get_world_3d(), foot + Vector3.UP * .22, foot + Vector3.DOWN * .25, MASK)
+		if not ground.is_empty() and ground.normal.y > .65:
+			_game.dust.belt_blast(ground.position)
+		_dust_left = .18
 	_flash.mesh = Burst.select(_barrel.variant)
 	_game.effects.rifle_gas(_barrel, origin, -gun.global_basis.z, true)
+	_reload_empty()
 	_animate()
 	return true
 
@@ -270,10 +311,25 @@ func _animate() -> void:
 	_flash.visible = _flash_left > 0. and _player._fire_fx_visible
 	_light.visible = _flash.visible
 	_light.light_energy = phase * 3.8
-	gun.position.z = -PIVOT.z + .032 * phase
+	# Slide the sleeve into the receiver. Keep the sight, bore and shot transform fixed.
+	var pull := smoothstep(0., .14, _stroke)
+	var recover := 1. - smoothstep(.16, 1., _stroke)
+	var stroke := pull * recover
+	_sleeve.position.z = lerpf(_start_offset, .087, pull) * recover
+	_flash.position.z = MUZZLE.z + _sleeve.position.z
+	_light.position.z = _flash.position.z - .1
+	var impulse := stroke * AsterSettings.barrage_shake if occupied else 0.
+	camera.h_offset = .0024 * sin(_stroke * 17.) * impulse
+	camera.v_offset = .0042 * cos(_stroke * 12.) * impulse
 	belt.visible = rounds > 0 or _pending > 0 and reload_left < .66
-	belt.position = Vector3(.028, .009, 0) * phase
+	var feed := smoothstep(.06, .25, _stroke) * (1. - smoothstep(.28, .68, _stroke))
+	belt.position = Vector3(.030 * feed, .012 * feed + .004 * stroke * sin(18. * _stroke), .004 * stroke)
 	_cassette.position.y = -.21 * sin(PI * reload_left / Config.HMG_RELOAD)
+	if occupied and fault.remaining > 0.:
+		var action: Vector3 = _player.view.jam_motion()
+		_sleeve.position.z += action.y * .098
+		_cassette.position.y -= action.x * (.036 + .024 * fault.severity)
+		belt.position += Vector3(.055 * action.z, action.y * .024, 0)
 	if _heat:
 		_heat.emission_energy_multiplier = pow(_barrel.heat, 2.) * 1.12
 
@@ -295,8 +351,15 @@ func _physics_process(delta: float) -> void:
 			visible = supported
 			_collider.set_deferred(&"collision_layer", AsterArt.SOLID if supported else 0)
 	_timer = maxf(-minf(delta, .5 / Config.HMG_RATE), _timer - delta)
-	if _flash_left <= 0. and _barrel.heat <= 0. and reload_left <= 0.:
+	_dust_left = maxf(0., _dust_left - delta)
+	if occupied and fault.remaining > 0.:
+		fault.advance(delta)
+		_player.view.body.jam_progress = fault.progress()
+		_player.view.body.jam_severity = fault.severity
+		_animate()
+	if _stroke >= 1. and _flash_left <= 0. and _barrel.heat <= 0. and reload_left <= 0.:
 		return
+	_stroke = minf(1., _stroke + delta / RETURN_TIME)
 	_flash_left = maxf(0., _flash_left - delta)
 	if _barrel.tick(delta) and supported and _player._fire_fx_visible:
 		_game.effects.rifle_gas(_barrel, gun.to_global(MUZZLE), -gun.global_basis.z, true, true)

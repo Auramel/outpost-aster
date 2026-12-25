@@ -1,0 +1,325 @@
+{
+  "family": "starbreaker",
+  "space": "Blender: X right, Y forward, Z up, metres, intrinsic XYZ radians",
+  "fps": 24,
+  "frames": 96,
+  "pivots": {
+    "Creature": {
+      "part": "Body",
+      "parent": null,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "JawL": {
+      "part": "Jaw",
+      "parent": "Creature",
+      "position": [
+        -0.298,
+        1.52,
+        0.535
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "JawR": {
+      "part": "Jaw",
+      "parent": "Creature",
+      "position": [
+        0.298,
+        1.52,
+        0.535
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "ForeL": {
+      "part": "Fore",
+      "parent": "Creature",
+      "position": [
+        -0.666,
+        0.829,
+        0.829
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "ForeL"
+    },
+    "ForeR": {
+      "part": "Fore",
+      "parent": "Creature",
+      "position": [
+        0.666,
+        0.829,
+        0.829
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "ForeR"
+    },
+    "MidL": {
+      "part": "Mid",
+      "parent": "Creature",
+      "position": [
+        -1.009,
+        -0.071,
+        0.829
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "MidL"
+    },
+    "MidR": {
+      "part": "Mid",
+      "parent": "Creature",
+      "position": [
+        1.009,
+        -0.071,
+        0.829
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "MidR"
+    },
+    "HindL": {
+      "part": "Hind",
+      "parent": "Creature",
+      "position": [
+        -0.805,
+        -1.24,
+        0.816
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "HindL"
+    },
+    "HindR": {
+      "part": "Hind",
+      "parent": "Creature",
+      "position": [
+        0.805,
+        -1.24,
+        0.816
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "HindR"
+    },
+    "SacL": {
+      "part": "Sac",
+      "parent": "Creature",
+      "position": [
+        -0.923,
+        -0.36,
+        1.384
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "chargeL"
+    },
+    "SacR": {
+      "part": "Sac",
+      "parent": "Creature",
+      "position": [
+        0.923,
+        -0.36,
+        1.384
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "chargeR"
+    },
+    "ValveL": {
+      "part": "Valve",
+      "parent": "Creature",
+      "position": [
+        -0.607,
+        -0.32,
+        1.572
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "coverL"
+    },
+    "ValveR": {
+      "part": "Valve",
+      "parent": "Creature",
+      "position": [
+        0.607,
+        -0.32,
+        1.572
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "coverR"
+    },
+    "Howitzer": {
+      "part": "Howitzer",
+      "parent": "Creature",
+      "position": [
+        0,
+        -0.911,
+        1.322
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "weapon"
+    },
+    "Core": {
+      "part": "Core",
+      "parent": "Howitzer",
+      "position": [
+        0,
+        1.792,
+        1.942
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "charge"
+    }
+  },
+  "events": [
+    {
+      "frame": 28,
+      "name": "expose",
+      "node": "SacL"
+    },
+    {
+      "frame": 28,
+      "name": "expose",
+      "node": "SacR"
+    },
+    {
+      "frame": 62,
+      "name": "discharge",
+      "node": "Core"
+    }
+  ]
+}

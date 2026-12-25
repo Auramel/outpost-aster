@@ -234,6 +234,7 @@ def ram(m):
     ],.182)
     _flank(m,.213,.553,.761,.518,.216,.001)
     _flank(m,.505,.454,.598,.690,.198,-.032,"old_shell")
+    first=len(m.parts["Body"][0])
     # Two distinct structures converge at the nose. The plunging upper
     # ridge overhangs the lower jaw and has a hollow beneath each cheek.
     _carina(m,"Chin and lateral impact cheeks",[
@@ -245,7 +246,7 @@ def ram(m):
         (.245,.823,.351,.214,.067),(.366,.745,.509,.220,.095),
         (.566,.648,.541,.205,.115),(.853,.531,.413,.135,.104),
         (1.081,.411,.297,.098,.079),(1.329,.289,.148,.053,.051),
-        (1.547,.184,.004,.006,.006)
+        (1.663,.184,.004,.006,.006)
     ],.148)
     for s in (-1,1):
         m.tendon("Body","External cutting arris",[
@@ -253,10 +254,17 @@ def ram(m):
             (s*.418,.825,.553,.052,.051),(s*.297,1.076,.429,.043,.039),
             (s*.144,1.326,.302,.027,.025),(s*.003,1.540,.186,.004,.004)
         ],"edge",keel=.51,density=(9,2))
+    _eyes(m,.339,.807,.372)
+    # Pivot both cheeks, upper shell and eyes around the same muscular neck.
+    for idx,parts in enumerate(m.parts["Body"]):
+        for obj in parts[first:]:
+            for v in obj.data.vertices:
+                v.co-=Vector((0,.38,.641))
+            m.parts["Prow"][idx].append(obj)
+        del parts[first:]
     _pleura(m,[(-.799,.486,.480,.58),(-.56,.538,.421,.638),
         (-.339,.577,.395,.624),(-.12,.617,.355,.643),(.079,.598,.359,.593),
         (.260,.548,.349,.551),(.441,.479,.302,.476),(.619,.398,.303,.428)])
-    _eyes(m,.339,.807,.372)
     _fang(m,.224,.184)
     _leg(m,"Fore",(.189,-.024,-.07),(.308,.202,-.517),.666)
     _leg(m,"Mid",(.253,.041,.046),(.516,-.060,-.518),.94)
@@ -355,3 +363,11 @@ def _cup(m):
             (sign*.241,-.321,-.021,.067,.061),(sign*.209,-.485,.091,.057,.044),
             (sign*.156,-.536,.186,.035,.038),(sign*.109,-.551,.261,.003,.003)
         ],"shell",keel=.48,density=(11,2))
+    # Raised radial ribs wrap the cup and continue into the load-bearing lip.
+    for k in range(10):
+        a=tau*k/10
+        m.tendon("Scoop","Petal flange",[
+            (.023*r+.371*r*cos(a),-.178+.356*r*sin(a),h,w,w*.77)
+            for r,h,w in ((.17,-.066,.015),(.53,-.059,.032),(.856,.011,.036),
+                          (.976,.105,.032),(1,.182+.028*cos(8*a),.008))],
+            "edge" if k%2 else "shell",up=(-sin(a),cos(a),0),density=(8,2))

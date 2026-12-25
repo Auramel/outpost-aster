@@ -27,12 +27,18 @@ var _march_cursor := 0
 var _march_delay := 0.0
 var _rng := RandomNumberGenerator.new()
 var _wind := Vector3(0.50, 0.0, -0.29)
+var history := preload("res://scripts/ground_history.gd").new()
 var _daylight: AsterDaylight
+var _front: MeshInstance3D
+var _mirage: MeshInstance3D
+var _heat := ShaderMaterial.new()
+var _cloud := ShaderMaterial.new()
 var _cover_box := BoxShape3D.new()
 var _cover_query := PhysicsShapeQueryParameters3D.new()
 
 func setup(daylight: AsterDaylight, ground: Node3D) -> void:
 	_daylight = daylight
+	history.setup(ground)
 	_cover_query.shape = _cover_box
 	_cover_query.collision_mask = AsterArt.SOLID | AsterArt.ACCESS | AsterArt.TURRET_FIRE_COVER
 	# Wind can skim the sand. Keep all other solids, including glazing,
@@ -51,6 +57,48 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		set_process(false)
 		return
+	_mirage = MeshInstance3D.new()
+	_mirage.name = "ValleyRefraction"
+	var sheet := PlaneMesh.new()
+	sheet.size = Vector2(220.0, 260.0)
+	sheet.subdivide_width = 43
+	sheet.subdivide_depth = 51
+	var grid := sheet.get_mesh_arrays()
+	var points: PackedVector3Array = grid[Mesh.ARRAY_VERTEX]
+	for index in points.size():
+		var vertex := points[index]
+		vertex.z += 158.0
+		vertex.y = AsterTerrain.surface_height(vertex.x, vertex.z) + 1.2
+		points[index] = vertex
+	grid[Mesh.ARRAY_VERTEX] = points
+	var field := ArrayMesh.new()
+	field.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, grid)
+	_mirage.mesh = field
+	_heat.shader = preload("res://assets/art/canyon_heat.gdshader")
+	_heat.render_priority = -12
+	_mirage.material_override = _heat
+	_mirage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mirage.hide()
+	add_child(_mirage)
+	_front = MeshInstance3D.new()
+	_front.name = "StormFront"
+	var curtain := QuadMesh.new()
+	curtain.size = Vector2(1800, 245)
+	_cloud.shader = preload("res://assets/art/storm_front.gdshader")
+	var billows := FastNoiseLite.new()
+	billows.seed = 7521
+	billows.frequency = .012
+	billows.fractal_octaves = 6
+	var layers := NoiseTexture2D.new()
+	layers.noise = billows
+	layers.seamless = true
+	_cloud.set_shader_parameter(&"billows", layers)
+	_front.mesh = curtain
+	_front.material_override = _cloud
+	_front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_front.rotation.y = atan2(STORM_WIND.x, STORM_WIND.z)
+	_front.hide()
+	add_child(_front)
 	var mask := puff_texture()
 	for index in range(PUFF_LIMIT):
 		var puff := Sprite3D.new()
@@ -85,7 +133,7 @@ func march(delta: float, enemies: Array, eye: Vector3) -> void:
 		var bug: AsterBug = enemies[_march_cursor]
 		_march_cursor += 1
 		var place := bug.global_position
-		if place.z > AsterTerrain.FRONT_Z - 0.5 and place.y < 0.58 and place.distance_squared_to(eye) < 6400.0:
+		if place.z > AsterTerrain.FRONT_Z - 0.5 and place.distance_squared_to(eye) < 6400.0 and absf(place.y - AsterTerrain.surface_height(place.x, place.z)) < 0.58:
 			if AsterArt.horizontal(bug.velocity).length_squared() > 1.0:
 				var wake := -AsterArt.horizontal(bug.velocity).normalized() * 0.68
 				var drift := wake + Vector3(_rng.randf_range(-0.40, 0.40), 0.28, 0.0)
@@ -105,6 +153,19 @@ func _storm_path_clear(point: Vector3, radius: float, duration: float) -> bool:
 	return not _covered(path.grow(extent))
 
 func storm(delta: float, camera: Camera3D) -> void:
+	history.tick(delta, _daylight)
+	if _front != null:
+		_mirage.visible = _daylight.solar_heat > .01
+		if _mirage.visible:
+			_heat.set_shader_parameter(&"strength", _daylight.solar_heat)
+		var clock := _daylight.storm_countdown()
+		var arrival := clock.x - clock.y if _daylight.storm_active() else clock.x
+		_front.visible = clock.y > 0.0 and arrival < 20.0 and arrival > -3.0
+		if _front.visible:
+			var heading := Vector3(STORM_WIND.x, 0, STORM_WIND.z).normalized()
+			_front.global_position = Vector3(0, 87, 0) - heading * (arrival * 18.0 + 34.0)
+			_cloud.set_shader_parameter(&"light", _daylight.sky_brightness)
+			_cloud.set_shader_parameter(&"strength", smoothstep(-3.0, 0.0, arrival) * (1.0 - smoothstep(13.0, 20.0, arrival)))
 	if _daylight.storm_strength <= 0.01:
 		_daylight.sheltered = false
 		_storm_delay = 0.0
@@ -137,17 +198,24 @@ func storm(delta: float, camera: Camera3D) -> void:
 		_storm_cursor = COMBAT_LIMIT + (_storm_cursor + 1 - COMBAT_LIMIT) % (PUFF_LIMIT - COMBAT_LIMIT)
 		break
 
+# Concussion lifts loose sand off the firing deck without leaving a hit mark.
+func belt_blast(at: Vector3) -> void:
+	_emit(at + Vector3.UP * .085, .54, .24, .38, true)
+
 func impact(point: Vector3) -> void:
-	if _impact_delay == 0.0 and point.z > AsterTerrain.FRONT_Z - 0.5 and point.y < 2.15 and point.y > -0.24:
+	history.mark(point, .23)
+	if _impact_delay == 0.0 and point.z > AsterTerrain.FRONT_Z - 0.5 and absf(point.y - AsterTerrain.surface_height(point.x, point.z)) < .24:
 		_impact_delay = .115 if quality == AsterGraphics.Quality.LOW else .043
 		_emit(point + Vector3.UP * 0.22, _rng.randf_range(0.62, 0.97), 0.64, 0.90, true)
 
-func artillery(point: Vector3) -> void:
+func artillery(point: Vector3, radius := 3.0) -> void:
+	history.mark(point, radius * .62)
 	for index in range(5):
 		var offset := Vector3(cos(index * TAU / 5), 0.38, sin(index * TAU / 5)) * 1.14
 		_emit(point + offset, 2.2 + index * 0.23, 0.69, 1.7 + index * 0.16, true)
 
 func defeated(point: Vector3) -> void:
+	history.mark(point, 1.18, true)
 	_emit(point + Vector3.UP * 0.41, 1.22, 0.61, 1.51, true)
 	_emit(point + Vector3(-0.36, 0.21, 0.42), 0.89, 0.47, 1.08, true)
 
@@ -167,7 +235,7 @@ func _place(index: int, point: Vector3, size: float, opacity: float, duration: f
 	puff.global_position = point
 	puff.scale = Vector3.ONE * size
 	# Sprite3D is unshaded. Dust without moonlight must not glow in the dark.
-	var tint := Color("#50627c").lerp(Color.WHITE, _daylight.moonlight)
+	var tint := Color("#50627c").lerp(Color.WHITE, _daylight.sky_brightness)
 	puff.modulate = Color(color * tint, 0.0)
 	_age[index] = 0.0
 	_duration[index] = duration

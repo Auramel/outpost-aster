@@ -2,12 +2,51 @@ extends RefCounted
 
 const Config := preload("res://scripts/operator_config.gd")
 const DIRECTIONS := [Vector3.ZERO, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
+# Exterior deposits survive the weather event. Moisture forms inside.
+var deposits := Vector3.ZERO
+var residual := Vector3.ZERO
+var condensation := 0.0
+var wipe := 0.0
+var _lens_probe := 0.0
+var _exposed := false
 var label := ""
 var sheltered := false
 var _sample := 0.
 var _confirm := 0.
 var _elapsed := 0.
 var _active := false
+
+
+func reset_lens() -> void:
+	deposits = Vector3.ZERO
+	residual = Vector3.ZERO
+	condensation = 0.0
+	wipe = 0.0
+	_lens_probe = 0.0
+	_exposed = false
+
+
+func wipe_lens(progress: float) -> void:
+	wipe = clampf(progress, 0.0, 1.0)
+	if wipe == 1.0:
+		residual = (residual + deposits).min(Vector3.ONE) * .78
+		deposits = Vector3.ZERO
+		wipe = 0.0
+
+
+func _exposure(player: CharacterBody3D, delta: float, storm: bool) -> void:
+	var breath: float = player.effort.breath
+	condensation = move_toward(condensation, breath, delta * (.20 if breath > condensation else .13))
+	if not storm:
+		_lens_probe = 0.0
+		return
+	_lens_probe -= delta
+	if _lens_probe <= 0.0:
+		_exposed = not roof(player)
+		_lens_probe = Config.SHELTER_PROBE
+	if _exposed:
+		var facing: float = maxf(0.0, player.eye.global_basis.z.dot(AsterBattleDust.STORM_WIND.normalized()))
+		deposits.x = minf(1.0, deposits.x + delta * player._game.daylight.storm_strength * (.035 + .07 * facing))
 
 
 func reset() -> void:
@@ -34,6 +73,8 @@ func roof(player: CharacterBody3D) -> bool:
 
 
 func tick(player: CharacterBody3D, delta: float, storm: bool) -> void:
+	if player.alive:
+		_exposure(player, delta, storm)
 	if not storm or not player.alive:
 		if _active:
 			reset()
@@ -45,7 +86,7 @@ func tick(player: CharacterBody3D, delta: float, storm: bool) -> void:
 		return
 	_sample -= delta
 	if _sample <= 0.:
-		var inside := roof(player)
+		var inside := not _exposed
 		_confirm = _confirm + Config.SHELTER_PROBE if inside != sheltered else 0.
 		if not _active or _confirm >= Config.SHELTER_CONFIRM:
 			sheltered = inside

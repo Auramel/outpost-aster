@@ -10,6 +10,18 @@ const SHELTER_CONFIRM := .16
 const SHELTER_RADIUS := .31
 const SHELTER_CEILING := 28.0
 
+const RUN_COST := 11.
+const JUMP_COST := 18.
+const REST_DELAY := 1.15
+const WALK_GAIN := 7.
+const STILL_GAIN := 13.
+const PRONE_GAIN := 19.
+const RESUME := 27.
+const SAFE_LANDING := 8.
+const FALL_DAMAGE := 1.65
+const CRAWL_SPEED := .24
+const WIPE_TIME := .86
+
 const CHASE_RADIUS := .23
 const CHASE_CLEARANCE := .84
 const CHASE_ARM := Vector3(.64, .25, 2.03)
@@ -36,13 +48,13 @@ const HMG_SOCKETS := [
 	Vector3(-18.4, 12.324, 5.91), Vector3(-12.7, 12.324, 5.91),
 	Vector3(28.75, 16.193, 7.535), Vector3(33.4, 16.193, 7.535),
 ]
-const HMG_CAPACITY := 250
-const HMG_RESERVE := 1000
+const HMG_CAPACITY := 1000
+const HMG_RESERVE := 10000
 const HMG_RELOAD := 3.0
 const HMG_RANGE := 250.0
 const HMG_DAMAGE := 28.0
 const HMG_PENETRATION := 12.0
-const HMG_RATE := 14.0
+const HMG_RATE := 13.0
 const HMG_SPREAD := .0035
 const HMG_YAW := 52.0
 const HMG_DOWN := 35.0

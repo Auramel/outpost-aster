@@ -152,7 +152,7 @@ func _build() -> void:
 	_check(game.combat_points == before, "F6 preserves funds")
 	_check(player.weapons.primary == weapon, "F6 preserves weapon")
 	_check(game.turrets.size() == 22 and game.dreadnoughts.size() == 2, "all gun sites")
-	_check(not game.recon.active and game.support.fields.is_empty(), "orders remain idle")
+	_check(not game.recon.active and game.support.active.is_empty() and game.support.pending.is_empty(), "orders remain idle")
 
 func _manifest(total: int) -> void:
 	var present := {}
@@ -294,14 +294,14 @@ func _emplacements() -> void:
 		var magnification := tan(deg_to_rad(game.balance.hip_fov * .5)) / tan(deg_to_rad(gun.camera.fov * .5))
 		_check(is_equal_approx(magnification, 3.), "3x collimator " + label)
 		var stock: int = game.warehouse.stock(gun.AMMO)
-		_check(gun.rounds == 250 and gun.reserve == 1000 and gun.belt.visible, "issued belt and reserve " + label)
+		_check(gun.rounds == 1000 and gun.reserve == 10000 and gun.belt.visible, "issued belt and reserve " + label)
 		gun.rounds = 0
 		var loaded: int = gun.load_from_stock()
 		_check(loaded == Config.HMG_CAPACITY and not gun.trigger(true), "manual loading " + label)
 		gun._physics_process(Config.HMG_RELOAD * .5)
 		_check(plate.transform == fixed and plate.get_parent() == gun.gun, "plate independent of box " + label)
 		gun._physics_process(Config.HMG_RELOAD * .5)
-		_check(gun.rounds + gun.reserve == 1000 and game.warehouse.stock(gun.AMMO) == stock, "local reserve " + label)
+		_check(gun.rounds + gun.reserve == 10000 and game.warehouse.stock(gun.AMMO) == stock, "local reserve " + label)
 		gun.look(Vector2(0, 130), player.sensitivity)
 		if i == 2:
 			await _capture("hmg-sight")
@@ -314,7 +314,7 @@ func _emplacements() -> void:
 			game.ballistics.tick(.1)
 			_check(killer == player, "emplacement kill credited to operator " + label)
 		gun.trigger(false)
-		gun.reserve = 333
+		gun.reserve = 3333
 		for tick in 600:
 			game.ammo_fleet.tick(.1)
 			if gun.delivery_drone != null:
@@ -330,7 +330,7 @@ func _emplacements() -> void:
 					break
 			_check(courier.flights_completed == count + 1 and title == courier.title, "same courier delivered " + label)
 			_check(gun.reload_left == 0. and gun.rounds == loaded - 1, "delivery preserves mounted belt " + label)
-			_check(gun.reserve > 333 and game.warehouse.stock(gun.AMMO) + gun.reserve == stock + 333, "finite handoff " + label)
+			_check(gun.reserve > 3333 and game.warehouse.stock(gun.AMMO) + gun.reserve == stock + 3333, "finite handoff " + label)
 		for direction: float in [-1., 1.]:
 			gun.look(Vector2(2700. * direction, -2600.), player.sensitivity)
 			_check(plate.transform == fixed and plate.is_visible_in_tree(), "aim retains plate " + label)
@@ -361,14 +361,14 @@ func _support_credit() -> void:
 		panel.show_menu()
 		panel._switch_support(1)
 		if mines:
-			_check(game.support.order_mines(at) and game.support.mine_count() == 10, "ten mines from the map")
+			_check(preload("res://tests/perimeter_fixture.gd").populate(game), "perimeter from the map")
 			if not game.support.mine_count():
 				return
-			var charge: MeshInstance3D = game.support.fields[0].charges.front()
+			var charge: MeshInstance3D = game.support.active.values().front()
 			await _target(charge.global_position)
 			for tick in 8:
 				game.support.tick(1. / 60.)
-			_check(killer == game.support and game.support.mine_count() == 9, "mine attributed to defense")
+			_check(killer == game.support and game.support.mine_count() == game.support.sites.size() - 1, "mine attributed to defense")
 			await _frames(2)
 			_check(not is_instance_valid(charge), "consumed mine removed with markings")
 		else:

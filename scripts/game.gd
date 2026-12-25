@@ -20,6 +20,7 @@ var bug_movement_audio := AsterBugMovementAudio.new()
 var machine_audio := AsterMachineAudio.new()
 var environment_audio := AsterEnvironmentAudio.new()
 var dust := AsterBattleDust.new()
+var exposure := preload("res://scripts/surface_exposure.gd").new()
 var barrage := AsterDreadnoughtBattery.new()
 var orbital := AsterOrbitalStrike.new()
 var support := preload("res://scripts/field_support.gd").new()
@@ -139,6 +140,7 @@ func _ready() -> void:
 	interface.add_child(hud)
 	add_child(recon)
 	recon.setup(self)
+	exposure.setup(self)
 	opening_surfaces.finish()
 	if not automated and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -194,6 +196,7 @@ func _physics_process(delta: float) -> void:
 		observer = player.eye
 	dust.march(delta, assault.enemies, observer.global_position)
 	dust.storm(delta, observer)
+	exposure.tick(self, delta)
 	# All rounds fired below are resolved by ballistics on the next step.
 	_target_scan.prepared = false
 	for turret in turrets:
@@ -234,6 +237,22 @@ func _award_kill(point: Vector3, kind: AsterBug.Kind, source: Node3D) -> void:
 	combat_points += last_kill_income
 	hud.report_kill(reward, bonus, kind, source)
 	dust.defeated(point)
+	_lens_splash(point, 5.0, true)
+
+func _lens_splash(point: Vector3, reach: float, blood: bool) -> void:
+	if not player.alive:
+		return
+	var eye := player.eye.global_position
+	var offset := point - eye
+	if offset.length_squared() >= reach * reach or offset.dot(player.eye.global_basis.z) > 0.0:
+		return
+	if not AsterArt.ray(get_world_3d(), eye, point, AsterArt.SOLID | AsterArt.ACCESS).is_empty():
+		return
+	var amount := 1.0 - offset.length() / reach
+	if blood:
+		player.weather.deposits.y = minf(1.0, player.weather.deposits.y + amount)
+	else:
+		player.weather.deposits.z = minf(1.0, player.weather.deposits.z + amount)
 
 func set_tuning(opening: bool, page := TerminalPage.ARMORY) -> void:
 	if not opening and recon and recon.active:
@@ -298,7 +317,9 @@ func set_test_base() -> void:
 func purchase_personal_ammo(id: int) -> bool:
 	if not tuning_open or terminal_page != TerminalPage.ARMORY or lost or paused or not player.alive:
 		return false
-	if hud._tuning.armory_tab != AsterTuningPanel.AMMO_TAB or not player.interaction.can_reach(terminals[terminal_page]):
+	if hud._tuning.armory_tab != AsterTuningPanel.AMMO_TAB or hud._tuning.ammo_tab != AsterTuningPanel.AmmoTab.WEAPONS:
+		return false
+	if not player.interaction.can_reach(terminals[terminal_page]):
 		return false
 	var price: int = player.weapons.Ammo.PRICE
 	if combat_points < price or not player.weapons.enhance(id):
@@ -322,12 +343,14 @@ func purchase_weapon(id: int) -> bool:
 func purchase_tuning(target: Variant, path: int) -> bool:
 	if not tuning_open or lost or not player.alive or not target is AsterTuning or not hud._tuning.accepts(target, path):
 		return false
-	var tuning: AsterTuning = target
+	return _pay_upgrade(target, terminal_page == TerminalPage.ARMORY, path)
+
+func _pay_upgrade(tuning: AsterTuning, armory: bool, path: int) -> bool:
 	var price := tuning.upgrade_price(path)
 	if price <= 0 or price > combat_points or not tuning.queue_upgrade(path):
 		return false
 	combat_points -= price
-	if terminal_page == TerminalPage.ARMORY:
+	if armory:
 		combat_points += clampi(balance.combat_upgrade_rebate, 0, price)
 	return true
 
@@ -337,7 +360,7 @@ func command_contacts() -> Array[AsterBug]:
 	for turret in turrets:
 		ranges.append(turret.detection_range() ** 2)
 	for bug in assault.enemies:
-		if not is_instance_valid(bug) or bug.hp <= 0.0 or is_instance_valid(bug.transport):
+		if not is_instance_valid(bug) or bug.hp <= 0.0 or is_instance_valid(bug.transport) or not bug.turret_visible():
 			continue
 		var point := bug.hit_point()
 		var seen := false
@@ -374,11 +397,10 @@ func _tick_command_screens(delta: float) -> void:
 	_command_screens[0].reading(fill, "%d%%" % roundi(fill * 100.0))
 	_command_screens[1].reading(float(ammo_fleet.drones.size()) / balance.drone_limit, "%d/%d" % [ammo_fleet.drones.size(), balance.drone_limit])
 	_command_screens[2].reading(float(engineering.robots.size()) / balance.engineer_limit, "%d/%d" % [engineering.robots.size(), balance.engineer_limit])
-	var level := threat.value
-	var warning := AsterUI.DANGER if level >= balance.threat_critical else AsterUI.WARNING if level >= balance.threat_warning else AsterUI.INK
-	_command_screens[3].reading(level, "%d%%" % roundi(level * 100.0), warning)
+	_command_screens[3].reading(0.0, AsterUI.defense_time(assault.elapsed))
 	var storm := daylight.storm_active()
-	_command_screens[4].reading(1.0, "НЕДОСТУПНА" if storm else "НА СВЯЗИ", AsterUI.DANGER if storm else AsterUI.READY)
+	var link := "НЕДОСТУПНА" if storm else "ПОМЕХИ" if warehouse.interdicted else "НА СВЯЗИ"
+	_command_screens[4].reading(1.0, link, AsterUI.DANGER if storm or warehouse.interdicted else AsterUI.READY)
 	var weather := daylight.storm_countdown()
 	_command_screens[5].reading(weather.x / maxf(0.01, weather.y), AsterUI.timer(weather.x), AsterUI.DANGER if storm else AsterUI.INK)
 	var phase := daylight.phase_remaining()
@@ -427,7 +449,9 @@ func purchase_recovery() -> bool:
 func purchase_site(index: int) -> bool:
 	if not base_tab_open(AsterTuningPanel.BaseTab.BUILD) or index < 0 or index >= turret_sites.size():
 		return false
-	var site := turret_sites[index]
+	return _order_site(turret_sites[index])
+
+func _order_site(site: AsterTurretSite) -> bool:
 	var cost: int = balance.construction_prices[site.type]
 	if cost > combat_points or not site.begin():
 		return false
@@ -488,7 +512,8 @@ func _order_ammo(kind: int, quantity: int, automatic := false) -> bool:
 	return true
 
 func _tick_supply(delta: float) -> void:
-	warehouse.fleet_ready = not daylight.storm_active()
+	warehouse.interdicted = assault.supply_jammed and not daylight.storm_active()
+	warehouse.fleet_ready = not daylight.storm_active() and not warehouse.interdicted
 	warehouse.advance_orders(delta)
 	if not warehouse.fleet_ready:
 		return
@@ -579,7 +604,8 @@ func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: fl
 		effects.barrage_impact(point, normal, radius)
 		if payload == AsterTurretTuning.Payload.HIGH_EXPLOSIVE:
 			effects.fragmentation_impact(point, normal)
-	dust.artillery(point)
+	dust.artillery(point, radius)
+	_lens_splash(point + normal * .08, minf(radius, 12.0), false)
 	for bug: AsterBug in assault.enemies.duplicate():
 		var contact := bug.hit_point()
 		var distance := contact.distance_to(point)
@@ -597,11 +623,13 @@ func special_round_impact(payload: AsterTurretTuning.Payload, point: Vector3, no
 		Payload.INCENDIARY:
 			if is_instance_valid(direct) and not glanced and direct.hp > 0.0:
 				direct.ignite(source)
+				effects.payload_fx.ignite(direct, point, normal)
 				effects.burning_chitin(point + normal * 0.06, direct.velocity)
 		Payload.PIERCING:
 			effects.piercing_impact(point, normal)
 		Payload.FRAGMENTATION:
 			effects.fragmentation_impact(point, normal)
+			effects.payload_fx.spray(point, normal, 16, balance.fragmentation_radius * 3., .118, Color("#ffe4ac"), 3.)
 			var radius := balance.fragmentation_radius
 			for bug in assault.enemies.duplicate():
 				if bug == direct or not bug.is_airborne() or bug.hp <= 0.0:
@@ -610,7 +638,10 @@ func special_round_impact(payload: AsterTurretTuning.Payload, point: Vector3, no
 				var distance := point.distance_to(contact)
 				if distance < radius and AsterArt.ray(get_world_3d(), point + normal * 0.08, contact, AsterArt.SOLID).is_empty():
 					var amount := damage * balance.fragmentation_damage_fraction * lerpf(1.0, 0.45, distance / radius)
+					var before: float = bug.hp
 					bug.damage(amount, contact, point.direction_to(contact), penetration, -1, true, source)
+					if bug.hp < before:
+						effects.payload_fx.spray(contact, point.direction_to(contact), 4, 3.2, .085, Color("#ffdea2"))
 
 func projectile_impact(point: Vector3, normal: Vector3) -> void:
 	effects.impact(point, normal)

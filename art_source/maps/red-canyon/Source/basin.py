@@ -5,7 +5,7 @@ from geology import n,ramp,cloud,net,material
 LANES=[-64,-37.7,-18.4,.55,1.65,20.75,40.7,62.9,-67,-37.7,22.1,66]
 def site(x,d):return (x*1.84,-44-(d-17)*2.65)
 # x right, y toward the fort, z up. The height function adapts AsterTerrain._height_profile.
-def field(X,Y):
+def field(X,Y,reference=False):
  s,c=np.sin,np.cos
  x=X/1.84;z=17+(-Y-44)/2.65
  apron=ramp(z,18.5,34)
@@ -21,6 +21,7 @@ def field(X,Y):
  near=ramp(z,69,92)*(1-ramp(z,116,132))
  swell=1.7+1.06*s(x*.12+z*.09)+.58*c(x*.25-z*.121)
  gullies=.45*s(x*.38+z*.105)*s(z*.33)
+ if not reference: wash*=ramp(-Y,510,588)
  model=apron*(grit+shoulder*terraces-wash*ramp(z,23,38))+high*climb*profile+near*(swell+gullies)
  # Cross-bedded wind ripples, pale meandering dry wash and oxidised banks.
  f=n(X*.016,Y*.018);w=n(X*.058,Y*.064);v=n(X*.161,Y*.15);small=n(X*.43,Y*.33)
@@ -33,7 +34,8 @@ def field(X,Y):
  width=6.9+3.1*s(.065*Y)+3*f+1.86*w
  dist=abs(X-wave+1.75*w+.44*v)
  bed=(1-ramp(dist,width*.44,width+5.0))*ramp(-Y,61,97)*(1-ramp(-Y,315,375))
- h=h*(1-.79*bed)+bed*(-1.61+.28*v+.19*w+1.39*s(Y*.050))
+ if reference: h=h*(1-.79*bed)+bed*(-1.61+.28*v+.19*w+1.39*s(Y*.050))
+ else: bed*=.12
  edges=ramp(abs(X)+16*f,106,206)
  h+=ramp(-Y,72,194)*edges*(10.3+7.5*f+3.5*w+1.1*v)
  h+=ramp(-Y,323,476)*(8+4.25*f+3.4*w)+ramp(-Y,474,576)*(18+7*f)
@@ -64,9 +66,14 @@ def ground(x,y):
  else:h=a+(b-a)*u+(d-a)*v if u+v<=1 else c+(b-c)*(1-v)+(d-c)*(1-u)
  return float(h)
 def build():
- global H
+ global H,decor_heights
  X,Y=np.meshgrid(np.arange(349)*step-269.7,np.arange(463)*step-685.1)
  H,colors=field(X,Y)
+ # Keep the original scattering guides independent of updated walk heights.
+ decor_heights=field(X,Y,True)[0]
+ # The far grid shares only even samples along the common edge.
+ for grid in (H,colors):
+  grid[60,1::2]=.5*(grid[60,:-2:2]+grid[60,2::2])
  verts,faces=net(cloud(X[60:],Y[60:],H[60:]))
  name='Sand • Wadi and iron sands'
  me=bpy.data.meshes.new(name);me.from_pydata(verts.tolist(),[],faces.tolist())

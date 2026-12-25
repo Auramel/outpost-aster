@@ -23,6 +23,7 @@ var remote := false
 var carry := Node3D.new()
 var _sweep := PhysicsShapeQueryParameters3D.new()
 var _reach := 0.
+var _wiping := false
 var _player: CharacterBody3D
 
 
@@ -31,6 +32,9 @@ func setup(player: CharacterBody3D) -> void:
 	chase.name = "Shoulder"
 	chase.near = .055
 	chase.cull_mask &= ~HAND_LAYER
+	# Keep one world-space silhouette casting shadows. The helmet camera
+	# sees trouser legs, boots and the weapon's own pair of detailed gloves.
+	player.eye.cull_mask &= ~(Config.BODY_LAYER | body.SLEEVE_LAYER | HAND_LAYER)
 	player.add_child(chase)
 	var sphere := SphereShape3D.new()
 	sphere.radius = Config.CHASE_RADIUS
@@ -93,7 +97,10 @@ func orbit(relative: Vector2, sensitivity: float) -> void:
 
 
 func set_hand_layer(hand: MeshInstance3D) -> void:
-	hand.layers = HAND_LAYER if third else AsterModels.VIEWMODEL_LAYER
+	var support: bool = hand == _player._support_hand or hand == _player.weapon_view._support
+	if hand.get_parent() == _player._binoculars and hand.position.x < 0:
+		support = true
+	hand.layers = HAND_LAYER if third or (_wiping and support) else AsterModels.VIEWMODEL_LAYER
 	for part: MeshInstance3D in hand.find_children("*", "MeshInstance3D", true, false):
 		part.layers = hand.layers
 
@@ -114,8 +121,22 @@ func _change(show: bool) -> void:
 			_player.eye.make_current()
 
 
+func _set_wipe(enabled: bool) -> void:
+	if enabled == _wiping:
+		return
+	_wiping = enabled
+	if enabled:
+		_player.eye.cull_mask |= body.SLEEVE_LAYER
+	else:
+		_player.eye.cull_mask &= ~body.SLEEVE_LAYER
+	for hand: MeshInstance3D in _player.gloves:
+		set_hand_layer(hand)
+
+
 func reset() -> void:
 	remote = false
+	body.reset()
+	_set_wipe(false)
 	if inspecting:
 		mode = Mode.FOLLOW
 	_change(false)
@@ -136,10 +157,7 @@ func tick(delta: float) -> void:
 	else:
 		present = false
 	_change(present)
-	if not present and not remote and not _player.mounted:
-		if body.model:
-			body.model.hide()
-		return
+	_set_wipe(not present and not remote and not _player.mounted and body.wipe_progress > 0. and body.wipe_progress < 1.)
 	if body.model == null:
 		body.setup(_player)
 	body.model.show()
@@ -147,7 +165,18 @@ func tick(delta: float) -> void:
 	var left := Vector3.INF
 	if _player.mounted:
 		right = _player.mounted.gun.to_global(Vector3(.169, 1.053, .906))
-		left = _player.mounted.gun.to_global(Vector3(-.169, 1.053, .906))
+		var gun: Node3D = _player.mounted
+		left = gun.gun.to_global(Vector3(-.169, 1.053, .906))
+		if gun.reload_left > 0.:
+			var p: float = 1. - gun.reload_left / Config.HMG_RELOAD
+			var grasp := smoothstep(.02, .24, p) * (1. - smoothstep(.72, .94, p))
+			var feed := smoothstep(.64, .75, p) * (1. - smoothstep(.81, .93, p))
+			left = left.lerp(gun._cassette.to_global(Vector3(-.315, .99, .528)), grasp)
+			left = left.lerp(gun.belt.to_global(Vector3(-.193, 1.091, .397)), feed)
+		elif body.jam_progress > 0.:
+			var motion := jam_motion()
+			left = left.lerp(gun.gun.to_global(Vector3(-.175, 1.13, .47 + motion.y*.14)), motion.x)
+			right += gun.gun.global_basis.y * motion.z * .065
 	elif not remote:
 		if _player.tool == _player.BINOCULAR_SLOT:
 			right = _player._binoculars.to_global(Vector3(.122, -.018, -.054))
@@ -161,13 +190,36 @@ func tick(delta: float) -> void:
 		else:
 			right = _player._rifle_visual.to_global(_player.FIRING_GRIP)
 			left = _player._support_hand.global_position
+		if not present:
+			# F1 guns use an enlarged camera-space rig. Convert the anchors to
+			# the same world pose as F2 without moving the muzzle or shot ray.
+			var eye: Camera3D = _player.eye
+			if right.is_finite():
+				right = eye.to_global(WORLD_GRIP * eye.to_local(right))
+			if left.is_finite():
+				left = eye.to_global(WORLD_GRIP * eye.to_local(left))
 	body.update(_player, delta, right, left)
+
+
+# Hold, pull and shake are sampled from progress, independently of frame rate.
+func jam_motion() -> Vector3:
+	var t := clampf(body.jam_progress, 0., 1.)
+	var hold := smoothstep(.0, .17, t) * (1. - smoothstep(.8, 1., t))
+	var tries := clampi(body.jam_severity, 1, 3)
+	var phase := smoothstep(.15, .81, t)
+	var pull := pow(sin(PI * phase * tries), 2)
+	var shake := sin(TAU*phase*4.) * hold if tries > 1 else 0.
+	return Vector3(hold, pull, shake)
 
 
 func _boom(delta: float) -> bool:
 	var eye: Camera3D = _player.eye
 	var space := _player.get_world_3d().direct_space_state
 	_sweep.transform = Transform3D(Basis.IDENTITY, eye.global_position)
+	_sweep.motion = Vector3.ZERO
+	if _player.prone and not space.intersect_shape(_sweep, 1).is_empty():
+		_reach = 0.
+		return false
 	var motion := eye.global_basis * Config.CHASE_ARM.lerp(Config.AIM_ARM, _player.aim_amount)
 	var focus := _player.global_position.lerp(eye.global_position, Config.ORBIT_FOCUS)
 	if inspecting:

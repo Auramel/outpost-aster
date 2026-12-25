@@ -264,6 +264,9 @@ func _frame_model() -> void:
 		else:
 			_frame = Vector2(3.87, 2.94)
 			_specimen.position.y += .18
+			if _key == &"starbreaker":
+				_frame.y = 3.64
+				_specimen.position.y -= .18
 			if _key == &"ground":
 				_frame.y = 3.5
 				_specimen.position.y += .15
@@ -292,12 +295,7 @@ func _frame_model() -> void:
 func _beetle(kind: AsterBug.Kind) -> AsterBug:
 	# Build the actual rig and hit surfaces without registering a combatant,
 	# advancing the game's random generator or running AI in the viewer.
-	var bug: AsterBug
-	match kind:
-		Kind.GROUND: bug = AsterBug.new()
-		Kind.FLYER: bug = AsterFlyingBug.new()
-		Kind.TRANSPORTER, Kind.KAMIKAZE: bug = AsterSpecialFlyer.new()
-		_: bug = AsterSpecialBug.new()
+	var bug := AsterAssault.make_bug(kind)
 	bug.process_mode = Node.PROCESS_MODE_DISABLED
 	bug.kind = kind
 	bug.hp = 1.0
@@ -308,6 +306,9 @@ func _beetle(kind: AsterBug.Kind) -> AsterBug:
 	bug.add_child(bug._look)
 	bug._build_shell()
 	bug._build_target()
+	if bug.rig != null:
+		bug.rig.pose(.24)
+		return bug
 	bug._pose_jaws(.5, 0)
 	if bug is AsterFlyingBug:
 		bug._wings[0].rotation.z = -.27

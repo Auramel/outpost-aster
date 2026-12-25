@@ -10,7 +10,7 @@ const VIEWS := {
 	"right": Vector3.LEFT, "wall": Vector3(.38, -.78, 1.0),
 }
 const SITE := Vector3(0, 10, 35)
-const ORIGIN_DISTANCE := 9.0
+const ORIGIN_DISTANCE := 14.0
 const ID_STRIDE := 32
 
 var game: Node
@@ -55,6 +55,8 @@ func _run() -> void:
 				poses = ["walk","shooter_aim","strike"]
 			Kind.GROUND:
 				poses.append("lost_leg")
+		if kind >= Kind.REAPER:
+			poses = ["phase0","phase1","phase2"]
 		for pose in poses:
 			var actors := _place(kind,pose)
 			await physics_frame
@@ -70,9 +72,8 @@ func _run() -> void:
 			if pose == "carry":
 				(actors[0] as AsterSpecialFlyer)._release(1.2)
 			for actor in actors:
-				game.assault.enemies.erase(actor)
-				if actor is AsterFlyingBug:
-					game.assault.flyer_count -= 1
+				actor.awards_kill = false
+				game.assault._remove_enemy(actor)
 				actor.free()
 			if failed:
 				quit(1)
@@ -88,6 +89,9 @@ func _place(kind: int, pose: String) -> Array[AsterBug]:
 	actor._stride_phase = .34
 	actor.rotation.y = .37
 	actor.velocity = Vector3(0,0,-2.8)
+	if actor.rig != null:
+		actor.rig.pose([.08, .39, .74][int(pose.right(1))])
+		return actors
 	var ticks := 1
 	match pose:
 		"walk":
@@ -170,9 +174,9 @@ func _parts(actors: Array[AsterBug]) -> Array:
 		for part: MeshInstance3D in actor._look.find_children("*","MeshInstance3D",true,false):
 			if not part.is_visible_in_tree():
 				continue
-			var module: StringName = AsterFaunaModels._cache[actor.kind].find_key(part.mesh)
+			var module: StringName = part.get_parent().name if actor.rig != null else AsterFaunaModels._cache[actor.kind].find_key(part.mesh)
 			var key := String(module)
-			if key in ["Jaw","Fore","Mid","Hind","WingPrimary","WingTrailing","GripFore","GripRear","FlightLegs"]:
+			if key in ["Jaw","Fore","Mid","Hind","WingPrimary","WingTrailing","GripFore","GripRear","FlightLegs","Fork","Hammer","Talon"]:
 				key += "_L" if part.basis.determinant() < 0 else "_R"
 			var index: int = ids.get(part,-1)
 			var zone: String = AsterDamage.Zone.keys()[actor._organs[index].zone] if index >= 0 else "BODY"

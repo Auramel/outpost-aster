@@ -87,6 +87,11 @@ static func scroll(parent: Control) -> ScrollContainer:
 	parent.add_child(control)
 	return control
 
+static func defense_time(seconds: float) -> String:
+	# Round only the accumulated numerical error of the fixed-rate match clock.
+	var whole := maxi(0, floori(seconds + .000001))
+	return "%02d:%02d:%02d" % [floori(whole / 3600.0), floori(whole / 60.0) % 60, whole % 60]
+
 static func timer(seconds: float) -> String:
 	var whole := maxi(0, ceili(seconds - 0.00001))
 	return "%02d:%02d" % [floori(whole / 60.0), whole % 60]

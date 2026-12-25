@@ -128,6 +128,12 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 func _check_catalog() -> void:
+	var fauna: Array = book._catalog.groups[Group.BUGS]
+	_check(fauna.size() == AsterBug.Kind.size(), "all fauna entries")
+	var fauna_keys := {}
+	for entry: Dictionary in fauna:
+		_check(not fauna_keys.has(entry.key) and not entry.stats.is_empty() and not entry.details.is_empty(), "unique fauna with stats " + entry.title)
+		fauna_keys[entry.key] = true
 	var products: Dictionary = Book.Products.ROWS
 	var used := {}
 	_check(products.size() == 21 and STAMPS.size() == 17, "21 records and 17 physical markings")
@@ -198,6 +204,8 @@ func _browse() -> void:
 		await _settle()
 		_check(book._items.size() == counts[group] and book._group == group, "complete category %d" % group)
 		for index in counts[group]:
+			book._list_scroll.ensure_control_visible(book._items[index])
+			await _settle()
 			_click(book._items[index])
 			await _settle()
 			var entry := book._entry
@@ -221,7 +229,7 @@ func _browse() -> void:
 			if entry.key == &"scout":
 				_check("Радиус 96 м · 6 м/с" in str(entry.details), "scout patrol")
 			if entry.key == &"hmg":
-				_check("250 м" in str(entry.stats) and ("250 / " + AsterUI.count(1000)) in str(entry.details), "loaded belt, reserve and range")
+				_check("250 м" in str(entry.stats) and ("1000 / " + AsterUI.count(10000)) in str(entry.details), "loaded belt, reserve and range")
 				_check("Тепловизор" in str(entry.details) and "Крест" in str(entry.details), "mounted sight feedback")
 			if group == Group.EQUIPMENT and not entry.has("tuning"):
 				_check(not book._sheets[1].is_visible_in_tree(), "fixed equipment " + entry.title)
@@ -267,7 +275,7 @@ func _browse() -> void:
 			_click(book._reset)
 			_check(Book.Catalog.levels(book._tuning) == start, "reset " + entry.title)
 			await _settle()
-	_check(unique.size() == 30, "all exhibits")
+	_check(unique.size() == 37, "all exhibits")
 	_click(book._spin)
 	var yaw := book._viewer._orbit.x
 	await _settle()
@@ -392,6 +400,9 @@ func _match() -> void:
 			_check(live in game._tunings and live == book._entry.tuning and book._purchase, "live binding " + book._entry.title)
 			for path: int in book._branches:
 				_click(book._branches[path].button)
+				if group == Group.TURRETS and path == AsterTurretTuning.Path.SPECIAL_AMMO:
+					_check(terminal.armory_tab == AsterTuningPanel.AMMO_TAB and terminal.ammo_tab == AsterTuningPanel.AmmoTab.TURRETS
+						and book._branch_title.text in terminal.card_for(live, path).caption.text, "shared turret ammunition")
 				var price := live.upgrade_price(path)
 				_check(terminal.accepts(live, path) and price == book._quoted, "terminal accepts " + book._entry.title)
 				var bo: int = game.combat_points

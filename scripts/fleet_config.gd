@@ -31,6 +31,7 @@ const SENSOR_FOV := 50.0
 const MIN_ZOOM := .5
 const MAX_ZOOM := 10.0
 const ZOOM_STEPS := [MIN_ZOOM, .6, .8, 1., 1.25, 1.6, 2., 2.5, 3.2, 4., 5., 6.3, 8., MAX_ZOOM]
+const SIGNAL_LOSS := .65
 const SCAN_PERIOD := .10
 const CONTACT_MEMORY := 12.0
 const MAX_SCAN_RANGE := 148.0

@@ -112,7 +112,7 @@ func fire() -> void:
 	# Capture the loaded tube before fire() advances the cassette and recoil moves the eye.
 	var axis: Vector3 = -_player.weapon_view.global_basis.z.normalized()
 	var show_flash: bool = clear and _player._fire_fx_visible and not _player.scoped() and _player.weapon_view.is_visible_in_tree()
-	_player.weapon_view.set_fire_fx_visible(show_flash, _game.daylight.moonlight)
+	_player.weapon_view.set_fire_fx_visible(show_flash, _game.daylight.sky_brightness)
 	_player.weapon_view.fire(show_flash, _player.magazine)
 	_game.effects.operator_gas(_player.weapon_view.salvo, origin, axis, show_flash)
 	_player.weapon_audio.shot(Catalog.IDS[primary])
@@ -128,10 +128,10 @@ func fire() -> void:
 		if not hit.is_empty():
 			end = hit.position
 		var start := origin
-		if not clear and _player.view.third:
+		if not clear:
 			direction = eye.global_position.direction_to(origin)
 			start = obstruction.position - direction * .016
-		elif not clear or eye.global_position.distance_squared_to(end) <= eye.global_position.distance_squared_to(origin):
+		elif eye.global_position.distance_squared_to(end) <= eye.global_position.distance_squared_to(origin):
 			start = eye.global_position
 		else:
 			direction = origin.direction_to(end)

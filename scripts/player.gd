@@ -30,6 +30,8 @@ const BINOCULAR_ZOOMS := [1, 2, 4, 8, 16]
 const BINOCULAR_POSITION := Vector3(0, -.177, -.326)
 const STAND_HEIGHT := 1.69
 const CROUCH_HEIGHT := 1.08
+const PRONE_HEIGHT := .68
+const PRONE_EYE := .50
 const BODY_RADIUS := 0.33
 const STAND_EYE := 1.55
 const CROUCH_EYE := 0.96
@@ -58,7 +60,18 @@ var _binocular_step := 0
 var sensitivity := 0.00255
 var aim_amount := 0.0
 var crouching := false
+var prone := false
+var effort := preload("res://scripts/operator_effort.gd").new()
+var _prone_shape := CapsuleShape3D.new()
+var _legs_shape := CapsuleShape3D.new()
+var _wipe_left := 0.
 var sprinting := false
+const Fault := preload("res://scripts/sand_fault.gd")
+var feed_faults := [Fault.new(), Fault.new(), Fault.new(), Fault.new(), Fault.new()]
+var fault: Fault:
+	get:
+		return feed_faults[weapons.primary]
+
 var reload_left := 0.0
 var damage_flash := 0.0
 var hit_flash := 0.0
@@ -103,9 +116,11 @@ var weapon_fill := OmniLight3D.new()
 var _shot_timer := 0.0
 var _reload_duration := 1.0
 var _reload_capacity := 0
+var _draw_left := 0.
 var _repair_effect_left := 0.0
 var _recoil := 0.0
 var _view_kick := 0.0
+var deck_motion := 0.0
 var _jolt := 0.0
 var _jolt_phase := 0.0
 var _walk_phase := 0.0
@@ -132,6 +147,10 @@ func setup(game: Node, spawn: Vector3) -> void:
 	_stand_shape.height = STAND_HEIGHT
 	_crouch_shape.radius = BODY_RADIUS
 	_crouch_shape.height = CROUCH_HEIGHT
+	_prone_shape.radius = BODY_RADIUS
+	_prone_shape.height = PRONE_HEIGHT
+	_legs_shape.radius = .232
+	_legs_shape.height = 1.38
 	_head_clearance.radius = BODY_RADIUS
 	_head_clearance.height = STAND_HEIGHT - CROUCH_HEIGHT + 0.30
 	_set_stance(false)
@@ -233,18 +252,24 @@ func _build_tools() -> void:
 	_repair_tool.hide()
 
 func set_remote(enabled: bool) -> void:
+	if enabled:
+		_cancel_wipe()
 	if enabled and mounted:
 		mounted.leave()
 	view.set_remote(enabled)
 
 
 func _process(delta: float) -> void:
-	if view.requested or view.third or view.remote or mounted:
+	if _game and alive:
 		view.tick(delta)
 
 
 func mount(gun: Node3D, at: Vector3) -> void:
+	fault.cancel()
+	view.body.jam_progress = 0.
 	interaction.cancel()
+	_cancel_wipe()
+	effort.discontinuity()
 	clear_aim()
 	view.reset()
 	_rider.reset()
@@ -292,11 +317,25 @@ func look(relative: Vector2) -> void:
 		scale /= binocular_magnification()
 	elif tool == 1 and weapons.primary == Kind.SNIPER:
 		scale *= lerpf(1.0, Catalog.SCOPE_FOV / _balance.aim_fov, aim_amount)
+	var old := global_transform
 	rotate_y(-relative.x * scale)
 	eye.rotation.x = clampf(eye.rotation.x - relative.y * scale, -1.51, 1.51)
 	bipod.constrain(self)
+	if prone:
+		var target := global_transform
+		var pivot := bipod.active and bipod.feet.size() == 2
+		if pivot:
+			var joint := (bipod.feet[0] + bipod.feet[1]) * .5
+			target.origin += joint - target * (old.affine_inverse() * joint)
+		global_transform = old
+		if _turn_clear(old, target):
+			global_transform = target
+			if pivot:
+				bipod._anchor = global_position
 
 func move_speed() -> float:
+	if prone:
+		return _balance.player_speed * Config.CRAWL_SPEED
 	var stance_factor := _balance.crouch_speed_factor if crouching else (_balance.sprint_speed_factor if sprinting else 1.0)
 	return _balance.player_speed * stance_factor * lerpf(1.0, _balance.aim_speed_factor, aim_amount)
 
@@ -313,11 +352,11 @@ func _operator_upgraded(path: int, _level: int) -> void:
 
 
 func _visual_heat() -> float:
-	return _barrel.heat * lerpf(.94, 1.0, _game.daylight.moonlight)
+	return _barrel.heat * lerpf(.94, 1.0, _game.daylight.sky_brightness)
 
 func set_fire_fx_visible(active: bool) -> void:
 	_fire_fx_visible = active
-	weapon_view.set_fire_fx_visible(active and alive and not scoped(), _game.daylight.moonlight)
+	weapon_view.set_fire_fx_visible(active and alive and not scoped(), _game.daylight.sky_brightness)
 	if not active or not alive:
 		_firing_visual = 0.0
 		_game.effects.clear_operator_gas()
@@ -340,16 +379,21 @@ func _physics_process(delta: float) -> void:
 		if tail and allowed and reload_left <= 0.0 and _muzzle_visible():
 			_game.effects.rifle_gas(_barrel, _gun_flash.global_position, -_rifle_visual.global_basis.z, aim_amount > .5, true)
 	if not alive or not input_enabled or _game.lost:
-		weapon_view.set_fire_fx_visible(false, _game.daylight.moonlight)
+		weapon_view.set_fire_fx_visible(false, _game.daylight.sky_brightness)
 		_firing_visual = 0.0
 		_gun_flash.hide()
 		_flash_light.hide()
 		_game.effects.gear.release()
 		_rider.reset()
+		effort.discontinuity()
+		_cancel_wipe()
+		if alive and not _game.lost:
+			effort.update(self, delta, Vector3.ZERO, false)
 		movement_audio.reset()
 		return
 	var using_terminal: bool = _game.tuning_open
 	var continuous_motion := not using_terminal and movement_audio.continuous_from(global_position)
+	effort.begin_motion(self)
 	_rider.carry(self)
 	var buttons := DisplayServer.mouse_get_button_state() if _native_mouse else 0
 	var firing := _combat_pressed(&"fire", buttons)
@@ -362,6 +406,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			_game.notify("Тепловизор · Боевой терминал → Экипировка")
 	if mounted:
+		effort.update(self, delta, Vector3.ZERO, false)
+		effort.discontinuity()
 		damage_flash = maxf(0., damage_flash - delta * 1.65)
 		hit_flash = maxf(0., hit_flash - delta)
 		if Input.is_action_just_pressed(&"interact") or using_terminal or not mounted.supported:
@@ -386,21 +432,35 @@ func _physics_process(delta: float) -> void:
 	var speed := move_speed()
 	velocity.x = move_toward(velocity.x, direction.x * speed, 34.0 * delta)
 	velocity.z = move_toward(velocity.z, direction.z * speed, 34.0 * delta)
+	if prone and (velocity.x != 0. or velocity.z != 0.):
+		var shift := AsterArt.horizontal(velocity) * delta
+		if eye.position.y > PRONE_EYE + .05 or not _legs_clear(global_transform, shift):
+			velocity.x = 0.
+			velocity.z = 0.
 	var was_grounded := is_on_floor()
 	var platform_motion := get_platform_velocity() * delta if was_grounded and not using_terminal else Vector3.ZERO
 	var launch_surface := &""
-	if not using_terminal and Input.is_action_just_pressed(&"jump") and was_grounded and not crouching:
+	var jumping := not using_terminal and Input.is_action_just_pressed(&"jump") and was_grounded and not crouching and not prone and effort.can_jump()
+	if jumping:
 		if continuous_motion:
 			launch_surface = AsterPlayerMovementAudio.support_surface(self)
 		velocity.y = _balance.jump_speed
 	elif not is_on_floor():
 		velocity.y -= 18.0 * delta
-	var fall_speed := maxf(-velocity.y, 0.0)
+	var vertical := velocity.y
 	move_and_slide()
 	_rider.track(self)
+	var fall_speed := effort.finish_motion(self, was_grounded, vertical, delta)
+	if not alive:
+		return
+	if jumping and get_position_delta().y - platform_motion.y > .004:
+		effort.spend(Config.JUMP_COST)
+	var travel := AsterArt.horizontal(get_position_delta() - platform_motion)
+	var running := sprinting and was_grounded and is_on_floor() and travel.dot(direction) > delta * .25
+	effort.update(self, delta, travel, running)
 	if not using_terminal:
 		var phase_travel := AsterArt.horizontal(get_position_delta() - platform_motion).length() * WALK_PHASE_PER_METRE
-		var gait := &"sneak" if crouching else &"run" if sprinting else &"walk"
+		var gait := &"sneak" if crouching or prone else &"run" if sprinting else &"walk"
 		movement_audio.update_contact(self, delta, continuous_motion, was_grounded, fall_speed,
 			phase_travel, gait if axis != Vector2.ZERO else &"", launch_surface)
 	damage_flash = maxf(0.0, damage_flash - delta * 1.65)
@@ -419,15 +479,26 @@ func _physics_process(delta: float) -> void:
 	_jolt = move_toward(_jolt, 0.0, delta * 0.12)
 	_jolt_phase += delta * 54.0
 	eye.h_offset = _jolt * cos(_jolt_phase * 1.53) * 0.63
-	eye.v_offset = _jolt * sin(_jolt_phase)
+	eye.v_offset = _jolt * sin(_jolt_phase) - .105 * sin(PI * effort.landing)
+	if deck_motion > 0.0:
+		eye.h_offset += deck_motion * .48 * sin(_jolt_phase * .73)
+		eye.v_offset += deck_motion * sin(_jolt_phase * 1.17)
 	_walk_phase += delta * AsterArt.horizontal(velocity).length() * WALK_PHASE_PER_METRE
+	var was_empty := reserve == 0
 	reserve = AsterRedCanyonDepot.refill(global_position, _game as Node3D, _game.warehouse, reserve, reserve_capacity(), weapons.ammo_kind())
+	if was_empty and reserve > 0:
+		_reload_empty()
+	if tool == 1 and fault.remaining > 0.:
+		fault.advance(delta)
+		view.body.jam_severity = fault.severity
+		view.body.jam_progress = fault.progress()
 	if reload_left > 0.0:
 		_advance_reload(delta)
 	_update_bolt()
 	if weapons.throw_left > 0.0:
 		weapons.advance_throw(delta)
 	if using_terminal:
+		_cancel_wipe()
 		_game.effects.gear.release()
 		return
 	if Input.is_action_just_pressed(&"flashlight"):
@@ -449,7 +520,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed(&"reload") and tool == 1:
 		reload_rifle()
-	var ads := tool == 1 and reload_left <= 0.0 and aiming
+	_wipe(delta, firing or aiming or reload_left > 0. or view.body.jam_progress > 0. or view.remote or binoculars_raised())
+	if firing or aiming or reload_left > 0.:
+		_draw_left = 0.
+	var ads := tool == 1 and reload_left <= 0.0 and fault.remaining <= 0. and aiming
 	var moving := axis != Vector2.ZERO or Input.is_action_just_pressed(&"jump")
 	bipod.prepare(self, delta, aiming, moving, aim_amount + delta / AIM_TRANSITION if ads else 0.)
 	_update_aim(delta, ads, false)
@@ -495,29 +569,79 @@ func suppress_held_fire() -> void:
 	_await_stab_release = _combat_pressed(&"aim", buttons)
 
 func _update_stance(delta: float, axis: Vector2, using_mouse: bool) -> void:
-	var wants_crouch := Input.is_action_pressed(&"crouch")
+	if Input.is_action_just_pressed(&"prone") and not view.remote:
+		if prone and _can_stand():
+			_set_stance(false)
+			bipod.release(true)
+		elif not prone and is_on_floor() and _legs_clear(global_transform):
+			_set_stance(false, true)
+	var wants_crouch := Input.is_action_pressed(&"crouch") and not prone
 	if wants_crouch and not crouching:
 		_set_stance(true)
 		movement_audio.stance(true)
 	elif crouching and not wants_crouch and _can_stand():
 		_set_stance(false)
 		movement_audio.stance(false)
-	sprinting = Input.is_action_pressed(&"sprint") and axis.y < -0.15 and not crouching and tool != BINOCULAR_SLOT and aim_amount < 0.05 and not using_mouse
+	sprinting = not prone and not effort.exhausted and Input.is_action_pressed(&"sprint") and axis.y < -0.15 and not crouching and tool != BINOCULAR_SLOT and aim_amount < 0.05 and not using_mouse
 	_sprint_blend = move_toward(_sprint_blend, 1.0 if sprinting else 0.0, delta * 7.0)
-	eye.position.y = move_toward(eye.position.y, CROUCH_EYE if crouching else STAND_EYE, delta * 5.0)
+	var target := PRONE_EYE if prone else CROUCH_EYE if crouching else STAND_EYE
+	eye.position.y = move_toward(eye.position.y, target, delta * 5.)
+	view.body.prone_amount = move_toward(view.body.prone_amount, 1. if prone else 0., delta * 3.6)
 
-func _set_stance(crouched: bool) -> void:
+func _set_stance(crouched: bool, lying := false) -> void:
+	prone = lying
 	crouching = crouched
-	_body_collision.shape = _crouch_shape if crouched else _stand_shape
-	_body_collision.position.y = _capsule_center(CROUCH_HEIGHT if crouched else STAND_HEIGHT)
+	_body_collision.shape = _prone_shape if prone else _crouch_shape if crouched else _stand_shape
+	_body_collision.position.y = _capsule_center(PRONE_HEIGHT if prone else CROUCH_HEIGHT if crouched else STAND_HEIGHT)
+
+func _legs_clear(pose: Transform3D, motion := Vector3.ZERO) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _legs_shape
+	query.transform = pose * Transform3D(Basis(Vector3.RIGHT, PI * .5), Vector3(0, .318, .78))
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	var space := get_world_3d().direct_space_state
+	if not space.intersect_shape(query, 1).is_empty():
+		return false
+	if motion.is_zero_approx():
+		return true
+	query.motion = motion
+	var safe := space.cast_motion(query)
+	return safe.is_empty() or safe[0] >= 1.
+
+func _turn_clear(old: Transform3D, target: Transform3D) -> bool:
+	var steps := maxi(1, ceili(old.basis.get_rotation_quaternion().angle_to(target.basis.get_rotation_quaternion()) / .12))
+	for i in range(1, steps + 1):
+		var pose := old.interpolate_with(target, float(i) / steps)
+		if not _legs_clear(pose):
+			return false
+	return target.origin.is_equal_approx(old.origin) or not test_move(old, target.origin - old.origin)
+
+func _cancel_wipe() -> void:
+	if _wipe_left > 0.:
+		_wipe_left = 0.
+		weather.wipe_lens(0.)
+		view.body.wipe_progress = 0.
+
+func _wipe(delta: float, blocked: bool) -> void:
+	if blocked:
+		_cancel_wipe()
+		return
+	if Input.is_action_just_pressed(&"wipe") and _wipe_left == 0.:
+		_wipe_left = Config.WIPE_TIME
+	if _wipe_left > 0.:
+		_wipe_left = maxf(0., _wipe_left - delta)
+		var progress := 1. - _wipe_left / Config.WIPE_TIME
+		view.body.wipe_progress = progress if _wipe_left > 0. else 0.
+		weather.wipe_lens(progress)
 
 func _capsule_center(height: float) -> float:
 	return height * 0.5 + 0.016
 
 func _can_stand() -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = _head_clearance
-	var height := STAND_HEIGHT + 0.016 - _head_clearance.height * 0.5
+	query.shape = _stand_shape if prone else _head_clearance
+	var height := _capsule_center(STAND_HEIGHT) if prone else STAND_HEIGHT + 0.016 - _head_clearance.height * 0.5
 	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * height)
 	query.exclude = [get_rid()]
 	query.collision_mask = collision_mask
@@ -538,17 +662,19 @@ func window_lower_edge() -> float:
 	return _carbine.lower_edge(eye)
 
 func scoped() -> bool:
-	return tool == 1 and weapons.primary == Kind.SNIPER and smoothstep(0.0, 1.0, bipod.sight(aim_amount)) > .85
+	return tool == 1 and reload_left <= 0. and weapons.primary == Kind.SNIPER and smoothstep(0.0, 1.0, bipod.sight(aim_amount)) > .85
 
 func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	if advance_clock:
 		weapon_view.advance_fx(delta)
+	_draw_left = maxf(0., _draw_left - delta)
+	var draw := smoothstep(.0, .24, _draw_left)
 	if tool == BINOCULAR_SLOT:
 		if _binocular_step == 0:
 			var overlap := 1.0 - _tool_clear_fraction(BINOCULAR_POSITION + Vector3.FORWARD * .14)
 			_weapon_retract = maxf(overlap, move_toward(_weapon_retract, 0.0, delta * 5.5))
 			_weapon_slot.position = BINOCULAR_POSITION + Vector3(0, -.10, .22) * _weapon_retract
-			_weapon_slot.position.y += sin(_walk_phase) * .007
+			_weapon_slot.position.y += sin(_walk_phase) * .007 - draw*.245
 		return
 	aim_amount = move_toward(aim_amount, 1.0 if aiming else 0.0, delta / AIM_TRANSITION)
 	var blend := smoothstep(0.0, 1.0, bipod.sight(aim_amount))
@@ -556,31 +682,52 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	var hip_position := HIP_POSITION if tool == 1 else REPAIR_POSITION
 	var custom := weapons.item(tool) > Kind.RIFLE
 	var pose := weapon_view.hip.lerp(weapon_view.ads, blend) if custom else hip_position.lerp(AIM_POSITION, blend)
+	if bipod.active:
+		sway = 0.
 	pose.y += (sin(_walk_phase) * 0.021 + _recoil * 0.22) * sway - _sprint_blend * 0.117
+	pose.y += .017 * effort.breath * sin(effort.phase) * sway
 	pose.z += _recoil * lerpf(1.0, 0.52, blend)
 	var progress := 1.0 - clampf(reload_left / _reload_duration, 0.0, 1.0)
 	var inspection := _pose_reload(progress) if not custom else _reload_tilt(progress)
+	if bipod.active:
+		inspection *= .1
 	pose += inspection * Vector3(-0.032, 0.057, -0.19)
 	var rotation := inspection * Vector3(0.12, 0.36, 0.52) + Vector3(_recoil * 0.41, 0, _recoil * 0.12)
 	if tool == 1 and weapons.primary == Kind.LAUNCHER:
 		pose = pose.lerp(weapon_view.launcher_reload_position, inspection)
 		rotation = rotation.lerp(weapon_view.launcher_reload_angles, inspection)
+	if draw > 0.:
+		pose += Vector3(.06, -.275, .08) * draw
+		rotation += Vector3(-.26, -.05, -.32) * draw
+	var jam := Vector3.ZERO
+	if tool == 1 and view.body.jam_progress > 0.:
+		jam = view.jam_motion()
+		pose += Vector3(-.08, .045, -.06)*jam.x + Vector3(.02*jam.z, 0, .061*jam.y)
+		rotation += Vector3(.19*jam.y, .26*jam.x, .51*jam.x + .21*jam.z)
+		if view.body.jam_severity == 3 and view.body.prone_amount < .1 and not crouching:
+			var brace := smoothstep(.34, .52, view.body.jam_progress) * (1. - smoothstep(.65, .82, view.body.jam_progress))
+			pose.y -= .387 * brace
+			rotation.x -= .57 * brace
 	_place_tool(pose + bipod.offset, rotation + bipod.tilt, delta)
 	if not custom:
 		bipod.guide(_support_hand)
+		if jam.x > 0.:
+			_support_hand.position = _support_hand.position.lerp(BOLT_SEAT + Vector3(-.08, 0., jam.y*.022), jam.x)
+			_support_hand.rotation.z += .83 * jam.x
+			_bolt.position.z = BOLT_SEAT.z + jam.y*.022
 	if custom:
 		if weapon_view.visible and scoped():
 			_game.effects.clear_operator_gas()
 		weapon_view.visible = not scoped()
 		weapon_view.set_load(magazine, reserve)
 		var previous_age := weapon_view._age
-		weapon_view.animate(delta, blend, progress, false, bipod)
+		weapon_view.animate(delta, blend, progress, false, bipod, magazine > 0, jam)
 		if tool == 1:
 			weapon_audio.cycle(Catalog.IDS[weapons.primary], previous_age, weapon_view._age)
 		var permitted := _fire_fx_visible and alive and weapon_view.visible
 		if permitted and weapon_view.salvo != null and weapon_view.salvo.visible:
 			permitted = AsterArt.ray(get_world_3d(), eye.global_position, weapon_view._flash.global_position, WEAPON_COVER).is_empty()
-		weapon_view.set_fire_fx_visible(permitted, _game.daylight.moonlight)
+		weapon_view.set_fire_fx_visible(permitted, _game.daylight.sky_brightness)
 	# Offset only the presentation rig. The camera and gameplay coordinates stay put.
 	var lift := CARBINE_SIGHT_LIFT
 	var rank := roundi(rifle_tuning.visual_rank(RiflePath.ACCURACY))
@@ -591,7 +738,7 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 		lift -= .12 * smoothstep(.08, .45, _weapon_retract)
 	_rifle_visual.position.y = lift * blend if tool == 1 else 0.0
 	var aimed_fov := Catalog.SCOPE_FOV if weapons.primary == Kind.SNIPER else _balance.aim_fov
-	var fov := lerpf(_balance.hip_fov + _sprint_blend * 5.0, aimed_fov, blend)
+	var fov := lerpf(_balance.hip_fov + _sprint_blend * 5.0, aimed_fov, aim_amount if reload_left > 0. and bipod.active else blend)
 	if eye.fov != fov:
 		eye.fov = fov
 
@@ -627,12 +774,21 @@ func _reload_tilt(progress: float) -> float:
 func _pose_reload(progress: float) -> float:
 	var tilt := _reload_tilt(progress)
 	var grip := smoothstep(0.08, 0.26, progress) * (1.0 - smoothstep(0.78, 0.99, progress))
-	var draw := smoothstep(0.24, 0.49, progress) * (1.0 - smoothstep(0.56, 0.83, progress))
-	var offset := draw * Vector3(-0.073, -0.243 - rifle_tuning.magazine_draw_extension(), 0.025)
+	# Retain a partly filled magazine close to the belt. Return the new
+	# magazine at the existing insertion cue, then reach for the catch.
+	var tactical := magazine > 0
+	var draw := smoothstep(.24, .45, progress) * (1. - smoothstep(.51, .72, progress))
+	var offset := draw * Vector3(-.073, -.243 - rifle_tuning.magazine_draw_extension(), .025)
+	if tactical:
+		offset += Vector3(-.064, -.021, .13) * draw
 	_rifle_magazine.position = MAGAZINE_SEAT + offset
 	_rifle_magazine.rotation = Vector3(0.18, -0.12, -0.22) * draw
 	_support_hand.position = SUPPORT_GRIP.lerp(RELOAD_GRIP, grip) + offset * grip
 	_support_hand.rotation = Vector3(0.40, 0, 0).lerp(Vector3(-0.20, -0.42, 0.49), grip)
+	var rack := smoothstep(.73, .84, progress) * (1. - smoothstep(.88, .99, progress))
+	var latch := Vector3(-.056, -.043, -.105) if tactical else Vector3(-.029, .028, .009)
+	_support_hand.position = _support_hand.position.lerp(latch, rack)
+	_support_hand.rotation.z += .57*rack
 	return tilt
 
 func _update_bolt() -> void:
@@ -640,7 +796,8 @@ func _update_bolt() -> void:
 	var stroke := smoothstep(0.0, .013, age) * (1.0 - smoothstep(.024, BOLT_CYCLE, age))
 	if reload_left > 0.0:
 		var progress := 1.0 - reload_left / _reload_duration
-		stroke = maxf(stroke, smoothstep(.80, .875, progress) * (1.0 - smoothstep(.89, .99, progress)))
+		if magazine == 0:
+			stroke = maxf(stroke, smoothstep(.80, .86, progress) * (1.0 - smoothstep(.87, .94, progress)))
 	_bolt.position.z = BOLT_SEAT.z + stroke * .022
 
 func _advance_recoil(delta: float) -> void:
@@ -669,6 +826,7 @@ func barrage_jolt(strength: float) -> void:
 	_jolt_phase = 0.0
 
 func clear_aim() -> void:
+	_draw_left = 0.
 	bipod.reset()
 	_set_view_kick(0.0)
 	_jolt = 0.0
@@ -725,6 +883,8 @@ func set_tool(slot: int, exchange := false) -> void:
 		_game.notify("%s · Купите гранату у стойки на складе" % Catalog.NAMES[weapons.item(slot)])
 		return
 	if slot != tool or exchange:
+		for mechanism: Fault in feed_faults:
+			mechanism.cancel()
 		_game.effects.gear.release()
 		reload_left = 0.0
 		weapon_audio.cancel_reload()
@@ -748,19 +908,38 @@ func set_tool(slot: int, exchange := false) -> void:
 		_firing_visual = 0.0
 		set_fire_fx_visible(_fire_fx_visible)
 		clear_aim()
+		_draw_left = .24
+		view.body.jam_progress = 0.
+		_cancel_wipe()
+		view.body.wipe_progress = 0.
 	_rifle.visible = slot == 1 and weapons.primary == Kind.RIFLE
 	_repair_tool.visible = slot == 2
 
 func reserve_capacity() -> int:
 	return roundi(weapons.active().stat(RiflePath.RESERVE))
 
+# Start once on the final round or on a real depot handoff. The normal
+# reload owns the clock, the animation and the debit at seating.
+func _reload_empty() -> void:
+	if magazine == 0 and reserve > 0 and tool == 1 and alive and not mounted and not view.remote:
+		reload_rifle()
+
 func reload_rifle() -> void:
+	if fault.severity:
+		if tool == 1 and not mounted and alive:
+			if fault.severity == 3:
+				bipod.release(true)
+			fault.begin()
+		return
 	var capacity := magazine_capacity()
 	if reload_left <= 0.0 and magazine < capacity and reserve > 0:
-		bipod.release(true)
+		if not (prone and bipod.active and _combat_pressed(&"aim", DisplayServer.mouse_get_button_state() if _native_mouse else 0)):
+			bipod.release(true)
 		_reload_capacity = capacity
 		_reload_duration = _balance.rifle_reload if weapons.primary == Kind.RIFLE else Catalog.RELOAD[weapons.primary]
 		reload_left = _reload_duration
+		if weapons.has_ammo_upgrade(weapons.primary):
+			weapon_view.mark_load(weapons.primary, _rifle_magazine)
 		weapon_audio.release_trigger()
 
 func _advance_reload(delta: float) -> void:
@@ -776,18 +955,24 @@ func fire_rifle() -> void:
 	if mounted or view.remote or _shot_timer > 0.0 or reload_left > 0.0:
 		return
 	if magazine == 0:
-		reload_rifle()
-		if reload_left == 0.0:
+		if reserve > 0:
+			_reload_empty()
+		elif not weapon_audio._dry_trigger:
 			_shot_timer = 0.3
 			weapon_audio.empty()
+		return
+	if not fault.attempt(_game.daylight.storm_strength, Fault.PERSONAL[weapons.primary]):
+		weapon_audio.release_trigger()
 		return
 	magazine -= 1
 	if weapons.primary == Kind.RIFLE:
 		_fire_carbine()
 	else:
 		weapons.fire()
-	# One impulse per cartridge, after every projectile has left the muzzle.
-	if bipod.active:
+	# Resolve bracing on the firing tick, before any reload transition.
+	var braced := bipod.active
+	_reload_empty()
+	if braced:
 		return
 	var kick_scale: float = Catalog.KICK[weapons.primary] * (1.0 - weapons.active().stat(RiflePath.RECOIL))
 	var kick := lerpf(.022, Catalog.ADS_KICK, aim_amount)
@@ -833,12 +1018,12 @@ func _fire_carbine() -> void:
 	if not hit.is_empty():
 		end = hit.position
 	var direction := (end - origin).normalized()
-	if not muzzle_clear and view.third:
+	if not muzzle_clear:
 		# Keep the shot on the player's side of the obstruction. The offset
 		# camera never supplies a launch position, even during retraction.
 		direction = from.direction_to(origin)
 		origin = obstruction.position - direction * .016
-	elif from.distance_squared_to(end) <= from.distance_squared_to(origin) or not muzzle_clear:
+	elif from.distance_squared_to(end) <= from.distance_squared_to(origin):
 		origin = from
 		direction = view_direction
 	var port := _rifle_visual.to_global(EJECTION_PORT)
@@ -902,6 +1087,8 @@ func damage(amount: float, penetration := 0.0) -> void:
 	damage_flash = maxf(damage_flash, lerpf(0.64, 1.0, clampf(received / 30.0, 0.0, 1.0)))
 	if hp <= 0.0:
 		alive = false
+		fault.cancel()
+		_cancel_wipe()
 		weather.reset()
 		if mounted:
 			mounted.leave()
@@ -924,6 +1111,9 @@ func respawn(spawn: Vector3, initial := false) -> void:
 	if mounted:
 		mounted.leave()
 	weather.reset()
+	weather.reset_lens()
+	effort.reset()
+	_wipe_left = 0.
 	view.reset()
 	_rider.reset()
 	movement_audio.reset()
@@ -962,6 +1152,7 @@ func respawn(spawn: Vector3, initial := false) -> void:
 	if not initial:
 		_carbine.sync(rifle_tuning)
 	set_tool(1)
+	_draw_left = 0.
 	set_deferred(&"collision_layer", AsterArt.PLAYER)
 	if not is_in_group(&"wall_occupants"):
 		add_to_group(&"wall_occupants")

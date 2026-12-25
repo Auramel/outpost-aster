@@ -189,6 +189,18 @@ def tank(m, giant=False):
                 (side*w*.831,p-.126,z-.274,.149,.131),
                 (side*w*.571,p-.195,z-.413,.116,.085)],"sinew",
                 up=(0,1,0),grain=.12,rib=.072,density=(9,2))
+    # Broad shingled side shields leave the knees and underside exposed.
+    for side in (-1,1):
+        for i in range(5):
+            y=.89-.529*i
+            x=1.376-.143*y*y
+            m.tendon("Body","Overlapping shield skirt",[
+                (side*(x-.269),y+.313,1.399,.082,.054),
+                (side*(x-.064),y+.108,1.226,.233,.199),
+                (side*(x+.074),y-.089,.987,.316,.207),
+                (side*(x+.152),y-.341,.776,.171,.129),
+                (side*(x+.177),y-.558,.749,.008,.004)],
+                "shell" if i%2 else "edge",up=(side,0,.4),keel=.36,density=(12,3))
     _dome(m, giant)
     _head(m, giant)
     _leg(m,'Fore',.49,-.52,giant)
@@ -196,16 +208,69 @@ def tank(m, giant=False):
     _leg(m,'Hind',-.53,-.51,giant)
 
 
+
 def super_tank(m):
-    tank(m, True)
-    # The extra paired crests are rooted between the central and shoulder
-    # courses. They belong to the adult form, independent of the runtime scale.
-    for s in (-1, 1):
-        for i, (p, z, h) in enumerate([(-.63,1.687,.46),(.038,1.705,.58),(.648,1.616,.45)]):
-            def crest(y,x,rise,u,t):
-                return s*x, y, rise-.043*u*u*sin(pi*t)
-            _plate(m, "Body", "Mature interlocking crest", [
-                (p-.50,.639,z+h,.004,.006), (p-.34,.567,z+h*.846,.064,.062),
-                (p-.23,.509,z+h*.62,.099,.098),(p-.13,.46,z+h*.32,.139,.161),
-                (p+.08,.428,z+h*.138,.168,.172), (p+.247,.436,z-.024,.13,.111),
-                (p+.381,.452,z-.104,.031,.042)], "old_shell", crest, i)
+    """Crusher. Its ventral pivot and walking sockets match the existing heavy rig."""
+    from special import _face, _plate as scute
+    _face(m,.315,1.43,.585,2.01)
+    m.shield("Body","Long ventral trunk",[
+        (-2.404,0,.908,.076,.107,.079),(-1.981,0,.963,.517,.362,.312),
+        (-1.36,0,.918,.842,.456,.416),(-.447,0,.923,1.018,.591,.517),
+        (.307,0,.851,1.034,.508,.47),(.955,0,.766,.84,.424,.445),
+        (1.455,0,.671,.44,.302,.227),(1.737,0,.578,.145,.116,.127)],
+        "sinew",keel=.093,density=(22,3))
+    for k in range(8):
+        t=k/7
+        y=.776-k*.397
+        w=1.179-.675*t*t
+        z=1.567+.169*sin(t*pi)-.387*t
+        scute(m,"Body","Serial dorsal shield",y,z,w,.681-.213*t,.728,.087,
+              "old_shell" if k%3==2 else "shell")
+        for side in (-1,1):
+            m.tendon("Body","Segmental spur",[
+                (side*w*.66,y+.13,z-.328,.143,.156),
+                (side*w*.896,y-.102,z-.467,.218,.204),
+                (side*w,y-.428,z-.458,.147,.105),
+                (side*w*1.126,y-.665,z-.286,.008,.006)],
+                "edge",keel=.57,density=(10,2))
+    m.shield("Body","Forward battering hood",[
+        (.361,0,1.602,.072,.053,.041),(.718,0,1.238,.727,.334,.244),
+        (1.032,0,1.003,.672,.291,.213),(1.514,0,.872,.428,.121,.121),
+        (1.832,0,.752,.042,.034,.057)],keel=.508,density=(19,3))
+    for s in (-1,1):
+        m.tendon("Body","Swept orbital guard",[
+            (.788*s,.439,1.41,.016,.047),(.677*s,.832,1.219,.145,.193),
+            (.568*s,1.197,1.043,.161,.143),(.485*s,1.521,.847,.114,.092),
+            (.37*s,1.762,.681,.036,.027)],"edge",keel=.511)
+    _leg(m,"Mid",-.103,-.52,True)
+    _leg(m,"Hind",-.53,-.51,True)
+    # The upper arm and fist are distinct meshes but share one leg organ.
+    arm=[(-.237,-.242,.062,.243,.242),(.064,.046,.023,.34,.312),
+         (.356,.307,-.137,.278,.226),(.54,.536,-.094,.226,.183),(.737,.677,.094,.297,.286)]
+    m.tendon("Fore","Load bearing arm",arm,"sinew",rib=.102,density=(15,3))
+    m.scutes("Fore","Shoulder blade",arm,4,.382,"shell")
+    for group in m.parts["Fore"]:
+        for piece in group:
+            for v in piece.data.vertices:
+                v.co=(v.co.x/2.4,v.co.y/1.83,v.co.z/1.71)
+    m.tendon("Hammer","Weight of distal mallet",[
+        (-.108,-.103,-.073,.226,.194),(.043,.112,.037,.277,.303),
+        (.128,.467,-.109,.269,.291),(.172,.793,-.281,.349,.348),
+        (.171,1.106,-.531,.426,.414),(.128,1.268,-.641,.357,.272)],
+        "old_shell",up=(1,0,0),rib=.087,density=(16,3))
+    for k in range(5):
+        y=.056+.222*k
+        x=.07+.03*k
+        z=.098-.124*k
+        w=.282+.044*k
+        m.shield("Hammer","Impact collar",[
+            (y-.273,x-.028,z+.067,w*.437,w*.521,w*.512),
+            (y-.102,x,z+.061,w*.923,w*.834,w*.927),
+            (y+.039,x,z-.065,w,w*.964,w*.889),
+            (y+.169,x,z-.201,w*.815,w*.521,w*.719)],
+            "edge" if k in (0,4) else "shell",keel=.283)
+    for k in (-1,0,1):
+        x=.151+k*.207
+        m.tendon("Hammer","Blunt impact tooth",[(x,.834,-.507,.112,.148),
+            (x,1.059,-.638,.144,.186),(x,1.28,-.746,.109,.154),
+            (x,1.392,-.904,.065,.052)],"horn",density=(10,2))

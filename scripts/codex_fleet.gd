@@ -9,7 +9,7 @@ static func entries(b: AsterBalance, game: Node = null) -> Array:
 	return [
 		{
 			"key": &"ksm", "tab": Models.Kind.KSM, "title": Products.ROWS.ksm.role, "role": "Строительство и ремонт",
-			"summary": "Поднимает разрушенные укрепления, собирает орудия и восстанавливает повреждённые узлы.",
+			"summary": "Восстанавливает укрепления, собирает орудия и ремонтирует узлы. В свободное время доставляет и устанавливает МП-10 по приказу с карты.",
 			"tuning": game.engineering.robot_tuning if game else AsterEngineeringTuning.new(b),
 			"fields": [["Скорость, м/с", 1.0], ["Ремонт, ед./с", 1.0], ["Прочность", 1.0], ["Броня", 1.0]],
 			"details": [["Парк на старте", str(b.engineer_initial_count)], ["Предел парка", str(b.engineer_limit)],

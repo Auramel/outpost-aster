@@ -157,7 +157,7 @@ func _fixed_stats(player: AsterPlayer) -> void:
 		[11.5, 24., .35, .325, 7.5, 150., 750., 120.],
 		[1.425, 115., .35, .325, 68., 10., 50., 242.5, 0.],
 		[1.275, 135., 0., 0., 27., 4., 20., 122.5, 5.25],
-		[18., 19., .34, .35, 9.5, 150., 500., 137.5, 0.],
+		[18., 19., .34, .35, 9.5, 500., 2500., 137.5, 0.],
 		[2.1, 16., .23, .325, 7., 12., 70., 44., 0.]]
 	for kind in Stock.size():
 		var tuning: AsterTuning = player.weapons.tunings[kind]
@@ -171,8 +171,8 @@ func _fixed_stats(player: AsterPlayer) -> void:
 
 func _camera_loadouts(player: AsterPlayer, game: Node) -> void:
 	const Mode := preload("res://scripts/operator_view.gd").Mode
-	const Magazines := [150, 10, 4, 150, 12]
-	const Reserves := [750, 50, 20, 500, 70]
+	const Magazines := [150, 10, 4, 500, 12]
+	const Reserves := [750, 50, 20, 2500, 70]
 	for id in Catalog.Kind.KNIFE:
 		var key: StringName = Catalog.IDS[id]
 		var ammo := Catalog.caliber(id)

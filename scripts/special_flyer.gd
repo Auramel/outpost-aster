@@ -15,6 +15,7 @@ var _delivery_route := PackedVector3Array()
 var _delivery_step := 0
 var _scan_left := 0.0
 var _grips: Array[Node3D] = []
+var _talons: Array[Node3D] = []
 var _grips_disabled := false
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
@@ -68,7 +69,12 @@ func _build_shell() -> void:
 				var module := &"GripFore" if depth < 0 else &"GripRear"
 				var claw := _new_part(grip, module, &"transporter_grip", Vector3.ZERO, Vector3(side, 1, 1),
 					true, &"transporter_grip")
-				_register_organ(Zone.GRIP, _balance.grip_hp, [claw])
+				var palm := Vector3(.088 * side, -.563, -.071 if depth < 0 else -.277)
+				var wrist := _hinge(grip, palm)
+				var talon := _new_part(wrist, &"Talon", &"grip_fingers", Vector3.ZERO,
+					Vector3(side, 1, 1), true, &"transporter_grip")
+				_talons.append(wrist)
+				_register_organ(Zone.GRIP, _balance.grip_hp, [claw, talon])
 
 func _organ_hit(organ: Organ) -> void:
 	super._organ_hit(organ)
@@ -76,7 +82,18 @@ func _organ_hit(organ: Organ) -> void:
 		_grips_disabled = true
 		_release(1.2)
 
+func carry_from_nest(bug: AsterBug) -> void:
+	_passenger = bug
+	bug.transport = self
+	bug.begin_carry()
+	_hold_passenger()
+	_delivery_route.clear()
+	_delivery_step = 0
+
 func _move(delta: float) -> void:
+	if _formation(delta):
+		_hold_passenger()
+		return
 	if kind == Kind.KAMIKAZE or state == &"launch":
 		super._move(delta)
 		return
@@ -85,6 +102,14 @@ func _move(delta: float) -> void:
 			_passenger.transport = null
 			_passenger = null
 		elif _passenger.state == &"carried":
+			if _delivery_route.is_empty():
+				_drop_site = _choose_drop_site()
+				if not _drop_site.is_finite():
+					_release(1.2)
+					return
+				var passage := AsterRedCanyon.authored(DELIVERY_PASSAGE)
+				_delivery_route = PackedVector3Array([Vector3(passage.x, maxf(_cruise_y(), passage.y), 20.6),
+					passage, _drop_site + Vector3.UP * DELIVERY_CLEAR_HEIGHT])
 			_deliver(delta)
 			return
 	if _grips_disabled:
@@ -99,6 +124,11 @@ func _move(delta: float) -> void:
 		_pick_up(delta)
 	else:
 		super._move(delta)
+
+func _cruise_y() -> float:
+	if kind == Kind.KAMIKAZE:
+		return minf(super._cruise_y(), Roles.LOW_FLIGHT - _body_hitbox.position.y)
+	return super._cruise_y()
 
 func _choose_victim() -> Node3D:
 	if kind != Kind.KAMIKAZE or _player_visible or global_position.z < AsterTerrain.FRONT_Z:
@@ -241,8 +271,15 @@ func _update_pose(delta: float) -> void:
 	if kind == Kind.KAMIKAZE:
 		var pulse := 1.0 + sin(_phase * 2.8) * 0.055 + (0.07 if state == &"dive" else 0.0)
 		_tail.scale = Vector3.ONE * pulse
+		_wing_tuck = move_toward(_wing_tuck, 1.0 if state == &"dive" else 0.0, 4.7 * delta)
+		for index in _wings.size():
+			var side := -1.0 if index == 0 else 1.0
+			_wings[index].rotation.y -= side * _wing_tuck * .84
+			_wings[index].rotation.z *= 1.0 - .78 * _wing_tuck
 	else:
 		for index in range(_grips.size()):
 			var side := -1.0 if index < 2 else 1.0
 			var open := 0.28 if state != &"transport_delivery" else -0.12
 			_grips[index].rotation.z = lerpf(_grips[index].rotation.z, side * open, minf(delta * 8.0, 1.0))
+			var curl := -.36 if state == &"transport_delivery" else (.25 if state == &"transport_pickup" else .08)
+			_talons[index].rotation.z = move_toward(_talons[index].rotation.z, side * curl, delta * 3.4)

@@ -33,6 +33,19 @@ def unwrap(obj, tile):
         u, v = loop.vector
         loop.vector = (x + .004 + u * (w - .008), y + .004 + v * (h - .008))
 
+    # A thin facet meeting a smooth fold can have its tangent parallel to
+    # the averaged vertex normal. Use the facet normal only on that triangle.
+    mesh = obj.data
+    mesh.calc_tangents()
+    affected = [face for face in mesh.polygons
+                if any(mesh.loops[i].tangent.length_squared < 1e-8 for i in face.loop_indices)]
+    mesh.free_tangents()
+    for face in affected:
+        face.use_smooth = False
+    if affected:
+        mesh.update()
+        print("Facet normal correction",obj.name,len(affected))
+
 
 def cpu_setup(width):
     scene = bpy.context.scene

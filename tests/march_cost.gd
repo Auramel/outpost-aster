@@ -31,6 +31,7 @@ func _run() -> void:
 	if "--horde" in OS.get_cmdline_user_args():
 		# Use the event limits only inside this stationary CPU fixture.
 		game.balance.horde_limit = ground_count + FLYERS
+		game.balance.horde_composition = Vector3i(200, 60, FLYERS)
 		assault.horde._begin()
 	await physics_frame
 	await physics_frame
@@ -49,6 +50,10 @@ func _run() -> void:
 		if not air and ground_count == 260 and index % 13 < 3:
 			kind = AsterBug.Kind.SHOOTER
 		var bug := assault.spawn_enemy(Vector3(0, 10, 90), kind)
+		if not bug:
+			printerr("FAIL march roster at ", index)
+			quit(1)
+			return
 		bug.set_physics_process(false)
 		bug._phase = float((723 + index * 17) % 37)
 		bug._stride_phase = fmod(bug._phase * .27, 1.0)

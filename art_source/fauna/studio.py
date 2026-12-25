@@ -35,6 +35,9 @@ def rig(label, parts, layout, collection, *, detail=False):
             side=-1 if mirrored else 1
             anchor.scale=(side*factor[0],factor[1],factor[2])
 
+        elif part == "Hammer":
+            # Parent is the mirrored forelimb cage scaled by the heavy rig.
+            anchor.scale = (1/2.4,1/1.83,1/1.71)
         elif part == "Rock":
             anchor.scale = (.56,.56,.56)
         elif name.startswith("Wing"):
@@ -131,7 +134,7 @@ def stage(assembly, clay=False, flight=False):
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = 12 if not clay else 4
-    scene.cycles.use_denoising = False
+    scene.cycles.use_denoising = not clay
     scene.render.resolution_x, scene.render.resolution_y = (1440, 880) if family == "ground" else (1440, 760) if flight else (1440, 646)
     scene.render.resolution_percentage = 100
     scene.view_settings.view_transform = "AgX"

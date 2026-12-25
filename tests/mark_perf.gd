@@ -248,14 +248,11 @@ func _tour() -> void:
 			_check(gun.board(), "HMG"))
 	await _picture("hmg")
 	gun.leave()
-	for z in [33, 40, 47]:
-		print("MARK FIELD ", z)
-		game.support.mines_left = 0.
-		game.tuning_open = true
-		game.terminal_page = AsterTuningPanel.Page.MAP
-		_check(game.support.order_mines(Vector2(0, z)), "field %d" % z)
+	game.tuning_open = true
+	game.terminal_page = AsterTuningPanel.Page.MAP
+	_check(preload("res://tests/perimeter_fixture.gd").populate(game), "full perimeter")
 	game.set_tuning(false)
-	_check(game.support.mine_count() == 30, "30 charges")
+	print("MARK FIELD ", game.support.mine_count())
 	_move(Vector3(0, AsterTerrain.surface_height(0, 29.) + .06, 29.), PI, -.115)
 	await _frames(36)
 	await _window("fields", 180)

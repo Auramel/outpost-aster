@@ -84,6 +84,7 @@ func _spawn() -> void:
 	robots.append(robot)
 
 func _lost_robot(robot: AsterEngineer) -> void:
+	robot.cancel_mine()
 	robots.erase(robot)
 	_game.notify("%s уничтожен" % robot.title)
 	_plan_left = 0.0
@@ -131,13 +132,20 @@ func tick(delta: float) -> void:
 	for robot in robots:
 		robot.tick(delta)
 
+func _drone(target: Node3D) -> bool:
+	return target is AsterEngineer or target is AsterAmmoDrone or (is_instance_valid(_game.recon) and target == _game.recon.flight)
+
 func needs_work(target: Node3D) -> bool:
+	if is_instance_valid(target) and _drone(target) and target.sand.down:
+		return target.sand.landed
 	if not is_instance_valid(target):
 		return false
 	if target is AsterTurretSite:
+		if is_instance_valid(target.dreadnought):
+			return target.dreadnought.fault.severity != 0
 		return target.building and target.can_build()
 	if target is AsterTurret:
-		return target.hp < target.max_hp and (not target.rebuilding or target._mount_ready())
+		return (target.fault.severity != 0 or target.hp < target.max_hp) and (not target.rebuilding or target._mount_ready())
 	if target is AsterStructure:
 		return target.hp < target.max_hp and (not target.is_core or target.hp > 0.0)
 	return (target is AsterEngineer or target is AsterAmmoDrone) and target.hp > 0 and target.hp < target.max_hp
@@ -148,6 +156,12 @@ func work(selected: Node3D, amount: float, manual: bool) -> bool:
 		target = selected.turret
 	if not needs_work(target):
 		return false
+	if _drone(target) and target.sand.down:
+		return target.sand.service(target, amount)
+	if target is AsterTurret and not target.rebuilding and target.fault.severity:
+		return target.fault.service(amount)
+	if target is AsterTurretSite and is_instance_valid(target.dreadnought):
+		return target.dreadnought.fault.service(amount)
 	if target is AsterTurretSite:
 		var before_build: float = target.progress
 		if not target.repair(amount):
@@ -246,6 +260,14 @@ func _update_orders() -> void:
 	if robots.is_empty():
 		return
 	var worksite: Array[Node3D] = []
+	for vehicle: Node3D in _game.ammo_fleet.drones:
+		if vehicle.sand.down and vehicle.sand.landed:
+			worksite.append(vehicle)
+	if is_instance_valid(_game.recon) and _game.recon.flight.sand.down and _game.recon.flight.sand.landed:
+		worksite.append(_game.recon.flight)
+	for battery: AsterTurretSite in _game.turret_sites:
+		if is_instance_valid(battery.dreadnought) and battery.dreadnought.fault.severity:
+			worksite.append(battery)
 	for target: Node3D in _game.active_sites + _game.walls + _game.turrets + [_game.core] + robots:
 		if needs_work(target):
 			worksite.append(target)
@@ -263,11 +285,15 @@ func _update_orders() -> void:
 		points[target] = _service_point(target)
 	var assigned := {}
 	for robot in robots:
+		if robot.mining_suspended:
+			continue
 		var blocked: Array[Node3D] = []
 		while true:
 			var best: Node3D
 			var score := -INF
 			for target in worksite:
+				if assigned.has(target) and (_drone(target) or (target is AsterTurret and target.fault.severity) or (target is AsterTurretSite and is_instance_valid(target.dreadnought))):
+					continue
 				if target == robot or target in blocked:
 					continue
 				var distance := robot.global_position.distance_to(points[target])
@@ -279,13 +305,35 @@ func _update_orders() -> void:
 					best = target
 					score = rating
 			if best == null:
-				_return_to_station(robot)
+				if robot.hp < robot.max_hp or not _dispatch_mine(robot):
+					robot.cancel_mine()
+					_return_to_station(robot)
 				break
 			if _assign(robot, best, points[best]):
 				assigned[best] = int(assigned.get(best, 0)) + 1
 				break
 			# Retry this job next dispatch without stranding the crew at the previous repair.
 			blocked.append(best)
+
+func _dispatch_mine(robot: AsterEngineer) -> bool:
+	if robot.mine_slot >= 0:
+		if not robot.needs_route():
+			return true
+		robot.cancel_mine()
+		return false
+	if _game.support.pending.is_empty():
+		return false
+	var slot: int = _game.support.claim(robot)
+	if slot < 0:
+		return false
+	var dock := _parking_spot(robot.parking_slot) + Vector3.UP * .5
+	var route := _path(robot.global_position, dock)
+	if route.is_empty():
+		_game.support.release(slot, robot.number)
+		return false
+	robot.set_task(null, false, route)
+	robot.mine_slot = slot
+	return true
 
 func _assign(robot: AsterEngineer, target: Node3D, point: Vector3) -> bool:
 	if target == robot.assignment and not robot.needs_route():
@@ -309,6 +357,8 @@ func _return_to_station(robot: AsterEngineer) -> void:
 func _priority(target: Node3D, foundation: bool) -> float:
 	if target is AsterTurretSite:
 		return 90.0
+	if _drone(target) and target.sand.down:
+		return 78.
 	var missing: float = 1.0 - target.hp / target.max_hp
 	if target is AsterStructure:
 		if target.is_core:

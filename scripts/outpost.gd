@@ -195,6 +195,7 @@ func _install_turret(site: AsterTurretSite) -> void:
 		artillery.setup(self, turret_tunings[site.type])
 		dreadnoughts.append(artillery)
 		site.dreadnought = artillery
+		artillery.fault.terminal = site.get_node("ServicePoint")
 		var service := site.get_node("ServicePoint") as CollisionObject3D
 		service.set_deferred(&"collision_layer", 0)
 		daylight.add_fixtures(artillery)

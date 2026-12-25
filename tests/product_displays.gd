@@ -101,19 +101,19 @@ func _hmg() -> void:
 	if not player.mounted:
 		return
 	await _capture("loaded", game.hud, "КП-12 ЗАСЛОН")
-	_check(game.hud._rifle.text == "250  /  %s" % AsterUI.count(1000), "belt and local reserve")
+	_check(game.hud._rifle.text == "1000  /  %s" % AsterUI.count(10000), "belt and local reserve")
 	_check(gun.trigger(true), "first shot with the issued belt")
 	gun.trigger(false)
-	_check(gun.load_from_stock() == 1 and gun.reserve == 999, "one round from reserve")
+	_check(gun.load_from_stock() == 1 and gun.reserve == 9999, "one round from reserve")
 	await _capture("reload", game.hud, "ПЕРЕЗАРЯДКА")
 	# Let the belt finish in the normal game loop.
 	for step in range(ceil(Engine.physics_ticks_per_second * preload("res://scripts/operator_config.gd").HMG_RELOAD)):
 		if gun.reload_left <= 0.:
 			break
 		await physics_frame
-	_check(gun.reload_left <= 0. and gun.rounds == 250 and gun.reserve == 999, "belt change complete")
+	_check(gun.reload_left <= 0. and gun.rounds == 1000 and gun.reserve == 9999, "belt change complete")
 	await _capture("optic", game.hud, "КП-12 ЗАСЛОН")
-	_check(game.hud._rifle.text == "250  /  %s" % AsterUI.count(999), "reloaded belt and reserve")
+	_check(game.hud._rifle.text == "1000  /  %s" % AsterUI.count(9999), "reloaded belt and reserve")
 	_check(game.hud._weapon.text.ends_with("×3"), "HUD restores 3x magnification after reload")
 	gun.leave()
 
@@ -160,6 +160,6 @@ func _map() -> void:
 	var panel: AsterCommandPanel = game.hud._command_panel
 	panel._switch_support(1)
 	await _capture("support", panel, "МП-10 «Капкан»")
-	_check("10 × МП-10" in panel._mines.details.text and "48" in panel._salvo.details.text, "mine count and salvo inventory")
+	_check("МП-10" in panel._mines.details.text and panel._mines.action.text == "Заминировать периметр" and "48" in panel._salvo.details.text, "mine count and salvo inventory")
 	panel._switch_support(2)
 	await _capture("scout", panel, "БР-03 «Сыч»")

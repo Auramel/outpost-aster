@@ -6,6 +6,27 @@ const Config := preload("res://scripts/fleet_config.gd")
 const Models := preload("res://scripts/fleet_models.gd")
 const AIRFRAME_LAYER := 1 << 16
 enum Phase { BERTH, CLIMB, TRANSIT, PATROL, HOME, DESCENT, REFUEL }
+var sand := preload("res://scripts/drone_weather.gd").new()
+var title := "БР-03"
+var hp := 100.
+var max_hp := 100.
+var _service: CollisionObject3D
+
+func attack_position() -> Vector3:
+	return global_position
+
+func closest_point(point: Vector3) -> Vector3:
+	return global_position + (point - global_position).limit_length(.47)
+
+func damage(amount: float, _penetration: float) -> void:
+	hp = maxf(1., hp - amount)
+
+func repair(amount: float) -> bool:
+	if hp >= max_hp or amount <= 0.:
+		return false
+	hp = minf(max_hp, hp + amount)
+	return true
+
 var phase := Phase.BERTH
 var destination := Vector2.INF
 var fuel := Config.PATROL_TIME
@@ -23,6 +44,7 @@ var _turn := 0.0
 
 func setup(deck: Node3D) -> void:
 	name = "CommanderScout"
+	_service = AsterArt.collider(self, Vector3(1.7, .85, 1.7), Vector3.ZERO, 0, self, true)
 	position = Config.SCOUT_BERTH
 	Models.berth(deck, Config.SCOUT_BERTH - Vector3.UP * .98, 4.65, 4.70)
 	_anchor = Node3D.new()
@@ -36,6 +58,8 @@ func setup(deck: Node3D) -> void:
 	hide()
 
 func status() -> String:
+	if sand.down:
+		return "Аварийная посадка · РМ-4 / КСМ"
 	if not acquired:
 		return "Нет в парке"
 	match phase:
@@ -77,13 +101,21 @@ func _fly_to(goal: Vector3, speed: float, delta: float) -> bool:
 		var prev := rotation.y
 		rotation.y = rotate_toward(prev, course, delta * 2.45)
 		_turn = clampf(angle_difference(prev, rotation.y) / delta, -.84, .84)
-	position = position.move_toward(goal, delta * speed)
+	position = position.move_toward(goal, delta * sand.speed(goal - position, speed))
 	return position.is_equal_approx(goal)
 
 func tick(delta: float, in_storm: bool) -> void:
 	storm = in_storm and Config.RECALL_IN_STORM
 	if not acquired or delta <= 0.0:
 		return
+	var offline := sand.down
+	if "game" in get_parent() and sand.update(self, get_parent().game, delta, engine_running()):
+		if not offline or not _service.collision_layer:
+			_service.set_deferred(&"collision_layer", AsterArt.SERVICE_POINT)
+		motion = Vector3.ZERO
+		return
+	if _service.collision_layer:
+		_service.set_deferred(&"collision_layer", 0)
 	var before := position
 	if phase in [Phase.CLIMB, Phase.TRANSIT, Phase.PATROL]:
 		if phase != Phase.CLIMB:

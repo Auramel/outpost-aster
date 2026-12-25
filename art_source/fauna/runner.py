@@ -380,28 +380,16 @@ def ground(m):
         armor_chain(m,"Tail",f"Lower flank {side:+}",lower,8,.096,side*1.02,start=.09,end=.95)
         armor_chain(m,"Sting",f"Upper flank {side:+}",upper,15,.126,side*.88,start=.018,end=.938)
         armor_chain(m,"Sting",f"Visible ventral scales {side:+}",upper,15,.103,side*1.78,start=.020,end=.915)
-        offset_y = -.104*side
-        offset_z = .041*side-.053
-        fork=[
-            (side*.026,1.059,.748,.063,.060),
-            (side*.061,1.379+offset_y*.19,.755+offset_z*.87,.071,.061),
-            (side*.105,1.663+offset_y*.71,.694+offset_z*.95,.056,.053),
-            (side*.130,1.895+offset_y,.560+offset_z,.037,.038),
-        ]
-        m.tendon("Sting",f"Separate fork stem {side:+}",fork,"horn",rib=.17,density=(15,2))
-        armor_chain(m,"Sting",f"Rooted fork chevrons {side:+}",fork,6,.067,side*.36,
-                    start=.12,end=.94,backward=True)
-        chitin_blade(m,"Sting",f"Flattened lance {side:+}",[
-            (side*.118,1.779+offset_y,.635+offset_z,.033,.033),
-            (side*.137,1.910+offset_y,.560+offset_z,.080,.067),
-            (side*.149,2.031+offset_y,.474+offset_z,.085,.062),
-            (side*.153,2.194+offset_y,.360+offset_z,.055,.041),
-            (side*.160,2.521+offset_y,.170+offset_z,.002,.003),
-        ],"shell",up=(side*.32,0,1),density=(14,3))
-
-        chitin_blade(m,"Sting",f"Swept ridge of lance {side}",[
-            (side*.149,1.797+offset_y,.632+offset_z,.009,.013),
-            (side*.16,1.964+offset_y,.568+offset_z,.027,.026),
-            (side*.163,2.184+offset_y,.384+offset_z,.014,.014),
-            (side*.160,2.451+offset_y,.213+offset_z,.002,.003)
-        ],"edge",up=(side*.33,0,1),density=(9,2))
+    # Paired lancets hinge separately on a common breakable caudal arch.
+    fork=[(-.013,-.086,-.007,.065,.061),(.035,.22,-.017,.084,.079),
+          (.086,.474,-.088,.062,.067),(.119,.731,-.187,.052,.043)]
+    m.tendon("Fork","Flexible fork root",fork,"horn",rib=.17,density=(15,2))
+    armor_chain(m,"Fork","Rooted fork chevrons",fork,6,.086,.36,start=.12,end=.94,backward=True)
+    chitin_blade(m,"Fork","Flattened lance",[
+        (.104,.625,-.142,.036,.049),(.121,.762,-.184,.086,.081),
+        (.149,.922,-.252,.068,.07),(.187,1.109,-.34,.043,.039),
+        (.237,1.504,-.503,.003,.003)],"shell",up=(.32,0,1),density=(14,3))
+    chitin_blade(m,"Fork","Swept cutting edge",[
+        (.103,.69,-.118,.014,.017),(.142,.847,-.165,.047,.029),
+        (.185,1.086,-.312,.027,.014),(.226,1.415,-.457,.002,.003)],
+        "edge",up=(.33,0,1),density=(10,2))

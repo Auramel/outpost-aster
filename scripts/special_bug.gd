@@ -1,6 +1,7 @@
 class_name AsterSpecialBug
 extends AsterBug
 
+const Roles := preload("res://scripts/legacy_roles.gd")
 const DIG_TIME := 1.25
 const THROW_TIME := 0.44
 const RAM_WINDUP := 0.46
@@ -15,6 +16,13 @@ const TANK_CAVE_LENGTH := 2.24
 const TANK_CAVE_CLEARANCE := 26.0
 const LIMB_SHADOW_DISTANCE := 16.0
 
+var enraged := false
+var _guard: AsterBug
+var _guard_gun: AsterTurret
+var _scan_left := 0.
+var _throw_left := 0.
+var _throw_target := Vector3.INF
+var _throw_disabled := false
 var _target: Node3D
 var _action_left := 0.0
 var _cooldown := 0.0
@@ -28,6 +36,9 @@ var _charge_speed := 0.0
 var _rock: MeshInstance3D
 var _scoop_socket: Node3D
 var _quills: MeshInstance3D
+var _launcher: Node3D
+var _prow: Node3D
+var _hammers: Array[Node3D] = []
 var _tank_body: CollisionShape3D
 var _tank_in_cave := false
 var _tank_cave_exit_z := 0.0
@@ -82,12 +93,16 @@ func _build_hitbox() -> void:
 func _build_shell() -> void:
 	if kind == Kind.SHOOTER:
 		super._build_shell()
-		_quills = _new_part(_look, &"Quills", &"shooter_quills", Vector3.ZERO, Vector3.ONE, true, &"shooter_quills")
+		_launcher = _hinge(_look, Vector3(0, .78, -.34))
+		_quills = _new_part(_launcher, &"Quills", &"shooter_quills", Vector3.ZERO, Vector3.ONE, true, &"shooter_quills")
 		_register_organ(Zone.QUILL, _balance.quill_organ_hp, [_quills])
 		return
 	var shell_parts: Dictionary = {Kind.TANK: &"tank_shell", Kind.SUPER_TANK: &"tank_shell", Kind.RAM: &"ram_shell", Kind.CATAPULT: &"catapult_shell"}
 	_shell = _new_part(_look, &"Body", shell_parts[kind])
-	_build_jaws()
+	if kind == Kind.RAM:
+		_prow = _hinge(_look, Vector3(0, .641, -.38))
+		_new_part(_prow, &"Prow", &"ram_prow")
+	_build_jaws(_prow)
 	_shell.lod_bias = 0.69
 	var body_scale := Vector3.ONE
 	match kind:
@@ -119,7 +134,15 @@ func _build_shell() -> void:
 				true, part)
 			limb.lod_bias = 0.55
 			_limb_meshes.append(limb)
-			_register_organ(Zone.LEG, leg_strength, [limb])
+			if kind == Kind.SUPER_TANK and index == 0:
+				var wrist := _hinge(joint, Vector3(.723 * side, .086, -.661))
+				var mallet := _new_part(wrist, &"Hammer", &"crusher_mallet",
+					Vector3.ZERO, Vector3(side, 1, 1), true, part)
+				_limb_meshes.append(mallet)
+				_hammers.append(wrist)
+				_register_organ(Zone.LEG, leg_strength, [limb, mallet])
+			else:
+				_register_organ(Zone.LEG, leg_strength, [limb])
 	_tail.position = Vector3(0, 0.55, 0.56) * body_scale
 	_look.add_child(_tail)
 	_sting = Node3D.new()
@@ -184,6 +207,9 @@ func _turn(direction: Vector3, delta: float) -> void:
 func _organ_hit(organ: Organ) -> void:
 	if organ.hp > 0.0:
 		return
+	if kind == Kind.SUPER_TANK and organ.zone == Zone.LEG and organ.visuals.size() > 1:
+		_throw_disabled = true
+		_cancel_throw()
 	if kind == Kind.CATAPULT and organ.zone == Zone.TAIL:
 		_rock.hide()
 		if String(state).begins_with("catapult_"):
@@ -196,6 +222,17 @@ func _organ_hit(organ: Organ) -> void:
 
 func _move(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
+	_scan_left -= delta
+	if kind == Kind.SUPER_TANK:
+		_crush(delta)
+		if _throw_left > 0.:
+			return
+	elif kind == Kind.TANK and _scan_left <= 0.:
+		_screen_swarm()
+	elif kind == Kind.CATAPULT and state == &"incoming" and global_position.z < Roles.DUEL_RANGE + 32. and _scan_left <= 0.:
+		_scan_left = .45
+		if _battery() != null:
+			state = &"front"
 	if is_tank() or (state == &"incoming" and (kind != Kind.SHOOTER or global_position.z > 119.0)) or (kind == Kind.CATAPULT and _tail_disabled) or _quills_disabled:
 		super._move(delta)
 		return
@@ -211,17 +248,134 @@ func _move(delta: float) -> void:
 		Kind.SHOOTER:
 			_move_shooter(delta)
 
+func _screen_swarm() -> void:
+	_scan_left = .32
+	_guard = null
+	_guard_gun = null
+	if state not in [&"incoming", &"front"] or global_position.z > 130. or global_position.z < 30.:
+		return
+	var director: AsterAssault = _game.assault
+	var best := Roles.GUARD_RANGE ** 2
+	for other: AsterBug in director._nearby(director._cell(global_position + Vector3.BACK * 2.)):
+		if not is_instance_valid(other) or other.kind not in [Kind.GROUND, Kind.SHOOTER] or not other.is_ground_target():
+			continue
+		var distance := global_position.distance_squared_to(other.global_position)
+		if other.global_position.z > global_position.z and distance < best:
+			_guard = other
+			best = distance
+	if not _guard:
+		return
+	best = INF
+	for gun: AsterTurret in _game.turrets:
+		if gun.tuning.type not in [AsterTurretTuning.Type.THRESHER, AsterTurretTuning.Type.STINGER] or not _valid_target(gun):
+			continue
+		var distance := gun.global_position.distance_squared_to(_guard.global_position)
+		if distance <= gun.detection_range() ** 2 and distance < best:
+			_guard_gun = gun
+			best = distance
+
+func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -> bool:
+	# Cross the firing line using the actual armoured shell. No damage aura.
+	if kind == Kind.TANK and state in [&"front", &"incoming"] and is_instance_valid(_guard) \
+			and _guard.is_ground_target() and _valid_target(_guard_gun) and point.z < global_position.z - 5.:
+		var behind := _guard.global_position
+		var line := AsterArt.horizontal(_guard_gun.global_position - behind).normalized()
+		var screen := behind + line * Roles.GUARD_OFFSET
+		var lateral := clampf(screen.x - global_position.x, -1.6, 1.6)
+		point = Vector3(global_position.x + lateral, point.y, global_position.z - 2.)
+	return super._walk(point, delta, arrival_squared, march)
+
+func _crush(delta: float) -> void:
+	if not enraged and hp <= max_hp * Roles.RAGE_HP:
+		enraged = true
+		_speed *= Roles.RAGE_SPEED
+		_power *= Roles.RAGE_POWER
+		_game.dust.impact(global_position)
+	if _entry_index < _confined_entry_points and state == &"incoming":
+		return
+	if _scan_left <= 0.:
+		_scan_left = Roles.PUSH_PERIOD
+		_push_swarm()
+	if _throw_disabled:
+		return
+	if _throw_left > 0.:
+		_stop(delta)
+		_turn(AsterArt.horizontal(_throw_target - global_position), delta)
+		_throw_left = maxf(0., _throw_left - delta)
+		if _throw_left <= 0.:
+			var release := _rock.global_position
+			if _valid_target(_target) and _arc_clear(release, _throw_target):
+				_game.throw_rock(release, _throw_target, self)
+				_strike_left = STRIKE_TIME
+			_cooldown = _balance.catapult_period
+			_cancel_throw()
+		return
+	if _cooldown > 0. or _attack_target != null or state not in [&"incoming", &"front"] or global_position.z > Roles.THROW_MAX + 32.:
+		return
+	_cooldown = .45
+	_target = _choose_wall()
+	if not _valid_target(_target) or not _target.blocking:
+		return
+	var aim := (_target as AsterStructure).closest_point(hit_point())
+	var distance := AsterArt.horizontal(aim - global_position).length()
+	if distance < Roles.THROW_MIN or distance > Roles.THROW_MAX:
+		return
+	if not _rock:
+		_rock = AsterFaunaModels.attach(Kind.CATAPULT, _look, &"Rock", &"crusher_rock", Vector3.ZERO, Vector3.ONE * .46)
+	_rock.position = Vector3(0, .34, -1.45)
+	_rock.show()
+	_throw_left = Roles.THROW_WINDUP
+	_throw_target = aim
+	_stop(delta)
+
+func _cancel_throw() -> void:
+	_throw_left = 0.
+	_throw_target = Vector3.INF
+	if _rock:
+		_rock.hide()
+
+func _on_death() -> void:
+	if _rock:
+		_cancel_throw()
+	super._on_death()
+
+func _push_swarm() -> void:
+	var director: AsterAssault = _game.assault
+	var forward := -global_basis.z
+	var center := global_position + forward * 1.4
+	for other: AsterBug in director._nearby(director._cell(center)):
+		if not is_instance_valid(other) or other.kind not in [Kind.GROUND, Kind.RAM, Kind.SHOOTER, Kind.CATAPULT] or not other.is_ground_target():
+			continue
+		var offset := other.global_position - global_position
+		if absf(offset.y) > 1.6 or offset.dot(forward) < 0. or offset.length_squared() >= Roles.PUSH_RADIUS ** 2:
+			continue
+		var side := global_basis.x if offset.dot(global_basis.x) >= 0. else -global_basis.x
+		other.move_and_collide(side * Roles.PUSH_SPEED * Roles.PUSH_PERIOD)
+
+func _battery() -> AsterTurret:
+	var selected: AsterTurret
+	var best := Roles.DUEL_RANGE ** 2
+	for gun: AsterTurret in _game.turrets:
+		if gun.tuning.type != AsterTurretTuning.Type.BULBA or not _valid_target(gun):
+			continue
+		var distance := global_position.distance_squared_to(gun.global_position)
+		if distance <= best:
+			selected = gun
+			best = distance
+	return selected
+
+func _throw_range() -> float:
+	return Roles.DUEL_RANGE if _target is AsterTurret and _target.tuning.type == AsterTurretTuning.Type.BULBA else _balance.catapult_range
+
 func _move_ram(delta: float) -> void:
 	if not _valid_target(_target):
-		var breached: bool = is_instance_valid(_target) and _target == _game.outer_gate and _target.hp <= 0.0
-		_target = _game.nearest_building(hit_point(), true, true)
-		if breached and _game.gate.hp > 0.0:
-			_target = _game.gate
-		elif absf(global_position.x) < 1.2:
-			for entry: AsterStructure in _game.entry_gates:
-				if global_position.z >= entry.global_position.z - .12 and entry.hp > 0.0:
-					_target = entry
-					break
+		_target = null
+		for entry: AsterStructure in _game.entry_gates:
+			if global_position.z >= entry.global_position.z - .12 and entry.hp > 0.:
+				_target = entry
+				break
+		if _target == null:
+			_target = _game.nearest_building(hit_point(), true, true)
 		state = &"ram_approach"
 		if _target == null:
 			_stop(delta)
@@ -305,6 +459,9 @@ func _ram_waypoint(contact: Vector3) -> Vector3:
 	var at := global_position
 	var outside := at.z > AsterTerrain.FRONT_Z + 0.18
 	if _target is AsterStructure and _target.is_gate and at.z >= _target.global_position.z - .20:
+		if absf(at.x) > 1.1:
+			var muster := AsterCanyonFortress.perimeter_depth(at.x) + 3.
+			return Vector3(0., at.y, maxf(muster, AsterTerrain.FLANK_PASS_Z))
 		return Vector3(clampf(contact.x, -1.0, 1.0), contact.y, contact.z)
 	if _target is AsterStructure and not _target.authored_section.is_empty() and not _target.is_core:
 		return contact + _target.outward * .42
@@ -347,6 +504,12 @@ func _ram_waypoint(contact: Vector3) -> Vector3:
 
 func _move_catapult(delta: float) -> void:
 	var preferred: Node3D = _game.player if _player_visible else null
+	if preferred == null and _player_search_left <= 0.:
+		if _valid_target(_target) and _target is AsterTurret and _target.tuning.type == AsterTurretTuning.Type.BULBA:
+			preferred = _target
+		elif _scan_left <= 0. or not _valid_target(_target):
+			preferred = _battery()
+			_scan_left = .45
 	if preferred == null and _player_search_left > 0.0 and _engage_player(delta):
 		return
 	if not _valid_target(_target) or (preferred != null and _target != preferred) or (_target is AsterPlayer and preferred == null):
@@ -358,7 +521,7 @@ func _move_catapult(delta: float) -> void:
 	if not _valid_target(_target):
 		_stop(delta)
 		return
-	var aim: Vector3 = _target.global_position + Vector3.UP * 0.9
+	var aim: Vector3 = _target.attack_position() if _target is AsterTurret else _target.global_position + Vector3.UP * 0.9
 	match state:
 		&"catapult_dig", &"catapult_throw":
 			_catapult_attack(aim, delta)
@@ -380,7 +543,7 @@ func _move_catapult(delta: float) -> void:
 				state = &"catapult_search"
 		_:
 			var distance := AsterArt.horizontal(global_position - aim).length()
-			if distance < _balance.catapult_range + 10.0 and _find_firing_position(aim):
+			if distance < _throw_range() + 10.0 and _find_firing_position(aim):
 				state = &"catapult_retreat" if _cover.is_finite() and AsterArt.horizontal(_cover - global_position).length_squared() > 0.24 else &"catapult_advance"
 			else:
 				var lane := Vector3(clampf(aim.x, -12.0, 12.0), 0, maxf(AsterTerrain.FRONT_APPROACH_Z + 3.0, aim.z + 7.0))
@@ -421,7 +584,7 @@ func _find_firing_position(aim: Vector3) -> bool:
 	for offset: Vector3 in [Vector3.ZERO, side * 2.1, -side * 2.1, side * 4.6, -side * 4.6, toward * 3.2, -toward * 2.5, side * 7.5, -side * 7.5]:
 		var candidate := at + offset
 		candidate.y = AsterTerrain.surface_height(candidate.x, candidate.z)
-		if AsterArt.horizontal(aim - candidate).length() > _balance.catapult_range or not _arc_clear(_estimated_release(candidate, aim), aim):
+		if AsterArt.horizontal(aim - candidate).length() > _throw_range() or not _arc_clear(_estimated_release(candidate, aim), aim):
 			continue
 		if not _walk_clear(at, candidate):
 			continue
@@ -436,7 +599,7 @@ func _find_firing_position(aim: Vector3) -> bool:
 				_cover = hideout
 				_firing_position = candidate
 				return true
-	if fallback.is_finite() and AsterArt.horizontal(aim - at).length() < _balance.catapult_range - 2.5:
+	if fallback.is_finite() and AsterArt.horizontal(aim - at).length() < _throw_range() - 2.5:
 		_cover = Vector3.INF
 		_firing_position = fallback
 		return true
@@ -569,27 +732,57 @@ func _update_pose(delta: float) -> void:
 		Kind.TANK, Kind.SUPER_TANK:
 			_look.rotation.z *= 0.57
 			_look.position.y *= 0.55
+			if kind == Kind.TANK and is_instance_valid(_guard) and is_instance_valid(_guard_gun):
+				_look.rotation.x -= .10
+			if kind == Kind.SUPER_TANK:
+				# Wrist flexion follows the current melee animation. No separate attack timer.
+				var windup := smoothstep(0.0, 1.0, 1.0 - _windup_left / WINDUP_TIME) if _attack_target != null else 0.0
+				var strike := smoothstep(0.0, 1.0, _strike_left / STRIKE_TIME)
+				if enraged:
+					_look.rotation.x -= .13
+					_pose_jaws(1., strike)
+				if _throw_left > 0.:
+					var progress := 1. - _throw_left / Roles.THROW_WINDUP
+					windup = smoothstep(.08, .73, progress)
+					_rock.position = Vector3(0., .34 + 1.65 * windup, -1.45 - .62 * smoothstep(.73, 1., progress))
+					_look.rotation.x += .13 * windup
+				# Long distal segments need a shallower follow-through than the short claws.
+				_look.rotation.x += .20 * strike
+				var phase_sine := sin(_phase)
+				var step := .079 if velocity.length_squared() > .3 else .014
+				for i in _hammers.size():
+					var side := -1.0 if i == 0 else 1.0
+					var shoulder := _legs[i * 3]
+					var swing := maxf(0.0, -side * phase_sine)
+					shoulder.rotation.x = -.003 + (.59 + .22 * swing) * windup + .04 * strike + step * swing
+					_hammers[i].rotation = Vector3(.27 * windup + .097 * strike + step * swing * .47,
+						side * (-.13 + .24 * windup), 0)
 		Kind.RAM:
-			var leaning := 0.20 if state == &"ram_charge" else (-0.13 if state == &"ram_windup" else 0.0)
-			_look.rotation.x += leaning
+			var bracing := state == &"ram_windup"
+			var charge := state == &"ram_charge"
+			var lower := -.116 if charge else (-.09 if bracing else .026)
+			_prow.rotation.x = move_toward(_prow.rotation.x, lower, 1.42 * delta)
+			_look.rotation.x += .04 if charge else (-.034 if bracing else 0.0)
 		Kind.CATAPULT:
 			if state == &"catapult_dig":
 				var progress := 1.0 - _action_left / DIG_TIME
-				_tail.rotation.x = lerpf(0.12, 0.96, sin(progress * PI))
-				_tail.rotation.y = sin(progress * PI) * 0.33
-				_sting.rotation.x = -0.63
-				_legs[0].rotation.x += sin(_action_left * 23.0) * 0.37
-				_legs[3].rotation.x -= sin(_action_left * 23.0) * 0.37
+				var lift := sin(progress * PI)
+				_tail.rotation = Vector3(lerpf(0.12, 0.96, lift), lift * 0.33, _tail.rotation.z)
+				_sting.rotation = Vector3(-0.63, 0, 0)
+				var dig := sin(_action_left * 23.0) * 0.37
+				_legs[0].rotation.x += dig
+				_legs[3].rotation.x -= dig
 				var scoop := _look.to_local(_scoop_socket.global_position)
 				var side := Vector3(0.69, 0.29, 0.41)
-				_rock.position = Vector3(0.39, 0.02, -1.02).lerp(side, smoothstep(0.42, 0.74, progress))
-				_rock.position = _rock.position.lerp(scoop, smoothstep(0.72, 1.0, progress))
+				var pickup := Vector3(0.39, 0.02, -1.02).lerp(side, smoothstep(0.42, 0.74, progress))
+				_rock.position = pickup.lerp(scoop, smoothstep(0.72, 1.0, progress))
 			elif state == &"catapult_throw":
 				var load_up := 1.0 - _action_left / THROW_TIME
 				_tail.rotation.x = lerpf(0.39, -0.83, load_up * load_up)
-				_sting.rotation.x = lerpf(-0.30, -0.53, load_up)
+				_sting.rotation = Vector3(lerpf(-0.30, -0.53, load_up), 0, 0)
 				_rock.position = _look.to_local(_scoop_socket.global_position)
 		Kind.SHOOTER:
 			var braced := state == &"shooter_aim"
-			_quills.rotation.x = -0.42 * (1.0 - _action_left / SHOOT_WINDUP) if braced else _strike_left * 0.72
+			var tension := smoothstep(0.0, 1.0, 1.0 - _action_left / SHOOT_WINDUP) if braced else 0.0
+			_launcher.rotation = Vector3(-.52 * tension + _strike_left * .72, 0, 0)
 			_look.rotation.x += (-0.19 if braced else 0.0) + _strike_left * 0.31

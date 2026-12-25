@@ -19,11 +19,11 @@ for group,slots in (("GROUND",79),("AIR",40)):
 assert set(kinds)==set(counts) and sum(counts.values())==120
 
 # _build_shell and _register_organ in bug, flying_bug, special_bug and special_flyer.
-pairs = {"Jaw","Fore","Mid","Hind","FlightLegs","GripFore","GripRear","WingPrimary","WingTrailing"}
-single = {"Body","Tail","Sting","Scoop","Rock","Quills"}
+pairs = {"Jaw","Fore","Mid","Hind","FlightLegs","GripFore","GripRear","WingPrimary","WingTrailing","Hammer","Fork"}
+single = {"Body","Tail","Sting","Scoop","Rock","Quills","Prow","Needle"}
 legs = {"Fore","Mid","Hind"}
-areas = legs | {"Sting","Scoop","Quills","GripFore","GripRear","WingPrimary","WingTrailing"}
-casters = {"Body","Quills","GripFore","GripRear","Scoop","Rock"}
+areas = legs | {"Talon","Hammer","Fork","Sting","Scoop","Quills","GripFore","GripRear","WingPrimary","WingTrailing"}
+casters = {"Talon","Prow","Body","Quills","GripFore","GripRear","Scoop","Rock"}
 rows = []
 for kind in kinds:
     path = root/"assets/art/models/fauna"/(kind+".glb")
@@ -36,15 +36,15 @@ for kind in kinds:
         triangles_lod0=0,wing_triangles_lod0=0,hidden_rock_triangles=0)
     for mesh in glb["meshes"]:
         name = mesh["name"].removesuffix("Mesh")
-        assert name in pairs | single
-        n = 2 if name in pairs else 1
+        assert name in pairs | single | {"Talon"}
+        n = 4 if name=="Talon" else 2 if name in pairs else 1
         row["mesh_nodes"] += n
         if name in areas or (name=="Tail" and kind not in {"flyer","transporter"}):
             row["organ_areas"] += n
         if name in casters or (name=="Tail" and kind in {"catapult","kamikaze","transporter"}):
             row["shadow_nodes_near"] += n
             row["shadow_nodes_far"] += n
-        if name in legs and kind in {"tank","super_tank","ram","catapult"}:
+        if name in legs | {"Hammer"} and kind in {"tank","super_tank","ram","catapult"}:
             row["shadow_nodes_near"] += n
         for primitive in mesh["primitives"]:
             indices = glb["accessors"][primitive["indices"]]["count"]

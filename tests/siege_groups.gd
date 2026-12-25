@@ -161,8 +161,8 @@ func _blockade() -> void:
 		bug.set_physics_process(false)
 		blockers.append(bug)
 	await _frames(4*HZ)
-	_expect(cycle.dark and cycle.storm_active() and assault.enemies.size() == 12 and not assault.flyer_count,
-		"all twelve exits blocked during the dark night and storm")
+	_expect(cycle.special_waves_available() and cycle.storm_active() and assault.enemies.size() == 12 and not assault.flyer_count,
+		"all twelve exits blocked during the special wave window and storm")
 	var slot := 5
 	blockers[slot].damage(1e6)
 	blockers.remove_at(slot)
@@ -219,7 +219,7 @@ func _peak() -> void:
 func _quota_curves() -> void:
 	var identical := true
 	var late := true
-	for second in [0., 120., 299., 300., 400., 510., 720.]:
+	for second in [0., 120., 299., 300., 400., 510., 720., 1800., 3300., 3600., 3900.]:
 		assault.elapsed = second
 		var reference := assault.target_population(80)
 		for ground in [80, 95, 110, 125, 140]:
@@ -228,7 +228,7 @@ func _quota_curves() -> void:
 			identical = identical and assault.active_cap() == ground + 40 and assault.flyer_cap() == 40
 			if second <= 300.:
 				identical = identical and goal == reference
-			elif second >= 510.:
+			elif second >= 3600.:
 				late = late and goal == ground
 			else:
 				late = late and goal >= reference and goal < ground

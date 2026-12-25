@@ -19,8 +19,8 @@ PALETTES = {
     "recess": ("21130c","45301f","78543a",.48,.68,39,.00075),
     "horn": ("2b190f","84542d","ce9c63",.23,.42,26,.00049),
     "eye": ("e29a03","ffdc0b","fff069",.14,.26,72,0),
-    "sac": ("522715","ac622b","ce9746",.34,.51,33,.00067),
-    "sac_vein": ("45241c","744020","9d693a",.44,.58,44,.00055),
+    "sac": ("842509","e76113","ffb72b",.34,.51,33,.00067),
+    "sac_vein": ("350e0a","792014","be4620",.44,.58,44,.00055),
     "stone": ("292623","50473d","78685a",.78,.98,32,.0030),
 }
 
@@ -101,9 +101,9 @@ def cuticle(name, family):
     low, middle, high, rough_low, rough_high, cell_scale, relief = PALETTES[name]
     if family == "super_tank" and name in ("shell", "edge", "old_shell"):
         low, middle, high = {
-            "shell": ("180f0c","623e25","ab7546"),
-            "edge": ("351e10","9e6335","d9a25c"),
-            "old_shell": ("100a06","472b18","8e5e3a")
+            "shell": ("28110d","954428","db9153"),
+            "edge": ("471c0b","bf6034","f1bb70"),
+            "old_shell": ("120805","592115","9e4929")
         }[name]
     mat = bpy.data.materials.new("Cuticle · "+name)
     mat.use_nodes = True

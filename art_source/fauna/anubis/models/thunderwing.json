@@ -1,0 +1,530 @@
+{
+  "family": "thunderwing",
+  "space": "Blender: X right, Y forward, Z up, metres, intrinsic XYZ radians",
+  "fps": 24,
+  "frames": 96,
+  "pivots": {
+    "Creature": {
+      "part": "Body",
+      "parent": null,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "JawL": {
+      "part": "Jaw",
+      "parent": "Creature",
+      "position": [
+        -0.207,
+        1.255,
+        0.68
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "JawR": {
+      "part": "Jaw",
+      "parent": "Creature",
+      "position": [
+        0.207,
+        1.255,
+        0.68
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "body"
+    },
+    "Egg00": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        -0.267,
+        0.075,
+        0.554
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        -0.064,
+        0.0
+      ],
+      "zone": "egg00"
+    },
+    "Egg02": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        -0.263,
+        -0.319,
+        0.529
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        -0.064,
+        0.9
+      ],
+      "zone": "egg02"
+    },
+    "Egg04": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        -0.259,
+        -0.7130000000000001,
+        0.504
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        -0.064,
+        1.8
+      ],
+      "zone": "egg04"
+    },
+    "Egg06": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        -0.255,
+        -1.107,
+        0.47900000000000004
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        -0.064,
+        2.7
+      ],
+      "zone": "egg06"
+    },
+    "Egg08": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        -0.251,
+        -1.5010000000000001,
+        0.45400000000000007
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        -0.064,
+        3.6
+      ],
+      "zone": "egg08"
+    },
+    "Egg10": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        -0.24700000000000003,
+        -1.8950000000000002,
+        0.42900000000000005
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        -0.064,
+        4.5
+      ],
+      "zone": "egg10"
+    },
+    "Egg01": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        0.267,
+        0.075,
+        0.554
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        0.064,
+        0.0
+      ],
+      "zone": "egg01"
+    },
+    "Egg03": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        0.263,
+        -0.319,
+        0.529
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        0.064,
+        0.9
+      ],
+      "zone": "egg03"
+    },
+    "Egg05": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        0.259,
+        -0.7130000000000001,
+        0.504
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        0.064,
+        1.8
+      ],
+      "zone": "egg05"
+    },
+    "Egg07": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        0.255,
+        -1.107,
+        0.47900000000000004
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        0.064,
+        2.7
+      ],
+      "zone": "egg07"
+    },
+    "Egg09": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        0.251,
+        -1.5010000000000001,
+        0.45400000000000007
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        0.064,
+        3.6
+      ],
+      "zone": "egg09"
+    },
+    "Egg11": {
+      "part": "Egg",
+      "parent": "Creature",
+      "position": [
+        0.24700000000000003,
+        -1.8950000000000002,
+        0.42900000000000005
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0.09,
+        0.064,
+        4.5
+      ],
+      "zone": "egg11"
+    },
+    "WingPrimaryL": {
+      "part": "WingPrimary",
+      "parent": "Creature",
+      "position": [
+        -0.562,
+        0.42,
+        1.28
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "wingL"
+    },
+    "WingPrimaryR": {
+      "part": "WingPrimary",
+      "parent": "Creature",
+      "position": [
+        0.562,
+        0.42,
+        1.28
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "wingR"
+    },
+    "SparPrimaryL": {
+      "part": "SparPrimary",
+      "parent": "WingPrimaryL",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "wingL"
+    },
+    "SparPrimaryR": {
+      "part": "SparPrimary",
+      "parent": "WingPrimaryR",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "wingR"
+    },
+    "WingTrailingL": {
+      "part": "WingTrailing",
+      "parent": "Creature",
+      "position": [
+        -0.562,
+        -0.29,
+        1.12
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "wingL"
+    },
+    "WingTrailingR": {
+      "part": "WingTrailing",
+      "parent": "Creature",
+      "position": [
+        0.562,
+        -0.29,
+        1.12
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "wingR"
+    },
+    "SparTrailingL": {
+      "part": "SparTrailing",
+      "parent": "WingTrailingL",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "wingL"
+    },
+    "SparTrailingR": {
+      "part": "SparTrailing",
+      "parent": "WingTrailingR",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "zone": "wingR"
+    }
+  },
+  "events": [
+    {
+      "frame": 18,
+      "name": "release",
+      "node": "Egg00"
+    },
+    {
+      "frame": 24,
+      "name": "release",
+      "node": "Egg01"
+    },
+    {
+      "frame": 30,
+      "name": "release",
+      "node": "Egg02"
+    },
+    {
+      "frame": 36,
+      "name": "release",
+      "node": "Egg03"
+    },
+    {
+      "frame": 42,
+      "name": "release",
+      "node": "Egg04"
+    },
+    {
+      "frame": 48,
+      "name": "release",
+      "node": "Egg05"
+    },
+    {
+      "frame": 54,
+      "name": "release",
+      "node": "Egg06"
+    },
+    {
+      "frame": 60,
+      "name": "release",
+      "node": "Egg07"
+    },
+    {
+      "frame": 66,
+      "name": "release",
+      "node": "Egg08"
+    },
+    {
+      "frame": 72,
+      "name": "release",
+      "node": "Egg09"
+    },
+    {
+      "frame": 78,
+      "name": "release",
+      "node": "Egg10"
+    },
+    {
+      "frame": 84,
+      "name": "release",
+      "node": "Egg11"
+    }
+  ]
+}

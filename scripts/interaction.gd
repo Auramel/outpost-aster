@@ -145,6 +145,8 @@ func action_hint() -> String:
 	if usable == game.weapon_rack:
 		return "%s · Арсенал   /   Сменить оружие и купить гранаты" % use
 	if aimed is AsterTurretSite:
+		if is_instance_valid(aimed.dreadnought) and aimed.dreadnought.fault.severity:
+			return "%s · Клин · РМ-4" % aimed.title
 		if is_instance_valid(aimed.turret):
 			return "%s  ·  %s · Ремкомплект" % [aimed.title, repair]
 		if aimed.building:
@@ -153,7 +155,9 @@ func action_hint() -> String:
 				action = "%s · Строить" % AsterSettings.binding_name(&"fire") if player.tool == 2 else "%s · Ремкомплект" % repair
 			return "%s  ·  %d%%  ·  %s" % [aimed.title, floori(aimed.progress * 100.0), action]
 		return "%s  ·  База → Строительство" % aimed.title
-	if aimed is AsterEngineer or aimed is AsterAmmoDrone:
+	if aimed is AsterEngineer or aimed is AsterAmmoDrone or (game.recon and aimed == game.recon.flight):
+		if aimed.sand.down:
+			return "%s · Аварийная посадка · РМ-4" % aimed.title
 		return "%s  ·  Прочность %d/%d" % [aimed.title, ceili(aimed.hp), ceili(aimed.max_hp)]
 	if aimed == game.supply:
 		var kind := player.weapons.ammo_kind()

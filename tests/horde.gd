@@ -72,6 +72,7 @@ func _fresh() -> void:
 	seed(SEED)
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
+	game.balance.horde_limit = 500 # Historical controller, including pre-existing bugs.
 	game.balance.initial_turrets = PackedInt32Array([0, 0, 0, 0])
 	root.add_child(game)
 	current_scene = game

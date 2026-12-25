@@ -17,12 +17,16 @@ from mathutils.bvhtree import BVHTree
 SOURCE = Path('art_source/canyon23/operator').absolute()
 DESTINATION = Path(sys.argv[sys.argv.index('--') + 1]).absolute()
 DESTINATION.mkdir(exist_ok=True, parents=True)
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(SOURCE))
+from field_kit import articulate, fit_field_kit, joints
 UPGRADES = {
     # part name, rank, material, offset, scale around center
     'Abdomen · stacked plate': ('Rank1', 'sand_dark', (0, -.014, .001), (1.03, 1, .84)),
     'Rib · sliding plate': ('Rank2', 'sand_light', (.018, -.013, 0), (1.32, 1.48, .96)),
     'Pauldron | shell': ('Rank3', 'sand_light', (.023, -.004, .011), (1.13, 1.15, .95)),
     'Gauntlet | long shield': ('Rank4', 'sand_dark', (.015, -.01, 0), (1.15, 1.12, .76)),
+    'Glove | rolled collar': ('WristSeal', 'bronze', (0, 0, -.006), (1.09, 1.09, .78)),
     'Particulate filter': ('Seal', 'bronze', (.009, -.018, 0), (1.11, 1.3, .92)),
     'Intake rim': ('Seal', 'steel', (.01, -.018, 0), (1.25, 1.34, 1.12)),
     'Neck · compression gaiter': ('Seal', 'dark', (0, .001, -.009), (1.13, 1.12, .96)),
@@ -49,7 +53,7 @@ def physique(obj, section, side):
     if section == 'Cuirass':
         # Taper from the belt up to the pectorals, then into the neck seal.
         heights = [1.08, 1.18, 1.29, 1.39, 1.51, 1.555, 1.60, 1.675]
-        x *= np.interp(z, heights, [1.07, 1.10, 1.22, 1.33, 1.35, 1.31, 1.20, 1.0])
+        x *= np.interp(z, heights, [1.04, 1.08, 1.21, 1.33, 1.35, 1.31, 1.20, 1.0])
         y *= np.interp(z, heights, [1.07, 1.08, 1.12, 1.20, 1.19, 1.16, 1.10, 1.0])
         # Fill the trapezius under the shoulder straps without lifting the jaw.
         z += np.interp(z, [1.39, 1.495, 1.55, 1.60], [0, .014, .016, 0])
@@ -66,8 +70,8 @@ def physique(obj, section, side):
     elif section == 'Lower body':
         # Keep the knee and lower edge of the trousers articulated.
         heights = [.14, .35, .47, .578, .76, .85, 1.]
-        x *= np.interp(z, heights, [1.08, 1.12, 1.12, 1.09, 1.16, 1.16, 1.07])
-        y *= np.interp(z, heights, [1.02, 1.16, 1.16, 1.09, 1.17, 1.19, 1.07])
+        x *= np.interp(z, heights, [1.08, 1.15, 1.13, 1.09, 1.17, 1.18, 1.07])
+        y *= np.interp(z, heights, [1.04, 1.22, 1.17, 1.09, 1.19, 1.20, 1.07])
     mesh.vertices.foreach_set('co', coords.ravel())
     mesh.update()
 
@@ -96,9 +100,7 @@ def skeleton():
         bone('Upper'+side, 'Spine', shoulder, elbow)
         bone('Lower'+side, 'Upper'+side, elbow, wrist)
         bone('Hand'+side, 'Lower'+side, wrist, ((.363+ARM_SHIFT)*s, .044, .88))
-        phalanx, joint = ((.35+ARM_SHIFT)*s, .04, .919), ((.342+ARM_SHIFT)*s, .03, .873)
-        bone('Fingers'+side, 'Hand'+side, phalanx, joint)
-        bone('Tips'+side, 'Fingers'+side, joint, ((.33+ARM_SHIFT)*s, .019, .825))
+        articulate(bone, side, s, ARM_SHIFT)
         bone('Thigh'+side, 'Pelvis', hip, knee)
         bone('Shin'+side, 'Thigh'+side, knee, ankle)
         bone('Foot'+side, 'Shin'+side, ankle, (.1836*s, .17, .086))
@@ -120,8 +122,8 @@ def weight(obj, section, label, center):
         rigid = ('Hand' if 'love' in label or z < 1.012 else 'Lower' if z < 1.267 else 'Upper') + side
         if any(s in label for s in ('sleeves', 'French seam', 'Compression pleat')):
             soft = [('', 'Hand'+side), (1.01, 'Lower'+side), (1.263, 'Upper'+side)]
-        if 'Glove | finger' in label or 'Glove | joint' in label:
-            soft = [('', 'Tips'+side), (.872, 'Fingers'+side), (.919, 'Hand'+side)]
+        if 'Glove |' in label:
+            soft = joints(label, center, side)
     elif section == 'Lower body':
         rigid = 'Pelvis' if z > .95 else ('Thigh' if z > .59 else 'Shin' if z > .171 else 'Foot') + side
         if 'Ballistic weave' in label:
@@ -134,7 +136,7 @@ def weight(obj, section, label, center):
     groups = [obj.vertex_groups.new(name=name) for _, name in soft]
     for v in obj.data.vertices:
         for i, (seam, name) in enumerate(soft[1:]):
-            falloff = .029 if 'Glove' in label else .138
+            falloff = .016 if 'Glove' in label else .138
             t = (v.co.z - seam) / falloff + .5
             if t < 1:
                 t = max(0, t)
@@ -193,7 +195,11 @@ def build(path, output, operator):
         if operator:
             weight(obj, section, label, center)
             physique(obj, section, 1 if center.x > 0 else -1)
-            parts[section.replace(' ', '')].append(obj)
+            piece = section.replace(' ', '')
+            if section == 'Arms' and center.x < 0 and (
+                    center.z < 1.267 or 'sleeves' in label or 'French seam' in label):
+                piece = 'LeftSleeve'
+            parts[piece].append(obj)
             for pattern, (rank, material, offset, scale) in UPGRADES.items():
                 if pattern not in label:
                     continue
@@ -213,12 +219,16 @@ def build(path, output, operator):
                 section = 'Belt'
             parts[section].append(obj)
     if operator:
-        sys.dont_write_bytecode = True
-        sys.path.insert(0, str(SOURCE))
         from cuirass import fit_torso
         from arm_kit import fit_arms
         fit_torso(parts, physique)
         fit_arms(parts)
+        fit_field_kit(parts)
+        # Expose just this bracer with the left sleeve when wiping in F1.
+        for panel in tuple(parts['Rank4']):
+            if panel.vertex_groups[0].name == 'LowerL':
+                parts['Rank4'].remove(panel)
+                parts['LeftGuard'].append(panel)
     joined = []
     for name, group in parts.items():
         bpy.ops.object.select_all(action='DESELECT')

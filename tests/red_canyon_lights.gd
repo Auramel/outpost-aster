@@ -27,6 +27,7 @@ func _run() -> void:
 	game.set_physics_process(false)
 	await physics_frame
 	await physics_frame
+	_check_schedule(game.daylight)
 	_check_film(game)
 	_check_base_lighting(game)
 	var rig := game.get_node_or_null("RedCanyonFloodlights") as Node3D
@@ -49,6 +50,20 @@ func _run() -> void:
 	print("ASTER RED CANYON LIGHTS %d/%d" % [_checks - _failures, _checks])
 	quit(int(_failures > 0))
 
+func _check_schedule(cycle: AsterDaylight) -> void:
+	for stamp in [0.0, 48.0, 149.99, 150.0, 252.0, 300.0, 348.0, 599.99, 600.0]:
+		cycle.set_clock(stamp, true)
+		var time := fposmod(stamp, 600.0)
+		_expect(cycle.special_waves_available() == (time >= 150.0), "independent assault schedule at %s" % stamp)
+		_expect(cycle.phase_remaining() > 0.0 and cycle.phase_remaining() <= cycle.phase_length(), "phase timer at %s" % stamp)
+		_expect(is_zero_approx(cycle.moonlight * cycle.sunlight), "one direct source at %s" % stamp)
+	cycle.set_clock(149.99)
+	cycle.advance(.02)
+	_expect(cycle.special_waves_available() and cycle.phase_title() == "ДЕНЬ", "specials unlock without waiting for the sky update")
+	cycle.set_clock(599.99)
+	cycle.advance(.02)
+	_expect(not cycle.special_waves_available() and cycle.phase_title() == "РАССВЕТ", "wrap both clocks")
+
 func _check_film(game: Node) -> void:
 	var film: ColorRect = game.film
 	var grade := film.material as ShaderMaterial
@@ -56,13 +71,13 @@ func _check_film(game: Node) -> void:
 	_expect(film.visible and film.mouse_filter == Control.MOUSE_FILTER_IGNORE
 		and film.get_parent() == game.hud.get_parent() and film.get_index() < game.hud.get_index(),
 		"film is below the HUD and lets input through")
-	sky.set_clock(75.0, true)
+	sky.set_clock(AsterDaylight.BLUE_PEAK, true)
 	var fill: Color = game.player.weapon_fill.light_color
 	var far_limit := sky._environment.fog_depth_end
 	_expect(is_equal_approx(grade.get_shader_parameter(&"moon"), 1.0)
 		and fill.b > fill.r and sky._sun.light_color.b > sky._sun.light_color.r, "clear moon grades the scene and weapon")
 	sky.storm_strength = 1.0
-	sky.set_clock(75.0, true)
+	sky.set_clock(AsterDaylight.BLUE_PEAK, true)
 	_expect(is_zero_approx(grade.get_shader_parameter(&"moon")) and sky._environment.fog_depth_end < far_limit,
 		"dust masks the lunar tint")
 	sky.storm_strength = 0.0
@@ -74,7 +89,7 @@ func _check_base_lighting(scene: AsterOutpost) -> void:
 	var base := scene.get_node("RedCanyonFortress")
 	var cycle := scene.daylight
 	var bounce := scene.get_node("AuthoredNightPracticals/Moon • cliff bounce") as SpotLight3D
-	cycle.set_clock(75.0)
+	cycle.set_clock(AsterDaylight.BLUE_PEAK)
 	var peak := cycle._environment.ambient_light_energy
 	_expect(cycle._sun.visible and bounce.visible and bounce.light_energy > 0.0
 		and bounce not in cycle._fixtures, "moon and cliff reflection rise together in " + scene.name)
@@ -84,9 +99,9 @@ func _check_base_lighting(scene: AsterOutpost) -> void:
 		and floor_energy > 0.0 and floor_energy < peak * .25, "moonset leaves only faint ambient light in " + scene.name)
 	cycle.set_clock(0.0)
 	var rising := cycle._environment.ambient_light_energy
-	cycle.set_clock(cycle.LIGHT_NIGHT_LENGTH)
-	_expect(rising > floor_energy and rising < peak and is_equal_approx(cycle._environment.ambient_light_energy, rising),
-		"lunar fill follows the same curve on approach and retreat in " + scene.name)
+	cycle.set_clock(300.0)
+	_expect(rising > floor_energy and rising < peak and cycle._environment.ambient_light_energy < rising,
+		"dawn lifts ambient above the unlit horizon in " + scene.name)
 	var deck := scene.get_node("AuthoredNightPracticals").find_children("DeckFill*", "OmniLight3D", true, false)
 	var covered := not deck.is_empty()
 	for point: Vector3 in [Vector3(0, 7, 0), Vector3(15.36, 8.3, -4.7), Vector3(-22, 7, 5), Vector3(21, 5, 11),
@@ -177,13 +192,13 @@ func _check_fittings(game: AsterOutpost, rig: Node3D) -> void:
 			"profile %d keeps the expected shadow and dust budgets" % profile)
 	game.daylight.set_clock(75.0)
 	var bright: float = lamps[0].light_energy
-	_expect(not game.daylight.dark and game.daylight.phase_length() == 150.0 and bright > 0.0
+	_expect(not game.daylight.dark and game.daylight.phase_length() == 204.0 and bright > 0.0
 		and lamps.all(func(light: SpotLight3D) -> bool: return light.visible and light.light_energy > 0.0),
-		"all spots remain active in the short moonlit phase")
+		"all spots remain active in the daylight")
 	game.daylight.set_clock(384.0)
-	_expect(game.daylight.dark and game.daylight.phase_length() == 450.0 and lamps[0].light_energy > bright
+	_expect(game.daylight.dark and game.daylight.phase_length() == 252.0 and lamps[0].light_energy > bright
 		and lamps.all(func(light: SpotLight3D) -> bool: return light.visible and light.light_energy > 0.0),
-		"all spots brighten in the 450 second dark phase")
+		"all spots brighten in the deep night")
 	var beam: MeshInstance3D = lamps[0].get_meta(&"red_canyon_shaft")
 	var material := beam.material_override as ShaderMaterial
 	var clear_scatter: float = material.get_shader_parameter(&"scattering")

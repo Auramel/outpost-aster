@@ -1,5 +1,8 @@
 extends SceneTree
 
+const Fixture := preload("res://tests/perimeter_fixture.gd")
+const Config := preload("res://scripts/perimeter.gd")
+
 var game: Node
 var failures := 0
 var checks := 0
@@ -62,32 +65,34 @@ func _overview() -> void:
 	check("48" in panel._salvo.details.text and not panel._salvo.action.disabled, "ready to fire")
 	await _capture("salvo")
 	panel._mines.action.pressed.emit()
-	var plot := panel._map._plot()
-	var pixel := panel._map._pixel(at,plot)
-	for down in [true,false]:
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.position = pixel + panel._map.global_position
-		click.global_position = click.position
-		click.pressed = down
-		root.push_input(click,true)
-	check(panel._selection.distance_to(at) < .02 and panel._coordinates.visible, "mapped minefield")
+	check(panel._selection.distance_to(at) < .02 and panel._coordinates.visible, "salvo point preserved")
 	await _capture("mines")
-	panel._mines.action.pressed.emit()
-	check(game.support.mine_count() == 10, "ten visible charges")
-	if not game.support.mine_count():
+	game.set_tuning(false)
+	var robot: AsterEngineer = game.engineering.robots.front()
+	for frame in 3600:
+		if robot.mine_cargo and not robot.is_traveling() and robot._mine_time > .9:
+			break
+		await physics_frame
+	check(robot.mine_cargo != null and not robot.is_traveling(), "real delivery to site")
+	if not robot.mine_cargo:
 		return
+	var point: Vector3 = game.support.sites[robot.mine_slot].origin
 	var camera := Camera3D.new()
 	game.add_child(camera)
 	camera.make_current()
 	game.hud.hide()
-	var point: Vector3 = game.support.fields[0].charges[2].global_position
+	camera.global_position = point + Vector3(1.7,1.35,-1.7)
+	camera.look_at(point + Vector3.UP * .45)
+	await _capture("install")
+	await _frames(65)
+	check(Fixture.finish(game), "complete both lines")
+
 	camera.global_position = point + Vector3(1.05,1.12,-1.92)
 	camera.look_at(point)
 	camera.fov = 49.
 	await _capture("charge")
-	camera.global_position = point + Vector3(3.2,7.4,-9.6)
-	camera.look_at(point+Vector3.BACK*2.)
+	camera.global_position = Vector3(4.,62.,-12.)
+	camera.look_at(Vector3(4.,0.,29.))
 	await _capture("field")
 
 func _verify() -> void:
@@ -166,45 +171,99 @@ func _verify() -> void:
 	check(support.launched < 24 and support.launched >= 12 and game.impact_audio.events.get(&"Grad_Cluster",0) == support.launched, "cluster contacts match launches")
 	for t: AsterTurret in mounts:
 		t.rounds = 0
+	two.repair(1e6)
+	await _perimeter(panel)
+
+func _perimeter(panel: AsterCommandPanel) -> void:
+	var support = game.support
+	var fleet: AsterEngineering = game.engineering
+	var total: int = support.sites.size()
+	var price := total * Config.PRICE
+	check(total > Config.COLUMNS and support.sites.front().origin.x < -32 and support.sites.back().origin.x > 40, "both flanks on R6")
+	check(not support.order_mines(price), "no order outside CP")
 	_open(panel)
-	before = game.combat_points
-	check(not support.order_mines(Vector2.ZERO) and not support.order_mines(Vector2.INF) and before == game.combat_points, "invalid field free")
-	panel._field_action(2)
-	panel._set_point(at)
-	await _capture("mines")
+	game.combat_points = price - 1
+	check(not support.order_mines(price) and support.pending.is_empty() and game.combat_points == price - 1, "insufficient funds")
+	game.combat_points = price + 500
+	fleet.complete_for_test()
+	game.core.damage(game.core.max_hp * .75, INF)
+	fleet._update_orders()
+	panel._refresh_defense()
 	panel._mines.action.pressed.emit()
-	check(support.mine_count() == 10 and game.combat_points == before - game.balance.minefield_price, "ten charged mines")
+	fleet._update_orders()
+	check(support.mine_count() == 0 and support.pending.size() == total and game.combat_points == 500, "paid queue, no instant mines")
+	check(not support.order_mines(price) and game.combat_points == 500, "repeat ignored")
+	for robot in fleet.robots:
+		check(robot.assignment == game.core and robot.mine_slot == -1, "busy repairing core")
+	game.core.repair(1e6)
+	fleet._update_orders()
+	var unique := {}
+	for robot in fleet.robots:
+		check(robot.mine_slot >= 0 and not unique.has(robot.mine_slot), "unique mining job")
+		unique[robot.mine_slot] = true
+		Fixture.arrive(robot)
+		robot.tick(Config.LOAD_TIME)
+		check(robot.mine_cargo != null and robot.is_traveling(), "pickup before transport")
+		check(not support.pickup(robot.mine_slot, robot.number) and support.claim(robot) < 0, "no duplicate cargo or task")
+	var first := fleet.robots[0]
+	var lost := first.mine_slot
+	first.damage(1e6, INF)
+	check(support.pending.get(lost) == 0 and first.mine_cargo == null and not support.cargo.has(lost), "destroyed carrier releases cargo")
+	var second := fleet.robots[0]
+	var stopped := second.mine_slot
+	Fixture.arrive(second)
+	second.tick(Config.INSTALL_TIME * .8)
+	check(support.active.is_empty(), "inactive until final pose")
+	second.set_mining_suspended(true)
+	check(support.pending.get(stopped) == 0 and second.mine_cargo == null and not support.cargo.has(stopped), "interrupted install remains paid")
+	game.core.damage(game.core.max_hp * .75, INF)
+	fleet._update_orders()
+	for robot in fleet.robots:
+		check(robot.mine_slot == -1 and not robot.mine_cargo and (robot == second or robot.assignment == game.core), "repair preempts mining")
+	game.core.repair(1e6)
+	second.set_mining_suspended(false)
+	fleet._update_orders()
+	Fixture.arrive(second)
+	second.tick(Config.LOAD_TIME)
+	Fixture.arrive(second)
+	second.tick(Config.INSTALL_TIME)
+	check(support.mine_count() == 1 and game.combat_points == 500, "single completed charge")
 	if not support.mine_count():
 		return
-	_open(panel)
-	check(not support.order_mines(at + Vector2(0,-8)), "mine cooldown")
-	support.mines_left = 0.
-	check(not support.order_mines(at), "no stacking")
-	game.set_tuning(false)
-	var position: Vector3 = support.fields[0].charges[0].position
+	var position: Vector3 = support.active.values()[0].global_position
 	var air: AsterBug = game.assault.spawn_enemy(position + Vector3.UP * 1.8, AsterBug.Kind.FLYER)
 	air.set_physics_process(false)
 	var hp := air.hp
-	game.walls[0].damage(100.)
-	game.walls[0].repair(150.)
 	await _frames(12)
-	check(support.mine_count() == 10, "flyer and repair do not trigger")
+	check(support.mine_count() == 1, "flyer safe")
+	var passenger: AsterBug = game.assault.spawn_enemy(position + Vector3.UP * 5.)
+	passenger.set_physics_process(false)
+	passenger.begin_carry()
+	await _frames(12)
+	check(support.mine_count() == 1, "passenger cannot trigger a mine below its carrier")
+	passenger.awards_kill = false
+	game.assault._remove_enemy(passenger)
+	passenger.free()
+	var digger: AsterBug = game.assault.spawn_enemy(position, AsterBug.Kind.BURROWER)
+	digger.set_physics_process(false)
+	digger.state = &"burrowing"
+	await _frames(12)
+	check(support.mine_count() == 1, "underground movement is not surface contact")
+	digger.awards_kill = false
+	game.assault._remove_enemy(digger)
+	digger.free()
 	var kills: int = game.kills
 	for offset in [-.3,.3]:
 		_contact(position + Vector3.RIGHT * offset)
 	await _frames(16)
-	check(support.mine_count() == 9 and support.detonated == 1 and air.hp == hp, "one charge, two ground targets, air safe")
+	check(support.mine_count() == 0 and support.detonated == 1 and air.hp == hp, "detonation while other jobs are active")
 	check(game.kills == kills + 2 and "Минное поле" in game.hud._kill_rows[0].text, "two kills counted once")
-	while support.mine_count() > 0 and support.detonated < 11:
-		var count: int = support.mine_count()
-		_contact(support.fields[0].charges[0].position)
-		await _frames(9)
-		if count == support.mine_count():
-			break
-	check(support.fields.is_empty() and support.detonated == 10, "finite field exhausted")
-	_open(panel)
-	before = game.combat_points
-	check(support.order_mines(at) and game.combat_points == before - game.balance.minefield_price, "paid replacement")
+	var before: int = game.combat_points
+	check(not support.order_mines(0) and support.quote() == Config.PRICE, "one missing charge")
+	check(support.order_mines(Config.PRICE) and game.combat_points == before - Config.PRICE, "pay only for replacement")
+	check(Fixture.finish(game) and support.active.has(lost) and support.active.has(stopped), "interrupted sites reassigned")
+	check(support.quote() == 0 and support.cargo.is_empty() and not support.order_mines(price) and game.combat_points == before - Config.PRICE, "complete perimeter cannot double charge")
+	game.set_tuning(false)
 
 func _contact(p: Vector3) -> void:
 	var bug: AsterBug = game.assault.spawn_enemy(p)

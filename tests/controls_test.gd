@@ -67,7 +67,7 @@ func _click(point: Vector2, index: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 func _layout(panel: AsterSettingsPanel) -> void:
 	var editor := panel.controls
 	var area := panel._pages[1].get_global_rect()
-	_check(editor.buttons.size() == 22 and root.get_visible_rect().encloses(panel.get_global_rect()), "settings fit")
+	_check(editor.buttons.size() == 24 and root.get_visible_rect().encloses(panel.get_global_rect()), "settings fit")
 	for action: StringName in Controls.DEFAULTS:
 		var button := editor.buttons[action]
 		_check(button.is_visible_in_tree() and area.encloses(button.get_global_rect()), "button inside page " + action)
@@ -75,7 +75,7 @@ func _layout(panel: AsterSettingsPanel) -> void:
 
 
 func _defaults() -> void:
-	var expected := {&"view": "V", &"knife": "1", &"repair": "2", &"rifle": "3", &"grenade": "4",
+	var expected := {&"prone": "Z", &"wipe": "F", &"view": "V", &"knife": "1", &"repair": "2", &"rifle": "3", &"grenade": "4",
 		&"view_first": "F1", &"view_follow": "F2", &"view_free": "F3", &"binoculars": "5", &"fire": "ЛКМ", &"aim": "ПКМ"}
 	for action: StringName in expected:
 		_check(AsterSettings.binding_name(action) == expected[action], "new default " + action)
@@ -85,6 +85,9 @@ func _defaults() -> void:
 		_check(Controls.supported(code), "valid code " + action)
 		_check(events.size() == 1 and (events[0].physical_keycode == code if code > 0 else events[0].button_index == -code),
 			"InputMap " + action)
+	var collision := Controls.read({&"reload": KEY_F, &"thermal": KEY_Z})
+	_check(collision[&"reload"] == KEY_F and collision[&"thermal"] == KEY_Z
+		and collision[&"prone"] == KEY_N and collision[&"wipe"] == KEY_R, "legacy F/Z assignments exchanged")
 	var legacy := Controls.read({&"frag": KEY_G, &"pulse": KEY_4, &"knife": KEY_K})
 	_check(legacy[&"grenade"] == KEY_4 and not legacy.values().has(KEY_G) and legacy[&"knife"] == KEY_K,
 		"legacy quick throws removed without losing other assignments")

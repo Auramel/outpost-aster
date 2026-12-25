@@ -7,6 +7,7 @@ const Fleet = preload("res://scripts/codex_fleet.gd")
 const FleetModels = preload("res://scripts/fleet_models.gd")
 const Body = preload("res://scripts/operator_body.gd")
 const HMG = preload("res://assets/art/models/canyon23/operator/hmg.glb")
+const Perimeter := preload("res://scripts/perimeter.gd")
 const Mine = preload("res://scripts/mine_model.gd")
 
 static func outfit(b: AsterBalance) -> AsterPlayerTuning:
@@ -17,7 +18,7 @@ static func outfit(b: AsterBalance) -> AsterPlayerTuning:
 static func entries(b: AsterBalance, game: Node) -> Array:
 	var result := [
 		{"key": &"operator", "tab": 6, "title": Products.ROWS.operator.role, "role": "Снаряжение",
-		 "summary": "Секционная броня снижает урон. На пятом ранге усилены грудь и спина. В бурю укройтесь под крышей или герметизируйте шлем.",
+		 "summary": "Секционная броня снижает урон. Медицинские модули крепятся к левому бедру, тепловизор — над визором. В бурю укройтесь под крышей или герметизируйте шлем.",
 		 "tuning": game.player.operator_tuning if game else outfit(b),
 		 "fields": [["Здоровье, HP", 1.], ["Броня", 1.], ["Тепловизор", 1.], ["Герметизация", 1.]],
 		 "details": [["Урон бури в секунду", AsterUI.amount(Operator.STORM_DAMAGE / Operator.STORM_TICK)],
@@ -31,11 +32,11 @@ static func entries(b: AsterBalance, game: Node) -> Array:
 			["Тепловизор", "%s · общий со шлемом" % AsterSettings.binding_name(&"thermal")],
 			["Попадание", "Крест в центре коллиматора"]]},
 		{"key": &"mine", "tab": -1, "title": Products.ROWS.mine.role, "role": "Полевая оборона",
-		 "summary": "Откройте на карте вкладку «Оборона». Выберите песчаный участок перед стеной. Каждый заряд взрывается один раз при подходе наземного жука.",
+		 "summary": "На карте во вкладке «Оборона» выберите «Заминировать периметр». КСМ устанавливают мины по одной. Оплачиваются только недостающие заряды. Срабатывают на наземных жуков.",
 		 "stats": [["Урон в центре", AsterUI.amount(b.mine_damage)], ["Пробитие", AsterUI.amount(b.mine_penetration)],
 			["Радиус поражения", "%s м" % AsterUI.amount(b.mine_radius)]],
-		 "details": [["Установка поля", "%s БО" % AsterUI.count(b.minefield_price)], ["Зарядов на поле", str(preload("res://scripts/field_support.gd").CHARGES)],
-			["Лимит полей", str(b.minefield_limit)], ["Подготовка поля", AsterUI.timer(b.minefield_cooldown)]]}]
+		 "details": [["Цена за мину", "%s БО" % AsterUI.count(Perimeter.PRICE)], ["Линий", str(Perimeter.ROWS)],
+			["Максимум мин", str(Perimeter.COLUMNS * Perimeter.ROWS)], ["Монтаж", "%s с" % AsterUI.amount(Perimeter.INSTALL_TIME)]]}]
 	result.append_array(Fleet.entries(b, game))
 	for entry: Dictionary in result:
 		entry.equipment = true
@@ -44,7 +45,8 @@ static func entries(b: AsterBalance, game: Node) -> Array:
 static func specimen(key: StringName, ranks: Array) -> Node3D:
 	var root := Node3D.new()
 	match key:
-		&"operator": Body.preview(root, ranks[AsterPlayerTuning.Path.ARMOR], ranks[AsterPlayerTuning.Path.STORM] > 0)
+		&"operator": Body.preview(root, ranks[AsterPlayerTuning.Path.ARMOR], ranks[AsterPlayerTuning.Path.STORM] > 0,
+			ranks[AsterPlayerTuning.Path.HEALTH], ranks[AsterPlayerTuning.Path.THERMAL] > 0)
 		&"hmg":
 			var gun := HMG.instantiate() as Node3D
 			root.add_child(gun)

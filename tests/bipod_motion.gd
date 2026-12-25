@@ -6,8 +6,8 @@ const Catalog := preload("res://scripts/weapon_tuning.gd")
 const Kind := Catalog.Kind
 const Mode := preload("res://scripts/operator_view.gd").Mode
 
-const GALLERY := Vector3(-15, 12.324, 5.72)
-const DECK := Vector3(31.3, 16.193, 7.28)
+const GALLERY := Vector3(-15, 12.324, 4.84)
+const DECK := Vector3(31.3, 16.193, 3.28)
 
 var game: Node
 var player: AsterPlayer
@@ -42,8 +42,8 @@ func _capture(label: String, side: bool) -> void:
 		game.add_child(reverse)
 		reverse.cull_mask = player.view.chase.cull_mask
 		reverse.fov = 43.
-		reverse.global_position = player.to_global(Vector3(-1.21, 1.35, -1.35))
-		reverse.look_at(player.to_global(Vector3(0, 1.10, -.45)))
+		reverse.global_position = player.to_global(Vector3(-1.21, .71, -1.35))
+		reverse.look_at(player.to_global(Vector3(0, .34, -.45)))
 		reverse.make_current()
 		reverse.force_update_transform()
 		game.hud.hide()
@@ -99,7 +99,9 @@ func _prepare(id: int, mode: int) -> void:
 	player.eye.rotation.x = 0.
 	player.velocity = Vector3.ZERO
 	player.view.select(mode)
-	await _frames(6)
+	player._set_stance(false, true)
+	await _frames(22)
+	_check(player._legs_clear(player.global_transform), "prone footprint fits between rails")
 	_check(player.view.third == (mode == Mode.FOLLOW), "starting camera")
 	_check(not player.bipod.active and player.bipod._blend == 0., "starts folded")
 
@@ -202,7 +204,15 @@ func _interrupt() -> void:
 	_check(player._recoil == 0. and player._view_kick == 0., "supported shot")
 	player.reload_rifle()
 	await _frames(5)
-	_check(player.reload_left > 0. and not rest.active and rest._blend > 0. and rest._blend < 1., "reload folds legs")
+	_check(player.reload_left > 0. and rest.active and rest._blend == 1., "R retains rest")
 	await _frames(20)
-	_check(player.reload_left > 0. and not rest.active and rest._blend == 0., "folded during reload")
+	_check(player.reload_left > 0. and rest.active and rest.feet == pads, "R holds both pads")
+	player._advance_reload(player.reload_left)
+	player.magazine = 1
+	player.fire_rifle()
+	await _frames(9)
+	_check(player.reload_left > 0. and rest.active and rest.feet == pads, "automatic reload retains rest")
+	rest.release(true)
+	await _frames(24)
+	_check(not rest.active and rest._blend == 0., "forced release while held")
 	Input.action_release(&"aim")

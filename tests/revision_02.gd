@@ -60,20 +60,17 @@ func _card_layout() -> void:
 	var bounds: Rect2 = panel.get_child(0).get_global_rect()
 	var t1: AsterTurretTuning = game.turret_tunings[Type.THRESHER]
 	var rate := panel.card_for(t1, Path.RATE)
-	var technology := panel.card_for(t1, Path.SPECIAL_AMMO)
 	var size := rate.size
 	var button_size := rate.button.size
 	var button_position := rate.button.position
-	_check(panel._cards.size() == 5 and panel._grid.columns == 2 and panel._page_body.size.y <= panel._scroll.size.y,
-		"all five T-1 cards fit in two columns and three rows without scrolling")
-	_check(technology.readout.is_empty() and technology.figures == null and technology._rank.value == "0/1",
-		"one-level technology has an explanation and a rank ring")
+	_check(panel._cards.size() == 4 and panel._grid.columns == 2 and panel._page_body.size.y <= panel._scroll.size.y,
+		"all four T-1 cards fit in two columns and two rows without scrolling")
 	_check(rate.figures == null and rate.caption.text.ends_with("(выстр./с)") and rate.readout.size() == 3,
 		"single-stat card has three numbers and the unit appears in its heading")
 	_check(_readout_geometry(rate) and AsterUI.amount(-1234567.25) == "−1 234 567,25",
 		"the outside groups align to edges, the middle stays centered and the arrow clears both numbers")
 	_check(rate._rank.fraction == 0.0 and rate._rank.value == "0/5", "zero levels show only the track")
-	await _capture("01-t1-pyat-kartochek")
+	await _capture("01-t1")
 
 	var original_prices: Array[int] = game.balance.tuning_prices
 	var prices := original_prices.duplicate()
@@ -103,13 +100,23 @@ func _card_layout() -> void:
 	_check(rate.size == size and rate.button.size == button_size and rate.button.position == button_position and rate.button.disabled
 		and rate._rank.ink == AsterUI.READY and rate.readout[1].text == "—" and not rate._arrow.visible
 		and rate.readout[0].text == rate.readout[2].text, "maximum rank preserves geometry and replaces the next value with a dash")
+	panel.select_armory(AsterTuningPanel.AMMO_TAB, AsterTuningPanel.AmmoTab.TURRETS)
+	await _settle()
+	var technology := panel.card_for(t1, Path.SPECIAL_AMMO)
+	var fixed := technology.button.get_global_rect()
+	_check(_consistent_grids(bounds) and panel._page_body.size.y <= panel._scroll.size.y, "five special modules fit")
+	_check(technology.readout.is_empty() and technology.figures == null and technology._rank.value == "0/1",
+		"one-level technology has an explanation and a rank ring")
 	_click(technology.button)
+	await _settle()
+	_check(technology.button.get_global_rect() == fixed and _consistent_grids(bounds), "stable timer geometry")
 	t1.advance_upgrades(100.0)
 	panel.refresh()
 	await _rank_frame()
-	_check(technology._rank.value == "1/1" and technology._rank.fraction == 1.0 and technology.button.disabled,
+	_check(technology._rank.value == "1/1" and technology._rank.fraction == 1.0 and technology.button.disabled
+		and technology.button.get_global_rect() == fixed and _consistent_grids(bounds),
 		"completed technology shows the full ring and its purchased state")
-	await _capture("03-maksimum-i-tehnologiya")
+	await _capture("03-turret-ammo-installed")
 
 	for tab in range(AsterTuningPanel.ARMORY_TABS.size()):
 		panel.select_armory(tab)

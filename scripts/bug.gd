@@ -3,7 +3,7 @@ extends CharacterBody3D
 
 signal died(bug: AsterBug)
 
-enum Kind { GROUND, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER, SUPER_TANK }
+enum Kind { GROUND, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER, SUPER_TANK, REAPER, BURROWER, STARBREAKER, THUNDERWING, LEVIATHAN, STORMCALLER, SCAVENGER }
 
 const Zone = AsterDamage.Zone
 
@@ -31,6 +31,12 @@ const WINDUP_TIME := 0.21
 const STRIKE_TIME := 0.25
 const FALL_TIME := 0.42
 
+var rig: RefCounted
+var veil_source: AsterBug
+var veil_radius := 0.
+var jamming := false
+var tunnel_open := false
+var tunnel_sent := 0
 var hp: float
 var max_hp: float
 var generation := 0
@@ -53,11 +59,18 @@ var _speed: float
 var _formation_offset := Vector2.ZERO
 var _entry := PackedVector3Array()
 var _entry_index := 0
+var _march_anchor := Vector3.INF
+var _march_check := 0.
+var _march_retries := 0
 var _confined_entry_points := 0
 var march_scale := 1.0
 var horde_number := 0
+var lethal_area := false
 var _march_exit_z := 0.0
 var _rock_block_time := 0.0
+var _sand: AsterRedCanyon.SandStep
+var _sand_normal := Vector3.ZERO
+var _sand_stride := 0.0
 var _detour := PackedVector3Array()
 var _detour_index := 0
 var _detour_goal := Vector3.INF
@@ -72,6 +85,7 @@ var _jaws: Array[Node3D] = []
 var _shell: MeshInstance3D
 var _tail := Node3D.new()
 var _sting: Node3D
+var _forks: Array[Node3D] = []
 var _phase := 0.0
 var _flash := 0.0
 var _hit_recoil := Vector3.ZERO
@@ -110,6 +124,8 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	_game = game
 	_balance = game.balance
 	kind = enemy_kind
+	if (kind == Kind.GROUND or kind == Kind.SHOOTER) and game.has_meta(AsterRedCanyon.SAND_STEP):
+		_sand = game.get_meta(AsterRedCanyon.SAND_STEP)
 	_zone_armor = _balance.bug_armor(kind)
 	_formation_offset = formation_offset
 	max_hp = _balance.ground_hp
@@ -150,7 +166,14 @@ func _build_shell() -> void:
 	_tail.add_child(_sting)
 	var sting_model := _new_part(_sting, &"Sting", &"bug_sting", Vector3.ZERO, Vector3.ONE, false, &"bug_sting")
 	sting_model.lod_bias = 0.78
-	_register_organ(Zone.TAIL, _balance.tail_hp, [tail_model, sting_model])
+	var tail_parts: Array[MeshInstance3D] = [tail_model, sting_model]
+	if kind == Kind.GROUND:
+		for sign_x: float in [-1.0, 1.0]:
+			var fork := _hinge(_sting, Vector3(.035 * sign_x, .744, -1.12))
+			_forks.append(fork)
+			tail_parts.append(_new_part(fork, &"Fork", &"caudal_lancet", Vector3.ZERO,
+				Vector3(sign_x, 1, 1), false, &"bug_sting"))
+	_register_organ(Zone.TAIL, _balance.tail_hp, tail_parts)
 	for side: float in [-1.0, 1.0]:
 		var foot_mesh: StringName = &"leg_left" if side < 0.0 else &"leg_right"
 		var claw_mesh: StringName = &"claw_left" if side < 0.0 else &"claw_right"
@@ -184,12 +207,23 @@ func _new_part(parent: Node3D, module: StringName, node_name: StringName,
 		_shell_parts.append(part)
 	return part
 
-func _build_jaws() -> void:
+# Joint positions are traversed by _build_target. Only the child mesh is mirrored.
+func _hinge(parent: Node3D, at: Vector3) -> Node3D:
+	var joint := Node3D.new()
+	joint.position = at
+	parent.add_child(joint)
+	return joint
+
+func _build_jaws(head: Node3D = null) -> void:
 	var socket: Vector3 = AsterFaunaModels.JAWS[kind]
 	for side: float in [-1, 1]:
 		var joint := Node3D.new()
 		joint.position = socket * Vector3(side, 1, 1)
-		_look.add_child(joint)
+		if head == null:
+			_look.add_child(joint)
+		else:
+			joint.position -= head.position
+			head.add_child(joint)
 		_jaws.append(joint)
 		_new_part(joint, &"Jaw", &"mandible", Vector3.ZERO, Vector3(side, 1, 1), false)
 
@@ -270,7 +304,38 @@ static func _build_surface(surface: TriangleMesh, buffers: Array[Array]) -> void
 				faces[offset + index] = vertices[indices[index]]
 	surface.create_from_faces(Transform3D.IDENTITY.scaled(Vector3.ONE * SURFACE_SCALE) * faces)
 
+func _setup_anubis() -> void:
+	var stats := _balance.anubis_stats[kind - Kind.REAPER]
+	max_hp = stats.x
+	hp = max_hp
+	_speed = stats.y
+	_power = stats.z
+	for organ in _organs:
+		var key: String = rig.organ_key(organ)
+		var fraction := _balance.anubis_leg_fraction if organ.zone == Zone.LEG else _balance.anubis_organ_fraction
+		if key.begins_with("egg"):
+			fraction = .045
+		elif key.begins_with("Fan"):
+			fraction = .095
+		organ.max_hp = max_hp * fraction
+		organ.hp = organ.max_hp
+
+func veil_core_squared() -> float:
+	var core := veil_radius * _balance.veil_core_fraction
+	return core * core
+
+func turret_visible() -> bool:
+	if hp <= 0. or state == &"burrowing":
+		return false
+	if not is_instance_valid(veil_source) or veil_source.hp <= 0. or veil_source.veil_radius <= 0.:
+		return true
+	return global_position.distance_squared_to(veil_source.global_position) >= veil_source.veil_core_squared()
+
 func _build_target() -> void:
+	if rig != null and not _bounds.has(kind):
+		var proxy_bounds := BoxShape3D.new()
+		proxy_bounds.size = rig.extent() * 2.
+		_bounds[kind] = proxy_bounds
 	# Enclose the full sweep of each joint once, in rig space. Only this
 	# coarse box moves in physics. It can never confirm a direct contact.
 	if not _bounds.has(kind):
@@ -374,6 +439,7 @@ func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP, penetration
 			_game.bug_fx.spray(hit + normal * 0.036, normal, hp == 0.0)
 	if hp <= 0.0:
 		killed_by = source
+		lethal_area = area_damage
 		_finish_death()
 	return glanced
 
@@ -395,6 +461,13 @@ func _shell_contact(hit: Vector3, normal: Vector3) -> Vector3:
 func _damage_organ(organ: Organ, amount: float) -> void:
 	var previous := organ.hp
 	organ.hp = maxf(0.0, previous - amount)
+	if rig != null:
+		if organ.zone == Zone.LEG:
+			_leg_damage = minf(1., _leg_damage + (previous - organ.hp) / organ.max_hp * .20)
+		if organ.hp <= 0.:
+			rig.disable(organ)
+		_organ_hit(organ)
+		return
 	if organ.zone == Zone.LEG:
 		_leg_damage += (previous - organ.hp) / organ.max_hp / _legs.size()
 	_organ_hit(organ)
@@ -437,6 +510,7 @@ func _on_death() -> void:
 	pass
 
 func begin_carry() -> void:
+	_sand_stride = 0.0
 	march_scale = 1.0
 	state = &"carried"
 	velocity = Vector3.ZERO
@@ -519,6 +593,9 @@ func _process(_delta: float) -> void:
 		_apply_shell_finish()
 
 func _apply_shell_finish() -> void:
+	if rig != null:
+		rig.apply_shell_finish(_close_view)
+		return
 	var finish := AsterFaunaModels.inside_finish(kind) if _close_view else null
 	for part in _shell_parts:
 		part.material_override = finish
@@ -551,10 +628,10 @@ func _physics_process(delta: float) -> void:
 	_update_pose(delta)
 
 func is_ground_target() -> bool:
-	return hp > 0.0 and not is_airborne() and state != &"carried" and state != &"transport_fall"
+	return hp > 0.0 and state != &"burrowing" and not is_airborne() and state != &"carried" and state != &"transport_fall"
 
 func is_heavy() -> bool:
-	return is_tank() or kind == Kind.RAM or kind == Kind.CATAPULT
+	return is_tank() or kind == Kind.RAM or kind == Kind.CATAPULT or kind == Kind.LEVIATHAN or kind == Kind.STARBREAKER
 
 func is_rocket_target() -> bool:
 	return is_ground_target() and global_position.z >= AsterTerrain.FRONT_APPROACH_Z \
@@ -570,7 +647,9 @@ func is_airborne() -> bool:
 	return false
 
 func player_sight_range() -> float:
-	return _balance.air_sight_range if is_airborne() else _balance.ground_sight_range
+	var reach := _balance.air_sight_range if is_airborne() else _balance.ground_sight_range
+	var lit: bool = _game.player.flashlight.visible or _game.player._firing_visual > 0.
+	return _game.daylight.visual_range(reach, false, lit)
 
 func _update_player_sight(delta: float) -> void:
 	var player: AsterPlayer = _game.player
@@ -594,7 +673,7 @@ func _update_player_sight(delta: float) -> void:
 func _can_see_player(reach: float) -> bool:
 	var player: AsterPlayer = _game.player
 	var from := hit_point()
-	var point := player.global_position + Vector3.UP * (0.56 if player.crouching else 0.92)
+	var point := player.global_position + Vector3.UP * (.29 if player.prone else 0.56 if player.crouching else 0.92)
 	if not player.alive or from.distance_squared_to(point) > reach * reach:
 		return false
 	return AsterArt.ray(get_world_3d(), from, point, AsterArt.SOLID | AsterArt.ACCESS).is_empty()
@@ -638,6 +717,7 @@ func _move(delta: float) -> void:
 
 func _land_from_transport(delta: float) -> void:
 	if state == &"transport_fall":
+		_sand_normal = Vector3.ZERO
 		velocity.y -= 18.0 * delta
 		move_and_slide()
 		if not is_on_floor():
@@ -672,8 +752,33 @@ func _march_factor() -> float:
 	return lerpf(1.0, march_scale, weight)
 
 func _follow_entry(delta: float) -> void:
+	if horde_number > 0 and _entry_index >= _confined_entry_points and global_position.z > AsterTerrain.FRONT_APPROACH_Z:
+		_march_check -= delta
+		if _march_check <= 0.:
+			_march_check = 2.
+			var at := global_position
+			# Sliding against a slope can alternate between two detours and
+			# reset the per-collision timer without making net progress.
+			if at.distance_squared_to(_march_anchor) < 1. and _leg_speed_factor() > 0.:
+				_march_retries += 1
+				var path: PackedVector3Array = _game.assault.horde.escape(self, _rock_clearance(), _march_retries)
+				if not path.is_empty():
+					_entry = path
+					_entry_index = 0
+					_confined_entry_points = 0
+					_detour = PackedVector3Array([path[0]])
+					_detour_index = 0
+					_detour_goal = path[0]
+			else:
+				_march_retries = 0
+			_march_anchor = at
 	var goal := _entry[_entry_index]
 	var arrival_squared := 0.13 if _entry_index < _confined_entry_points else 0.25
+	# On open slopes an elongated tank capsule may straddle a bend without
+	# its centre reaching the pin. Keep precision at cave throats and exits.
+	if is_tank() and _entry_index >= _confined_entry_points and _entry_index + 1 < _entry.size():
+		var reach := minf(1.48, _rock_clearance() + .43)
+		arrival_squared = reach * reach
 	if _walk(goal, delta, arrival_squared, _march_factor()):
 		_entry_index += 1
 		if _entry_index >= _entry.size():
@@ -1022,6 +1127,10 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 		vertical -= 18.0 * delta
 	velocity = Vector3(gait.x * speed_now, vertical, gait.z * speed_now)
 	_turn(gait, delta)
+	if _sand != null and not confined and _detour_index >= _detour.size() and _step_on_sand(at, delta, direction, speed_now * delta * .38):
+		_rock_block_time = 0.0
+		return false
+	_sand_normal = Vector3.ZERO
 	move_and_slide()
 	if can_detour and (global_position - at).dot(direction) < speed_now * delta * 0.38:
 		_rock_block_time += delta
@@ -1031,6 +1140,42 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 	else:
 		_rock_block_time = 0.0
 	return false
+
+func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, progress := 0.0) -> bool:
+	if at.z <= AsterTerrain.FLANK_PASS_Z or delta > .017 or velocity.y != 0.0:
+		return false
+	var marching := at.z > AsterRedCanyon.SandStep.WADI_WALK_END
+	if marching:
+		# Only on open approach lanes. Small groups and cave exits continue
+		# to use the native slide at accelerated march speed.
+		if state != &"incoming" or at.z > 590.0:
+			return false
+		var director: AsterAssault = _game.assault
+		if not director._dense_march:
+			return false
+	if state != &"incoming" and state != &"front" and state != &"approach":
+		return false
+	if _player_search_left > 0.0 or _attack_target != null or not is_on_floor() or is_on_wall() or is_on_ceiling():
+		return false
+	if collision_mask != AsterRedCanyon.SandStep.MASK or velocity.length_squared() < .25:
+		return false
+	# Starts, stops and all ambiguous contacts go through move_and_slide.
+	# Movement audio tests native real velocity for motion and then uses the
+	# actual displacement and tripod phase while walking.
+	var up := _sand_normal
+	if up == Vector3.ZERO:
+		if AsterArt.horizontal(get_real_velocity()).length_squared() < .25:
+			return false
+		up = get_floor_normal()
+	if not _sand.support(self, at, velocity * delta, up):
+		return false
+	# A stalled march must still trigger the normal rock / detour logic.
+	if marching and (_sand.point - at).dot(heading) < progress:
+		return false
+	global_position = _sand.point
+	_sand_stride = AsterArt.horizontal(global_position - at).length()
+	_sand_normal = _sand.normal
+	return true
 
 func _replan_around_rock(goal: Vector3, direction: Vector3) -> void:
 	# If the first step of a detour is itself blocked, another ray query
@@ -1085,17 +1230,25 @@ func _leg_speed_factor() -> float:
 
 func _turn(direction: Vector3, delta: float) -> void:
 	if direction.length_squared() > 0.0001:
-		rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), 10.0 * delta)
+		# Avoid pushing a duplicate rotation to the body on straight runs.
+		# Compare after Vector3 rounding, with no angular tolerance.
+		var angles := rotation
+		var previous := angles.y
+		angles.y = rotate_toward(previous, atan2(-direction.x, -direction.z), 10.0 * delta)
+		if angles.y != previous:
+			rotation = angles
 
 func _update_pose(delta: float) -> void:
 	var moving := velocity.length_squared() > 0.3 or state == &"ledge" or state == &"ramp"
-	var step := AsterArt.horizontal(get_position_delta()).length() if kind == Kind.GROUND else 0.0
+	var step := 0.0
+	if kind == Kind.GROUND or kind == Kind.SHOOTER:
+		step = _sand_stride if _sand_normal != Vector3.ZERO else AsterArt.horizontal(get_position_delta()).length()
 	if kind == Kind.GROUND:
 		_stride_phase = fmod(_stride_phase + step / 1.36, 1.0)
 		_stride_weight = move_toward(_stride_weight, smoothstep(0.20, 1.95, step / delta), delta * 7.0)
 	var cadence := 15.2 if moving else 4.2
 	if kind == Kind.SHOOTER and moving and state == &"incoming" and _march_factor() > 1.0:
-		cadence *= maxf(1.0, AsterArt.horizontal(get_position_delta()).length() / (_speed * delta))
+		cadence *= maxf(1.0, step / (_speed * delta))
 	_phase += delta * cadence
 	var bob := 0.038 if moving else 0.009
 	if kind == Kind.GROUND:
@@ -1106,7 +1259,8 @@ func _update_pose(delta: float) -> void:
 	var flinch := _flash / 0.16
 	var slope_tilt := Vector2.ZERO
 	if is_on_floor():
-		var up := global_basis.transposed() * get_floor_normal()
+		var floor_up := _sand_normal if _sand_normal != Vector3.ZERO else get_floor_normal()
+		var up := global_basis.transposed() * floor_up
 		slope_tilt = Vector2(atan2(up.z, up.y), -atan2(up.x, up.y)).limit_length(0.59)
 	_ground_tilt = _ground_tilt.lerp(slope_tilt, minf(1.0, delta * 8.5))
 	var heave := cos(_phase * 2.0)
@@ -1131,13 +1285,17 @@ func _update_pose(delta: float) -> void:
 	if kind == Kind.GROUND or kind == Kind.SHOOTER or kind == Kind.CATAPULT:
 		_tail.rotation = Vector3(0.04 + windup * 0.20 - strike * 0.27 + cos(_phase) * (0.071 if moving else 0.028),
 			sin(_phase * 0.62) * 0.095, -phase_sine * 0.058)
-		_sting.rotation.x = -0.063 - windup * 0.18 + strike * 0.29 + sin(_phase - 0.58) * 0.091
+		_sting.rotation = Vector3(-0.063 - windup * 0.18 + strike * 0.29 + sin(_phase - 0.58) * 0.091, 0, 0)
 	_pose_jaws(windup, strike)
 	if state == &"carried":
 		_tail.rotation.x += .54
 		_tail.rotation.z += .99
 		_sting.rotation.x -= .32
 	if kind == Kind.GROUND:
+		if not _tail_disabled:
+			var opening := .038 + windup * .105 - strike * .062 + .012 * phase_sine
+			_forks[0].rotation = Vector3(0, opening, 0)
+			_forks[1].rotation = Vector3(0, -opening, 0)
 		_pose_tripods(windup, strike)
 		return
 	# On each side the front and middle legs move in phase.
@@ -1148,38 +1306,59 @@ func _update_pose(delta: float) -> void:
 	for index in range(0, 6, 3):
 		var side := -1.0 if index == 0 else 1.0
 		var phase := _phase if index == 0 else _phase + PI
-		var motion := sin(phase)
+		var motion := phase_sine if index == 0 else sin(phase)
 		var lift := maxf(0.0, cos(phase))
-		_legs[index].rotation = Vector3(reach + motion * claw, side * spread, side * (lift * claw - windup * .18))
-		_legs[index+1].rotation = Vector3(stride * motion, side * .12 + side * motion * stride * .21,
+		var fore := Vector3(reach + motion * claw, side * spread, side * (lift * claw - windup * .18))
+		var mid := Vector3(stride * motion, side * .12 + side * motion * stride * .21,
 			side * lift * stride * .57)
 		phase += 2.66
 		motion = sin(phase)
-		_legs[index+2].rotation = Vector3(stride * motion, side * -.44 + side * motion * stride * .21,
+		var hind := Vector3(stride * motion, side * -.44 + side * motion * stride * .21,
 			side * maxf(0.0, cos(phase)) * stride * .57)
+		if kind == Kind.TANK:
+			# Shorten the stride after Vector3 rounding, before committing each joint.
+			fore.x *= .72
+			mid.x *= .72
+			hind.x *= .72
+		_legs[index].rotation = fore
+		_legs[index+1].rotation = mid
+		_legs[index+2].rotation = hind
 
 func _pose_tripods(windup: float, strike: float) -> void:
 	const STANCE := 0.61
-	const REST_YAW := [0.045, 0.12, -0.44]
-	# Three joints share each stride. Keep full precision until assigning the rotations.
-	var phase_a := fposmod(_stride_phase + .50, 1.0)
-	var phase_b := fposmod(_stride_phase, 1.0)
-	var swing_a := clampf((phase_a - STANCE) / (1.0 - STANCE), 0.0, 1.0)
-	var swing_b := clampf((phase_b - STANCE) / (1.0 - STANCE), 0.0, 1.0)
-	var sweep_a := lerpf(-1.0, 1.0, minf(1.0, phase_a / STANCE)) - 2.0 * smoothstep(0.0, 1.0, swing_a)
-	var sweep_b := lerpf(-1.0, 1.0, minf(1.0, phase_b / STANCE)) - 2.0 * smoothstep(0.0, 1.0, swing_b)
-	var roll_a := sin(PI * swing_a) * _stride_weight * .19
-	var roll_b := sin(PI * swing_b) * _stride_weight * .19
-	var pitch_a := sweep_a * _stride_weight * .055
-	var pitch_b := sweep_b * _stride_weight * .055
-	var yaw_a := sweep_a * _stride_weight * .46
-	var yaw_b := sweep_b * _stride_weight * .46
+	const FORE_YAW := 0.045
+	const MID_YAW := 0.12
+	const HIND_YAW := -0.44
+	# _update_pose already wrapped the stride to [0, 1). Half a cycle
+	# separates the tripods, so at most one is in swing (STANCE > 0.5).
+	var phase_a := _stride_phase + .50
+	if phase_a >= 1.0:
+		phase_a -= 1.0
+	var phase_b := _stride_phase
+	var sweep_a := lerpf(-1.0, 1.0, minf(1.0, phase_a / STANCE))
+	var sweep_b := lerpf(-1.0, 1.0, minf(1.0, phase_b / STANCE))
+	var roll_a := 0.0
+	var roll_b := 0.0
+	if phase_a > STANCE:
+		var swing := (phase_a - STANCE) / (1.0 - STANCE)
+		sweep_a -= 2.0 * smoothstep(0.0, 1.0, swing)
+		roll_a = sin(PI * swing) * _stride_weight * .19
+	elif phase_b > STANCE:
+		var swing := (phase_b - STANCE) / (1.0 - STANCE)
+		sweep_b -= 2.0 * smoothstep(0.0, 1.0, swing)
+		roll_b = sin(PI * swing) * _stride_weight * .19
+	sweep_a *= _stride_weight
+	sweep_b *= _stride_weight
+	var pitch_a := sweep_a * .055
+	var pitch_b := sweep_b * .055
+	var yaw_a := sweep_a * .46
+	var yaw_b := sweep_b * .46
 	var reach := 0.055 + windup * 0.58 - strike * 0.49
 	var spread := windup * 0.44 - strike * 0.30
 	var lift := windup * .18
-	_legs[0].rotation = Vector3(pitch_a + reach, yaw_a - REST_YAW[0] - spread, lift - roll_a)
-	_legs[1].rotation = Vector3(pitch_b, yaw_b - REST_YAW[1], -roll_b)
-	_legs[2].rotation = Vector3(pitch_a, yaw_a - REST_YAW[2], -roll_a)
-	_legs[3].rotation = Vector3(pitch_b + reach, REST_YAW[0] - yaw_b + spread, roll_b - lift)
-	_legs[4].rotation = Vector3(pitch_a, REST_YAW[1] - yaw_a, roll_a)
-	_legs[5].rotation = Vector3(pitch_b, REST_YAW[2] - yaw_b, roll_b)
+	_legs[0].rotation = Vector3(pitch_a + reach, yaw_a - FORE_YAW - spread, lift - roll_a)
+	_legs[1].rotation = Vector3(pitch_b, yaw_b - MID_YAW, -roll_b)
+	_legs[2].rotation = Vector3(pitch_a, yaw_a - HIND_YAW, -roll_a)
+	_legs[3].rotation = Vector3(pitch_b + reach, FORE_YAW - yaw_b + spread, roll_b - lift)
+	_legs[4].rotation = Vector3(pitch_a, MID_YAW - yaw_a, roll_a)
+	_legs[5].rotation = Vector3(pitch_b, HIND_YAW - yaw_b, roll_b)

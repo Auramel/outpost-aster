@@ -14,6 +14,7 @@ var feed := preload("res://scripts/recon_feed.gd").new()
 var active := false
 var scouting := false
 var _scout_thermal := false
+var _signal_lost := false
 var _station_thermal := false
 var thermal: bool:
 	get:
@@ -69,7 +70,7 @@ func assign(point: Vector2) -> bool:
 	return true
 
 func online() -> bool:
-	return flight.acquired and flight.airborne() and not game.daylight.storm_active()
+	return flight.acquired and not flight.sand.down and flight.airborne() and not _signal_lost and game.daylight.storm_strength < Config.SIGNAL_LOSS
 
 func open_station() -> bool:
 	var player: AsterPlayer = game.player
@@ -196,7 +197,14 @@ func _input(event: InputEvent) -> void:
 func tick(delta: float) -> void:
 	if not game or game.paused or game.lost:
 		return
+	# Recall immediately, cut the downlink only when dust builds up.
+	if not game.daylight.storm_active():
+		_signal_lost = false
+	elif game.daylight.storm_strength >= Config.SIGNAL_LOSS:
+		_signal_lost = true
 	flight.tick(delta, game.daylight.storm_active())
+	feed.interference.color.a = game.daylight.storm_strength * .27 * (.6 + .4 * sin(game.assault.elapsed * 41.))
+	feed.interference.visible = active and game.daylight.storm_strength > .01
 	station.tick(delta, get_viewport().get_camera_3d(), game.tuning_open or active or not game.player.alive)
 	if active and scouting and not online():
 		close()
