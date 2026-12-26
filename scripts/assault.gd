@@ -165,6 +165,9 @@ func _physics_process(delta: float) -> void:
 	if _grid_timer <= 0.0:
 		_grid_timer = 0.085
 		_rebuild_grid()
+	# Only independent geometry, never a frozen neighbour snapshot.
+	if _spacing_epoch > 0 and _spacing_points.size() >= 96:
+		_spacing.prepare_walks(_spacing_points, _spacing_epoch)
 	horde.tick()
 	if not regular_enabled:
 		return

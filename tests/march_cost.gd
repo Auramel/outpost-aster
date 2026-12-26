@@ -14,6 +14,21 @@ var ground: Array[AsterBug] = []
 var flyers: Array[AsterBug] = []
 var sockets: Array[Node3D] = []
 var scan := AsterTurret.TargetScan.new()
+var audit := "--audit" in OS.get_cmdline_user_args()
+
+# Hash the full march state before yielding to a draw, including joint geometry
+# exposed to ballistics within the physics step. Never time the audit as gameplay.
+func _audit_step(dense: bool, tick: int, targets: int) -> void:
+	var rows := PackedInt64Array()
+	for bug in ground:
+		var at := bug.hit_point()
+		var hit := bug.direct_contact(at + Vector3.LEFT * 2., at + Vector3.RIGHT * 2.)
+		rows.append(hash([bug.global_transform, bug.velocity, bug.state, bug._entry_index,
+			bug._detour_index, bug._sand_normal, bug._look.global_transform, bug.hp,
+			hit.get("position"), hit.get("organ"), bug._phase, bug._stride_phase]))
+		for part in bug._parts:
+			rows.append(hash(part.visual.global_transform))
+	print("HQ9 STEP ", int(dense), " ", tick, " ", hash(rows), " ", targets)
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -104,6 +119,7 @@ func _sample(dense: bool) -> void:
 			var start := Time.get_ticks_usec()
 			if step % 6 == 0:
 				assault._rebuild_grid()
+			assault._spacing.prepare_walks(assault._spacing_points, assault._spacing_epoch)
 			var gridded := Time.get_ticks_usec()
 			for bug in ground:
 				bug._move(DELTA)
@@ -117,6 +133,8 @@ func _sample(dense: bool) -> void:
 			var steered := Time.get_ticks_usec()
 			for bug in assault.enemies:
 				bug._update_pose(DELTA)
+			if audit:
+				_audit_step(dense, block * SAMPLES + step, target_count)
 			var posed := Time.get_ticks_usec()
 			# Forced notification is a proxy, not the renderer's normal batch.
 			for socket in sockets:

@@ -7,6 +7,7 @@ extends "res://tests/dense_spacing.gd"
 func _run() -> void:
 	await physics_frame
 	_lifetime()
+	_walk_plans()
 	for n in [32, 500, 1500]:
 		_cost(n)
 	print("ASTER NATIVE PARITY failures=", failures)
@@ -29,6 +30,43 @@ func _actor(a: AsterAssault, at: Vector3, heavy := false) -> AsterBug:
 	bug.collision_mask = 0
 	a.enemies.append(bug)
 	return bug
+
+func _walk_plans() -> void:
+	var a := AsterAssault.new()
+	var at := Vector3(3.2, 0., 40.)
+	var walker := _actor(a, at)
+	var other := _actor(a, at + Vector3(.3, 0., -.8))
+	a._rebuild_grid()
+	var solver := a._spacing
+	var points := a._spacing_points
+	var epoch := a._spacing_epoch
+	var id := walker.get_instance_id()
+	var goal := at + Vector3.FORWARD * 5.
+	solver.walk(points, epoch, 0, id, at, goal, 0.)
+	solver.prepare_walks(points, epoch)
+	other.global_position += Vector3.LEFT * .7
+	var plan := solver.walk(points, epoch, 0, id, at, goal, 0.)
+	_check(plan.y == _reference(walker, Vector3.FORWARD, [other]), "live neighbour after preparation")
+	_check(solver.counters().reused == 1, "plan consumed once")
+	for offset in [Vector3.ZERO, Vector3(.001,0.,-.48), Vector3(.33,0.,-1.1), Vector3(.08,0.,-1.85)]:
+		solver.prepare_walks(points, epoch)
+		walker.global_position += Vector3(.01, 0., .02)
+		at = walker.global_position
+		var point: Vector3 = at + offset
+		plan = solver.walk(points, epoch, 0, id, at, point, 0.)
+		var vector := point - at
+		var direction := vector.normalized()
+		var expected := direction.lerp(_reference(walker, direction, [other]), smoothstep(.48, 1.85, vector.length()))
+		_check(plan.x == direction and plan.y == expected and plan.z.y == vector.length(), "replan after push and new goal")
+	var queries: int = solver.counters().queries
+	solver.walk(points, epoch, 0, id, at, at + Vector3.RIGHT, 1.1)
+	_check(solver.counters().queries == queries, "arrival precedes steering")
+	a._rebuild_grid()
+	plan = solver.walk(points, epoch, 0, id, at, at + Vector3.FORWARD * 5., 0.)
+	_check(plan.y == Vector3.FORWARD and solver.counters().stale == 1, "retired plan cannot steer")
+	_release(other)
+	_release(walker)
+	a.free()
 
 func _lifetime() -> void:
 	var a := AsterAssault.new()

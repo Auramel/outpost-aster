@@ -100,6 +100,13 @@ var _forks: Array[Node3D] = []
 var _phase := 0.0
 var _flash := 0.0
 var _hit_recoil := Vector3.ZERO
+# The broad-phase area stays on _look and follows every physics tick.
+# Joints have no physics children. Consume their latest phase on demand.
+var _pending_joints := false
+var _joint_moving := false
+var _joint_carried := false
+var _joint_windup := 0.
+var _joint_strike := 0.
 var _stride_phase := 0.0
 var _stride_weight := 0.0
 var _death_left := 0.0
@@ -404,6 +411,7 @@ func _build_target() -> void:
 	_look.add_child(_direct_area)
 
 func direct_contact(from: Vector3, to: Vector3) -> Dictionary:
+	sync_joints()
 	var closest := {}
 	if hp <= 0.0 or not _look.is_visible_in_tree():
 		return closest
@@ -450,6 +458,7 @@ func hit_zone(hit: Vector3, normal: Vector3) -> int:
 func damage(amount: float, hit := Vector3.INF, normal := Vector3.UP, penetration := 0.0, organ_index := -1, area_damage := false, source: Node3D = null, surface: MeshInstance3D = null) -> bool:
 	if hp <= 0.0 or amount <= 0.0:
 		return false
+	sync_joints()
 	var organ: Organ = _organs[organ_index] if organ_index >= 0 and organ_index < _organs.size() else null
 	var zone := Zone.BODY
 	if organ != null:
@@ -525,6 +534,7 @@ func set_thermal(material: ShaderMaterial) -> void:
 		_apply_shell_finish()
 
 func _finish_death() -> void:
+	sync_joints()
 	if _thermal:
 		set_thermal(null)
 	_direct_area.set_deferred(&"collision_layer", 0)
@@ -590,6 +600,7 @@ func _bleed(delta: float) -> void:
 	_drip_timer -= delta
 	if _drip_timer <= 0.0:
 		_drip_timer = 0.14
+		sync_joints()
 		_game.bug_fx.drip(_wounds[_next_wound - 1].global_position, velocity)
 
 func ignite(source: Node3D = null) -> void:
@@ -616,6 +627,7 @@ func _tick_burn(delta: float) -> void:
 # A diving or passing insect can cross the camera near plane. Keep the
 # original two-sided finish in reach of the eye, even during the death fall.
 func _process(_delta: float) -> void:
+	sync_joints()
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
@@ -1134,28 +1146,44 @@ func _stop(delta: float) -> void:
 func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -> bool:
 	motion_goal = point
 	var at := global_position
-	var offset := point - at
-	offset.y = 0.0
-	var distance_sq := offset.length_squared()
-	if distance_sq < arrival_squared:
-		return true
 	var confined := state == &"incoming" and _entry_index < _confined_entry_points
-	var can_detour := at.z > AsterTerrain.FRONT_APPROACH_Z and not confined and distance_sq > 0.8
-	if _detour_index < _detour.size() and (not can_detour or AsterArt.horizontal(point - _detour_goal).length_squared() > 16.0):
-		_detour_index = _detour.size()
-	if _detour_index < _detour.size():
-		offset = AsterArt.horizontal(_detour[_detour_index] - at)
-		if offset.length_squared() < 0.20:
-			_detour_index += 1
-			offset = AsterArt.horizontal((_detour[_detour_index] if _detour_index < _detour.size() else point) - at)
-	var direction := offset.normalized()
-	var distance := offset.length()
-	var speed_now := minf(_speed * _leg_speed_factor() * march, distance / delta)
-	var stagger := smoothstep(0.48, 1.85, distance)
-	var gait := direction
-	if not confined and _detour_index >= _detour.size() and stagger > 0.0 and (state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
+	var direction: Vector3
+	var gait: Vector3
+	var distance: float
+	var can_detour: bool
+	if kind == Kind.GROUND and not confined and _detour_index >= _detour.size() and (
+			state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
 		var director: AsterAssault = _game.assault
-		gait = direction.lerp(director.spacing_velocity(self, direction), stagger)
+		var plan := director._spacing.walk(director._spacing_points, director._spacing_epoch,
+			_spacing_slot, get_instance_id(), at, point, arrival_squared)
+		if plan.z.x < arrival_squared:
+			return true
+		direction = plan.x
+		gait = plan.y
+		distance = plan.z.y
+		can_detour = at.z > AsterTerrain.FRONT_APPROACH_Z and plan.z.x > 0.8
+	else:
+		var offset := point - at
+		offset.y = 0.0
+		var distance_sq := offset.length_squared()
+		if distance_sq < arrival_squared:
+			return true
+		can_detour = at.z > AsterTerrain.FRONT_APPROACH_Z and not confined and distance_sq > 0.8
+		if _detour_index < _detour.size() and (not can_detour or AsterArt.horizontal(point - _detour_goal).length_squared() > 16.0):
+			_detour_index = _detour.size()
+		if _detour_index < _detour.size():
+			offset = AsterArt.horizontal(_detour[_detour_index] - at)
+			if offset.length_squared() < 0.20:
+				_detour_index += 1
+				offset = AsterArt.horizontal((_detour[_detour_index] if _detour_index < _detour.size() else point) - at)
+		direction = offset.normalized()
+		distance = offset.length()
+		var stagger := smoothstep(0.48, 1.85, distance)
+		gait = direction
+		if not confined and _detour_index >= _detour.size() and stagger > 0.0 and (state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
+			var director: AsterAssault = _game.assault
+			gait = direction.lerp(director.spacing_velocity(self, direction), stagger)
+	var speed_now := minf(_speed * _leg_speed_factor() * march, distance / delta)
 	var vertical := velocity.y
 	if not is_on_floor():
 		vertical -= 18.0 * delta
@@ -1315,13 +1343,29 @@ func _update_pose(delta: float) -> void:
 		tilt.z += phase_sine * flinch * .065
 	_look.position = offset
 	_look.rotation = tilt
+	if kind == Kind.GROUND and is_physics_processing() and Engine.is_in_physics_frame():
+		_pending_joints = true
+		_joint_moving = moving
+		_joint_carried = state == &"carried"
+		_joint_windup = windup
+		_joint_strike = strike
+		return
+	_pending_joints = false
+	_write_joints(moving, windup, strike, phase_sine, state == &"carried")
+
+func sync_joints() -> void:
+	if _pending_joints:
+		_pending_joints = false
+		_write_joints(_joint_moving, _joint_windup, _joint_strike, sin(_phase), _joint_carried)
+
+func _write_joints(moving: bool, windup: float, strike: float, phase_sine: float, carried: bool) -> void:
 	# Tank and ram rigs have no geometry or organ on these sockets.
 	if kind == Kind.GROUND or kind == Kind.SHOOTER or kind == Kind.CATAPULT:
 		_tail.rotation = Vector3(0.04 + windup * 0.20 - strike * 0.27 + cos(_phase) * (0.071 if moving else 0.028),
 			sin(_phase * 0.62) * 0.095, -phase_sine * 0.058)
 		_sting.rotation = Vector3(-0.063 - windup * 0.18 + strike * 0.29 + sin(_phase - 0.58) * 0.091, 0, 0)
 	_pose_jaws(windup, strike)
-	if state == &"carried":
+	if carried:
 		_tail.rotation.x += .54
 		_tail.rotation.z += .99
 		_sting.rotation.x -= .32

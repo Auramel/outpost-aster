@@ -5,6 +5,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/basis.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_int64_array.hpp>
@@ -32,6 +33,26 @@ class AsterGroundSpacing : public RefCounted {
 		int32_t x = 0, z = 0;
 		int32_t first = -1, last = -1;
 	};
+	// One reused plan per grid ordinal. Only independent geometry can be
+	// prepared together. Steering reads live coordinates at consumption.
+	struct Plan {
+		int64_t id = 0;
+		Vector3 at, goal, direction;
+		real_t squared = 0, distance = 0;
+		double weight = 0;
+		void solve(const Vector3 &position, const Vector3 &target) {
+			at = position;
+			goal = target;
+			Vector3 delta = goal - at;
+			delta.y = 0;
+			squared = delta.length_squared();
+			distance = delta.length();
+			direction = delta.normalized();
+			const double t = std::clamp((double(distance) - 0.48) / (1.85 - 0.48), 0.0, 1.0);
+			weight = t * t * (3.0 - 2.0 * t);
+		}
+	};
+	std::vector<Plan> plans;
 	std::vector<Member> members;
 	std::vector<Cell> table;
 	double width = 2.0, spacing = 1.68, heavy = 3.0;
@@ -39,6 +60,7 @@ class AsterGroundSpacing : public RefCounted {
 	struct Stats {
 		int64_t grids = 0, queries = 0, visits = 0, accepted = 0, stale = 0;
 		int64_t copy_bytes = 0, copy_ns = 0, grid_ns = 0, solve_ns = 0;
+		int64_t prepared = 0, reused = 0, replanned = 0, plan_ns = 0;
 	} stats;
 	bool profile = false;
 	using Clock = std::chrono::steady_clock;
@@ -80,6 +102,8 @@ class AsterGroundSpacing : public RefCounted {
 
 protected:
 	static void _bind_methods() {
+		ClassDB::bind_method(D_METHOD("prepare_walks", "points", "epoch"), &AsterGroundSpacing::prepare_walks);
+		ClassDB::bind_method(D_METHOD("walk", "points", "epoch", "slot", "id", "at", "goal", "arrival"), &AsterGroundSpacing::walk);
 		ClassDB::bind_method(D_METHOD("rebuild", "points", "ids", "tanks", "cell_width", "normal_spacing", "tank_spacing"), &AsterGroundSpacing::rebuild);
 		ClassDB::bind_method(D_METHOD("steer", "points", "epoch", "id", "tank", "at", "direction"), &AsterGroundSpacing::steer);
 		ClassDB::bind_method(D_METHOD("neighbor_indices", "cell"), &AsterGroundSpacing::neighbor_indices);
@@ -100,6 +124,7 @@ public:
 
 		const int64_t *identities = ids.ptr();
 		const uint8_t *classes = tanks.ptr();
+		plans.resize(size_t(count));
 		members.resize(size_t(count));
 		for (int32_t i = 0; i < count; ++i) {
 			members[i] = {identities[i], -1, classes[i] != 0};
@@ -187,6 +212,42 @@ public:
 		return ahead + side;
 	}
 
+	void prepare_walks(const PackedVector3Array &points, int64_t epoch) {
+		if (epoch != revision || size_t(points.size()) != members.size()) return;
+		const auto start = profile ? Clock::now() : Clock::time_point{};
+		const Vector3 *positions = points.ptr();
+		for (size_t i = 0; i < plans.size(); ++i) {
+			Plan &p = plans[i];
+			if (!p.id || p.id != members[i].id || !positions[i].is_finite()) continue;
+			p.solve(positions[i], p.goal);
+			++stats.prepared;
+		}
+		if (profile) stats.plan_ns += elapsed_ns(start);
+	}
+
+	// A Basis transports three float vectors without allocating a Variant array.
+	// No rotation is implied. Reject stale slot ownership before accessing memory.
+	Basis walk(const PackedVector3Array &points, int64_t epoch, int64_t slot, int64_t id,
+			const Vector3 &at, const Vector3 &goal, double arrival) {
+		Plan scratch;
+		const bool valid = epoch == revision && slot >= 0 && size_t(slot) < members.size()
+				&& members[slot].id == id && size_t(points.size()) == members.size();
+		Plan &p = valid ? plans[slot] : scratch;
+		if (p.id != id || p.at != at || p.goal != goal) {
+			p.solve(at, goal);
+			p.id = id;
+			++stats.replanned;
+		} else {
+			++stats.reused;
+		}
+		Vector3 gait = p.direction;
+		if (p.squared >= arrival && p.weight > 0) {
+			const Vector3 adjusted = steer(points, epoch, id, false, at, gait);
+			gait = gait.lerp(adjusted, real_t(p.weight));
+		}
+		return Basis(p.direction, gait, Vector3(p.squared, p.distance, 0));
+	}
+
 	PackedInt32Array neighbor_indices(const Vector2i &key) const {
 		PackedInt32Array indices;
 		const int32_t x = std::clamp<int32_t>(key.x, INT32_MIN + 1, INT32_MAX - 1);
@@ -202,6 +263,10 @@ public:
 
 	Dictionary counters() const {
 		Dictionary result;
+		result["prepared"] = stats.prepared;
+		result["reused"] = stats.reused;
+		result["replanned"] = stats.replanned;
+		result["plan_ns"] = stats.plan_ns;
 		result["revision"] = revision;
 		result["grids"] = stats.grids;
 		result["queries"] = stats.queries;

@@ -660,7 +660,16 @@ func _native_run(seconds: float, interval: int) -> void:
 		await _native_window(approach + seconds)
 	physics_frame.disconnect(_native_tick)
 
+# Two writes outside the measured interval for the external monotonic clock.
+func _clock_edge(value: String) -> void:
+	if "--clock-edges" in args and not out.is_empty():
+		var marker := FileAccess.open(out + ".edge", FileAccess.WRITE)
+		if marker:
+			marker.store_string(value)
+			marker.close()
+
 func _native_window(until: float) -> void:
+	_clock_edge("start")
 	var begin := Time.get_ticks_usec()
 	var last := begin
 	var before := _native_state()
@@ -707,6 +716,7 @@ func _native_window(until: float) -> void:
 	if intervals.is_empty():
 		errors.append("no native frames")
 		return
+	_clock_edge("end")
 	var wall := (last - begin) * 1e-6
 	var sim := assault.elapsed - float(before.clock)
 	var after := _native_state()

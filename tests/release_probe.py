@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import threading
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / ".tools/tmp/hq8"
@@ -14,7 +15,7 @@ ENGINE = os.environ.get("GODOT", str(ROOT / ".tools/Godot.app/Contents/MacOS/God
 CASES = ("ordinary", "h500", "mixed", "heavy")
 
 
-def build(folder):
+def build(folder, instrument=None):
     project = folder / "probe"
     project.mkdir(parents=True, exist_ok=False)
     for name in ("default_bus_layout.tres", "project.godot", "export_presets.cfg", "assets",
@@ -50,6 +51,8 @@ func _ready() -> void:
 [node name="Benchmark" type="Node"]
 script = ExtResource("1")
 ''')
+    if instrument is not None:
+        instrument(project)
     app = folder / "Measure.app"
     for stage, args in [("import", ["--editor", "--import"]), ("export", ["--export-release", "macOS", app])]:
         path = folder / (stage + ".log")
@@ -61,7 +64,18 @@ script = ExtResource("1")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
 
 
-def run(folder, case, label):
+def clock_edges(path, stop, edges):
+    # Independent of the physics engine. Only two writes from the game.
+    while not stop.wait(.01):
+        if path.exists():
+            edge = path.read_text()
+            if edge in ("start", "end"):
+                edges.setdefault(edge, time.monotonic_ns())
+                if edge == "end":
+                    return
+
+
+def run(folder, case, label, field_seconds=16):
     exe, = (folder / "Measure.app/Contents/MacOS").iterdir()
     base = OUT / (label + "-" + case)
     args = ["--clear", "--swarm", "--ground-limit", "125", "--contact", "150", "--seed", "723"]
@@ -69,8 +83,8 @@ def run(folder, case, label):
         args += ["--approach", "141", "--isolated", "--horde", "500"]
     if case in ("mixed", "heavy"):
         storm = case == "heavy"
-        args = ["--native", "--mode", "storm" if storm else "mixed", "--defense", "heavy" if storm else "full",
-                "--seconds", "16", "--native-offset", "-9", "--sample", "2", "--key", "71",
+        args = ["--clock-edges", "--native", "--mode", "storm" if storm else "mixed", "--defense", "heavy" if storm else "full",
+                "--seconds", str(field_seconds), "--native-offset", "-9", "--sample", "2", "--key", "71",
                 "--out", str(base) + "-field.json"]
         if storm:
             args.append("--breach")
@@ -84,6 +98,13 @@ def run(folder, case, label):
         command = [exe, "--log-file", str(base) + ".engine", "--disable-vsync",
                    "--", "--automated", "--probe-watch", "--spacing-proof", *args]
         proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+        stop = threading.Event()
+        edges = {}
+        watcher = None
+        if "--clock-edges" in args:
+            marker_file = Path(str(base) + "-field.json.edge")
+            watcher = threading.Thread(target=clock_edges, args=(marker_file, stop, edges), daemon=True)
+            watcher.start()
         try:
             while proc.poll() is None:
                 elapsed = time.monotonic() - start
@@ -103,6 +124,9 @@ def run(folder, case, label):
                 except subprocess.TimeoutExpired:
                     continue
         finally:
+            stop.set()
+            if watcher:
+                watcher.join()
             if proc.poll() is None:
                 proc.terminate()
                 try:
@@ -111,6 +135,8 @@ def run(folder, case, label):
                     proc.kill()
                     proc.wait()
     data = {"status": proc.returncode, "duration": time.monotonic() - start, "rss_mib": samples}
+    if "start" in edges and "end" in edges:
+        data["external_seconds"] = (edges["end"] - edges["start"]) / 1e9
     base.with_suffix(".json").write_text(json.dumps(data))
     text = path.read_text()
     if "ASTER BENCH release=true" not in text or "SCRIPT ERROR:" in text:
@@ -133,6 +159,7 @@ if __name__ == "__main__":
     parser.add_argument("--build", action="store_true")
     parser.add_argument("--cases", choices=CASES, nargs="+")
     parser.add_argument("--label")
+    parser.add_argument("--field-seconds", type=int, choices=range(1, 49), default=16, metavar="1..48")
     opts = parser.parse_args()
     label = opts.label or "r" + opts.tag
     if not all(re.fullmatch(r"[a-zA-Z0-9_-]+", v) for v in [opts.tag, label]):
@@ -145,5 +172,5 @@ if __name__ == "__main__":
         fcntl.flock(lock, fcntl.LOCK_EX)
         if opts.build:
             build(directory)
-        status = [run(directory, case, label) for case in opts.cases or ()]
+        status = [run(directory, case, label, opts.field_seconds) for case in opts.cases or ()]
         raise SystemExit(int(any(status)))

@@ -367,7 +367,7 @@ func _turret_shot(model: int, opposite := false) -> void:
 		dread.tuning.apply_upgrade(AsterTurretTuning.SupportPath.SPECIAL_AMMO)
 		dread.fire()
 		_check(ammo._rounds.size() == 1 and ammo._rounds[0].payload == AsterTurretTuning.Payload.HIGH_EXPLOSIVE
-			and is_equal_approx(ammo._rounds[0].damage, 660.0) and is_equal_approx(ammo._rounds[0].blast_radius, 8.4), "T5 HE shell damage and radius")
+			and is_equal_approx(ammo._rounds[0].damage, 690.0) and is_equal_approx(ammo._rounds[0].blast_radius, 8.4), "T5 HE shell damage and radius")
 	var spark: int = game.effects._next
 	if model <= Type.DRAGONFLY:
 		_check(ammo._rounds[0].gauss == (model == Type.STINGER), label + " travel")

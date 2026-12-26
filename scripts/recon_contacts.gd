@@ -96,6 +96,7 @@ func tick(game: Node, camera: Camera3D, delta: float, online: bool, viewing: boo
 		var at := bug.hit_point()
 		var box := AABB(at, Vector3.ZERO)
 		# Project a single aggregate AABB after combining the visible articulated parts.
+		bug.sync_joints()
 		for part in bug._parts:
 			if part.visual.is_visible_in_tree():
 				box = box.merge(part.visual.global_transform * part.box)
