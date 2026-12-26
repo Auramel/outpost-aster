@@ -6,7 +6,7 @@ const Catalog := preload("res://scripts/weapon_tuning.gd")
 const Kind := Catalog.Kind
 const Mode := preload("res://scripts/operator_view.gd").Mode
 
-const GALLERY := Vector3(-15, 12.324, 4.84)
+const TERRACE := Vector3(-14.5, 7.0117, 6.75)
 const DECK := Vector3(31.3, 16.193, 3.28)
 
 var game: Node
@@ -94,7 +94,7 @@ func _run() -> void:
 func _prepare(id: int, mode: int) -> void:
 	player.weapons.issue(id)
 	player.clear_aim()
-	player.global_position = (DECK if mode == Mode.FOLLOW else GALLERY) + Vector3.UP * .014
+	player.global_position = (DECK if mode == Mode.FOLLOW else TERRACE) + Vector3.UP * .014
 	player.rotation.y = PI
 	player.eye.rotation.x = 0.
 	player.velocity = Vector3.ZERO

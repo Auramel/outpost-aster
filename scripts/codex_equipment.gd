@@ -18,7 +18,7 @@ static func outfit(b: AsterBalance) -> AsterPlayerTuning:
 static func entries(b: AsterBalance, game: Node) -> Array:
 	var result := [
 		{"key": &"operator", "tab": 6, "title": Products.ROWS.operator.role, "role": "Снаряжение",
-		 "summary": "Секционная броня снижает урон. Медицинские модули крепятся к левому бедру, тепловизор — над визором. В бурю укройтесь под крышей или герметизируйте шлем.",
+		 "summary": "Пять рангов усиливают броню. Аптечка и тепловизор ставятся отдельно. В бурю укройтесь под крышей или герметизируйте комплект. Балаклаву сменит респиратор.",
 		 "tuning": game.player.operator_tuning if game else outfit(b),
 		 "fields": [["Здоровье, HP", 1.], ["Броня", 1.], ["Тепловизор", 1.], ["Герметизация", 1.]],
 		 "details": [["Урон бури в секунду", AsterUI.amount(Operator.STORM_DAMAGE / Operator.STORM_TICK)],

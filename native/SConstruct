@@ -1,0 +1,7 @@
+env = SConscript("godot-cpp/SConstruct")
+env.Append(CPPPATH=["src"])
+if env["platform"] == "macos":
+    env.Append(CXXFLAGS=["-ffp-contract=off"])
+    env.Append(LINKFLAGS=["-Wl,-install_name,@rpath/libaster." + env["target"] + ".dylib"])
+lib = env.SharedLibrary("bin/libaster." + env["target"] + env["SHLIBSUFFIX"], source=Glob("src/*.cpp"))
+Default(lib)

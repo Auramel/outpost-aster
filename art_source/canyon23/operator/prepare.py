@@ -19,17 +19,13 @@ DESTINATION = Path(sys.argv[sys.argv.index('--') + 1]).absolute()
 DESTINATION.mkdir(exist_ok=True, parents=True)
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SOURCE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from field_kit import articulate, fit_field_kit, joints
 UPGRADES = {
     # part name, rank, material, offset, scale around center
-    'Abdomen · stacked plate': ('Rank1', 'sand_dark', (0, -.014, .001), (1.03, 1, .84)),
-    'Rib · sliding plate': ('Rank2', 'sand_light', (.018, -.013, 0), (1.32, 1.48, .96)),
     'Pauldron | shell': ('Rank3', 'sand_light', (.023, -.004, .011), (1.13, 1.15, .95)),
     'Gauntlet | long shield': ('Rank4', 'sand_dark', (.015, -.01, 0), (1.15, 1.12, .76)),
     'Glove | rolled collar': ('WristSeal', 'bronze', (0, 0, -.006), (1.09, 1.09, .78)),
-    'Particulate filter': ('Seal', 'bronze', (.009, -.018, 0), (1.11, 1.3, .92)),
-    'Intake rim': ('Seal', 'steel', (.01, -.018, 0), (1.25, 1.34, 1.12)),
-    'Neck · compression gaiter': ('Seal', 'dark', (0, .001, -.009), (1.13, 1.12, .96)),
 }
 FEED = {'Ribbon cell', 'Bullet cap', 'Brass neck', 'Rim', 'Inset', 'Stud',
         'Obsidian band', 'Joint', 'Clip tongue', 'Band backing'}
@@ -37,27 +33,17 @@ FEED = {'Ribbon cell', 'Bullet cap', 'Brass neck', 'Rim', 'Inset', 'Stud',
 
 # Shape in bind space, before skinning, duplicating plates and baking AO.
 # Every point at a given height follows the same section profile, including
-# seams, rivets, straps and underlayers. Keep the glove dimensions, boot sole
-# height and helmet unchanged.
+# seams, rivets, straps and underlayers. Keep glove dimensions and sole height.
 ARM_SHIFT = .071
 SHOULDER_RISE = .014
 
 
 def physique(obj, section, side):
-    if section == 'Helmet':
-        return
     mesh = obj.data
     coords = np.empty((len(mesh.vertices), 3), dtype='f')
     mesh.vertices.foreach_get('co', coords.ravel())
     x, y, z = coords.T
-    if section == 'Cuirass':
-        # Taper from the belt up to the pectorals, then into the neck seal.
-        heights = [1.08, 1.18, 1.29, 1.39, 1.51, 1.555, 1.60, 1.675]
-        x *= np.interp(z, heights, [1.04, 1.08, 1.21, 1.33, 1.35, 1.31, 1.20, 1.0])
-        y *= np.interp(z, heights, [1.07, 1.08, 1.12, 1.20, 1.19, 1.16, 1.10, 1.0])
-        # Fill the trapezius under the shoulder straps without lifting the jaw.
-        z += np.interp(z, [1.39, 1.495, 1.55, 1.60], [0, .014, .016, 0])
-    elif section == 'Arms':
+    if section == 'Arms':
         # Follow the angled sleeve rather than the world axes. The deltoid,
         # biceps and forearm swell independently of the elbow and wrist.
         heights = [1.01, 1.09, 1.185, 1.263, 1.355, 1.415, 1.49, 1.595]
@@ -112,13 +98,7 @@ def weight(obj, section, label, center):
     side = 'R' if center.x > 0 else 'L'
     z = center.z
     soft = []
-    if section == 'Helmet':
-        rigid = 'Head'
-    elif section == 'Cuirass':
-        rigid = 'Spine'
-        if 'gaiter' in label or 'Gaiter' in label:
-            soft = [('', 'Spine'), (1.598, 'Head')]
-    elif section == 'Arms':
+    if section == 'Arms':
         rigid = ('Hand' if 'love' in label or z < 1.012 else 'Lower' if z < 1.267 else 'Upper') + side
         if any(s in label for s in ('sleeves', 'French seam', 'Compression pleat')):
             soft = [('', 'Hand'+side), (1.01, 'Lower'+side), (1.263, 'Upper'+side)]
@@ -149,10 +129,10 @@ def weight(obj, section, label, center):
             groups[-1].add([v.index], 1, 'REPLACE')
 
 
-def ambient(parts):
+def ambient(parts, sources):
     # Short-range hemisphere sampling onto vertex colors, as in the original GLBs.
     vertices, faces = [], []
-    for part in parts:
+    for part in sources:
         n = len(vertices)
         vertices.extend(v.co.copy() for v in part.data.vertices)
         faces.extend(tuple(n+i for i in p.vertices) for p in part.data.polygons)
@@ -186,6 +166,9 @@ def build(path, output, operator):
     bpy.context.view_layer.objects.active = bpy.context.selected_objects[0]
     bpy.ops.object.convert(target='MESH')
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if operator:
+        from tailor import assemble, check_rig, fabrics, replace, uniform
+        fabrics()
     parts = defaultdict(list)
     for obj in list(bpy.context.selected_objects):
         section = obj.users_collection[0].name
@@ -193,6 +176,10 @@ def build(path, output, operator):
         center = Vector((max(v.co[i] for v in obj.data.vertices) + min(v.co[i] for v in obj.data.vertices)) / 2 for i in range(3))
         label = obj.name.split('.')[0]
         if operator:
+            if replace(section, label, center):
+                bpy.data.objects.remove(obj, do_unlink=True)
+                continue
+            uniform(obj, label)
             weight(obj, section, label, center)
             physique(obj, section, 1 if center.x > 0 else -1)
             piece = section.replace(' ', '')
@@ -219,10 +206,9 @@ def build(path, output, operator):
                 section = 'Belt'
             parts[section].append(obj)
     if operator:
-        from cuirass import fit_torso
         from arm_kit import fit_arms
-        fit_torso(parts, physique)
         fit_arms(parts)
+        assemble(parts)
         fit_field_kit(parts)
         # Expose just this bracer with the left sleeve when wiping in F1.
         for panel in tuple(parts['Rank4']):
@@ -246,12 +232,21 @@ def build(path, output, operator):
             for node in list(mat.node_tree.nodes):
                 if node.type == 'BUMP':
                     mat.node_tree.nodes.remove(node)
-    ambient(joined)
     if operator:
+        # Hidden upgrades cannot cast permanent shadows onto the base.
+        base = [p for p in joined if p.name in ('Cuirass', 'Helmet', 'Arms', 'LeftSleeve', 'Lowerbody')]
+        ambient(base, base)
+        cloth = next(p for p in joined if p.name == 'Balaclava')
+        ambient([cloth], base+[cloth])
+        ambient([p for p in joined if p not in base and p != cloth],
+                [p for p in joined if p != cloth])
         rig = skeleton()
+        check_rig(joined, rig)
         for part in joined:
             part.parent = rig
             part.modifiers.new(name='Bind', type='ARMATURE').object = rig
+    else:
+        ambient(joined, joined)
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(filepath=str(DESTINATION/output), export_format='GLB', use_selection=True,
                               export_vertex_color='ACTIVE', export_animations=False, export_texcoords=True,

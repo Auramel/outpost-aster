@@ -355,46 +355,70 @@ func animate(delta: float, blend: float, progress: float, advance_clock := true,
 			bipod.guide(_support)
 		_reach(_support, _left_sleeve, false)
 
+# Shared by the A-02, SV-12 and M-75. Clear the well along its axis,
+# roll towards the belt, then feed the replacement straight up. All parts
+# sample a continuous path, including the hand-off at the pouch.
+func magazine_path(t: float, retained: bool, box: bool, extension := 0.) -> Transform3D:
+	var clear := smoothstep(.24, .39, t) * (1. - smoothstep(.57, .72, t))
+	var carry := smoothstep(.325, .46, t) * (1. - smoothstep(.505, .64, t))
+	var exchange := smoothstep(.425, .55, t)
+	var exit := Vector3(-.171,-.061,.158) if retained else Vector3(-.066,-.153,.038)
+	var feed := Vector3(-.138,-.114,.089)
+	var offset := Vector3.DOWN * ((.347 if box else .222) + extension) * clear
+	offset += exit.lerp(feed, exchange) * carry
+	var swivel := Vector3(.13, -.09, -.31 if box else -.18)
+	swivel += Vector3(.096, .125, -.173) * (1. - 2.*exchange)
+	return Transform3D(Basis.from_euler(swivel * carry), offset)
+
+
+# Use the left face of the exported moving bolt, in the same slot space as
+# the off-hand. Its local X stroke becomes +Z after the FORWARD transform.
+func _bolt_handle() -> Vector3:
+	var handle := Vector3(.068, .046, .036)
+	if _key == &"lmg":
+		handle = Vector3(.114, .032, .073)
+	return _model.transform * (_bolt.transform * handle)
+
+
 func _clear_action(jam: Vector3) -> void:
-	var handle := Vector3(-.064, .027, -.118)
+	var handle := _support_rest
 	if _pump:
 		_pump.position.x = .064 * jam.y
-		handle = _support_rest + Vector3.BACK * _pump.position.x * RIFLE_SCALE
+		handle.z += _pump.position.x * RIFLE_SCALE
 	elif _key == &"launcher":
-		handle = Vector3(.093, -.018, .425 + .085 * jam.y)
 		_cassette.position.x = .085 * jam.y / LAUNCHER_SCALE
+		handle = Vector3(.093, -.018, .425 + .085 * jam.y)
 	elif _bolt:
 		_bolt.position.x = (.015 if _key == &"lmg" else .038) * jam.y
-		handle.z += _bolt.position.x * RIFLE_SCALE
-	_support.position = _support.position.lerp(handle, jam.x)
-	_support.rotation.z += .87 * jam.x
+		handle = _bolt_handle()
+	var reach := 4.*jam.x*(1. - jam.x)
+	_support.position = _support.position.lerp(handle, jam.x) + Vector3(-.064,-.025,0.) * reach
+	_support.rotation.z += (.22 if _pump else .87) * jam.x
 
 
 func _action(progress: float, tactical := false) -> void:
 	var stroke := smoothstep(.0, .015, _age) * (1.0 - smoothstep(.025, .09, _age))
-	var grip := smoothstep(.06, .25, progress) * (1.0 - smoothstep(.79, .99, progress))
+	var grip := smoothstep(.06, .23, progress) * (1.0 - smoothstep(.75, .99, progress))
 	var reload_grip := Vector3(-.089, -.159, -.215)
 	var reload_rot := Vector3(-.2, -.42, .49)
 	var rest_rot := Vector3(.4, 0, 0)
 	var support_position := _support_rest
+	var wrist := Basis.IDENTITY
 	if _magazine:
-		var draw := smoothstep(.24, .45, progress) * (1.0 - smoothstep(.53, .72, progress))
 		var box := _key == &"lmg"
-		var offset := draw * Vector3(-.099, -.397 if box else -.288, .017)
-		if tactical:
-			offset += Vector3(-.09 if box else -.05, -.037, .145) * draw
-		var swivel := Basis.from_euler(Vector3(.11, -.09, -.31 if box else -.18) * draw)
-		# Rotate the entire cassette around the hand, not around the GLB origin.
-		reload_grip = (Vector3(-.132, -.231, -.24) if box else Vector3(-.071, -.152, -.208))
-		var moved := Transform3D(swivel, reload_grip + offset - swivel * reload_grip)
+		var transfer := magazine_path(progress, tactical, box)
+		wrist = transfer.basis
+		reload_grip = Vector3(-.132,-.231,-.24) if box else Vector3(-.071,-.125,-.208)
+		var moved := Transform3D(wrist, reload_grip + transfer.origin - wrist * reload_grip)
 		_magazine.transform = _model.transform.affine_inverse() * moved * _model.transform
-		reload_grip += offset
+		reload_grip += transfer.origin
 		if _key == &"sniper":
 			stroke = smoothstep(.09, .24, _age) * (1.0 - smoothstep(.32, .51, _age))
 	elif _pump:
 		stroke = smoothstep(.09, .22, _age) * (1.0 - smoothstep(.24, .36, _age))
-		# Load from below the receiver, then return to the slide for the final stroke.
-		grip = smoothstep(.05, .2, progress) * (1.0 - smoothstep(.62, .77, progress))
+		# Three strokes crest on the recorded shell events. Reach the pump
+		# before drawing it back so the support hand travels with the slide.
+		grip = smoothstep(.05, .18, progress) * (1.0 - smoothstep(.63, .77, progress))
 		var insert := pow(sin(progress * TAU * 3.0), 2)
 		reload_grip = Vector3(-.043, -.194 + .092 * insert, -.187 - .068 * insert)
 		reload_rot = Vector3(.0, -.15, 1.08)
@@ -409,14 +433,15 @@ func _action(progress: float, tactical := false) -> void:
 			var pull := .25 if tactical else 1.
 			stroke = maxf(stroke, pull * smoothstep(.8, .875, progress) * (1.0 - smoothstep(.89, .99, progress)))
 		_bolt.position.x = (.015 if _key == &"lmg" else .038) * stroke
-	_support.position = support_position.lerp(reload_grip, grip)
-	_support.rotation = rest_rot.lerp(reload_rot, grip)
+	var reach := 4.*grip*(1. - grip)
+	_support.position = support_position.lerp(reload_grip, grip) + Vector3(-.042, -.061, 0.) * reach
+	_support.basis = wrist * Basis.from_euler(rest_rot.lerp(reload_rot, grip))
 	if _magazine and _bolt:
-		var close := smoothstep(.72, .8, progress) * (1. - smoothstep(.87, .99, progress))
-		var feed := Vector3(-.11, .047, -.217) if _key == &"lmg" else Vector3(-.061, .031, -.126)
-		feed.z += _bolt.position.x * RIFLE_SCALE
-		_support.position = _support.position.lerp(feed, close)
-		_support.rotation.z += .72 * close
+		var close := smoothstep(.72, .8, progress) * (1. - smoothstep(.924, .99, progress))
+		if _key == &"sniper" and progress >= 1.:
+			close = smoothstep(.025,.09,_age) * (1. - smoothstep(.48,.595,_age))
+		_support.position = _support.position.lerp(_bolt_handle(), close) + Vector3.LEFT*.19*close*(1.-close)
+		_support.basis = _support.basis.slerp(Basis.from_euler(Vector3(-.09,-.17,1.08)), close)
 
 # Break out the four rear sleeves and their crossbars from the operator's
 # private instance. Keep the GLB and the rack / encyclopedia untouched.
@@ -539,9 +564,10 @@ func _launcher(progress: float, tactical := false) -> void:
 	position += Vector3(.026, -.031, -.019) * motion + Vector3(0, .009, -.021) * impact
 	var pivot := Vector3(.093, -.018, .425)
 	var offset := Vector3(0, 0, .161 * unlocked) + Vector3(-.101, -.771, -.085) * away
-	if tactical and not incoming:
-		offset += Vector3(-.112, -.02, .116) * away
-	var turn := Basis.from_euler((Vector3(.15, .55, -.43) if incoming else Vector3(.12, .39, -.23)) * away)
+	var transfer := smoothstep(.425, .55, progress)
+	if tactical:
+		offset += Vector3(-.112, -.02, .116) * away * (1. - transfer)
+	var turn := Basis.from_euler(Vector3(.12,.39,-.23).lerp(Vector3(.15,.55,-.43), transfer) * away)
 	var move := Transform3D(turn, pivot + offset - turn * pivot)
 	_cassette.transform = _model.transform.affine_inverse() * move * _model.transform
 	_indicate(_incoming if incoming and progress < 1.0 else _loaded, unlocked < .08)
@@ -562,13 +588,17 @@ func blade_pose(advance: float) -> Transform3D:
 		# Align the actual raised point with the reticle at full extension.
 		var target := Vector3(0, 0, -1.78) - hip - drive
 		var align := Quaternion(tip.normalized(), target.normalized())
-		var wrist := Basis.from_euler(Vector3(-.14, -.13, .22) * draw)
+		var recover := smoothstep(.17, .24, age) * (1. - smoothstep(.24, .36, age))
+		var wrist := Basis.from_euler(Vector3(-.14, -.13, .22) * draw + Vector3(-.09,.03,-.21)*recover)
 		return Transform3D(wrist * Basis(Quaternion.IDENTITY.slerp(align, thrust)),
 				Vector3(.041, -.024, .061) * draw + drive * thrust)
 	var pull := smoothstep(.0, .06, age) * (1.0 - smoothstep(.06, .14, age))
 	var sweep := smoothstep(.045, .18, age) * (1.0 - smoothstep(.19, .33, age))
 	var offset := Vector3(.061, .07, .088) * pull + Vector3(-.377, .223, -.184) * sweep
+	var follow := smoothstep(.16, .225, age) * (1. - smoothstep(.225, .36, age))
+	offset += Vector3(-.025, -.097, .073)*follow
 	var turn := Vector3(.19, -.44, -.65) * pull + Vector3(-.45, .58, .63) * sweep
+	turn += Vector3(-.19, .035, .13)*follow
 	return Transform3D(Basis.from_euler(turn), offset)
 
 func _throw() -> void:

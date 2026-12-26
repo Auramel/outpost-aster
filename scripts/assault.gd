@@ -59,11 +59,14 @@ var _lanes := PackedFloat32Array()
 # X at MEETING_Z, ordinary distance and equivalent distances at both march rates.
 var _route_costs: Array[PackedVector4Array] = []
 var _grid_timer := 0.0
-var _cells: Dictionary[Vector2i, Array] = {}
-var _neighborhoods: Dictionary[Vector2i, Array] = {}
+var _spacing := AsterGroundSpacing.new()
+var _spacing_epoch := 0
+var _spacing_points := PackedVector3Array()
+var _spacing_ids := PackedInt64Array()
+var _spacing_tanks := PackedByteArray()
+var _spacing_members: Array[AsterBug] = []
+var _spacing_proof := "--spacing-proof" in OS.get_cmdline_user_args()
 var _airborne: Array[AsterFlyingBug] = []
-var _grid_has_tank := false
-var _tank_neighborhoods: Dictionary[Vector2i, bool] = {}
 var _dense_march := false
 var _intrusion := false
 var _cluster_frame := -1
@@ -759,11 +762,16 @@ static func _in_base(bug: AsterBug, at: Vector3) -> bool:
 		or (absf(at.x) <= 1.4 and at.z < AsterTerrain.FRONT_Z - 0.5)
 
 func _rebuild_grid() -> void:
-	_cells.clear()
-	_neighborhoods.clear()
+	# Keep membership fixed until the normal 0.085 s rebuild. Give this
+	# revision its own shared live buffer so a removed body cannot write
+	# into a recycled slot. IDs and flags are only used during rebuild.
+	var count := enemies.size()
+	_spacing_members.assign(enemies)
+	_spacing_points = PackedVector3Array()
+	_spacing_points.resize(count)
+	_spacing_ids.resize(count)
+	_spacing_tanks.resize(count)
 	_airborne.clear()
-	_grid_has_tank = false
-	_tank_neighborhoods.clear()
 	_dense_march = ground_count() >= DENSE_GROUND
 	var flight_positions := PackedVector3Array()
 	# The grid pass is synchronous. Preserve source order on ties and
@@ -777,9 +785,12 @@ func _rebuild_grid() -> void:
 			centers.append(source.global_position)
 			cores.append(source.veil_core_squared())
 	var intruder := false
-	for bug in enemies:
+	for index in count:
+		var bug := enemies[index]
 		var at := bug.global_position
 		if bug.state == &"burrowing":
+			_spacing_ids[index] = 0
+			bug._forget_spacing()
 			continue
 		if not _callers.is_empty():
 			bug.veil_source = null
@@ -795,20 +806,16 @@ func _rebuild_grid() -> void:
 			bug.air_drift = Vector3.ZERO
 			_airborne.append(bug)
 			flight_positions.append(at)
-		var cell := _cell(at)
-		if (_dense_march or not _grid_has_tank) and bug.is_tank():
-			_grid_has_tank = true
-			if _dense_march:
-				# Exactly the same set of query cells as _nearby, including
-				# stale membership until the next regular grid rebuild.
-				for offset in NEIGHBORS:
-					_tank_neighborhoods[cell - offset] = true
-		var occupants: Variant = _cells.get(cell)
-		if occupants == null:
-			var first_occupant: Array[AsterBug] = [bug]
-			_cells[cell] = first_occupant
-		else:
-			occupants.append(bug)
+		_spacing_ids[index] = bug.get_instance_id()
+		_spacing_tanks[index] = int(bug.is_tank())
+		_spacing_points[index] = at if bug.hp > 0. else Vector3(at.x, INF, at.z)
+		bug._track_spacing(_spacing_points, index)
+	_spacing_epoch = _spacing.rebuild(_spacing_points, _spacing_ids, _spacing_tanks, CELL_SIZE, SPACING, TANK_SPACING)
+	if _spacing_proof:
+		var counters := _spacing.counters()
+		if counters.queries > 0 and counters.visits > 0:
+			print("ASTER NATIVE SPACING ", JSON.stringify(counters))
+			_spacing_proof = false
 	if intruder != _intrusion:
 		_intrusion = intruder
 		intrusion_changed.emit(intruder)
@@ -868,60 +875,19 @@ func can_dive_at_player() -> bool:
 				return false
 	return true
 
-# Cache membership only, in the same x/z and spawn order used for steering.
-# Actors can move, die or cross cells between grid updates.
-func _nearby(cell: Vector2i) -> Array[AsterBug]:
-	var cached: Variant = _neighborhoods.get(cell)
-	if cached != null:
-		return cached
-	var nearby: Array[AsterBug] = []
-	for offset in NEIGHBORS:
-		var occupants: Variant = _cells.get(cell + offset)
-		if occupants != null:
-			nearby.append_array(occupants)
-	_neighborhoods[cell] = nearby
+# Only special abilities need node references. Steering itself visits the
+# native member indices in the same order, without making per-pair calls.
+func _nearby(cell: Vector2i) -> Array:
+	var nearby := []
+	for index in _spacing.neighbor_indices(cell):
+		nearby.append(_spacing_members[index])
 	return nearby
 
 func spacing_velocity(bug: AsterBug, direction: Vector3) -> Vector3:
-	var at := bug.global_position
-	var cell := _cell(at)
-	var nearby := _nearby(cell)
-	if nearby.is_empty() or (nearby.size() == 1 and nearby[0] == bug):
-		return direction
-	var lateral := Vector3(-direction.z, 0, direction.x)
-	var steer := 0.0
-	var brake := 0.0
-	# Most horde cells contain only light actors. Reject distant pairs
-	# before dispatching any neighbour methods, preserving traversal order.
-	var tank := bug.is_tank()
-	var mixed := not tank and _grid_has_tank and (not _dense_march or _tank_neighborhoods.has(cell))
-	var limit := TANK_SPACING * TANK_SPACING if tank or mixed else SPACING * SPACING
-	for other in nearby:
-		if other == bug or not is_instance_valid(other) or other.hp <= 0.0:
-			continue
-		var offset := other.global_position - at
-		if absf(offset.y) > 0.8:
-			continue
-		offset.y = 0.0
-		var distance_sq := offset.length_squared()
-		if distance_sq >= limit:
-			continue
-		var clearance := TANK_SPACING if tank else SPACING
-		if mixed:
-			if other.is_tank():
-				clearance = TANK_SPACING
-			elif distance_sq >= SPACING * SPACING:
-				continue
-		var distance := sqrt(distance_sq)
-		var closeness := 1.0 - distance / clearance
-		var across := offset.dot(lateral)
-		var ahead := offset.dot(direction)
-		# For directly aligned neighbors, opposite choices open up the column.
-		var side := signf(across) if absf(across) > 0.16 else (1.0 if bug.get_instance_id() < other.get_instance_id() else -1.0)
-		steer -= side * closeness
-		if ahead > 0.0:
-			brake = maxf(brake, closeness * (1.0 - absf(across) / clearance))
-	return direction * (1.0 - brake * 0.53) + lateral * clampf(steer, -0.63, 0.63)
+	# Solve one neighbourhood synchronously. An earlier body's completed
+	# slide, tank push or death must already affect this direction.
+	return _spacing.steer(_spacing_points, _spacing_epoch, bug.get_instance_id(),
+		bug.is_tank(), bug.global_position, direction)
 
 func _is_screened(world: World3D, eye: Vector3, point: Vector3, offsets: Array[Vector3] = GROUND_SCREEN_OFFSETS) -> bool:
 	if not _game.player.alive:

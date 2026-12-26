@@ -36,12 +36,15 @@ class TargetScan:
 	const ROCKET := 4
 	const DIRECT := GROUND | AIR
 
+	var order := AsterTargetOrder.new()
+	var weights := {}
 	var prepared := false
 	var points := PackedVector3Array()
 	var masks := PackedByteArray()
 	var candidates: Array[Vector4] = []
 
 	func prepare(enemies: Array) -> void:
+		weights.clear()
 		points.resize(enemies.size())
 		masks.resize(enemies.size())
 		for index in range(enemies.size()):
@@ -746,50 +749,64 @@ func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detect
 	var impacts := PackedVector3Array()
 	var radius_squared := 0.0
 	var best := Vector4.INF
-	for index in range(points.size()):
-		if (masks[index] & required) == 0:
-			continue
-		var point := points[index]
-		var distance := pivot.distance_squared_to(point)
-		if distance > limit:
-			continue
-		var enemy: AsterBug = enemies[index]
-		var priority := _priority(enemy, (masks[index] & TargetScan.AIR) != 0)
-		var density := 0.0
-		if indirect:
-			if radius_squared == 0.0:
-				radius_squared = tuning.rocket_radius() ** 2
-				# Neighbours outside detection still count at the perimeter.
-				clusters = _game.assault.ground_clusters(enemies, radius_squared)
-				impacts = _game.ballistics.rocket_impacts()
-			if priority == 0.0:
-				density = clusters.get(enemy, 1)
-				if density < _balance.bulba_group_minimum:
-					continue
-			if not impacts.is_empty():
-				# Compare the horizontal footprints of both ground impacts.
-				var aim := point + enemy.velocity * AsterBallistics.rocket_duration(pivot, point) * 0.75
-				aim.z = maxf(aim.z, AsterTerrain.FRONT_APPROACH_Z)
-				for impact in impacts:
-					if AsterArt.horizontal(aim - impact).length_squared() < radius_squared:
-						density -= _balance.bulba_overlap_penalty
-		# Lexicographic order tests the best trajectory first. The roster
-		# index preserves exact ties even though Array.sort is unstable.
-		var rank := Vector4(-priority, -density, distance, index)
-		if rank < best:
-			best = rank
-		candidates.append(rank)
-	if candidates.is_empty():
-		return null
+	var ordered := PackedInt32Array()
+	if not indirect:
+		# The roster and visibility snapshot expire at the end of the defence tick.
+		var group := int(required)
+		if not scan.weights.has(group):
+			var ranks := PackedFloat32Array()
+			ranks.resize(points.size())
+			for i in points.size():
+				if masks[i] & required:
+					ranks[i] = _priority(enemies[i], (masks[i] & TargetScan.AIR) != 0)
+			scan.weights[group] = ranks
+		ordered = scan.order.rank_direct(points, masks, scan.weights[group], required, pivot, limit)
+		if ordered.is_empty():
+			return null
+	else:
+		for index in range(points.size()):
+			if (masks[index] & required) == 0:
+				continue
+			var point := points[index]
+			var distance := pivot.distance_squared_to(point)
+			if distance > limit:
+				continue
+			var enemy: AsterBug = enemies[index]
+			var priority := _priority(enemy, (masks[index] & TargetScan.AIR) != 0)
+			var density := 0.0
+			if indirect:
+				if radius_squared == 0.0:
+					radius_squared = tuning.rocket_radius() ** 2
+					# Neighbours outside detection still count at the perimeter.
+					clusters = _game.assault.ground_clusters(enemies, radius_squared)
+					impacts = _game.ballistics.rocket_impacts()
+				if priority == 0.0:
+					density = clusters.get(enemy, 1)
+					if density < _balance.bulba_group_minimum:
+						continue
+				if not impacts.is_empty():
+					# Compare the horizontal footprints of both ground impacts.
+					var aim := point + enemy.velocity * AsterBallistics.rocket_duration(pivot, point) * 0.75
+					aim.z = maxf(aim.z, AsterTerrain.FRONT_APPROACH_Z)
+					for impact in impacts:
+						if AsterArt.horizontal(aim - impact).length_squared() < radius_squared:
+							density -= _balance.bulba_overlap_penalty
+			# Lexicographic order tests the best trajectory first. The roster
+			# index preserves exact ties even though Array.sort is unstable.
+			var rank := Vector4(-priority, -density, distance, index)
+			if rank < best:
+				best = rank
+			candidates.append(rank)
+		if candidates.is_empty():
+			return null
 	var world := get_world_3d()
 	var side := 1.0 if shots_fired % 2 == 0 else -1.0
 	var muzzle := _muzzle(side)
 	var alternate := _muzzle(-side)
-	for attempt in range(candidates.size()):
-		# Only need the full order if the highest priority target is screened.
-		if attempt == 1:
+	for attempt in range(candidates.size() if indirect else ordered.size()):
+		if indirect and attempt == 1:
 			candidates.sort()
-		var index := int(best.w if attempt == 0 else candidates[attempt].w)
+		var index := int(best.w if attempt == 0 else candidates[attempt].w) if indirect else ordered[attempt]
 		var enemy: AsterBug = enemies[index]
 		var point := _intercept(pivot, points[index], enemy.velocity, muzzle.z)
 		var direction := AsterBallistics.rocket_velocity(pivot, point).normalized() if indirect else pivot.direction_to(point)

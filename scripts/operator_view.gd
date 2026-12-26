@@ -201,14 +201,82 @@ func tick(delta: float) -> void:
 	body.update(_player, delta, right, left)
 
 
+# Add the motion before the player's single clearance sweep. Full aim,
+# optics and deployed bipods retain their authored sight line.
+func handling(blend: float, draw: float, inspection: float) -> Transform3D:
+	if _player.mounted or remote or _player.bipod.active:
+		return Transform3D.IDENTITY
+	var low := (1. - blend) * (1. - inspection)
+	var step := body._step
+	var carry_weight := body._pace * low * (1. - body._airborne)
+	var run := body._sprint * low
+	var crawl := body.prone_amount * carry_weight
+	var rise := 4.*blend*(1. - blend)
+	var reach := 4.*draw*(1. - draw)
+	var wipe := smoothstep(.0,.18,body.wipe_progress) * (1. - smoothstep(.78,1.,body.wipe_progress))
+	var dip := body._land() - .45*body._takeoff
+	var offset := Vector3(.025*sin(step-.46), -.018*cos(step*2. - .74), .012*sin(step*2.)) * carry_weight
+	var tilt := Vector3(.019*sin(2.*step-.31), -.022*cos(step), -.035*sin(step)) * carry_weight
+	# Take the stock across the chest while running and lead the muzzle
+	# into the shoulder pocket on a curved draw instead of a linear lift.
+	offset += Vector3(-.052,-.109,.064)*run + Vector3(.038,-.023,.051)*reach
+	tilt += Vector3(-.15,.35,-.24)*run + Vector3(.11,.12,-.16)*reach
+	offset += Vector3(-.013,.018,-.042)*rise + Vector3(.068,-.138,.011)*wipe
+	tilt += Vector3(.026,.017,-.097)*rise + Vector3(-.16,-.077,-.21)*wipe
+	offset += Vector3(.031*sin(step), .016*cos(step*2.), -.046*cos(step))*crawl
+	tilt += Vector3(.017*sin(step), .047*cos(step), -.081*sin(step))*crawl
+	offset += Vector3(-.026*body._brake.x, -.043*dip, .027*body._brake.z) * low
+	tilt += Vector3(-.059*dip, -.16*body._turn, .061*body._brake.x) * low
+	if _player.tool == 1:
+		if body.jam_progress > 0. and _player.weapon_view._key == &"launcher":
+			# The cassette is behind the trigger. Bring the shoulder mount
+			# forward before reaching around it, clear of the helmet.
+			var jam := jam_motion()
+			offset += Vector3(.032, -.072, -.43) * jam.x
+			tilt.y -= .44 * jam.x
+		# Delayed shoulder compression and a small counter-rotation during
+		# recovery. No additional impulses enter the camera or shot clock.
+		tilt.x += (.024*body._kick - .013*body._slide) * low
+		offset.z += .012*body._slide * low
+	return Transform3D(Basis.from_euler(tilt), offset)
+
+
+# The magazine and every installed extension pivot around the gripping
+# fingers. Keep the grip closed until seating and switch to the catch only
+# afterwards. Audio cues stay at .24, .72 and .86 of the controller clock.
+func carbine_reload(progress: float) -> void:
+	var hand: MeshInstance3D = _player._support_hand
+	var magazine: Node3D = _player._rifle_magazine
+	if progress >= 1. or progress <= 0.:
+		magazine.transform = Transform3D(Basis.IDENTITY, _player.MAGAZINE_SEAT)
+		hand.transform = Transform3D(Basis(Vector3.RIGHT, .40), _player.SUPPORT_GRIP)
+		return
+	var tactical: bool = _player.magazine > 0
+	var grip := smoothstep(.05,.225,progress) * (1. - smoothstep(.755,.98,progress))
+	var pivot: Vector3 = _player.RELOAD_GRIP
+	var extra: float = _player.rifle_tuning.magazine_draw_extension()
+	var transfer: Transform3D = _player.weapon_view.magazine_path(progress, tactical, false, extra)
+	magazine.transform = Transform3D(transfer.basis, pivot + transfer.origin + transfer.basis*(_player.MAGAZINE_SEAT - pivot))
+	var reach := 4.*grip*(1. - grip)
+	hand.position = _player.SUPPORT_GRIP.lerp(pivot + transfer.origin, grip) + Vector3(-.059,-.046,0.)*reach
+	var turn := Vector3(.40,0.,0.).lerp(Vector3(-.20,-.42,.49), grip)
+	hand.basis = transfer.basis * Basis.from_euler(turn)
+	var rack := smoothstep(.72,.80,progress) * (1. - smoothstep(.914,.995,progress))
+	var pull := smoothstep(.80,.86,progress) * (1. - smoothstep(.87,.94,progress))
+	var latch := Vector3(-.056,-.043,-.105) if tactical else Vector3(-.029,.028,.009 + .022*pull)
+	hand.position = hand.position.lerp(latch, rack) + Vector3.LEFT*.21*rack*(1. - rack)
+	hand.basis = hand.basis.slerp(Basis.from_euler(Vector3(-.11,-.28,1.04)), rack)
+
+
 # Hold, pull and shake are sampled from progress, independently of frame rate.
 func jam_motion() -> Vector3:
 	var t := clampf(body.jam_progress, 0., 1.)
 	var hold := smoothstep(.0, .17, t) * (1. - smoothstep(.8, 1., t))
 	var tries := clampi(body.jam_severity, 1, 3)
-	var phase := smoothstep(.15, .81, t)
-	var pull := pow(sin(PI * phase * tries), 2)
-	var shake := sin(TAU*phase*4.) * hold if tries > 1 else 0.
+	var phase := smoothstep(.17, .80, t)
+	var stroke := fposmod(phase * tries, 1.)
+	var pull := smoothstep(.0,.54,stroke) * (1. - smoothstep(.68,1.,stroke))
+	var shake := sin(TAU*stroke*2.) * hold * pull if tries > 1 else 0.
 	return Vector3(hold, pull, shake)
 
 

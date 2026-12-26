@@ -11,7 +11,7 @@ const BASE := ["CentralCourt", "TerraceDecks", "FlightDeck", "FlightPads", "Flig
 	"EastMarch", "WestMarch", "WestGallery", "R5/BridgeStructure", "R5/GateTwinStairs",
 	"R5/WestGalleryReturn", "R5/RearWall"]
 const VEHICLE := ["Hull", "DistantHull", "Claw", "Boom", "Parcel", "Azimuth", "Sensor"]
-const ARMOR := ["Cuirass", "Helmet", "Lowerbody", "Arms", "Rank1", "Rank2", "Rank3", "Rank4", "Rank5", "Seal"]
+const ARMOR := ["Cuirass", "Helmet", "Lowerbody", "Arms", "Rank1", "Rank2", "Rank3", "Rank4", "Rank5", "Seal", "Balaclava", "ThighGuard", "LeftSleeve", "LeftGuard", "WristSeal", "Thermal"]
 const MOUNT := ["fixed_head", "fixed_base", "fixed_carriage", "turret_base", "turret_head",
 	"thresher_left", "thresher_right", "FixedRing", "FixedHead", "FixedElevation", "FixedRecoil"]
 

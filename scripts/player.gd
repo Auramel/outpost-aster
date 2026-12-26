@@ -66,6 +66,7 @@ var _prone_shape := CapsuleShape3D.new()
 var _legs_shape := CapsuleShape3D.new()
 var _wipe_left := 0.
 var sprinting := false
+var gait := &"idle"
 const Fault := preload("res://scripts/sand_fault.gd")
 var feed_faults := [Fault.new(), Fault.new(), Fault.new(), Fault.new(), Fault.new()]
 var fault: Fault:
@@ -272,6 +273,8 @@ func mount(gun: Node3D, at: Vector3) -> void:
 	effort.discontinuity()
 	clear_aim()
 	view.reset()
+	gait = &"idle"
+	_sprint_blend = 0.
 	_rider.reset()
 	_set_stance(false)
 	eye.position.y = STAND_EYE
@@ -369,6 +372,8 @@ func _muzzle_visible() -> bool:
 	return AsterArt.ray(get_world_3d(), eye.global_position, _gun_flash.global_position, WEAPON_COVER).is_empty()
 
 func _physics_process(delta: float) -> void:
+	if not alive or not input_enabled or _game.lost or mounted or view.remote:
+		gait = &"idle"
 	if alive and not _game.lost and (input_enabled or view.remote):
 		weather.tick(self, delta, _game.daylight.storm_active())
 	weapon_view.advance_fx(delta)
@@ -458,11 +463,21 @@ func _physics_process(delta: float) -> void:
 	var travel := AsterArt.horizontal(get_position_delta() - platform_motion)
 	var running := sprinting and was_grounded and is_on_floor() and travel.dot(direction) > delta * .25
 	effort.update(self, delta, travel, running)
+	var walking := not using_terminal and was_grounded and is_on_floor() and travel.length_squared() > delta * delta * .0225
+	if prone:
+		gait = &"crawl" if walking else &"prone"
+	elif crouching:
+		gait = &"crouch"
+	elif running and walking and not effort.exhausted and travel.length() > delta * _balance.player_speed:
+		gait = &"sprint"
+	else:
+		gait = &"walk" if walking else &"idle"
+	_sprint_blend = move_toward(_sprint_blend, 1.0 if gait == &"sprint" else 0.0, delta * 7.0)
 	if not using_terminal:
 		var phase_travel := AsterArt.horizontal(get_position_delta() - platform_motion).length() * WALK_PHASE_PER_METRE
-		var gait := &"sneak" if crouching or prone else &"run" if sprinting else &"walk"
+		var step_sound := &"sneak" if crouching or prone else &"run" if gait == &"sprint" else &"walk"
 		movement_audio.update_contact(self, delta, continuous_motion, was_grounded, fall_speed,
-			phase_travel, gait if axis != Vector2.ZERO else &"", launch_surface)
+			phase_travel, step_sound if axis != Vector2.ZERO else &"", launch_surface)
 	damage_flash = maxf(0.0, damage_flash - delta * 1.65)
 	hit_flash = maxf(0.0, hit_flash - delta)
 	_shot_timer = maxf(-delta, _shot_timer - delta)
@@ -583,7 +598,6 @@ func _update_stance(delta: float, axis: Vector2, using_mouse: bool) -> void:
 		_set_stance(false)
 		movement_audio.stance(false)
 	sprinting = not prone and not effort.exhausted and Input.is_action_pressed(&"sprint") and axis.y < -0.15 and not crouching and tool != BINOCULAR_SLOT and aim_amount < 0.05 and not using_mouse
-	_sprint_blend = move_toward(_sprint_blend, 1.0 if sprinting else 0.0, delta * 7.0)
 	var target := PRONE_EYE if prone else CROUCH_EYE if crouching else STAND_EYE
 	eye.position.y = move_toward(eye.position.y, target, delta * 5.)
 	view.body.prone_amount = move_toward(view.body.prone_amount, 1. if prone else 0., delta * 3.6)
@@ -684,7 +698,7 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	var pose := weapon_view.hip.lerp(weapon_view.ads, blend) if custom else hip_position.lerp(AIM_POSITION, blend)
 	if bipod.active:
 		sway = 0.
-	pose.y += (sin(_walk_phase) * 0.021 + _recoil * 0.22) * sway - _sprint_blend * 0.117
+	pose.y += _recoil * .22 * sway
 	pose.y += .017 * effort.breath * sin(effort.phase) * sway
 	pose.z += _recoil * lerpf(1.0, 0.52, blend)
 	var progress := 1.0 - clampf(reload_left / _reload_duration, 0.0, 1.0)
@@ -708,6 +722,9 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 			var brace := smoothstep(.34, .52, view.body.jam_progress) * (1. - smoothstep(.65, .82, view.body.jam_progress))
 			pose.y -= .387 * brace
 			rotation.x -= .57 * brace
+	var handling := view.handling(blend, draw, inspection)
+	pose += handling.origin
+	rotation += handling.basis.get_euler()
 	_place_tool(pose + bipod.offset, rotation + bipod.tilt, delta)
 	if not custom:
 		bipod.guide(_support_hand)
@@ -772,24 +789,8 @@ func _reload_tilt(progress: float) -> float:
 	return smoothstep(0.0, 0.21, progress) * (1.0 - smoothstep(0.73, 1.0, progress))
 
 func _pose_reload(progress: float) -> float:
-	var tilt := _reload_tilt(progress)
-	var grip := smoothstep(0.08, 0.26, progress) * (1.0 - smoothstep(0.78, 0.99, progress))
-	# Retain a partly filled magazine close to the belt. Return the new
-	# magazine at the existing insertion cue, then reach for the catch.
-	var tactical := magazine > 0
-	var draw := smoothstep(.24, .45, progress) * (1. - smoothstep(.51, .72, progress))
-	var offset := draw * Vector3(-.073, -.243 - rifle_tuning.magazine_draw_extension(), .025)
-	if tactical:
-		offset += Vector3(-.064, -.021, .13) * draw
-	_rifle_magazine.position = MAGAZINE_SEAT + offset
-	_rifle_magazine.rotation = Vector3(0.18, -0.12, -0.22) * draw
-	_support_hand.position = SUPPORT_GRIP.lerp(RELOAD_GRIP, grip) + offset * grip
-	_support_hand.rotation = Vector3(0.40, 0, 0).lerp(Vector3(-0.20, -0.42, 0.49), grip)
-	var rack := smoothstep(.73, .84, progress) * (1. - smoothstep(.88, .99, progress))
-	var latch := Vector3(-.056, -.043, -.105) if tactical else Vector3(-.029, .028, .009)
-	_support_hand.position = _support_hand.position.lerp(latch, rack)
-	_support_hand.rotation.z += .57*rack
-	return tilt
+	view.carbine_reload(progress)
+	return _reload_tilt(progress)
 
 func _update_bolt() -> void:
 	var age := BOLT_CYCLE - _bolt_left
@@ -1115,6 +1116,8 @@ func respawn(spawn: Vector3, initial := false) -> void:
 	effort.reset()
 	_wipe_left = 0.
 	view.reset()
+	gait = &"idle"
+	_sprint_blend = 0.
 	_rider.reset()
 	movement_audio.reset()
 	weapon_audio.stop_all()

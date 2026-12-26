@@ -161,16 +161,18 @@ func _credit_strike(_point: Vector3, _kind: AsterBug.Kind, source: Node3D) -> vo
 func _advance() -> void:
 	var start := assault.elapsed
 	var tick := Engine.get_physics_frames()
-	var limit := Engine.max_physics_steps_per_frame
+	var progress := preload("res://tests/probe_progress.gd").new()
+	progress.begin(root, assault.elapsed, approach - 4., "Контроль 500" if horde_limit else "Обычный подход")
 	RenderingServer.render_loop_enabled = false
-	Engine.max_physics_steps_per_frame = limit * SKIP
 	Engine.physics_ticks_per_second = HZ * SKIP
 	Engine.time_scale = SKIP
 	while assault.elapsed < approach-4. and not game.lost:
 		await process_frame
+		progress.refresh(assault.elapsed)
 	Engine.time_scale = 1.
 	Engine.physics_ticks_per_second = HZ
-	Engine.max_physics_steps_per_frame = limit
+	progress.free()
+	DisplayServer.window_set_title("Форпост Астер  ·  Замер боя")
 	RenderingServer.render_loop_enabled = true
 	# Restore the full-screen test window before the four discarded seconds.
 	# A subsequent focus loss still invalidates the entire measured window.

@@ -581,7 +581,7 @@ func _aim_and_tags() -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 	await _frames(14)
-	_expect(is_equal_approx(player.eye.fov, game.balance.hip_fov) and is_equal_approx(viewmodel.position.x, AsterPlayer.HIP_POSITION.x), "release returns to normal FOV and weapon pose")
+	_expect(is_equal_approx(player.eye.fov, game.balance.hip_fov) and player.aim_amount == 0.0 and absf(viewmodel.position.x - AsterPlayer.HIP_POSITION.x) < .015, "release returns to normal FOV and weapon pose")
 	Input.action_press(&"aim")
 	await _frames(14)
 	await _press(&"repair", 2)
@@ -643,9 +643,9 @@ func _combat_hud() -> void:
 		and hud._event_lines[0].visible, "the unboxed feed is below the crosshair and can show another event alongside kill rewards")
 	player.damage(player.max_hp * 0.80, INF)
 	await _frames(7)
-	_expect(hud._health.get_parent().get_parent() == hud._rifle.get_parent()
+	_expect(hud._health_bar.get_parent() == hud._health.get_parent() and hud._health_bar.get_global_rect().get_center().x < hud.size.x * .5
 		and is_equal_approx(hud._health_bar.value, player.hp) and hud._health_fill.bg_color == AsterHUD.DANGER
-		and "×%d" % game.points in hud._respawns.text, "low health updates the bar by the ammo count while respawns have their own counter")
+		and "×%d" % game.points in hud._respawns.text, "low health updates the left visor bar while respawns have their own counter")
 	var settled := player.reticle_gap()
 	await _press(&"fire", 2)
 	var firing := player.reticle_gap()

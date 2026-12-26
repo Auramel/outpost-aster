@@ -395,11 +395,17 @@ func _rests() -> void:
 		player.weapons.issue(kind)
 		await _warp(Vector3(-15, 12.324, 4.84))
 		_check(player._legs_clear(player.global_transform), "prone footprint fits gallery")
+		Input.action_press(&"aim")
+		await _frames(26)
+		_check(not player.bipod.active, "gallery parapet blocks muzzle %d" % kind)
+		Input.action_release(&"aim")
+		await _frames(20)
+		await _warp(Vector3(-14.5, 7.0117, 6.75))
 		await _frames(20)
 		Input.action_press(&"aim")
 		await _frames(26)  # Sample ballistics after the stock has settled.
 		var capable: bool = kind in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]
-		_check(player.bipod.active == capable, "gallery support eligibility %d" % kind)
+		_check(player.bipod.active == capable, "terrace support eligibility %d" % kind)
 		if capable:
 			_check(player.bipod.feet.size() == 2, "both pads %d" % kind)
 			player.look(Vector2(1700, 650))

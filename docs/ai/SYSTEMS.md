@@ -1,5 +1,14 @@
 # Карта систем
 
+## HQ-8 · нативные расчёты
+
+| Владелец C++ | Граница в GDScript | Проверка |
+|---|---|---|
+| [ground_spacing](../../native/src/ground_spacing.cpp) · соседство, расхождение, торможение | assault и bug передают состав, координаты и направление. Столкновения остаются у Jolt | dense_spacing, native_spacing, dense_march |
+| [target_order](../../native/src/target_order.cpp) · отбор и ранжирование прямых целей | turret задаёт веса и проверяет линию огня. Баллистика и навесная артиллерия отдельно | native_targets, march_cost --horde --targets |
+
+[Сборка](../../native/README.md) · [Контракт](ARCHITECTURE.md) · [Проверка боя](../HQ8.md).
+
 21 декабря 2026 года · от e44f33d
 
 Точки входа в [scripts](../../scripts) указаны без расширения .gd. Сценарии проверок находятся в [tests](../../tests).

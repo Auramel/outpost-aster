@@ -37,9 +37,20 @@ var veil_radius := 0.
 var jamming := false
 var tunnel_open := false
 var tunnel_sent := 0
-var hp: float
+var _spacing_slot := -1
+var _spacing_points := PackedVector3Array()
+var hp: float:
+	set(value):
+		var changed := (hp > 0.) != (value > 0.)
+		hp = value
+		if changed and _spacing_slot >= 0:
+			_spacing_points[_spacing_slot] = global_position if hp > 0. else Vector3.INF
 var max_hp: float
-var generation := 0
+var generation := 0:
+	set(value):
+		if generation != value:
+			_forget_spacing()
+		generation = value
 var motion_goal := Vector3.INF
 var kind: Kind
 var transport: AsterFlyingBug
@@ -117,6 +128,29 @@ var _sight_left := 0.0
 var _player_visible := false
 var _last_seen_player := Vector3.INF
 var _player_search_left := 0.0
+
+# The assault and its bodies share this packed array until the next grid
+# revision. Only the main thread writes. Local transform notifications are
+# synchronous, including move_and_collide, transport and explicit teleports.
+func _track_spacing(points: PackedVector3Array, slot: int) -> void:
+	_spacing_points = points
+	if _spacing_slot < 0:
+		set_notify_local_transform(true)
+	_spacing_slot = slot
+
+func _forget_spacing() -> void:
+	if _spacing_slot >= 0:
+		_spacing_points[_spacing_slot] = Vector3.INF
+		_spacing_slot = -1
+		_spacing_points = PackedVector3Array()
+		set_notify_local_transform(false)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+		if _spacing_slot >= 0 and hp > 0.:
+			_spacing_points[_spacing_slot] = global_position
+	elif what == NOTIFICATION_EXIT_TREE:
+		_forget_spacing()
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	generation += 1

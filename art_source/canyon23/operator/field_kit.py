@@ -1,7 +1,4 @@
 """Tailoring and fittings for Aster-Sand. Same Surface UV and materials as arm_kit."""
-from math import cos, sin, tau
-
-import bpy
 from mathutils import Vector
 
 from arm_kit import Guard
@@ -60,24 +57,8 @@ class Facing(Guard):
             raise ValueError(f'{self.shell.name}: relief misses fabric at {x},{y}')
         return self.bm.verts.new(hit + self.axis*(depth*.001))
 
-    def optic(self, x, z, radius):
-        for r, count, lo, hi, material in [(1, 16, 11, 24, 'dark'), (.88, 24, 21, 27, 'bronze'),
-                                          (.79, 24, 24, 28, 'rubber'), (.65, 24, 25, 28.8, 'visor')]:
-            ring = [(x+radius*r*cos(tau*i/count),z+radius*r*sin(tau*i/count)) for i in range(count)]
-            self.tile(ring, lo, hi, material, .55)
-
 
 def fit_field_kit(parts):
-    head = next(mesh for mesh in parts['Helmet'] if mesh.name == 'Cranial shell')
-    mount = Facing(head, (0, 0, 1810), (0, 1, 0), (1, 0, 0))
-    mount.panel(0, 0, 78, 42, 9, -4, 9, 'rubber')
-    mount.panel(0, 1, 75, 37, 7, 6, 17, 'sand', 2)
-    mount.optic(-13, 1, 17)
-    mount.optic(16, 2, 11)
-    for u in (-31,31):
-        mount.stud(u, -9, 17)
-    parts['Thermal'].append(mount.finish())
-
     for shell in tuple(parts['Lowerbody']):
         label = shell.name.split('.')[0]
         sign = 1 if shell.data.vertices[0].co.x > 0 else -1

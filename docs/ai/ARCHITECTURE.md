@@ -1,8 +1,14 @@
 # Архитектура матча
 
+## HQ-8 · 26 декабря · от 617ea06
+
+- [AsterGroundSpacing](../../native/src/ground_spacing.cpp) владеет сеткой наземных соседей, обходом ячеек, расхождением и торможением. [Assault](../../scripts/assault.gd) передаёт координаты, идентификаторы и признак танка, [Bug](../../scripts/bug.gd) обновляет живой буфер при движении, смерти и выходе. Каждый запрос синхронный. Членство фиксировано на шесть тиков, позиции меняются и между запросами. Смерть или смена поколения исключает устаревшие данные. Порядок обхода и разрешение равенства стабильны. Ведение воздушных групп, столкновения Jolt, выбор маршрута и песчаная опора остаются в движке и GDScript.
+- [AsterTargetOrder](../../native/src/target_order.cpp) отбирает цели прямой наводки по маске и дальности, сортирует по весу, расстоянию и порядку в списке. [Turret](../../scripts/turret.gd) задаёт приоритеты, собирает снимок на один шаг, рассчитывает упреждение, лучи и решение об огне. Навесная артиллерия, урон и эффекты не перенесены.
+- [Сборка GDExtension](../../native/README.md) до импорта. Проверки dense_spacing, native_spacing, native_targets, march_cost с --horde --targets, dense_march и dense_cost. Эталоны GDScript остаются только в тестах. См. [протокол HQ-8](../HQ8.md).
+
 21 декабря 2026 года · от e44f33d
 
-[project.godot](../../project.godot) задаёт Godot 4.7, Forward+ и Metal на macOS. Логика на GDScript, сцены в TSCN, данные в ресурсах TRES, материалы используют в том числе GDShader.
+[project.godot](../../project.godot) задаёт Godot 4.7, Forward+ и Metal на macOS. Логика на GDScript и C++, сцены в TSCN, данные в ресурсах TRES, материалы используют в том числе GDShader.
 
 [Загрузчик](../../scripts/loading.gd) открывает главное меню. [Меню](../../scripts/main_menu.gd) выбирает матч outpost.tscn или отдельную сцену map_review.tscn. [Корень матча](../../scenes/outpost.tscn) связывает Node3D с game.gd и balance.tres.
 

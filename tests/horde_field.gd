@@ -624,23 +624,25 @@ func _native_run(seconds: float, interval: int) -> void:
 		errors.append("native setup requires a verified 3440x1440 viewport and at least 7 s of approach")
 		paused = false
 		return
-	# The renderer is idle only in the gap. A whole batch must finish before
+	# The progress layer redraws periodically in the gap. Finish each batch before
 	# switching clocks. Raising the tick rate with time_scale keeps delta 1/60.
-	var max_steps := Engine.max_physics_steps_per_frame
 	var gap_clock := assault.elapsed
 	var gap_step := Engine.get_physics_frames()
 	var gap_wall := Time.get_ticks_usec()
+	var progress := preload("res://tests/probe_progress.gd").new()
+	progress.begin(root, assault.elapsed, approach - 4., "Орда в буре" if mode == "storm" else "Смешанная орда")
 	RenderingServer.render_loop_enabled = false
-	Engine.max_physics_steps_per_frame = max_steps * SKIP
 	Engine.physics_ticks_per_second = HZ * SKIP
 	Engine.time_scale = SKIP
 	physics_frame.connect(_native_tick)
 	paused = false
 	while assault.elapsed < approach - 4. and not game.lost:
 		await process_frame
+		progress.refresh(assault.elapsed)
 	Engine.time_scale = 1.
 	Engine.physics_ticks_per_second = HZ
-	Engine.max_physics_steps_per_frame = max_steps
+	progress.free()
+	DisplayServer.window_set_title("Форпост Астер  ·  Замер боя")
 	RenderingServer.render_loop_enabled = true
 	var drift := (assault.elapsed - gap_clock) * HZ - (Engine.get_physics_frames() - gap_step)
 	_native_result.gap = {"start":gap_clock, "end":assault.elapsed, "tick_error":drift,

@@ -31,6 +31,9 @@ var _pitch := 0.
 var _anchor := Vector3.ZERO
 var _delay := 0.
 var _blend := 0.
+var hint := ""
+var _hint_time := 0.
+var _near_timer := 0.
 var _held := false
 var _kind := -1
 
@@ -91,12 +94,26 @@ func constrain(player: CharacterBody3D) -> void:
 # latch still engages at the existing ADS threshold, independent of the clip.
 func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, aim: float) -> void:
 	var kind: int = player.weapons.primary
+	_hint_time -= delta
+	_near_timer -= delta
+	if _hint_time <= 0. or moving or player.tool != 1 or not SEATS.has(kind):
+		hint = ""
 	if not aiming:
 		_held = false
 	if player.tool != 1 or not SEATS.has(kind):
 		if _blend > 0. or _tracking:
 			reset()
 		return
+	if not moving and player.is_on_floor() and _near_timer <= 0. and not _tracking and not _held:
+		_near_timer = .28
+		if not aiming and player.prone:
+			_probe(player, false)
+		elif not player.prone and aiming:
+			var start: Vector3 = player.global_position + Vector3.UP * .5
+			var edge := start - player.global_basis.z * .91
+			var h := AsterArt.ray(player.get_world_3d(), edge, edge + Vector3.DOWN * .48, MASK)
+			if not h.is_empty() and h.normal.y > .91 and player._legs_clear(player.global_transform):
+				_probe(player, false)
 	if not aiming or moving or not player.prone or not player.is_on_floor() or (player.reload_left > 0. and not active):
 		release(aiming and (moving or _held or active))
 	elif player.eye.position.y > player.PRONE_EYE + .035:
@@ -237,47 +254,80 @@ func _swing_truss(model: Node3D, i: int, hinge: Vector3, rest: Vector3, axis: Ve
 	return hinge + axis.normalized() * minf(rest.length(), axis.length())
 
 
+func _notice(reason: String) -> void:
+	hint = reason
+	_hint_time = .36
+
 func _find_support(player: CharacterBody3D) -> void:
+	_probe(player, true)
+
+func _clear(player: CharacterBody3D, eye: Vector3) -> bool:
+	var tip: Vector3 = player.MUZZLE if player.weapons.primary == Kind.RIFLE else player.weapon_view.tip
+	var aim: Vector3 = player.AIM_POSITION if player.weapons.primary == Kind.RIFLE else player.weapon_view.ads
+	var end: Vector3 = eye + player.eye.global_basis * (aim + tip + Vector3.DOWN * .025)
+	var world := player.get_world_3d()
+	return AsterArt.ray(world, eye, end, player.WEAPON_COVER).is_empty() and AsterArt.ray(
+		world, eye, eye - player.eye.global_basis.z * 1.85, player.WEAPON_COVER).is_empty()
+
+func _probe(player: CharacterBody3D, engage: bool) -> void:
+	var eye: Vector3 = player.eye.global_position if player.prone else player.global_position + Vector3.UP * player.PRONE_EYE
+	if not _clear(player, eye):
+		if player.prone:
+			_notice("Ствол закрыт")
+		return
+	var world := player.get_world_3d()
 	var forward := -player.global_basis.z
 	var step := player.global_basis.x * Config.BIPOD_HALF_WIDTH
-	var eye: Vector3 = player.eye.global_position
-	var world := player.get_world_3d()
-	var pads := PackedVector3Array()
-	var reach := .62 if player.view.third else .96
-	for side: float in [-1., 1.]:
-		var top := eye + forward * reach + step * side
-		var hit := AsterArt.ray(world, top, top + Vector3.DOWN * .68, MASK)
-		if hit.is_empty() or hit.normal.y < .91 or eye.y - hit.position.y < .29:
+	var kind: int = player.weapons.primary
+	var reach := .96 if kind == Kind.RIFLE else 1.02 if kind == Kind.SNIPER else .93
+	var single := false
+	for distance: float in [reach, reach - .135, reach - .265, reach + .08]:
+		var pads := PackedVector3Array()
+		for side: float in [-1.,1.]:
+			var top := eye + forward * distance + step * side
+			var hit := AsterArt.ray(world, top, top + Vector3.DOWN * .68, MASK)
+			if hit.is_empty() or hit.normal.y < .91 or eye.y - hit.position.y < .18:
+				continue
+			var point: Vector3 = hit.position
+			if not _contact(world, point + forward * .035) or not _contact(world, point - forward * .035):
+				continue
+			if not AsterArt.ray(world, eye, point + Vector3.UP * .04, MASK).is_empty():
+				continue
+			pads.append(point)
+		single = single or pads.size() == 1
+		if pads.size() != 2 or absf(pads[0].y - pads[1].y) > .16:
+			continue
+		if not engage:
+			_notice("Упор доступен" if player.prone else "Лечь для упора")
 			return
-		var point: Vector3 = hit.position
-		if not _contact(world, point + forward * .035) or not _contact(world, point - forward * .035):
-			return
-		if not AsterArt.ray(world, eye, point + Vector3.UP * .04, MASK).is_empty():
-			return
-		pads.append(point)
-	if absf(pads[0].y - pads[1].y) > .16:
+		feet = pads
+		_anchor = player.global_position
+		_kind = kind
+		_tracking = true
+		_held = false
+		hint = ""
 		return
-	feet = pads
-	_anchor = player.global_position
-	_kind = player.weapons.primary
-	_tracking = true
-	_held = false
-
+	if player.prone and engage:
+		_notice("Нет второй опоры" if single else "Ближе к краю")
 
 func _intact(player: CharacterBody3D) -> bool:
 	var world := player.get_world_3d()
-	# Reach is measured on the sliding rail, independent of the cosmetic
-	# lift, and of the fixed external truss pins on the M-75.
-	var slot := root.get_parent_node_3d()
-	var rail := clampf(slot.to_local((feet[0] + feet[1]) * .5).z, SEATS[_kind], -.245)
-	var joint := slot.to_global(Vector3(0, -.048, rail))
-	for foot in feet:
-		if not _contact(world, foot):
-			return false
-		if joint.distance_to(foot) > Config.BIPOD_MAX_LENGTH or joint.y <= foot.y + .065:
+	if not _clear(player, player.eye.global_position):
+		_notice("Ствол закрыт")
+		return false
+	# Both views share the same world rig. Undo the F1 enlargement before
+	# measuring lengths. During reload the rifle can rotate around the rest.
+	var frame: Transform3D = root.global_transform
+	if not player.view.third:
+		var eye: Transform3D = player.eye.global_transform
+		frame = eye * player.view.WORLD_GRIP * eye.affine_inverse() * frame
+	for i in 2:
+		var foot := feet[i]
+		var side := -1. if i == 0 else 1.
+		var joint := frame * Vector3(side * (.0679 if _kind == Kind.LMG else .043), 0, 0)
+		if not _contact(world, foot) or joint.distance_to(foot) > Config.BIPOD_MAX_LENGTH or joint.y <= foot.y + .065:
 			return false
 	return true
-
 
 func _contact(world: World3D, at: Vector3) -> bool:
 	var hit := AsterArt.ray(world, at + Vector3.UP * .046, at + Vector3.DOWN * .046, MASK)

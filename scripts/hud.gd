@@ -107,6 +107,7 @@ var _tuning: AsterTuningPanel
 var _command_panel: AsterCommandPanel
 var _rack := preload("res://scripts/rack_panel.gd").new()
 var _pouches: Label
+var _figure := preload("res://scripts/visor_pose.gd").new()
 var _health: Label
 var _health_bar: ProgressBar
 var _stamina: ProgressBar
@@ -236,7 +237,10 @@ func _size_readings() -> void:
 	var factor := clampf(size.y / 1080., 1., 4. / 3.)
 	for label: Label in _readings:
 		label.add_theme_font_size_override(&"font_size", roundi(_readings[label] * factor))
-	_health_bar.custom_minimum_size.y = roundf(6 * factor)
+	_health_bar.custom_minimum_size.y = roundf(7 * factor)
+	_figure.custom_minimum_size = Vector2.ONE * roundf(70 * factor)
+	_health_bar.custom_minimum_size.x = roundf(108 * factor)
+	_stamina.custom_minimum_size.y = roundf(5 * factor)
 
 func _reading(parent: Control, content: String, points: int, color := INK) -> Label:
 	var label := _label(parent, content, points, color)
@@ -274,9 +278,26 @@ func _build_operator_status() -> void:
 	_rifle.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_pouches = _reading(panel, "", 20)
 	_pouches.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var instrument := PanelContainer.new()
+	instrument.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(instrument)
+	instrument.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	instrument.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	instrument.offset_left = 40
+	instrument.offset_bottom = -78
+	instrument.add_theme_stylebox_override(&"panel", _style(Color("#0c181fd4"), Color("#81bab779"), 1, 6, 9))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	instrument.add_child(row)
+	_figure.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_figure)
+	var vitals := VBoxContainer.new()
+	vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vitals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(vitals)
 	var health_row := HBoxContainer.new()
 	health_row.add_theme_constant_override(&"separation", 7)
-	panel.add_child(health_row)
+	vitals.add_child(health_row)
 	_health_bar = ProgressBar.new()
 	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_health_bar.show_percentage = false
@@ -298,8 +319,8 @@ func _build_operator_status() -> void:
 	_stamina.add_theme_stylebox_override(&"background", _style(Color("#181b1ebd"), Color.TRANSPARENT, 0, 0))
 	_stamina.add_theme_stylebox_override(&"fill", _style(Color("#8bc9d9"), Color.TRANSPARENT, 0, 0))
 	_stamina.step = .1
-	_stamina.hide()
-	panel.add_child(_stamina)
+	_stamina.max_value = 100.
+	vitals.add_child(_stamina)
 
 func _build_feed() -> void:
 	_feed = VBoxContainer.new()
@@ -741,8 +762,9 @@ func _update() -> void:
 	_health_bar.max_value = player.max_hp
 	_health_bar.value = player.hp
 	_stamina.value = player.effort.stamina
-	_stamina.visible = player.alive and player.effort.stamina < 100.
-	_stamina.self_modulate = AMBER if player.effort.exhausted else Color.WHITE
+	_figure.show_state(player.gait, player.effort.exhausted)
+	_figure.modulate.a = 1. if player.alive else .34
+	_stamina.modulate = AMBER if player.effort.exhausted else Color.WHITE
 	var low_health := player.hp <= player.max_hp * 0.30
 	_health.add_theme_color_override(&"font_color", DANGER if low_health else INK)
 	_health_fill.bg_color = DANGER if low_health else ACTIVE
@@ -789,6 +811,8 @@ func _update() -> void:
 		_pouches.text = "СКЛАД   ·   %s  ×%d" % [Products.code(Products.TURRETS[gun.tuning.type]), game.warehouse.stock(gun.tuning.type)]
 	elif player.bipod.active:
 		_weapon.text += "  ·  СОШКИ"
+	elif player.alive and not game.tuning_open and not player.view.remote and not player.bipod.hint.is_empty():
+		_weapon.text += "  ·  " + player.bipod.hint
 	_weather.text = player.weather.label
 	_weather.visible = not _weather.text.is_empty()
 	_weather.add_theme_color_override(&"font_color", DANGER if _weather.text.contains("−") else ACTIVE)

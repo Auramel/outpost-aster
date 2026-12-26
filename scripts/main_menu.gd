@@ -25,6 +25,8 @@ func _ready() -> void:
 	_show_settings(false)
 	if OS.get_cmdline_user_args().has("--capture-map"):
 		_open_map_review.call_deferred()
+	elif OS.get_cmdline_user_args().has("--automated") and OS.get_cmdline_user_args().has("--verify-match"):
+		get_tree().root.add_child.call_deferred(preload("res://scripts/verify_match.gd").new())
 
 func _make_home() -> void:
 	var margin := MarginContainer.new()
