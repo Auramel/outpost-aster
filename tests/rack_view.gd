@@ -168,11 +168,12 @@ func _run() -> void:
 
 func _factory(rack: Node3D) -> void:
 	var local := rack.global_transform.affine_inverse()
-	var mounts := {"carbine": 5, "sniper": 7, "launcher": 5, "lmg": 11, "shotgun": 3}
+	var mounts := {"carbine": 6, "sniper": 8, "launcher": 6, "lmg": 12, "shotgun": 4}
 	for key: String in mounts:
 		var gun := rack.get_node(key) as Node3D
 		var layers := gun.find_children("*", "MeshInstance3D", true, false)
 		_check(gun.has_node("Mark") and gun.find_children("*_R*", "MeshInstance3D", true, false).is_empty(), key + " integral markings")
+		_check(gun.get_node_or_null("Trigger") is MeshInstance3D and gun.has_node("Trigger/TriggerPad"), key + " trigger and finger contact")
 		_check(layers.size() == mounts[key], key + " factory assembly")
 		for layer: MeshInstance3D in layers:
 			var box := local * layer.global_transform * layer.get_aabb()

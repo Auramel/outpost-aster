@@ -70,7 +70,7 @@ func _run() -> void:
 func _art() -> void:
 	var model := player._carbine
 	var source := model.SCENE.instantiate() as Node3D
-	var meshes := {"Body": player._rifle_visual.get_node("carbine"), "Optic": model._optic,
+	var meshes := {"Trigger": player._rifle_visual.get_node("Trigger"), "Body": player._rifle_visual.get_node("carbine"), "Optic": model._optic,
 		"Magazine": player._rifle_magazine.get_node("MagazineMesh"), "Bolt": player._bolt.get_node("BoltMesh")}
 	var total := 0
 	for key: String in meshes:
@@ -88,7 +88,7 @@ func _art() -> void:
 			if not directory.is_empty():
 				for tex: Texture2D in [mat.albedo_texture, mat.normal_texture, mat.roughness_texture]:
 					_check(tex.get_image().has_mipmaps(), "mip chain " + mat.resource_name)
-	_check(total == 113840, "supplied four-mesh geometry")
+	_check(total == 113840, "original triangle budget including the articulated trigger")
 	_check(model._skins.size() == 1 and model._skins[0].piece.get_parent() == meshes.Body, "one barrel mask")
 	_check(not source.has_node("Foregrip") and not source.has_node("LegL"), "clear fore-end")
 	_check(model._glass.position.is_equal_approx(model.FRAME * source.get_node("Glass").position), "authored glass")

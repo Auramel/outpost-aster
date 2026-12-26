@@ -68,7 +68,7 @@ func _exercise() -> void:
 	await _key(KEY_F1)
 	_check(player.eye.current and not player.view.requested and hud._visor.visible, "F1 returns to the visor")
 	await _key(KEY_G)
-	_check(player.tool == 1 and player.weapons.throw_left == 0., "G unused")
+	_check(player.tool == 1 and player.weapons.throw_left == 0., "G leaves grenade inventory untouched")
 	await _key(KEY_4)
 	await _capture("frag")
 	_check(hud._weapon.text == "Ф-3 ×1" and hud._pouches.text == "ИГ-8 ×1", "current and next grenade")

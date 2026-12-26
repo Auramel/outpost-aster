@@ -24,8 +24,8 @@ const WIPE_TIME := .86
 
 const CHASE_RADIUS := .23
 const CHASE_CLEARANCE := .84
-const CHASE_ARM := Vector3(.64, .25, 2.03)
-const AIM_ARM := Vector3(.51, .19, 1.37)
+const CHASE_ARM := Vector3(.52, .16, 1.28)
+const AIM_ARM := Vector3(.44, .13, 1.04)
 # Free inspection orbits the torso independently of the weapon direction.
 const ORBIT_DISTANCE := 3.25
 const ORBIT_FOV := 49.0

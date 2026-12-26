@@ -11,6 +11,7 @@ const DEFAULTS := {
 	&"fire": -MOUSE_BUTTON_LEFT, &"aim": -MOUSE_BUTTON_RIGHT, &"reload": KEY_R,
 	&"knife": KEY_1, &"repair": KEY_2, &"rifle": KEY_3,
 	&"grenade": KEY_4, &"binoculars": KEY_5,
+	&"wipe_alt": KEY_G, &"gesture": KEY_J,
 }
 const RESERVED := [KEY_ESCAPE, KEY_F4, KEY_F5, KEY_F6, KEY_F11]
 const MOUSE := {

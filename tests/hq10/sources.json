@@ -1,0 +1,44 @@
+{
+  "base": {
+    "native/src/ground_spacing.cpp": "6fc520045bbce4db13e1cec64619a983665923f48955feca9ff61f1dc6bba0af",
+    "scripts/assault.gd": "16b559f6c9817e2bfeddc78b9fc8449d5db0afc4c4d30faff49f1f99970350e8",
+    "scripts/bug.gd": "8b61ca39a59ed1219dfda78c9d062993abd7a3b8435169f9b37b9e3fde9452d0",
+    "scripts/bug_movement_audio.gd": "812464efe33b1ecd1aa8425f2e885c8cc995767e181ab4b28442648b86bf7907",
+    "scripts/red_canyon.gd": "dfaf56f01152ce66172ac769d0252e5c8714384ba3035b7c661b89f57cb1df29",
+    "tests/hq9_support.gd": "c37c8a1f99be0803fc89c4fad8118e69015c60a6a4c3a3bb784b0fe83222bb92"
+  },
+  "pilot": {
+    "native/src/ground_spacing.cpp": "b64906d1fe5bab6a712e6851275ae55b0399e00293b49f41c9937b0397489ffc",
+    "native/src/ground_surface.hpp": "caf96362e709e51d89678223a7b0813691b6a4b2decd53eb8bf6812223bd3f4d",
+    "scripts/assault.gd": "5047e84435413aef0f12cf1fe94acce5241e7848c6be6762fc99a48239a65889",
+    "scripts/bug.gd": "d25d4e5aa36b488eb51bc5b343812ae0235600ae989e1d6355fc11b9973a2a4c",
+    "scripts/bug_movement_audio.gd": "13971ab830d90069590b8e11b5252d1f43994afa8b5792aed27c989146dcdd70",
+    "scripts/hq10.gd": "9772beab17a8548be9e63715c5b0d2da4299e4ff6c61e079bc73b1f7ce2c118c",
+    "scripts/hq10.gd.uid": "22502d30923d5d3bd1f8ffa8a7f80073c2d48574c54252838eac2993f7c33003",
+    "scripts/red_canyon.gd": "f57db66e298c8bbdceddde62ee5137d0a0f488616f354b8b2396c38093a4510a",
+    "tests/hq9_support.gd": "12690361efe8efb138972fd5b48bb33e9fafe894ed582607d90194ad3ced6c0a"
+  },
+  "trial": {
+    "native/src/ground_spacing.cpp": "52099c9701ffb346b16d9a575ecf3640bf736c8d099b2896fe762bb188ff5eaa",
+    "native/src/ground_surface.hpp": "317191ba0e578dc8bb243480c3a7635da0cbc7c1e691b4056fc4d9786f9ae328",
+    "scripts/assault.gd": "5047e84435413aef0f12cf1fe94acce5241e7848c6be6762fc99a48239a65889",
+    "scripts/bug.gd": "a46247eac1b544948acb0807cbc7cb526b58f6f19bdae7645a58e4fe22b71324",
+    "scripts/bug_movement_audio.gd": "13971ab830d90069590b8e11b5252d1f43994afa8b5792aed27c989146dcdd70",
+    "scripts/hq10.gd": "db6cd6008f888c96086878beabc06165af9bddc7344de7494aa04907f8145b65",
+    "scripts/hq10.gd.uid": "22502d30923d5d3bd1f8ffa8a7f80073c2d48574c54252838eac2993f7c33003",
+    "scripts/red_canyon.gd": "f57db66e298c8bbdceddde62ee5137d0a0f488616f354b8b2396c38093a4510a",
+    "tests/hq9_support.gd": "2386d9db77be1e42f314e64affbd14da7eb949171484523c4f754016acf31c49"
+  },
+  "sync": {
+    "native/src/ground_spacing.cpp": "53d0283d96c54fd1bf988ea0d68c71765896f81ac508ae33231244d7fd184ba6",
+    "native/src/ground_surface.hpp": "caf96362e709e51d89678223a7b0813691b6a4b2decd53eb8bf6812223bd3f4d",
+    "scripts/assault.gd": "5047e84435413aef0f12cf1fe94acce5241e7848c6be6762fc99a48239a65889",
+    "scripts/bug.gd": "d25d4e5aa36b488eb51bc5b343812ae0235600ae989e1d6355fc11b9973a2a4c",
+    "scripts/bug_movement_audio.gd": "13971ab830d90069590b8e11b5252d1f43994afa8b5792aed27c989146dcdd70",
+    "scripts/hq10.gd": "9772beab17a8548be9e63715c5b0d2da4299e4ff6c61e079bc73b1f7ce2c118c",
+    "scripts/hq10.gd.uid": "22502d30923d5d3bd1f8ffa8a7f80073c2d48574c54252838eac2993f7c33003",
+    "scripts/red_canyon.gd": "f57db66e298c8bbdceddde62ee5137d0a0f488616f354b8b2396c38093a4510a",
+    "tests/hq9_support.gd": "12690361efe8efb138972fd5b48bb33e9fafe894ed582607d90194ad3ced6c0a",
+    "tests/hq10_sync.gd": "72069d53e4300e0d2e92f66959b76110cfd41a9c16e8b6213c40de273448afb4"
+  }
+}

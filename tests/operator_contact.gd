@@ -1,0 +1,188 @@
+extends "res://tests/arsenal_field.gd"
+# Exercise the installed physical keys and the real player clock. A rendered
+# pass can additionally record F1, F2 and F3 without driving animation phases.
+const Weather = preload("res://scripts/operator_weather.gd")
+const Controls = preload("res://scripts/controls.gd")
+
+func _lens() -> void:
+	var w := Weather.new()
+	w.deposits = Vector3(.8,.33,.41)
+	w.condensation = .8
+	w.wipe_lens(.11)
+	w.wipe_lens(0.)
+	_check(w.stroke.image == null and w.deposits.x > .7, "cancel before touch")
+	w.wipe_lens(.5)
+	var trace: Image = w.stroke.image
+	_check(trace.get_pixel(0,0).r > .7 and trace.get_pixel(84,0).r == 0., "only traversed column")
+	w.wipe_lens(0.)
+	_check(trace.get_pixel(31,0).g > .3 and trace.get_pixel(90,0).g == 0., "partial pass survives release")
+	w.deposits.y = .77
+	w.wipe_lens(.37)
+	_check(trace.get_pixel(5,0).g > .7 and trace.get_pixel(40,0).g < .4, "new splash and second sweep")
+	w.wipe_lens(.93)
+	_check(trace.get_pixel(127,0).g > .7, "long frame covers through lift")
+	w.wipe_lens(1.)
+	_check(w.deposits.is_zero_approx() and w.residual.x > .5 and w.condensation == .8, "residue and internal moisture")
+	w.reset_lens()
+	w.soil(Vector3.ONE)
+	w.wipe_lens(.5)
+	w.soil(Vector3(.15,0.,0.))
+	_check(w.stroke.overflow.x > .14, "saturated surface can be soiled again")
+	w.wipe_lens(.88)
+	w.soil(Vector3(0.,.21,0.))
+	w.wipe_lens(1.)
+	_check(w.stroke.image.get_pixel(4,0).g < -.20 and w.stroke.image.get_pixel(4,0).r < -.14, "late splash preserved")
+	w.reset_lens()
+	w.wipe_lens(1.)
+	_check(w.stroke.image.get_pixel(50,1).g == 0. and w.residual.is_zero_approx(), "no streak on clean lens")
+
+func _physical(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func _shot(label: String) -> void:
+	if not output.is_empty():
+		game.hud._update()
+		_capture(label, false)
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not "--automated" in args or not "--settings-file" in args:
+		quit(2)
+		return
+	AsterSettings.config_path = args[args.find("--settings-file")+1]
+	Controls.install(Controls.DEFAULTS)
+	_lens()
+	if "--capture-dir" in args and DisplayServer.get_name() != "headless":
+		output = args[args.find("--capture-dir")+1]
+		DirAccess.make_dir_recursive_absolute(output)
+		root.content_scale_size = Vector2i(3440,1440) if "--wide" in args else Vector2i(1920,1080)
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		AsterSettings.graphics_quality = AsterGraphics.Quality.HIGH
+		RenderingServer.render_loop_enabled = false
+	seed(727)
+	game = GAME.instantiate()
+	root.add_child(game)
+	current_scene = game
+	game.set_physics_process(false)
+	game.assault.set_physics_process(false)
+	game.daylight.set_clock(72.,true)
+	player = game.player
+	await _frames(8)
+	await _ready_at(Kind.RIFLE, Mode.FIRST, TERRACE)
+	for stance in ["standing","step","crouch","prone"]:
+		player._set_stance(stance == "crouch",stance == "prone")
+		player.eye.rotation.x = -1.42
+		if stance == "crouch":
+			_physical(KEY_CTRL,true)
+		if stance == "step":
+			_physical(KEY_W,true)
+		await _frames(24)
+		_check(player.crouching == (stance == "crouch") and player.prone == (stance == "prone"), "actual "+stance)
+		_shot("down-"+stance)
+		_physical(KEY_CTRL,false)
+		_physical(KEY_W,false)
+		await _frames(6)
+	await _ready_at(Kind.RIFLE, Mode.FIRST, TERRACE)
+	_physical(KEY_W, true)
+	_physical(KEY_SHIFT, true)
+	await _frames(108)
+	_shot("sprint")
+	_physical(KEY_W, false)
+	_physical(KEY_SHIFT, false)
+	await _frames(3)
+	_check(player.weather.condensation > 0., "sprinting starts condensation")
+	var humid: float = player.weather.condensation
+	player.weather.deposits = Vector3(.93,.68,.44)
+	_shot("before")
+	_physical(KEY_G, true)
+	await _frames(4)
+	_physical(KEY_G, false)
+	await _frames(22)
+	_check(player.weather.wipe > .3 and player.weather.wipe < .7, "G starts wipe")
+	_shot("sweep")
+	Input.action_press("aim")
+	await _frames(3)
+	Input.action_release("aim")
+	_check(player.weather.wipe == 0. and player.weather.deposits.x > .9, "aim interrupts")
+	await _frames(12)
+	_shot("partial")
+	_physical(KEY_F, true)
+	await _frames(3)
+	_physical(KEY_F, false)
+	await _frames(45)
+	_shot("streak")
+	await _frames(12)
+	_check(player.weather.deposits.is_zero_approx() and player.weather.residual.length() > 0., "F finishes")
+	await _frames(102)
+	_shot("settled")
+	print("LENS breath=", humid, " later=", player.weather.condensation)
+	for mode in [Mode.FIRST, Mode.FOLLOW, Mode.FREE]:
+		await _ready_at(Kind.RIFLE, mode, TERRACE)
+		var total: int = player.magazine + player.reserve
+		_physical(KEY_J, true)
+		await _frames(34)
+		_check(player.gesture_progress > .3 and player.gesture_progress < .65, "J pose %d" % mode)
+		_shot("J-%d" % mode)
+		await _frames(51)
+		_check(player.gesture_progress == 0. and player.magazine+player.reserve == total, "held J once")
+		_physical(KEY_J, false)
+		await _frames(3)
+		if mode != Mode.FIRST:
+			_physical(KEY_F, true)
+			await _frames(25)
+			_shot("wipe-%d" % mode)
+			_physical(KEY_F,false)
+			await _frames(34)
+	await _ready_at(Kind.RIFLE, Mode.FIRST, TERRACE)
+	_physical(KEY_J, true)
+	await _frames(26)
+	_physical(KEY_J, false)
+	game.set_paused(true)
+	_check(player.gesture_progress == 0., "pause cancels gesture before clock stops")
+	game.set_paused(false)
+	await _frames(3)
+	_physical(KEY_J,true)
+	await _frames(24)
+	_physical(KEY_J,false)
+	var count: int = player.magazine
+	Input.action_press("fire")
+	await _frames(2)
+	_check(player.gesture_progress == 0. and player.trigger_pull == 1. and player.magazine == count-1, "fire preempts pose")
+	Input.action_release("fire")
+	await _frames(7)
+	_check(player.trigger_pull == 0., "finger returns")
+	for id in [Kind.RIFLE,Kind.LMG,Kind.SNIPER,Kind.SHOTGUN,Kind.LAUNCHER]:
+		await _ready_at(id, Mode.FIRST, TERRACE)
+		var pad := player.trigger_pad()
+		if pad == null:
+			_check(false,"missing trigger %d" % id)
+			continue
+		var trigger := pad.get_parent_node_3d()
+		var rest := trigger.basis
+		count = player.magazine
+		player.fire_rifle()
+		player.view.tick(0.)
+		_check(player.magazine == count-1 and not trigger.basis.is_equal_approx(rest), "pull %d" % id)
+		player.view.select(Mode.FOLLOW)
+		_check(player.magazine == count-1 and player.trigger_pull == 1., "view change cannot refire")
+		await _frames(9)
+		_check(trigger.basis.is_equal_approx(rest), "release %d" % id)
+	player.reload_left = 0.
+	player.magazine = 0
+	player.reserve = 0
+	player._shot_timer = 0.
+	player.fire_rifle()
+	_check(player.trigger_pull == 1. and player.magazine == 0 and player.reserve == 0, "dry trigger, no consumption")
+	await _frames(9)
+	_check(player.trigger_pull == 0., "dry release")
+	current_scene = null
+	game.free()
+	await _frames(5)
+	print("ASTER CONTACT checks=%d failures=%d" % [checks, failures])
+	quit(int(failures > 0))

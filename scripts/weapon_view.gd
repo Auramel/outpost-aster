@@ -33,8 +33,13 @@ var _model: Node3D
 var _grip: MeshInstance3D
 var _support: MeshInstance3D
 var _support_rest: Vector3
-var _right_sleeve: MeshInstance3D
-var _left_sleeve: MeshInstance3D
+var bolt_grasp := 0.
+var magazine_grasp := 0.
+var _trigger: Node3D
+var _trigger_rest: Basis
+var pad: Node3D
+var _belt: Node3D
+var _feed_rest: Vector3
 var _bolt: Node3D
 var _magazine: Node3D
 var _eject: Node3D
@@ -54,12 +59,13 @@ var _stabbing := false
 var _blend := 0.0
 
 func _build() -> void:
-	_grip = AsterModels.attach(self, &"carbine_grip", Vector3.ZERO, Vector3.ONE, false)
-	_support = AsterModels.attach(self, &"carbine_support", Vector3.ZERO, Vector3.ONE, false)
-	_grip.layers = LAYER
-	_support.layers = LAYER
-	_right_sleeve = _sleeve(_grip)
-	_left_sleeve = _sleeve(_support)
+	# Empty grip sockets drive the skinned hand in all three cameras.
+	_grip = MeshInstance3D.new()
+	_support = MeshInstance3D.new()
+	for hand: MeshInstance3D in [_grip, _support]:
+		hand.layers = LAYER
+		hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(hand)
 	Burst.prepare()
 	Fx04Flare.prepare(Burst.ATLAS)
 	_flash = AsterEffects.rifle_flash(self, Vector3.ZERO)
@@ -72,73 +78,10 @@ func _build() -> void:
 	_flash.add_child(_light)
 	_light.position = Vector3.FORWARD * .12
 
-# The stock glove GLBs include short cuffs. Separate their existing faces once
-# so the glove can rotate around the grip while the arm still meets the player.
-# The shared rifle meshes and their surface materials are never modified.
-func _sleeve(hand: MeshInstance3D) -> MeshInstance3D:
-	var glove := ArrayMesh.new()
-	var sleeve := ArrayMesh.new()
-	for i in hand.mesh.get_surface_count():
-		var arrays := hand.mesh.surface_get_arrays(i)
-		var material := hand.mesh.surface_get_material(i)
-		# Fabric shares its surface with the knuckles. The two disconnected
-		# islands have a clean separation just behind the wrist in both GLBs.
-		if i == 0:
-			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			var cuff_indices := PackedInt32Array()
-			var hand_indices := PackedInt32Array()
-			for j in range(0, indices.size(), 3):
-				var point := points[indices[j]]
-				var target := cuff_indices if point.z - point.y * .25 > .084 else hand_indices
-				target.append_array(indices.slice(j, j+3))
-			arrays[Mesh.ARRAY_INDEX] = cuff_indices
-			sleeve.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			sleeve.surface_set_material(0, material)
-			arrays[Mesh.ARRAY_INDEX] = hand_indices
-		elif i == 1:
-			# Keep the original graphite band close to the wrist. Its original
-			# position at the short mesh's far end would be outside the frame.
-			var ring: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var right := hand == _grip
-			var start := _wrist(right)
-			var axis := _forearm(right).normalized()
-			for j in ring.size():
-				var along := (ring[j] - start).project(axis)
-				ring[j] = start + along * .27 + (ring[j] - start - along) * .85
-			arrays[Mesh.ARRAY_VERTEX] = ring
-		var dest := sleeve if i == 1 else glove
-		dest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		dest.surface_set_material(dest.get_surface_count()-1, material)
-	hand.mesh = glove
-	var arm := MeshInstance3D.new()
-	arm.mesh = sleeve
-	arm.layers = LAYER
-	arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hand.add_child(arm)
-	return arm
-
-func _wrist(right: bool) -> Vector3:
-	return Vector3(.015, -.064, .10) if right else Vector3(-.015, -.064, .10)
-
-func _forearm(right: bool) -> Vector3:
-	var elbow := Vector3(.065, -.115, .249) if right else Vector3(-.065, -.115, .327)
-	return elbow - _wrist(right)
-
-func _reach(hand: MeshInstance3D, sleeve: MeshInstance3D, right: bool) -> void:
-	var start := _wrist(right)
-	var socket := Vector3(.019 if right else -.019, -.036, .081)
-	var hand_pose := get_parent_node_3d().transform * transform * hand.transform
-	var elbow := Vector3(.36 if right else -.245, -.638, -.175)
-	var axis := hand_pose.affine_inverse() * elbow - socket
-	if axis.length_squared() < .00001:
-		return
-	var source := _forearm(right)
-	var turns := Basis(Quaternion(source.normalized(), axis.normalized()))
-	var alignment := Basis.looking_at(-source)
-	var stretch := Basis.from_scale(Vector3(1., 1., maxf(1., axis.length()/source.length())))
-	var basis_to_elbow := turns * alignment * stretch * alignment.transposed()
-	sleeve.transform = Transform3D(basis_to_elbow, socket - basis_to_elbow * start)
+func pull(value: float) -> void:
+	if _trigger:
+		var stroke := .048 if _key == &"launcher" else (.18 if _key == &"sniper" else .24)
+		_trigger.basis = _trigger_rest * Basis(Vector3.BACK, stroke * value)
 
 func _assembly(id: StringName) -> Node3D:
 	if not _models.has(id):
@@ -155,6 +98,14 @@ func _assembly(id: StringName) -> Node3D:
 	return _models[id]
 
 func equip(id: StringName, _tuning: AsterTuning = null) -> void:
+	pull(0.)
+	if _belt:
+		_belt.position = _feed_rest
+	_trigger = null
+	_belt = null
+	pad = null
+	magazine_grasp = 0.
+	bolt_grasp = 0.
 	if salvo:
 		# Stowing cancels any live flash and pending gas, but keeps the metal warm.
 		salvo.set_view(false, _moonlight)
@@ -181,6 +132,13 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 		_build()
 	_model = _assembly(id)
 	_model.show()
+	_trigger = _model.get_node_or_null("Trigger") as Node3D
+	if _trigger:
+		_trigger_rest = _trigger.basis
+		pad = _trigger.get_node("TriggerPad")
+	_belt = _model.find_child("Belt", true, false) as Node3D
+	if _belt:
+		_feed_rest = _belt.position
 	_magazine = _model.find_child("Magazine", true, false) as Node3D
 	_bolt = _model.find_child("Bolt", true, false) as Node3D
 	_eject = _model.get_node_or_null("Eject") as Node3D
@@ -336,11 +294,8 @@ func animate(delta: float, blend: float, progress: float, advance_clock := true,
 				_action(progress, tactical)
 			if jam.x > 0.:
 				_clear_action(jam)
-	_reach(_grip, _right_sleeve, true)
-	if _support.visible:
-		if bipod:
-			bipod.guide(_support)
-		_reach(_support, _left_sleeve, false)
+	if _support.visible and bipod:
+		bipod.guide(_support)
 
 # Shared by the A-02, DK-12, SV-12 and M-75. Clear the well along its axis,
 # roll towards the belt, then feed the replacement straight up. All parts
@@ -364,6 +319,7 @@ func _bolt_handle() -> Vector3:
 
 
 func _clear_action(jam: Vector3) -> void:
+	bolt_grasp = jam.x
 	var handle := _support_rest
 	if _bolt:
 		_bolt.position.x = (.015 if _key == &"lmg" else .038) * jam.y
@@ -386,6 +342,10 @@ func _action(progress: float, tactical := false) -> void:
 		# withdraws downwards as a child of Magazine.
 		var lift := smoothstep(.08, .235, progress) * (1. - smoothstep(.72, .80, progress))
 		_feed_cover.rotation.z = .048 * lift
+		if _belt:
+			# One short feed stroke per actual discharge, local to the moving box.
+			var feed := smoothstep(.003, .026, _age) * (1. - smoothstep(.041, .073, _age))
+			_belt.position = _feed_rest + Vector3.UP * .010 * feed
 	var stroke := smoothstep(.0, .015, _age) * (1.0 - smoothstep(.025, .09, _age))
 	if _key == &"sniper":
 		stroke = smoothstep(.09, .24, _age) * (1.0 - smoothstep(.32, .51, _age))
@@ -400,6 +360,8 @@ func _action(progress: float, tactical := false) -> void:
 	var close := smoothstep(.72, .8, progress) * (1. - smoothstep(.924, .99, progress))
 	if _key == &"sniper" and progress >= 1.:
 		close = smoothstep(.025,.09,_age) * (1. - smoothstep(.48,.595,_age))
+	bolt_grasp = close
+	magazine_grasp = grip * (1. - close)
 	_support.position = _support.position.lerp(_bolt_handle(), close) + Vector3.LEFT*.19*close*(1.-close)
 	_support.basis = _support.basis.slerp(Basis.from_euler(Vector3(-.09,-.17,1.08)), close)
 

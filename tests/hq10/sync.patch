@@ -1,0 +1,394 @@
+--- a/native/src/ground_spacing.cpp
++++ b/native/src/ground_spacing.cpp
+@@ -174,0 +175 @@
++		ClassDB::bind_method(D_METHOD("replay_sync", "ids", "trace", "flags", "tick", "mask"), &AsterGroundSpacing::replay_sync);
+@@ -293,0 +295,39 @@
++	}
++
++	// Isolated HQ-10 benchmark. Called once from the main physics thread
++	// with immutable local transforms in roster order. Resolve each ObjectID
++	// at the write, never retain a scene object or touch the physics server.
++	// Use precisely Node3D.set_transform via its typed GDExtension binding
++	// (hash from the pinned godot-cpp 4.5 extension_api.json). This avoids
++	// adding Node3D and its dependencies to the normal build profile.
++	int64_t replay_sync(const PackedInt64Array &ids, const PackedVector3Array &trace,
++			const PackedByteArray &flags, int64_t tick, int64_t mask) {
++		static void *const tag = internal::gdextension_interface_classdb_get_class_tag(
++				StringName("Node3D")._native_ptr());
++		static const GDExtensionMethodBindPtr setter = internal::gdextension_interface_classdb_get_method_bind(
++				StringName("Node3D")._native_ptr(), StringName("set_transform")._native_ptr(), 2952846383u);
++		const int64_t n = ids.size()/2;
++		if (!tag || !setter || n <= 0 || ids.size() % 2 || mask < 0 || mask > 3 ||
++				trace.size() % 8 || trace.size()/8 != flags.size() || tick < 0 || tick >= flags.size()/n) return -1;
++		const int64_t *owners = ids.ptr();
++		const Vector3 *v = trace.ptr() + tick*n*8;
++		const uint8_t *changes = flags.ptr() + tick*n;
++		int64_t writes = 0;
++		for (int64_t i = 0; i < n; ++i) {
++			// Bit 0/1 of changes = movement/turn. The model was always
++			// updated. mask 0 resolves IDs without performing any writes.
++			const int active = (changes[i] ? 3 : 2) & int(mask);
++			for (int part = 0; part < 2; ++part) {
++				if (mask && !(active & (1 << part))) continue;
++				GDExtensionObjectPtr obj = internal::gdextension_interface_object_get_instance_from_id(
++						uint64_t(owners[2*i + part]));
++				if (!obj || !internal::gdextension_interface_object_cast_to(obj, tag)) return -2;
++				if (!mask) continue;
++				const Vector3 *p = v + 8*i + 4*part;
++				const Transform3D value(Basis(p[0], p[1], p[2]), p[3]);
++				GDExtensionConstTypePtr args[] = {&value};
++				internal::gdextension_interface_object_method_bind_ptrcall(setter, obj, args, nullptr);
++				++writes;
++			}
++		}
++		return writes;
+--- /dev/null
++++ b/tests/hq10_sync.gd
+@@ -0,0 +1,347 @@
++extends SceneTree
++
++# HQ-10 isolated test. The sparse heavy recording provides starting points
++# and headings. Record an uninterrupted local trajectory once, then replay
++# precisely those writes with no combat, AI, aiming, animation or world calls.
++const GAME := preload("res://scenes/outpost.tscn")
++const DT := 1. / 60.
++const K := 64
++const MODES := ["idle", "callbacks", "id_pass", "native_ids", "split", "joined", "native",
++	"body", "native_body", "look", "native_look"]
++const TURN := 2
++const MOVE := 1
++
++class SyncActor extends AsterBug:
++	func _physics_process(_dt: float) -> void:
++		pass
++
++var game: Node
++var assault: AsterAssault
++var actors: Array[AsterBug] = []
++var goals := PackedVector3Array()
++var ids := PackedInt64Array()
++var initial: Array[Transform3D] = []
++var split := PackedVector3Array()
++var local: Array[Transform3D] = []
++var trace := PackedVector3Array()
++var phases := PackedFloat64Array()
++var flags := PackedByteArray()
++var moved := 0
++var turned := 0
++var updated := 0
++var n := 0
++var failures := 0
++var exact := 0
++var rays := 0
++var validations := 0
++var max_position := 0.
++var max_basis := 0.
++var reference := {}
++var rows := {}
++
++func _initialize() -> void:
++	_run.call_deferred()
++
++func _check(ok: bool, label: String) -> void:
++	if not ok:
++		if failures < 10:
++			printerr("FAIL HQ10 SYNC ", label)
++		failures += 1
++
++func _arg(key: String) -> String:
++	var args := OS.get_cmdline_user_args()
++	var i := args.find(key)
++	return args[i + 1] if i >= 0 and i + 1 < args.size() else ""
++
++func _seed_actors(path: String) -> void:
++	var file := FileAccess.open(path, FileAccess.READ)
++	if file == null or file.get_var() != "HQ10/1":
++		_check(false, "missing heavy HQ10/1 input")
++		return
++	var clock_s := 0.
++	var chosen := {}
++	var distance := {}
++	var live := {}
++	var last := 0
++	while file.get_position() < file.get_length():
++		var row: Array = file.get_var()
++		if row[0] == 0:
++			clock_s = row[2]
++			last = 0
++			continue
++		if clock_s < 455.:
++			continue
++		var id: int = row[1]
++		_check(id > last, "roster order")
++		last = id
++		if clock_s >= 521. and clock_s < 537.:
++			live[id] = true
++		var d := absf(clock_s - 521.133333)
++		if d < distance.get(id, INF):
++			distance[id] = d
++			chosen[id] = row
++	file.close()
++	var order := chosen.keys()
++	order.sort()
++	for source: int in order:
++		var row: Array = chosen[source]
++		var at: Vector3 = row[4]
++		var heading := AsterArt.horizontal(row[5]).normalized()
++		var actor := SyncActor.new()
++		game.add_child(actor)
++		actor.global_position = at
++		actor.setup(game, AsterBug.Kind.GROUND, Vector2.ZERO)
++		actor.set_process(false)
++		actor.set_physics_process(true)
++		actor.state = row[3]
++		actor.rotation.y = atan2(-heading.x, -heading.z)
++		actor._phase = float(source % 37)
++		actor._stride_phase = fmod(actor._phase * .27, 1.)
++		assault.enemies.append(actor)
++		actors.append(actor)
++		goals.append(at + heading * 12.)
++		ids.append(actor.get_instance_id())
++		ids.append(actor._look.get_instance_id())
++		initial.append(actor.transform)
++		initial.append(actor._look.transform)
++	n = actors.size()
++	print("HQ10 SYNC SOURCE ", JSON.stringify({"sha":FileAccess.get_sha256(path), "actors":n,
++		"sampled_in_window":live.size(), "start_s":455., "nearest_s":521.133333, "ticks":K}))
++	_check(n >= 900 and n <= 1500, "heavy sample size")
++
++func _record() -> void:
++	split.resize(4 * n * K)
++	phases.resize(4 * n * K)
++	flags.resize(n * K)
++	for tick in K:
++		if tick % 6 == 0:
++			assault._rebuild_grid()
++		for i in n:
++			var a := actors[i]
++			var old_at := a.global_position
++			var old_rotation := a.rotation
++			a._walk(goals[i], DT)
++			a._update_pose(DT)
++			var k := tick * n + i
++			var turn := a.rotation != old_rotation
++			var step := a.global_position != old_at
++			flags[k] = int(turn)*TURN | int(step)*MOVE
++			moved += int(step)
++			turned += int(turn)
++			updated += int(turn or step)
++			split[4*k] = a.rotation
++			split[4*k+1] = a.global_position
++			split[4*k+2] = a._look.position
++			split[4*k+3] = a._look.rotation
++			phases[4*k] = a._phase
++			phases[4*k+1] = a._stride_phase
++			phases[4*k+2] = a._stride_weight
++			phases[4*k+3] = 1. if a._joint_moving else 0.
++		await physics_frame
++	_check(moved > n and turned > 0, "nontrivial movement")
++
++func _reset(callbacks: bool) -> void:
++	for i in n:
++		var a := actors[i]
++		a.set_physics_process(callbacks)
++		a.transform = initial[2*i]
++		a._look.transform = initial[2*i+1]
++	await physics_frame
++	await physics_frame
++
++func _apply_split(tick: int) -> int:
++	var writes := 2*n
++	for i in n:
++		var a := actors[i]
++		var k := tick*n+i
++		var f := flags[k]
++		if f & TURN:
++			a.rotation = split[4*k]
++			writes += 1
++		if f & MOVE:
++			a.global_position = split[4*k+1]
++			writes += 1
++		a._look.position = split[4*k+2]
++		a._look.rotation = split[4*k+3]
++	return writes
++
++func _bake() -> void:
++	# Godot itself produces the canonical local basis from its Euler
++	# setters, so all three methods consume identical floats.
++	await _reset(false)
++	trace.resize(8*n*K)
++	local.resize(2*n*K)
++	for tick in K:
++		_apply_split(tick)
++		for i in n:
++			var k := 2*(tick*n+i)
++			local[k] = actors[i].transform
++			local[k+1] = actors[i]._look.transform
++			for j: int in [k, k+1]:
++				var value := local[j]
++				trace[4*j] = value.basis.x
++				trace[4*j+1] = value.basis.y
++				trace[4*j+2] = value.basis.z
++				trace[4*j+3] = value.origin
++		await physics_frame
++	print("HQ10 SYNC TRACE ", JSON.stringify({"hash":hash(trace), "flags":hash(flags),
++		"moves":moved, "turns":turned, "body":updated, "look":n*K, "ticks":K}))
++
++func _apply(mode: String, tick: int) -> int:
++	match mode:
++		"id_pass":
++			for i in n:
++				if actors[i].get_instance_id() != ids[2*i]:
++					return -1
++		"native_ids", "native_body", "native_look", "native":
++			var mask := 3 if mode == "native" else (1 if mode == "native_body" else (2 if mode == "native_look" else 0))
++			return assault._spacing.replay_sync(ids, trace, flags, tick, mask)
++		"split":
++			return _apply_split(tick)
++		"joined", "body", "look":
++			var with_body := mode != "look"
++			var with_look := mode != "body"
++			var writes := 0
++			for i in n:
++				var a := actors[i]
++				var k := tick*n+i
++				if with_body and flags[k] != 0:
++					a.transform = local[2*k]
++					writes += 1
++				if with_look:
++					a._look.transform = local[2*k+1]
++					writes += 1
++			return writes
++	return 0
++
++func _expected(mode: String) -> int:
++	match mode:
++		"split": return moved + turned + 2*n*K
++		"joined", "native": return updated + n*K
++		"body", "native_body": return updated
++		"look", "native_look": return n*K
++	return 0
++
++func _server_check(want: Transform3D, got: Transform3D) -> void:
++	var p := want.origin.distance_to(got.origin)
++	var b := maxf(want.basis.x.distance_to(got.basis.x), maxf(want.basis.y.distance_to(got.basis.y), want.basis.z.distance_to(got.basis.z)))
++	max_position = maxf(max_position, p)
++	max_basis = maxf(max_basis, b)
++	_check(p <= .00025 and b <= .00025, "physics transform after flush")
++	validations += 1
++
++func _verify(mode: String, tick: int, record_hits := false) -> void:
++	var full := mode in ["split", "joined", "native"]
++	var body := full or mode in ["body", "native_body"]
++	var look := full or mode in ["look", "native_look"]
++	for i in n:
++		var a := actors[i]
++		var k := tick*n+i
++		var want_body := local[2*k] if body else initial[2*i]
++		var want_look := local[2*k+1] if look else initial[2*i+1]
++		var area := want_body * want_look
++		_check(a.transform == want_body and a._look.transform == want_look, "local transform " + mode)
++		_check(a._direct_area.global_transform == area, "area hierarchy " + mode)
++		_check(assault._spacing_points[i] == want_body.origin, "spacing notification " + mode)
++		var server_body: Transform3D = PhysicsServer3D.body_get_state(a.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM)
++		_server_check(want_body, server_body)
++		_server_check(area, PhysicsServer3D.area_get_transform(a._direct_area.get_rid()))
++		if not full or i % 17 != 0:
++			continue
++		a._phase = phases[4*k]
++		a._stride_phase = phases[4*k+1]
++		a._stride_weight = phases[4*k+2]
++		a._joint_moving = phases[4*k+3] != 0.
++		a._pending_joints = true
++		var center := want_body.origin + Vector3(0., .64, .18 * sin(i))
++		var hit := a.direct_contact(center + Vector3.LEFT*3., center + Vector3.RIGHT*3.)
++		_check(not a._pending_joints, "joint sync before hit")
++		if record_hits:
++			reference[k] = hit
++		else:
++			_check(hit == reference[k], "exact surface contact " + mode)
++		exact += int(not hit.is_empty())
++		rays += 1
++
++func _trial(mode: String, trial: int) -> void:
++	await _reset(mode == "callbacks")
++	var writes := 0
++	var apply_us := 0
++	var start_tick := Engine.get_physics_frames()
++	var start := Time.get_ticks_usec()
++	for tick in K:
++		var before := Time.get_ticks_usec()
++		var count := _apply(mode, tick)
++		apply_us += Time.get_ticks_usec() - before
++		writes += count
++		# The next physics_frame comes AFTER callback dispatch, transform
++		# notifications and Jolt sync for this step, including the last one.
++		await physics_frame
++	var wall_us := Time.get_ticks_usec() - start
++	var ticks := Engine.get_physics_frames() - start_tick
++	_check(ticks == K and writes == _expected(mode), "counts " + mode)
++	_verify(mode, K-1)
++	var row := {"mode":mode, "run":trial, "ticks":ticks, "actors":n, "writes":writes,
++		"wall_us":wall_us, "apply_us":apply_us, "wall_us_tick":float(wall_us)/K,
++		"apply_us_tick":float(apply_us)/K, "rest_us_tick":float(wall_us-apply_us)/K}
++	rows.get_or_add(mode, []).append(row)
++	print("HQ10 SYNC RUN ", JSON.stringify(row))
++
++func _report() -> void:
++	var medians := {}
++	for mode: String in MODES:
++		var summary := {}
++		for key: String in ["wall_us_tick", "apply_us_tick", "rest_us_tick"]:
++			var v := PackedFloat64Array()
++			for row: Dictionary in rows[mode]:
++				v.append(row[key])
++			v.sort()
++			summary[key] = (v[1] + v[2]) * .5
++		medians[mode] = summary
++	print("HQ10 SYNC MEDIANS ", JSON.stringify(medians))
++	print("HQ10 SYNC END ", JSON.stringify({"failures":failures, "hits":exact, "rays":rays, "server_checks":validations,
++		"max_position_m":max_position, "max_basis":max_basis, "trace_hash":hash(trace)}))
++
++func _run() -> void:
++	if DisplayServer.get_name() != "headless" or "--automated" not in OS.get_cmdline_user_args() or Engine.physics_ticks_per_second != 60:
++		quit(2)
++		return
++	AsterSettings.config_path = _arg("--settings-file")
++	seed(71)
++	game = GAME.instantiate()
++	root.add_child(game)
++	current_scene = game
++	assault = game.assault
++	game.set_process(false)
++	game.set_physics_process(false)
++	for node in game.find_children("*", "Node", true, false):
++		node.set_process(false)
++		node.set_physics_process(false)
++	_check(game.global_transform == Transform3D.IDENTITY and assault.enemies.is_empty(), "isolated level")
++	_seed_actors(_arg("--sync-steps"))
++	await physics_frame
++	await physics_frame
++	if failures == 0:
++		await _record()
++		await _bake()
++		# Untimed cross-checks at identical intermediate and final points.
++		for mode: String in ["split", "joined", "native"]:
++			await _reset(false)
++			for tick in K:
++				_apply(mode, tick)
++				await physics_frame
++				if tick in [0, 31, K-1]:
++					_verify(mode, tick, mode == "split")
++		_check(exact > 0, "rays reached the visual mesh")
++		if failures == 0:
++			for run in 4:
++				for i in MODES.size():
++					var j := i if run % 2 == 0 else MODES.size() - i - 1
++					await _trial(MODES[(j + (5 if run >= 2 else 0)) % MODES.size()], run)
++			_report()
++	print("HQ10 SYNC failures=", failures)
++	current_scene = null
++	game.queue_free()
++	for i in 8:
++		await process_frame
++	quit(int(failures != 0))

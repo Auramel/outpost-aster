@@ -366,7 +366,12 @@ func _operator_flight(deck: StaticBody3D) -> void:
 	var fx := ammo._operator_fx
 	player.rotation.y = -PI * .5
 	player.eye.rotation.x = .05
-	var origin := player._rifle.to_global(AsterPlayer.MUZZLE)
+	# Sample the original F1 rig with the engine's transform chain, before
+	# restoring the visual scale. The shot must preserve this position exactly.
+	var presentation := player.view.carry.transform
+	player.view.carry.transform = Transform3D.IDENTITY
+	var origin := player._carbine.muzzle_offset.to_global(AsterPlayer.MUZZLE)
+	player.view.carry.transform = presentation
 	var lip := player._gun_flash.global_position
 	var ports: Dictionary = {}
 	# Fire every weapon before drawing. Earlier shots must keep their original style.

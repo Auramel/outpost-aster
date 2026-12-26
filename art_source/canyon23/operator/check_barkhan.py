@@ -30,10 +30,47 @@ def patterns():
     for name in ('Helmet', 'Thermal', 'Balaclava', 'Seal'):
         assert (name, 'Head') in links
     for side in 'LR':
+        for bone in ('Foot','Shin','Thigh'):
+            assert ('Lowerbody', bone+side) in links
         assert ('ThighGuard', 'Thigh'+side) in links
         assert ('Rank3', 'Upper'+side) in links
         assert ('Rank4', 'Lower'+side) in links
     print('KZ-05 pattern triangles', count)
+
+
+def gloves(doc, meshes, binary):
+    # Read the actual exported accessors. Joining can silently remap vertex
+    # groups, so checking Blender objects alone cannot certify the two hands.
+    def rows(index):
+        accessor = doc['accessors'][index]
+        view = doc['bufferViews'][accessor['bufferView']]
+        n = {'VEC2': 2, 'VEC4': 4}[accessor['type']]
+        fmt = struct.Struct('<'+str(n)+{5121:'B', 5123:'H', 5126:'f'}[accessor['componentType']])
+        offset = view.get('byteOffset', 0)+accessor.get('byteOffset', 0)
+        step = view.get('byteStride', fmt.size)
+        return [fmt.unpack_from(binary,offset+step*i) for i in range(accessor['count'])]
+
+    joints = [doc['nodes'][i]['name'] for i in doc['skins'][0]['joints']]
+    required = {'Hand','Lower','Thumb','TipThumb'}
+    required.update(prefix+digit for prefix in ('','Pip','Tip')
+                    for digit in ('Index','Middle','Ring','Little'))
+    materials = [m['name'] for m in doc['materials']]
+    glove = materials.index('KZ-05 technical glove')
+    material = doc['materials'][glove]
+    pbr = material['pbrMetallicRoughness']
+    assert 'normalTexture' in material and 'metallicRoughnessTexture' in pbr and 'baseColorTexture' in pbr
+    for part,side in [('Arms','R'), ('LeftSleeve','L')]:
+        primitive, = [p for p in meshes[part]['primitives'] if p['material']==glove]
+        attr = primitive['attributes']
+        ids, weights, uv = [rows(attr[key]) for key in ('JOINTS_0','WEIGHTS_0','TEXCOORD_0')]
+        assert len(ids) == len(weights) == len(uv)
+        used = set()
+        for ix,w,coords in zip(ids,weights,uv):
+            assert min(w)>=0 and abs(sum(w)-1)<1e-4
+            assert all(.01 < v < .99 and abs(v-.5)>.01 for v in coords), (part,coords)
+            used.update(joints[i] for i,value in zip(ix,w) if value > .001)
+        assert used == {key+side for key in required}, (part,used)
+        print(part, len(ids), 'glove vertices and',len(used),'weighted joints')
 
 
 def inspect(path):
@@ -41,6 +78,9 @@ def inspect(path):
         magic, version, _, size, kind = struct.unpack('<4sIII4s', stream.read(20))
         assert magic == b'glTF' and version == 2 and kind == b'JSON'
         doc = json.loads(stream.read(size))
+        size,kind = struct.unpack('<I4s',stream.read(8))
+        assert kind == b'BIN\0'
+        binary = stream.read(size)
     meshes = {node['name']: doc['meshes'][node['mesh']] for node in doc['nodes'] if 'mesh' in node}
     names = {'Helmet', 'Cuirass', 'Lowerbody', 'Arms', 'LeftSleeve', 'LeftGuard',
              'Balaclava', 'Seal', 'Thermal', 'WristSeal', 'ThighGuard'}
@@ -55,6 +95,7 @@ def inspect(path):
     glass = [doc['materials'][p['material']] for p in meshes['Helmet']['primitives']
              if doc['materials'][p['material']]['name'] == 'smoke']
     assert glass and all(m.get('alphaMode', 'OPAQUE') == 'OPAQUE' for m in glass)
+    gloves(doc, meshes, binary)
     print('KZ-05 GLB groups', len(meshes))
 
 

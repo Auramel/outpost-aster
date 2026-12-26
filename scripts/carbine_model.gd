@@ -15,6 +15,13 @@ var muzzle_offset := Node3D.new()
 var _optic: MeshInstance3D
 var _glass: MeshInstance3D
 var _eject: Vector3
+var _trigger: MeshInstance3D
+var _rest: Basis
+var pad: Node3D
+
+func pull(value: float) -> void:
+	if _trigger:
+		_trigger.basis = _rest * Basis(Vector3.BACK, .24 * value)
 
 func update_heat(temperature: float, permitted: bool) -> void:
 	for skin in _skins:
@@ -33,6 +40,14 @@ func attach(rifle: Node3D, magazine: Node3D, bolt: Node3D, _tuning: AsterRifleTu
 	var mark := source.get_node("Mark") as Node3D
 	mark.owner = null
 	mark.reparent(body, false)
+	_trigger = _mount(source.get_node("Trigger"), rifle, &"Trigger")
+	_rest = _trigger.basis
+	pad = _trigger.get_node("TriggerPad")
+	for point in ["Grip_L", "Grip_R", "Butt", "BoltGrip", "MagSeat"]:
+		var anchor := source.get_node(point) as Node3D
+		anchor.owner = null
+		anchor.reparent(rifle, false)
+		anchor.transform = FRAME * anchor.transform
 	var skin := Heat.new()
 	skin.mount(body, preload("res://assets/fx01/masks/Body.tres"))
 	_skins.append(skin)

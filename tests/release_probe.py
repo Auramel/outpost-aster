@@ -75,7 +75,7 @@ def clock_edges(path, stop, edges):
                     return
 
 
-def run(folder, case, label, field_seconds=16):
+def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=()):
     exe, = (folder / "Measure.app/Contents/MacOS").iterdir()
     base = OUT / (label + "-" + case)
     args = ["--clear", "--swarm", "--ground-limit", "125", "--contact", "150", "--seed", "723"]
@@ -84,7 +84,7 @@ def run(folder, case, label, field_seconds=16):
     if case in ("mixed", "heavy"):
         storm = case == "heavy"
         args = ["--clock-edges", "--native", "--mode", "storm" if storm else "mixed", "--defense", "heavy" if storm else "full",
-                "--seconds", str(field_seconds), "--native-offset", "-9", "--sample", "2", "--key", "71",
+                "--seconds", str(field_seconds), "--native-offset", "-9", "--sample", "2", "--key", str(field_seed),
                 "--out", str(base) + "-field.json"]
         if storm:
             args.append("--breach")
@@ -96,7 +96,7 @@ def run(folder, case, label, field_seconds=16):
     with path.open("x") as log:
         start = time.monotonic()
         command = [exe, "--log-file", str(base) + ".engine", "--disable-vsync",
-                   "--", "--automated", "--probe-watch", "--spacing-proof", *args]
+                   "--", "--automated", "--probe-watch", "--spacing-proof", *args, *extra_args]
         proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
         stop = threading.Event()
         edges = {}

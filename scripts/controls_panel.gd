@@ -8,10 +8,12 @@ const MOVEMENT := {
 	&"jump": "Прыжок", &"sprint": "Спринт вперёд", &"crouch": "Присесть", &"prone": "Лечь / встать",
 	&"view_first": "Вид из шлема", &"view_follow": "Вид из-за плеча",
 	&"view_free": "Осмотр вокруг бойца", &"view": "Шлем / плечо",
+	&"gesture": "Жест «шака»",
 }
 const Products := preload("res://scripts/products.gd")
 const EQUIPMENT := {
-	&"interact": "Взаимодействие", &"flashlight": "Фонарик", &"wipe": "Протереть визор", &"thermal": "Тепловизор",
+	&"interact": "Взаимодействие", &"flashlight": "Фонарик", &"wipe": "Протереть визор",
+	&"wipe_alt": "Протереть визор · вторая клавиша", &"thermal": "Тепловизор",
 	&"fire": "Огонь, бросок, взмах, ремонт, зум", &"aim": "Прицеливание или укол", &"reload": "Перезарядка",
 	&"knife": Products.ROWS.knife.category, &"repair": Products.ROWS.repair.category, &"rifle": Products.ROWS.rifle.role,
 	&"grenade": "Достать или сменить гранату", &"binoculars": "Бинокль",
@@ -44,7 +46,7 @@ func setup(settings: Control, reset_button: Button) -> void:
 
 
 func _section(caption: String, actions: Dictionary) -> void:
-	var column := AsterUI.column(self, 4)
+	var column := AsterUI.column(self, 3)
 	AsterUI.label(column, caption, 21, AsterUI.INK, &"UIHeading")
 	var rule := ColorRect.new()
 	rule.color = AsterUI.FRAME
@@ -55,7 +57,7 @@ func _section(caption: String, actions: Dictionary) -> void:
 		column.add_child(row)
 		var title := AsterUI.label(row, actions[action], 19, AsterUI.MUTED)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var button := AsterUI.button(row, "", 31)
+		var button := AsterUI.button(row, "", 29)
 		button.custom_minimum_size.x = 143
 		button.add_theme_font_size_override(&"font_size", 18)
 		button.add_theme_font_override(&"font", AsterUI.font(&"UIValue"))

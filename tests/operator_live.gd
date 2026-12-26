@@ -187,6 +187,23 @@ func _check_boot_projection() -> void:
 			and toe.y + gap < knee.y and knee.y + gap < waist.y, "boot clears belt and kneepad " + side)
 
 
+func _check_trigger() -> void:
+	var view := player.view
+	var body := view.body
+	var pad := player.trigger_pad()
+	_check(pad != null, "working trigger %d" % player.weapons.primary)
+	if pad:
+		var rest := pad.global_position
+		for pressure: float in [0., .5, 1., 0.]:
+			player._set_trigger(pressure)
+			view.tick(0.)
+			var tip := body.skeleton.get_bone_global_pose(body._bones.TipIndexR)
+			var finger := body.skeleton.to_global(tip * (Vector3.UP*.017))
+			var distance := finger.distance_to(pad.global_position)
+			_check(distance < .022, "index tracks trigger pad %d d=%.4f" % [player.weapons.primary, distance])
+			_check((rest.distance_to(pad.global_position) > .0001) == (pressure > 0.), "trigger displacement and return")
+
+
 # Stage 1 visual samples. Do not bind inputs, change collisions, advance
 # the ammo clock or require an actual malfunction for the demonstration.
 func _poses() -> void:
@@ -197,7 +214,11 @@ func _poses() -> void:
 	var body := view.body
 	var legs := body.model.find_child("Lowerbody", true, false) as MeshInstance3D
 	var sleeve := body.model.find_child("LeftSleeve", true, false) as MeshInstance3D
-	_check((player.eye.cull_mask & legs.layers) != 0 and (player.eye.cull_mask & sleeve.layers) == 0, "lower body layer enabled without a duplicate arm")
+	var right := body.model.find_child("Arms", true, false) as MeshInstance3D
+	_check((player.eye.cull_mask & legs.layers) != 0 and (player.eye.cull_mask & sleeve.layers) != 0
+		and right.layers == sleeve.layers and player._support_hand.mesh == null, "one skinned pair and lower body in F1")
+	var grip := body.skeleton.get_bone_global_pose(body._bones.HandL)
+	_check_trigger()
 	for pitch: float in [-1.32, -1.51]:
 		player.eye.rotation.x = pitch
 		view.tick(0.)
@@ -207,12 +228,33 @@ func _poses() -> void:
 	for value: float in [.2, .5, .8]:
 		body.wipe_progress = value
 		view.tick(0.)
-		_check((sleeve.layers & player.eye.cull_mask) != 0 and (player._support_hand.layers & player.eye.cull_mask) == 0, "wipe replaces only the support glove")
+		var knuckle := body.skeleton.get_bone_global_pose(body._bones.MiddleL).origin
+		var uv := player.eye.unproject_position(body.skeleton.to_global(knuckle)) / player.eye.get_viewport().get_visible_rect().size
+		_check((sleeve.layers & player.eye.cull_mask) != 0 and player._support_hand.mesh == null
+			and uv.distance_to(body.Stroke.center(value)) < .045, "glove follows glass contact")
 		_check(body.skeleton.get_bone_global_pose(body._bones.HandL).is_finite(), "visor IK")
 		await _capture("01-wipe-%d" % roundi(value*100.))
 	body.wipe_progress = 0.
 	view.tick(0.)
-	_check((sleeve.layers & player.eye.cull_mask) == 0 and (player._support_hand.layers & player.eye.cull_mask) != 0, "normal grip after wipe")
+	_check((sleeve.layers & player.eye.cull_mask) != 0 and grip.is_equal_approx(body.skeleton.get_bone_global_pose(body._bones.HandL)), "normal grip after wipe")
+	player.gesture_progress = .5
+	view.tick(0.)
+	var pip: int = body._bones.PipMiddleL
+	var pinky: int = body._bones.PipLittleL
+	_check(body.skeleton.get_bone_pose_rotation(pip).angle_to(body.skeleton.get_bone_rest(pip).basis.get_rotation_quaternion()) > 1.
+		and body.skeleton.get_bone_pose_rotation(pinky).angle_to(body.skeleton.get_bone_rest(pinky).basis.get_rotation_quaternion()) < .2, "shaka finger articulation")
+	# Last joint to fingertip lengths from the glove pattern in bind space.
+	var thumb := body.skeleton.get_bone_global_pose(body._bones.TipThumbL) * (Vector3.UP*.036)
+	var little := body.skeleton.get_bone_global_pose(body._bones.TipLittleL) * (Vector3.UP*.022)
+	var thumb_uv := player.eye.unproject_position(body.skeleton.to_global(thumb))
+	var little_uv := player.eye.unproject_position(body.skeleton.to_global(little))
+	_check(thumb.distance_to(little) > .19
+		and little_uv.x - thumb_uv.x > player.eye.get_viewport().get_visible_rect().size.y*.27,
+		"shaka thumb and little fingertip separation in hand and screen space")
+	await _capture("01-gesture")
+	player.gesture_progress = 0.
+	view.tick(0.)
+	_check(grip.is_equal_approx(body.skeleton.get_bone_global_pose(body._bones.HandL)), "normal grip after gesture")
 	var rounds := player.magazine
 	body.prone_amount = 1.
 	player.eye.position.y = .42
@@ -252,7 +294,7 @@ func _body() -> void:
 	await _frames()
 	var body := player.view.body
 	_check(player.view.chase.current and body.model.visible and body.skeleton.get_bone_count() == 43, "rig in chase mode")
-	_check((player.view.chase.cull_mask & player._support_hand.layers) == 0, "no duplicate sleeves")
+	_check((player.view.chase.cull_mask & body.SLEEVE_LAYER) != 0 and player._support_hand.mesh == null, "no duplicate sleeves")
 	var finger := body.skeleton.find_bone("TipIndexL")
 	var first := body.skeleton.get_bone_pose(finger)
 	for frame in 20:
@@ -290,6 +332,7 @@ func _body() -> void:
 		await _frames()
 		player.view.tick(.1)
 		_check(player.weapons.primary == kind and player.view.third, "third person primary %d" % kind)
+		_check_trigger()
 		player.magazine -= 1
 		player.reload_rifle()
 		player._advance_reload(player._reload_duration * .52)
@@ -340,7 +383,7 @@ func _body() -> void:
 	blocker.queue_free()
 	player.set_physics_process(true)
 	player.view.toggle()
-	_check(player.eye.current and player._support_hand.layers == AsterModels.VIEWMODEL_LAYER, "hands restored")
+	_check(player.eye.current and (player.eye.cull_mask & body.SLEEVE_LAYER) != 0 and player._support_hand.mesh == null, "hands restored")
 
 
 func _shelter() -> void:

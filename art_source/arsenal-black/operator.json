@@ -1,0 +1,107 @@
+{
+  "rifle": {
+    "triangles": 364,
+    "pivot": [
+      -0.01912,
+      0.037581,
+      0.0
+    ],
+    "pad_local": [
+      0.0031054759999999994,
+      -0.019488013000000002,
+      0.0
+    ],
+    "z_rad": 0.24,
+    "sha256": "66e57eb1936df9f9739a4f0c81594ad51e06160329bb3f2984ba1ac7acbe9c21",
+    "bytes": 17170504,
+    "textures": {
+      "BlackGrain": "f8fa0db7ec7e46cbfd874b989de99a20bb0479a0800159006e528baa7dc4543f",
+      "BlackColor": "afb4504a7071b70f2f0fd6b3e4467761e7e95f4e1564ccc2ad9a94bad4d57ea6",
+      "BlackMR": "d8bd9d88139ccd3b243e8549fd673d2419859d0c5e4705e1c3faac601205a692"
+    }
+  },
+  "lmg": {
+    "triangles": 508,
+    "pivot": [
+      -0.0322,
+      -0.013099999999999999,
+      0.0
+    ],
+    "pad_local": [
+      -0.0018661189999999994,
+      -0.013900000000000001,
+      0.0
+    ],
+    "z_rad": 0.24,
+    "sha256": "a7c910e2f9be00e942901c8596241231dd74c09183ee6d7139792e7d63fcfdda",
+    "bytes": 19085476,
+    "textures": {
+      "BlackGrain": "f8fa0db7ec7e46cbfd874b989de99a20bb0479a0800159006e528baa7dc4543f",
+      "BlackColor": "afb4504a7071b70f2f0fd6b3e4467761e7e95f4e1564ccc2ad9a94bad4d57ea6",
+      "BlackMR": "d8bd9d88139ccd3b243e8549fd673d2419859d0c5e4705e1c3faac601205a692"
+    }
+  },
+  "shotgun": {
+    "triangles": 364,
+    "pivot": [
+      -0.01498,
+      0.0224,
+      0.0
+    ],
+    "pad_local": [
+      0.0024779980000000004,
+      -0.0154,
+      0.0
+    ],
+    "z_rad": 0.24,
+    "sha256": "7fc73ddc874f0d686b0088a00ca28524e0405e4e28fe030dfcf8cac4185b7e15",
+    "bytes": 14015336,
+    "textures": {
+      "BlackGrain": "f8fa0db7ec7e46cbfd874b989de99a20bb0479a0800159006e528baa7dc4543f",
+      "BlackColor": "afb4504a7071b70f2f0fd6b3e4467761e7e95f4e1564ccc2ad9a94bad4d57ea6",
+      "BlackMR": "d8bd9d88139ccd3b243e8549fd673d2419859d0c5e4705e1c3faac601205a692"
+    }
+  },
+  "sniper": {
+    "triangles": 428,
+    "pivot": [
+      -0.05765,
+      -0.0141,
+      0.0
+    ],
+    "pad_local": [
+      -0.0026419020000000015,
+      -0.014900000000000002,
+      0.0
+    ],
+    "z_rad": 0.18,
+    "sha256": "cf4577449de32210102292f0c8d3ad806613c067fb3fe2b35975746d753f50ca",
+    "bytes": 13571804,
+    "textures": {
+      "BlackGrain": "f8fa0db7ec7e46cbfd874b989de99a20bb0479a0800159006e528baa7dc4543f",
+      "BlackColor": "afb4504a7071b70f2f0fd6b3e4467761e7e95f4e1564ccc2ad9a94bad4d57ea6",
+      "BlackMR": "d8bd9d88139ccd3b243e8549fd673d2419859d0c5e4705e1c3faac601205a692"
+    }
+  },
+  "launcher": {
+    "triangles": 536,
+    "pivot": [
+      -0.0269,
+      0.15280000000000002,
+      0.0
+    ],
+    "pad_local": [
+      -0.0247,
+      0.003252589,
+      -0.0045
+    ],
+    "z_rad": 0.048,
+    "sha256": "c1f2cf1b5a43f9dbe4748f4a2e073fef9c693d7d804ee767d7f8f542f50fd985",
+    "bytes": 12803120,
+    "textures": {
+      "BlackGrain": "f8fa0db7ec7e46cbfd874b989de99a20bb0479a0800159006e528baa7dc4543f",
+      "BlackColor": "afb4504a7071b70f2f0fd6b3e4467761e7e95f4e1564ccc2ad9a94bad4d57ea6",
+      "BlackMR": "d8bd9d88139ccd3b243e8549fd673d2419859d0c5e4705e1c3faac601205a692"
+    }
+  }
+}

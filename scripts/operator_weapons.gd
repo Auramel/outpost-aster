@@ -97,7 +97,8 @@ func view_item(slot: int) -> StringName:
 
 func fire() -> void:
 	var eye: Camera3D = _player.eye
-	var origin: Vector3 = _player._weapon_slot.to_global(_player.weapon_view.muzzle())
+	var lip: Vector3 = _player._weapon_slot.to_global(_player.weapon_view.muzzle())
+	var origin: Vector3 = _player.firing_transform() * _player.weapon_view.muzzle()
 	var obstruction := AsterArt.ray(_player.get_world_3d(), eye.global_position, origin, _player.WEAPON_COVER)
 	var clear := obstruction.is_empty()
 	var tuning := active()
@@ -114,7 +115,7 @@ func fire() -> void:
 	var show_flash: bool = clear and _player._fire_fx_visible and not _player.scoped() and _player.weapon_view.is_visible_in_tree()
 	_player.weapon_view.set_fire_fx_visible(show_flash, _game.daylight.sky_brightness)
 	_player.weapon_view.fire(show_flash)
-	_game.effects.operator_gas(_player.weapon_view.salvo, origin, axis, show_flash)
+	_game.effects.operator_gas(_player.weapon_view.salvo, lip, axis, show_flash)
 	_player.weapon_audio.shot(Catalog.IDS[primary])
 	_player._shot_timer += 1.0 / tuning.stat(P.RATE)
 	var phase := randf() * TAU
@@ -137,7 +138,7 @@ func fire() -> void:
 			direction = origin.direction_to(end)
 		_game.ballistics.fire(start, direction, reach, tuning.stat(P.DAMAGE), false, port, eye.global_basis.x,
 			tuning.stat(Catalog.RADIUS), sniper, tuning.stat(P.PENETRATION), payload, _player, index == 0 and primary != Kind.LAUNCHER,
-			false, origin if start == origin else Vector3.INF, Vector3.ZERO, Catalog.IDS[primary])
+			false, lip if start == origin else Vector3.INF, Vector3.ZERO, Catalog.IDS[primary])
 
 func strike(stab: bool) -> void:
 	var tuning := tunings[Kind.KNIFE]

@@ -342,12 +342,11 @@ func _intact(player: CharacterBody3D) -> bool:
 	if not _clear(player, player.eye.global_position):
 		_notice("Ствол закрыт")
 		return false
-	# Both views share the same world rig. Undo the F1 enlargement before
-	# measuring lengths. During reload the rifle can rotate around the rest.
+	# Test the same physical hinge on both cameras. The eye differs only
+	# by the offset needed to keep the optical axis on the reticle.
 	var frame: Transform3D = root.global_transform
 	if not player.view.third:
-		var eye: Transform3D = player.eye.global_transform
-		frame = eye * player.view.WORLD_GRIP * eye.affine_inverse() * frame
+		frame.origin += player.eye.global_basis * player.view.WORLD_GRIP.origin
 	for i in 2:
 		var foot := feet[i]
 		var side := -1. if i == 0 else 1.

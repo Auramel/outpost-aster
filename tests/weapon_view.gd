@@ -245,12 +245,15 @@ func _launcher(player: AsterPlayer) -> void:
 			await _capture("launcher-ads")
 		var pose := view.global_transform
 		var origin: Vector3 = view._model.get_node("Muzzle").global_position
+		var physical := player.eye.global_transform * (player._weapon_slot.transform * view.muzzle())
 		var cases := ammo._cases.size()
 		var reserve := player.reserve
 		player._shot_timer = 0.
 		player.fire_rifle()
 		_check(player.magazine == 0 and player.reserve == reserve and player.reload_left == 3.2, "one fired, automatic reload")
-		_check(ammo._cases.size() == cases and ammo._rounds.back().position.is_equal_approx(origin), "no casing and projectile at Muzzle")
+		_check(ammo._cases.size() == cases and ammo._rounds.back().position.distance_to(physical) < .0001, "no casing and original launch ray")
+		var round_: AsterBallistics.Round = ammo._rounds.back()
+		_check((round_.position + round_.lip_delta).distance_to(origin) < .0001, "projectile drawn at Muzzle")
 		_check(origin.is_equal_approx(pose * view._flash.position), "RG-4 flash at Muzzle")
 		_check(view.salvo.active_bore == 0 and view.salvo.heat.size() == 1 and view.salvo.heat[0] >= .58 and view.salvo._skins[0].piece.visible, "single heated channel")
 		player._update_aim(.015, false)

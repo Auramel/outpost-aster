@@ -67,7 +67,7 @@ func _click(point: Vector2, index: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 func _layout(panel: AsterSettingsPanel) -> void:
 	var editor := panel.controls
 	var area := panel._pages[1].get_global_rect()
-	_check(editor.buttons.size() == 24 and root.get_visible_rect().encloses(panel.get_global_rect()), "settings fit")
+	_check(editor.buttons.size() == 26 and root.get_visible_rect().encloses(panel.get_global_rect()), "settings fit")
 	for action: StringName in Controls.DEFAULTS:
 		var button := editor.buttons[action]
 		_check(button.is_visible_in_tree() and area.encloses(button.get_global_rect()), "button inside page " + action)
@@ -75,7 +75,7 @@ func _layout(panel: AsterSettingsPanel) -> void:
 
 
 func _defaults() -> void:
-	var expected := {&"prone": "Z", &"wipe": "F", &"view": "V", &"knife": "1", &"repair": "2", &"rifle": "3", &"grenade": "4",
+	var expected := {&"prone": "Z", &"wipe": "F", &"wipe_alt": "G", &"gesture": "J", &"view": "V", &"knife": "1", &"repair": "2", &"rifle": "3", &"grenade": "4",
 		&"view_first": "F1", &"view_follow": "F2", &"view_free": "F3", &"binoculars": "5", &"fire": "ЛКМ", &"aim": "ПКМ"}
 	for action: StringName in expected:
 		_check(AsterSettings.binding_name(action) == expected[action], "new default " + action)
@@ -89,8 +89,12 @@ func _defaults() -> void:
 	_check(collision[&"reload"] == KEY_F and collision[&"thermal"] == KEY_Z
 		and collision[&"prone"] == KEY_N and collision[&"wipe"] == KEY_R, "legacy F/Z assignments exchanged")
 	var legacy := Controls.read({&"frag": KEY_G, &"pulse": KEY_4, &"knife": KEY_K})
-	_check(legacy[&"grenade"] == KEY_4 and not legacy.values().has(KEY_G) and legacy[&"knife"] == KEY_K,
+	_check(legacy[&"grenade"] == KEY_4 and legacy[&"wipe_alt"] == KEY_G and not legacy.has(&"frag") and legacy[&"knife"] == KEY_K,
 		"legacy quick throws removed without losing other assignments")
+	var custom := Controls.read({&"reload": KEY_G, &"fire": KEY_J})
+	_check(custom[&"reload"] == KEY_G and custom[&"fire"] == KEY_J
+		and custom[&"wipe_alt"] == KEY_R and custom[&"gesture"] == -MOUSE_BUTTON_LEFT, "occupied G/J preserved on migration")
+	_check(Controls.read(custom) == custom, "custom bindings survive restart")
 	var seen := {}
 	var repaired := Controls.read({"wrong": 12, "forward": KEY_ESCAPE, "back": KEY_U,
 		"left": KEY_U, "right": -MOUSE_BUTTON_WHEEL_UP, "reload": "unknown", "crouch": 0})

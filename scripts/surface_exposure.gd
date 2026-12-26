@@ -62,7 +62,6 @@ var _sample := 0.
 var _scan := 0.
 var _surveyed := false
 var _body := false
-var _hands := 0
 var _access := 0.
 var _drive := 0.
 var _air := Vector3.ZERO
@@ -121,9 +120,6 @@ func _wearer(player: AsterPlayer, dt: float, strength: float, gust: float) -> vo
 		return
 	var head := player.global_position + Vector3.UP * player.eye.position.y
 	_access = exposure(player.get_world_3d(), head)
-	while _hands < player.gloves.size():
-		armor.include(player.gloves[_hands])
-		_hands += 1
 	if not _body and player.view.body.model != null:
 		armor.select(player.view.body.model, ARMOR)
 		_body = true

@@ -1,0 +1,1625 @@
+--- a/native/src/ground_spacing.cpp
++++ b/native/src/ground_spacing.cpp
+@@ -14,0 +15,3 @@
++#include <godot_cpp/variant/transform3d.hpp>
++
++#include "ground_surface.hpp"
+@@ -54,0 +58,12 @@
++	using Surface = aster::GroundSurface;
++	Surface surface;
++	struct Step {
++		int64_t id = 0, generation = 0;
++		int64_t used_frame = -1, ready_frame = -1;
++		Vector3 at, goal, up, gait;
++		double arrival = 0, speed = 0, delta = 0, margin = 0;
++		Surface::Result result;
++	};
++	std::vector<Step> steps;
++	std::vector<Vector3> predicted;
++	int64_t batch_frame = -1, build_ns = 0;
+@@ -63,0 +79,4 @@
++		int64_t batches = 0, planned_steps = 0, reused_steps = 0, replanned_steps = 0;
++		int64_t reused_contacts = 0, replanned_contacts = 0;
++		int64_t batch_ns = 0, advance_ns = 0, probes = 0, mover_updates = 0, movers_ns = 0;
++		std::array<int64_t, 13> step_codes{};
+@@ -102,0 +122,51 @@
++	template<bool record>
++	Vector3 spacing_from(const Vector3 *p, int64_t id, bool tank, const Vector3 &at, const Vector3 &direction) {
++		const Vector3 lateral(-direction.z, 0, direction.x);
++		double steer_sum = 0.0, brake = 0.0;
++		each_neighbor(cell(at.x), cell(at.z), [&](int32_t i) {
++			const Member &other = members[i];
++			if (other.id == id) {
++				return;
++			}
++			if constexpr (record) ++stats.visits;
++			Vector3 offset = p[i] - at;
++			// An invalidated slot has infinite y. Keep membership available
++			// to guards and tank pushes until the next regular grid update.
++			if (!(std::abs(double(offset.y)) <= 0.8)) {
++				return;
++			}
++			offset.y = 0;
++			const double distance_sq = offset.length_squared();
++			const double clearance = tank || other.tank ? heavy : spacing;
++			if (distance_sq >= clearance * clearance) {
++				return;
++			}
++			if constexpr (record) ++stats.accepted;
++			const double closeness = 1.0 - std::sqrt(distance_sq) / clearance;
++			const double across = offset.dot(lateral);
++			const double sign = std::abs(across) > 0.16 ? (across > 0.0 ? 1.0 : -1.0) : (id < other.id ? 1.0 : -1.0);
++			steer_sum -= sign * closeness;
++			if (offset.dot(direction) > 0) {
++				brake = std::max(brake, closeness * (1.0 - std::abs(across) / clearance));
++			}
++		});
++		// GDScript does scalar arithmetic in double, with each Vector3
++		// product rounded to the engine's real_t before the vector sum.
++		const Vector3 ahead = direction * real_t(1.0 - brake * 0.53);
++		const Vector3 side = lateral * real_t(std::clamp(steer_sum, -0.63, 0.63));
++		return ahead + side;
++	}
++
++	Surface::Result solve_step(const Vector3 &at, const Vector3 &direction, const Vector3 &gait,
++			real_t squared, double speed, double delta, const Vector3 &up, double margin) const {
++		if (!(delta > 0 && delta <= .017 && speed > 0) || !std::isfinite(speed)) return {Surface::INVALID};
++		// Match the GDScript scalar-to-vector rounding before multiplying
++		// by delta. A damaged leg or a march blend changes the input speed.
++		const double now = std::min(speed, std::sqrt(double(squared)) / delta);
++		const Vector3 velocity(real_t(gait.x * now), 0, real_t(gait.z * now));
++		if (velocity.length_squared() < .25) return {Surface::SLOW};
++		const auto r = surface.step(at, velocity * real_t(delta), up, margin);
++		if (r.code > 0 && (r.point - at).dot(direction) < now * delta * .38) return {Surface::STALLED};
++		return r;
++	}
++
+@@ -104,0 +175,6 @@
++		ClassDB::bind_method(D_METHOD("set_ground", "sand", "solids", "boxes"), &AsterGroundSpacing::set_ground);
++		ClassDB::bind_method(D_METHOD("set_movers", "boxes"), &AsterGroundSpacing::set_movers);
++		ClassDB::bind_method(D_METHOD("probe_step", "at", "motion", "up", "margin"), &AsterGroundSpacing::probe_step);
++		ClassDB::bind_method(D_METHOD("prepare_steps", "points", "epoch", "frame", "delta"), &AsterGroundSpacing::prepare_steps);
++		ClassDB::bind_method(D_METHOD("advance", "points", "epoch", "frame", "slot", "id", "at", "goal",
++				"arrival", "speed", "delta", "up", "margin", "generation"), &AsterGroundSpacing::advance);
+@@ -120,0 +197 @@
++		batch_frame = -1;
+@@ -176,33 +253 @@
+-		const Vector3 lateral(-direction.z, 0, direction.x);
+-		double steer_sum = 0.0, brake = 0.0;
+-		each_neighbor(cell(at.x), cell(at.z), [&](int32_t i) {
+-			const Member &other = members[i];
+-			if (other.id == id) {
+-				return;
+-			}
+-			++stats.visits;
+-			Vector3 offset = p[i] - at;
+-			// An invalidated slot has infinite y. Keep membership available
+-			// to guards and tank pushes until the next regular grid update.
+-			if (!(std::abs(double(offset.y)) <= 0.8)) {
+-				return;
+-			}
+-			offset.y = 0;
+-			const double distance_sq = offset.length_squared();
+-			const double clearance = tank || other.tank ? heavy : spacing;
+-			if (distance_sq >= clearance * clearance) {
+-				return;
+-			}
+-			++stats.accepted;
+-			const double closeness = 1.0 - std::sqrt(distance_sq) / clearance;
+-			const double across = offset.dot(lateral);
+-			const double sign = std::abs(across) > 0.16 ? (across > 0.0 ? 1.0 : -1.0) : (id < other.id ? 1.0 : -1.0);
+-			steer_sum -= sign * closeness;
+-			if (offset.dot(direction) > 0) {
+-				brake = std::max(brake, closeness * (1.0 - std::abs(across) / clearance));
+-			}
+-		});
+-		// GDScript does scalar arithmetic in double, with each Vector3
+-		// product rounded to the engine's real_t before the vector sum.
+-		const Vector3 ahead = direction * real_t(1.0 - brake * 0.53);
+-		const Vector3 side = lateral * real_t(std::clamp(steer_sum, -0.63, 0.63));
++		const Vector3 result = spacing_from<true>(p, id, tank, at, direction);
+@@ -212 +257 @@
+-		return ahead + side;
++		return result;
+@@ -250,0 +296,128 @@
++	bool set_ground(const PackedVector3Array &sand, const PackedVector3Array &solids,
++			const PackedVector3Array &boxes) {
++		batch_frame = -1;
++		steps.clear();
++		predicted.clear();
++		const auto start = Clock::now();
++		const bool valid = surface.set_ground(sand, solids, boxes);
++		build_ns = elapsed_ns(start);
++		return valid;
++	}
++
++	void set_movers(const PackedVector3Array &boxes) {
++		const auto start = profile ? Clock::now() : Clock::time_point{};
++		batch_frame = -1;
++		surface.set_movers(boxes);
++		++stats.mover_updates;
++		if (profile) stats.movers_ns += elapsed_ns(start);
++	}
++
++	// Diagnostics use the same path and support as the real batch. This
++	// method never consumes a plan and never updates a position.
++	Basis probe_step(const Vector3 &at, const Vector3 &motion, const Vector3 &up, double margin) {
++		++stats.probes;
++		const Surface::Result r = surface.step(at, motion, up, margin);
++		return Basis(r.code > 0 ? r.point : at, r.normal, Vector3(real_t(r.code), r.stride, 0));
++	}
++
++	// Predict the whole step in stable roster order. Only our private copy
++	// changes. Earlier successful walks affect subsequent steering, just as
++	// on the scene thread. No prediction is trusted without live validation.
++	void prepare_steps(const PackedVector3Array &points, int64_t epoch, int64_t frame, double delta) {
++		batch_frame = -1;
++		if (epoch <= 0 || epoch != revision || size_t(points.size()) != members.size() || frame < 0 ||
++				!(delta > 0 && delta <= .017)) return;
++		const auto start = profile ? Clock::now() : Clock::time_point{};
++		steps.resize(members.size());
++		predicted.resize(members.size());
++		if (!predicted.empty()) std::copy_n(points.ptr(), predicted.size(), predicted.data());
++		stats.copy_bytes += int64_t(predicted.size() * sizeof(Vector3));
++		if (profile) stats.copy_ns += elapsed_ns(start);
++		for (size_t i = 0; i < steps.size(); ++i) {
++			Step &s = steps[i];
++			s.ready_frame = -1;
++			const Vector3 &at = predicted[i];
++			if (!s.id || members[i].id != s.id || s.used_frame != frame - 1 || !at.is_finite()) continue;
++			Plan &p = plans[i];
++			p.id = s.id;
++			p.solve(at, s.goal);
++			++stats.prepared;
++			if (s.up == Vector3() || p.squared < s.arrival) continue;
++			s.at = at;
++			s.delta = delta;
++			s.gait = p.direction;
++			if (p.weight > 0) {
++				const Vector3 adjusted = spacing_from<false>(predicted.data(), s.id, false, at, p.direction);
++				s.gait = p.direction.lerp(adjusted, real_t(p.weight));
++			}
++			s.result = solve_step(at, p.direction, s.gait, p.squared, s.speed, delta, s.up, s.margin);
++			s.ready_frame = frame;
++			if (s.result.code > 0) predicted[i] = s.result.point;
++			++stats.planned_steps;
++		}
++		batch_frame = frame;
++		++stats.batches;
++		if (profile) stats.batch_ns += elapsed_ns(start);
++	}
++
++	// One fixed-size value across GDExtension. For a refusal the basis is
++	// the original walk result plus the reason in z.z. On success x.y and
++	// z.y carry normal.z and normal.x (both remaining axes are horizontal).
++	// On success gait.y holds the horizontal distance travelled. The caller
++	// recovers distance to the goal from z.x. Never apply a partial move.
++	Transform3D advance(const PackedVector3Array &points, int64_t epoch, int64_t frame,
++			int64_t slot, int64_t id, const Vector3 &at, const Vector3 &goal, double arrival,
++			double speed, double delta, const Vector3 &up, double margin, int64_t generation) {
++		const auto start = profile ? Clock::now() : Clock::time_point{};
++		const Basis path = walk(points, epoch, slot, id, at, goal, arrival);
++		Vector3 direction = path.get_column(0);
++		Vector3 gait = path.get_column(1);
++		Vector3 info = path.get_column(2);
++		Surface::Result r;
++		const bool valid = epoch == revision && frame >= 0 && batch_frame == frame &&
++				size_t(points.size()) == members.size() && slot >= 0 && size_t(slot) < steps.size() &&
++				id != 0 && members[slot].id == id && generation > 0 && !members[slot].tank &&
++				points.ptr()[slot] == at && at.is_finite() && goal.is_finite() && arrival >= 0;
++		if (!valid || (steps[slot].id == id && steps[slot].used_frame == frame)) {
++			r.code = Surface::STALE;
++		} else {
++			Step &s = steps[slot];
++			if (up != Vector3() && info.x >= arrival) {
++				if (s.ready_frame == frame && s.id == id && s.generation == generation &&
++						s.at == at && s.goal == goal && s.arrival == arrival && s.gait == gait &&
++						s.speed == speed && s.delta == delta && s.up == up && s.margin == margin) {
++					r = s.result;
++					++stats.reused_steps;
++					if (r.code > 0) ++stats.reused_contacts;
++				} else {
++					// Push, leg damage, arrival change, new target, state or
++					// generation. The old result is never blended into this one.
++					r = solve_step(at, direction, gait, info.x, speed, delta, up, margin);
++					++stats.replanned_steps;
++					if (r.code > 0) ++stats.replanned_contacts;
++				}
++			}
++			s.id = id;
++			s.used_frame = frame;
++			s.generation = generation;
++			s.goal = goal;
++			s.arrival = arrival;
++			s.speed = speed;
++			s.margin = margin;
++			s.up = up;
++			if (r.code > 0) {
++				const double nx = r.normal.x, nz = r.normal.z;
++				s.up = Vector3(real_t(nx), real_t(std::sqrt(std::max(0., 1. - nx*nx - nz*nz))), real_t(nz));
++			}
++		}
++		info.z = real_t(r.code);
++		if (r.code > 0) {
++			direction.y = r.normal.z;
++			gait.y = r.stride;
++			info.y = r.normal.x;
++		}
++		++stats.step_codes[size_t(r.code - Surface::SLOW)];
++		if (profile) stats.advance_ns += elapsed_ns(start);
++		return Transform3D(Basis(direction, gait, info), r.code > 0 ? r.point : at);
++	}
++
+@@ -265,0 +439,22 @@
++		result["ground_triangles"] = surface.ground_count();
++		result["solid_bounds"] = surface.solid_count();
++		result["mover_bounds"] = surface.mover_count();
++		result["index_bytes"] = surface.bytes();
++		result["step_buffer_bytes"] = int64_t(steps.capacity() * sizeof(Step) + predicted.capacity() * sizeof(Vector3));
++		result["build_ns"] = build_ns;
++		result["batches"] = stats.batches;
++		result["planned_steps"] = stats.planned_steps;
++		result["reused_steps"] = stats.reused_steps;
++		result["replanned_steps"] = stats.replanned_steps;
++		result["reused_contacts"] = stats.reused_contacts;
++		result["replanned_contacts"] = stats.replanned_contacts;
++		result["batch_ns"] = stats.batch_ns;
++		result["advance_ns"] = stats.advance_ns;
++		result["probes"] = stats.probes;
++		result["mover_updates"] = stats.mover_updates;
++		result["movers_ns"] = stats.movers_ns;
++		Dictionary reasons;
++		static constexpr const char *names[] = {"slow", "stale", "stalled", "sweep", "crease", "slope", "gap",
++				"dynamic", "static", "invalid", "skipped", "open", "near"};
++		for (size_t i = 0; i < stats.step_codes.size(); ++i) reasons[names[i]] = stats.step_codes[i];
++		result["step_codes"] = reasons;
+--- /dev/null
++++ b/native/src/ground_surface.hpp
+@@ -0,0 +1,452 @@
++// Ground movement for upright standard capsules. All storage belongs to one
++// assault. No engine handles, borrowed arrays or world queries survive a call.
++#pragma once
++
++#include <godot_cpp/variant/packed_vector3_array.hpp>
++#include <godot_cpp/variant/vector3.hpp>
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <vector>
++
++namespace aster {
++using godot::real_t;
++
++class GroundSurface {
++	using Point = godot::Vector3;
++	using Buffer = godot::PackedVector3Array;
++
++public:
++	enum Code {
++		OPEN = 1, NEAR_SOLID = 2, SKIPPED = 0, INVALID = -1, STATIC_HIT = -2, MOVING_HIT = -3,
++		GAP = -4, SLOPE = -5, CREASE = -6, SWEEP = -7, STALLED = -8, STALE = -9, SLOW = -10
++	};
++	struct Result {
++		Code code = SKIPPED;
++		Point point{}, normal{};
++		real_t stride = 0;
++	};
++
++private:
++	static constexpr real_t RADIUS = .52f;
++	static constexpr real_t BOTTOM = .535f; // .58 - (1.13/2 - .52)
++	static constexpr real_t MIN_UP = .85f;
++	static constexpr real_t TILE = 2.f;
++	// Candidates are inserted into every cell touched by their expanded XZ
++	// interval. One lookup then includes both sides of any cell crossing.
++	// .68 clearance half-width + .09 centre shift < .80. The capsule also
++	// fits for every admitted margin and displacement (.52 + .01 + .18).
++	static constexpr real_t PAD = .80f;
++	// Keep the near-solid counter independent of the starting cell as well.
++	static constexpr real_t SOLID_PAD = 1.50f; // .68 + .09 + .70
++	static constexpr uint32_t NONE = UINT32_MAX;
++	struct Box {
++		Point lo, hi;
++		bool overlaps(const Box &other) const {
++			return lo.x <= other.hi.x && hi.x >= other.lo.x &&
++					lo.z <= other.hi.z && hi.z >= other.lo.z &&
++					lo.y <= other.hi.y && hi.y >= other.lo.y;
++		}
++		Box grown(real_t d) const {
++			const Point pad(d, d, d);
++			return {lo - pad, hi + pad};
++		}
++		bool valid() const {
++			return lo.is_finite() && hi.is_finite() && lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z &&
++					lo.x > -1.e6f && lo.y > -1.e6f && lo.z > -1.e6f &&
++					hi.x < 1.e6f && hi.y < 1.e6f && hi.z < 1.e6f;
++		}
++	};
++	static Box bounds(const Point *v) {
++		return {v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2])};
++	}
++	struct Cell {
++		uint32_t sand = 0, fixed = 0, movers = NONE;
++	};
++	struct Link {
++		uint32_t index, next;
++	};
++	struct Triangle {
++		Point a, b, c, normal;
++		real_t x0, z0, x1, z1;
++	};
++	std::vector<Triangle> triangles;
++	std::vector<Box> solids, moving;
++	std::vector<Cell> cells;
++	std::vector<uint32_t> entries, large_solids, touched;
++	std::vector<Link> links;
++	int x0 = 0, z0 = 0, nx = 0, nz = 0;
++	bool ready = false, movers_valid = true;
++
++	static int tile(real_t x) {
++		return int(std::floor(x / TILE));
++	}
++
++	struct Range {
++		int left, right, back, front;
++		int64_t count() const {
++			return int64_t(std::max(0, right - left + 1)) * std::max(0, front - back + 1);
++		}
++	};
++	Range range(const Box &b, real_t pad = PAD) const {
++		return {std::max(0, tile(b.lo.x - pad) - x0), std::min(nx - 1, tile(b.hi.x + pad) - x0),
++				std::max(0, tile(b.lo.z - pad) - z0), std::min(nz - 1, tile(b.hi.z + pad) - z0)};
++	}
++	template <typename F>
++	void each(const Range &r, F visit) {
++		for (int z = r.back; z <= r.front; ++z) {
++			for (int x = r.left; x <= r.right; ++x) visit(uint32_t(z * nx + x));
++		}
++	}
++
++	// Compressed cell lists. Count first, prefix sum, fill in source order.
++	// Large Hinterland surfaces get a single box each instead of a reference
++	// in every cell. Invalid or pathological input disables the fast path.
++	bool build(const Buffer &sand, const Buffer &fixed, const Buffer &boxes) {
++		if (!sand.size() || sand.size() % 3 || fixed.size() % 3 || boxes.size() % 2 ||
++				sand.size() > 6000000 || fixed.size() > 6000000 || boxes.size() > 2000000) return false;
++		const Point *v = sand.ptr();
++		Box domain{v[0], v[0]};
++		for (int64_t i = 0; i < sand.size(); ++i) {
++			if (!v[i].is_finite()) return false;
++			domain.lo = domain.lo.min(v[i]);
++			domain.hi = domain.hi.max(v[i]);
++		}
++		if (!domain.valid()) return false;
++		x0 = tile(domain.lo.x);
++		z0 = tile(domain.lo.z);
++		nx = tile(domain.hi.x) - x0 + 1;
++		nz = tile(domain.hi.z) - z0 + 1;
++		if (int64_t(nx) * nz > 4000000) return false;
++		cells.resize(size_t(nx) * nz + 1);
++		triangles.reserve(sand.size() / 3);
++		solids.reserve(fixed.size() / 3 + boxes.size() / 2);
++		int64_t total = 0;
++		for (int64_t i = 0; i < sand.size(); i += 3) {
++			const Box b = bounds(v + i);
++			const Range r = range(b);
++			total += r.count();
++			if (total > 32000000) return false;
++			each(r, [&](uint32_t j) { ++cells[j].sand; });
++			Triangle t{v[i], v[i+1], v[i+2], {}, b.lo.x, b.lo.z, b.hi.x, b.hi.z};
++			// Positive orientation in XZ. Zero or near-vertical faces are
++			// retained as possible obstacles, never as walkable ground.
++			t.normal = (t.c - t.a).cross(t.b - t.a).normalized();
++			if (t.normal.y < 0) {
++				std::swap(t.b, t.c);
++				t.normal = -t.normal;
++			}
++			triangles.push_back(t);
++		}
++		auto add_solid = [&](const Box &b) {
++			if (!b.valid()) return false;
++			const Range r = range(b, SOLID_PAD);
++			if (!r.count()) return true;
++			if (r.count() > 1024) {
++				large_solids.push_back(uint32_t(solids.size()));
++			} else {
++				total += r.count();
++				if (total > 32000000) return false;
++				each(r, [&](uint32_t j) { ++cells[j].fixed; });
++			}
++			solids.push_back(b);
++			return true;
++		};
++		const Point *f = fixed.ptr();
++		for (int64_t i = 0; i < fixed.size(); i += 3) {
++			if (!f[i].is_finite() || !f[i+1].is_finite() || !f[i+2].is_finite() ||
++					!add_solid(bounds(f + i))) return false;
++		}
++		const Point *p = boxes.ptr();
++		for (int64_t i = 0; i < boxes.size(); i += 2) {
++			if (!add_solid({p[i], p[i+1]})) return false;
++		}
++		entries.resize(size_t(total));
++		struct Cursor { uint32_t sand, fixed; };
++		std::vector<Cursor> next(cells.size());
++		uint32_t offset = 0;
++		for (size_t j = 0; j < cells.size(); ++j) {
++			Cell &c = cells[j];
++			const uint32_t ns = c.sand, nf = c.fixed;
++			next[j].sand = c.sand = offset;
++			offset += ns;
++			next[j].fixed = c.fixed = offset;
++			offset += nf;
++		}
++		for (uint32_t i = 0; i < triangles.size(); ++i) {
++			each(range(bounds(v + 3*i)), [&](uint32_t j) { entries[next[j].sand++] = i; });
++		}
++		for (uint32_t i = 0; i < solids.size(); ++i) {
++			const Range r = range(solids[i], SOLID_PAD);
++			if (r.count() <= 1024) {
++				each(r, [&](uint32_t j) { entries[next[j].fixed++] = i; });
++			}
++		}
++		return true;
++	}
++
++	// Sparse lists for bodies that may change within a physics tick. Never
++	// scan the whole level or rebuild the immutable index on tank movement.
++	bool update_movers(const Buffer &boxes) {
++		for (uint32_t i : touched) cells[i].movers = NONE;
++		touched.clear();
++		links.clear();
++		moving.clear();
++		if (!ready || boxes.size() % 2 || boxes.size() > 200000) return false;
++		const Point *p = boxes.ptr();
++		for (int64_t i = 0; i < boxes.size(); i += 2) {
++			const Box b{p[i], p[i+1]};
++			if (!b.valid()) return false;
++			const Range r = range(b, SOLID_PAD);
++			if (int64_t(links.size()) + r.count() > 4000000) return false;
++			each(r, [&](uint32_t j) {
++				Cell &c = cells[j];
++				if (c.movers == NONE) touched.push_back(j);
++				links.push_back({uint32_t(moving.size()), c.movers});
++				c.movers = uint32_t(links.size() - 1);
++			});
++			moving.push_back(b);
++		}
++		return true;
++	}
++
++	static real_t side(const Point &edge, const Point &v) {
++		return edge.x * v.z - edge.z * v.x;
++	}
++	static real_t horizontal_sq(const Point &v) {
++		return v.x * v.x + v.z * v.z;
++	}
++
++	// Maximise terrain_y(q) + sqrt(r² - |q - centre|²_xz) over the
++	// triangle. For an interior contact the centre-to-contact vector is
++	// exactly r*n. Outside, concavity puts an optimum on a violated edge.
++	// A tied height keeps the earlier face / directed edge in source order.
++	struct Contact {
++		real_t y = -1.e10f;
++		Point normal;
++		bool ambiguous = false;
++
++		void offer(real_t h, const Point &n) {
++			const bool tie = std::abs(y - h) <= .0006f;
++			if (tie && n.dot(normal) < .995f) ambiguous = true;
++			if (h <= y) return;
++			if (!tie) ambiguous = false;
++			y = h;
++			normal = n;
++		}
++
++		void edge(const Point &p, const Point &a, const Point &e, real_t r) {
++			const Point d = p - a;
++			const real_t h2 = horizontal_sq(e);
++			if (h2 <= 0) return;
++			// Orthogonal projection in XZ. In the vertical plane through
++			// the edge the remaining sphere section is a smaller circle.
++			const real_t area = side(e, d);
++			const real_t spare = r*r*h2 - area*area;
++			if (spare < 0) return;
++			const real_t rise = std::sqrt(spare / e.length_squared());
++			const real_t u = (d.x*e.x + d.z*e.z + e.y*rise) / h2;
++			const real_t t = std::clamp(u, real_t(0), real_t(1));
++			Point gap = d - e*t;
++			if (t == u) {
++				gap.y = rise;
++			} else {
++				// The supporting feature is the endpoint itself.
++				const real_t rem = r*r - horizontal_sq(gap);
++				if (rem < 0) return;
++				gap.y = std::sqrt(rem);
++			}
++			offer(a.y + e.y*t + gap.y, gap / r);
++		}
++
++		void triangle(const Triangle &t, const Point &p, real_t r) {
++			const Point &n = t.normal;
++			const Point d = p - t.a;
++			const real_t y_plane = t.a.y + (r - d.x*n.x - d.z*n.z) / n.y;
++			if (y_plane < y - .0006f) return;
++			const Point ab = t.b - t.a, bc = t.c - t.b, ca = t.a - t.c;
++			const Point centre = d - n*r;
++			const bool outside_ab = side(ab, centre) < 0;
++			const bool outside_bc = side(bc, centre - ab) < 0;
++			const bool outside_ca = side(ca, centre) < 0;
++			if (!outside_ab && !outside_bc && !outside_ca) {
++				offer(y_plane, n);
++				return;
++			}
++			if (outside_ab) edge(p, t.a, ab, r);
++			if (outside_bc) edge(p, t.b, bc, r);
++			if (outside_ca) edge(p, t.c, ca, r);
++		}
++	};
++
++	// Intersect the horizontal step with each projected face. Merge these
++	// closed intervals before accepting: support at both ends alone would
++	// allow crossing holes or disconnected pieces of a mesh.
++	struct Coverage {
++		struct Interval { real_t lo, hi; };
++		std::array<Interval, 16> spans;
++		size_t count = 0;
++		real_t end = -1;
++		static bool clip(real_t a, real_t b, Interval &span) {
++			if (a < 0 && b < 0) return false;
++			if (a < 0) span.lo = std::max(span.lo, a / (a - b));
++			if (b < 0) span.hi = std::min(span.hi, a / (a - b));
++			return span.lo <= span.hi;
++		}
++		void add(const Triangle &t, const Point &p, const Point &q) {
++			if (end == 1) return;
++			const Point a = p - t.a, b = q - t.a;
++			const Point ab = t.b - t.a, bc = t.c - t.b, ca = t.a - t.c;
++			Interval span{0, 1};
++			if (!clip(side(ab, a), side(ab, b), span) ||
++					!clip(side(bc, p - t.b), side(bc, q - t.b), span) ||
++					!clip(side(ca, a), side(ca, b), span)) return;
++			if (span.lo == 0) end = std::max(end, span.hi);
++			else if (count < spans.size()) spans[count++] = span;
++		}
++		bool complete() {
++			if (end < 0) return false;
++			for (size_t i = 0; i < count && end < 1; ++i) {
++				const real_t last = end;
++				for (size_t j = 0; j < count; ++j) {
++					if (spans[j].lo <= end + .00002f) end = std::max(end, spans[j].hi);
++				}
++				if (last == end) break;
++			}
++			return end == 1;
++		}
++	};
++
++	// Continuous clearance of the lower sphere, including interior points
++	// of the displacement. For upward facing terrain below the centre this
++	// sphere is the lowest part of the upright capsule at every XZ. Any
++	// steep, overhead or non-terrain geometry uses the full volume guard.
++	static bool edge_clear(const Point &p, const Point &v, const Point &a, const Point &e) {
++		const Point w = p - a;
++		const real_t vv = v.length_squared(), ee = e.length_squared();
++		const real_t ve = v.dot(e), we = w.dot(e), wv = w.dot(v);
++		const Point axis = v.cross(e);
++		const real_t det = axis.length_squared();
++		real_t s = det > 0 ? std::clamp(e.cross(w).dot(axis) / det, real_t(0), real_t(1)) : 0;
++		real_t t = (we + s*ve) / ee;
++		if (t < 0 || t > 1) {
++			t = std::clamp(t, real_t(0), real_t(1));
++			if (vv > 0) s = std::clamp((ve*t - wv) / vv, real_t(0), real_t(1));
++		}
++		return (w + v*s - e*t).length_squared() >= RADIUS*RADIUS;
++	}
++	static bool face_clear(const Point &p, real_t d, const Triangle &t) {
++		if (d >= RADIUS) return true;
++		if (d <= 0) return false;
++		const Point q = p - t.a - t.normal*d;
++		return side(t.b - t.a, q) < 0 || side(t.c - t.b, q - (t.b - t.a)) < 0 ||
++				side(t.a - t.c, q) < 0;
++	}
++	static bool clear(const Triangle &t, const Point &p, const Point &q) {
++		const real_t d0 = (p - t.a).dot(t.normal);
++		const real_t d1 = (q - t.a).dot(t.normal);
++		if (std::min(d0, d1) >= RADIUS) return true;
++		// Distance to the face plane is affine along the step. Its
++		// minimum on the triangle is either at an end or on an edge.
++		if (!face_clear(p, d0, t) || !face_clear(q, d1, t)) return false;
++		const Point v = q - p;
++		return edge_clear(p, v, t.a, t.b - t.a) && edge_clear(p, v, t.b, t.c - t.b) &&
++				edge_clear(p, v, t.c, t.a - t.c);
++	}
++
++public:
++	bool set_ground(const Buffer &sand, const Buffer &fixed, const Buffer &boxes) {
++		*this = GroundSurface{};
++		ready = build(sand, fixed, boxes);
++		if (!ready) *this = GroundSurface{};
++		return ready;
++	}
++
++	void set_movers(const Buffer &boxes) {
++		movers_valid = update_movers(boxes);
++	}
++
++	Result step(const Point &at, Point motion, const Point &up, double margin) const {
++		if (!ready || !movers_valid || !at.is_finite() || !motion.is_finite() || !up.is_finite() ||
++				std::abs(at.x) >= 1.e6f || std::abs(at.z) >= 1.e6f || std::abs(at.y) >= 1.e6f ||
++				!(margin > 0 && margin <= .01) || motion.y != 0 ||
++				std::abs(up.length_squared() - 1) > .0001f) return {INVALID};
++		if (up.y < MIN_UP) return {SLOPE};
++		const bool march = at.z > 220;
++		if (motion.length_squared() > (march ? .18*.18 : .01)) return {INVALID};
++		const int x = tile(at.x) - x0, z = tile(at.z) - z0;
++		if (x < 0 || x >= nx || z < 0 || z >= nz) return {GAP};
++		if (motion.dot(up) < 0) {
++			motion = Point(0, 1, 0).cross(motion).cross(up).normalized() * motion.slide(up).length();
++			motion.y = 0;
++		}
++		const size_t index = size_t(z)*nx + x;
++		const Cell &c = cells[index];
++		const Point centre = at + Point(0, .58f, 0) + (march ? motion*.5f : Point());
++		const Point half(.68f, .80f, .68f);
++		const Box guard{centre - half, centre + half};
++		const Box near_box = guard.grown(.70f);
++		bool nearby = false;
++		for (uint32_t j = c.movers; j != NONE; j = links[j].next) {
++			const Box &b = moving[links[j].index];
++			if (guard.overlaps(b)) return {MOVING_HIT};
++			nearby |= near_box.overlaps(b);
++		}
++		for (uint32_t i : large_solids) {
++			if (guard.overlaps(solids[i])) return {STATIC_HIT};
++			nearby |= near_box.overlaps(solids[i]);
++		}
++		for (uint32_t j = c.fixed; j < cells[index+1].sand; ++j) {
++			const Box &b = solids[entries[j]];
++			if (guard.overlaps(b)) return {STATIC_HIT};
++			nearby |= near_box.overlaps(b);
++		}
++
++		const real_t r = RADIUS + real_t(margin);
++		Point end = at + motion;
++		const real_t left = std::min(at.x, end.x) - r, right = std::max(at.x, end.x) + r;
++		const real_t back = std::min(at.z, end.z) - r, front = std::max(at.z, end.z) + r;
++		Contact hit;
++		Coverage covered;
++		std::array<uint32_t, 48> local;
++		size_t n = 0;
++		for (uint32_t j = c.sand; j < c.fixed; ++j) {
++			const Triangle &t = triangles[entries[j]];
++			if (t.x0 > right || t.x1 < left || t.z0 > front || t.z1 < back) continue;
++			if (t.normal.y < MIN_UP) return {SLOPE};
++			if (n == local.size()) return {SWEEP};
++			local[n++] = entries[j];
++			if (t.x0 <= std::max(at.x, end.x) && t.x1 >= std::min(at.x, end.x) &&
++					t.z0 <= std::max(at.z, end.z) && t.z1 >= std::min(at.z, end.z)) {
++				covered.add(t, at, end);
++			}
++			hit.triangle(t, end, r);
++		}
++		if (!covered.complete() || hit.y < -1.e9f) return {GAP};
++		if (hit.normal.y < MIN_UP) return {SLOPE};
++		end.y = hit.y - BOTTOM;
++		const Point travel = end - at;
++		if (hit.ambiguous || hit.normal.dot(up) < .995 || std::abs(travel.y) >= .075 ||
++				std::abs(travel.dot(up)) >= .005) return {CREASE};
++
++		const Point start_centre = at + Point(0, BOTTOM, 0);
++		const Point finish_centre(end.x, hit.y, end.z);
++		for (size_t i = 0; i < n; ++i) {
++			if (!clear(triangles[local[i]], start_centre, finish_centre)) return {SWEEP};
++		}
++		return {nearby ? NEAR_SOLID : OPEN, end, hit.normal, std::sqrt(horizontal_sq(travel))};
++	}
++
++	int64_t ground_count() const { return int64_t(triangles.size()); }
++	int64_t solid_count() const { return int64_t(solids.size()); }
++	int64_t mover_count() const { return int64_t(moving.size()); }
++	int64_t bytes() const {
++		return int64_t(triangles.capacity()*sizeof(Triangle) + cells.capacity()*sizeof(Cell) +
++				(solids.capacity() + moving.capacity())*sizeof(Box) + links.capacity()*sizeof(Link) +
++				(entries.capacity() + large_solids.capacity() + touched.capacity())*sizeof(uint32_t));
++	}
++};
++
++} // namespace aster
+--- a/scripts/assault.gd
++++ b/scripts/assault.gd
+@@ -63,0 +64,2 @@
++const GroundTrial = preload("res://scripts/hq10.gd")
++var _hq10: GroundTrial
+@@ -94,0 +97,4 @@
++	var args := OS.get_cmdline_user_args()
++	if "--hq10-shadow" in args or "--hq10-fast" in args:
++		_hq10 = GroundTrial.new()
++		_hq10.setup(self, args)
+@@ -113,0 +120,3 @@
++func hq10_stats(reset := false) -> Dictionary:
++	return _hq10.stats(reset) if _hq10 != null else {}
++
+@@ -114,0 +124,2 @@
++	if _hq10 != null:
++		_hq10.close()
+@@ -168,2 +179,4 @@
+-	# Only independent geometry, never a frozen neighbour snapshot.
+-	if _spacing_epoch > 0 and _spacing_points.size() >= 96:
++	if _hq10 != null:
++		_hq10.prepare(elapsed, delta)
++	# Historical path uses the live neighbourhood in walk().
++	if (_hq10 == null or not _hq10.fast) and _spacing_epoch > 0 and _spacing_points.size() >= 96:
+@@ -401,0 +415,5 @@
++	if _hq10 != null:
++		bug._hq10 = _hq10
++		bug._hq10_fast = _hq10.fast and kind == AsterBug.Kind.GROUND
++		if bug.is_tank():
++			_hq10.add_tank(bug)
+--- a/scripts/bug.gd
++++ b/scripts/bug.gd
+@@ -84,0 +85,9 @@
++const GroundTrial = preload("res://scripts/hq10.gd")
++var _hq10: GroundTrial
++var _hq10_fast := false
++var _hq10_origin := Vector3.INF
++var _hq10_step := -1
++var _hq10_real := Vector3.ZERO
++var _hq10_floor := false
++var _hq10_clear := false
++var _hq10_normal := Vector3.ZERO
+@@ -156,0 +166,3 @@
++		if _hq10 != null and (kind == Kind.TANK or kind == Kind.SUPER_TANK) and _hq10.valid:
++			if global_position.distance_squared_to(_hq10_origin) > GroundTrial.TANK_RESERVE * GroundTrial.TANK_RESERVE:
++				_hq10.invalidate()
+@@ -556,0 +569,8 @@
++	if _hq10 != null:
++		_hq10_origin = Vector3.INF
++		_hq10_floor = false
++		_hq10_clear = false
++		_hq10_real = Vector3.ZERO
++		if _hq10_fast:
++			_sand_normal = Vector3.ZERO
++		_hq10_step = -1
+@@ -768,0 +789,3 @@
++		if _hq10_fast:
++			_hq10_contact()
++			_hq10_step = Engine.get_physics_frames()
+@@ -1145,0 +1169,39 @@
++# Capture the engine's read-only fields only after a real slide.
++func _hq10_contact() -> void:
++	_hq10_origin = global_position
++	_hq10_real = get_real_velocity()
++	_hq10_floor = is_on_floor()
++	_hq10_clear = _hq10_floor and not is_on_wall() and not is_on_ceiling()
++	_hq10_normal = get_floor_normal() if _hq10_floor else Vector3.ZERO
++
++func _hq10_up(at: Vector3, delta: float) -> Vector3:
++	if not _hq10.valid or _hq10.frame != Engine.get_physics_frames() or _hq10_origin != at or _sand == null:
++		return Vector3.ZERO
++	if delta <= 0. or delta > .017 or velocity.y != 0. or collision_mask != AsterRedCanyon.SandStep.MASK:
++		return Vector3.ZERO
++	if hp <= 0. or is_queued_for_deletion() or transport != null or _player_search_left > 0. or _attack_target != null:
++		return Vector3.ZERO
++	if state != &"incoming" and state != &"front" and state != &"approach":
++		return Vector3.ZERO
++	if _hq10_fast:
++		if not _hq10_clear or (_sand_normal == Vector3.ZERO and AsterArt.horizontal(_hq10_real).length_squared() < .25):
++			return Vector3.ZERO
++		return _hq10_normal
++	if _sand_normal != Vector3.ZERO:
++		return _sand_normal
++	if not is_on_floor() or is_on_wall() or is_on_ceiling() or AsterArt.horizontal(get_real_velocity()).length_squared() < .25:
++		return Vector3.ZERO
++	return get_floor_normal()
++
++func step_grounded() -> bool:
++	if not _hq10_fast:
++		return is_on_floor()
++	return _hq10_floor and _hq10_origin == global_position
++
++func step_velocity() -> Vector3:
++	if not _hq10_fast:
++		return get_real_velocity()
++	if _hq10_step != Engine.get_physics_frames() or _hq10_origin != global_position:
++		return Vector3.ZERO
++	return _hq10_real
++
+@@ -1146,0 +1209,2 @@
++	if _hq10_fast and (_hq10_step == Engine.get_physics_frames() or hp <= 0. or is_queued_for_deletion() or state == &"carried" or state == &"transport_fall"):
++		return false
+@@ -1153,0 +1218,7 @@
++	var observe := _hq10 != null and _hq10.measuring
++	var speed := _speed * _leg_speed_factor() * march
++	var up := Vector3.ZERO
++	var candidate := Transform3D.IDENTITY
++	var code := 0
++	if _hq10 != null and kind == Kind.GROUND and (_hq10_fast or observe):
++		_hq10.ground += 1
+@@ -1157,2 +1228,15 @@
+-		var plan := director._spacing.walk(director._spacing_points, director._spacing_epoch,
+-			_spacing_slot, get_instance_id(), at, point, arrival_squared)
++		if _hq10_fast or observe:
++			up = _hq10_up(at, delta)
++		var plan: Basis
++		var prepared := (_hq10_fast or observe) and _hq10.valid and _hq10.frame == Engine.get_physics_frames()
++		if prepared:
++			var route := 1 if state == &"incoming" else (2 if state == &"front" else (3 if state == &"approach" else 4))
++			candidate = director._spacing.advance(director._spacing_points, director._spacing_epoch,
++				_hq10.frame, _spacing_slot, get_instance_id(), at, point, arrival_squared, speed,
++				delta, up, safe_margin, (generation << 8) | route)
++		if _hq10_fast and prepared:
++			plan = candidate.basis
++			code = int(plan.z.z)
++		else:
++			plan = director._spacing.walk(director._spacing_points, director._spacing_epoch,
++				_spacing_slot, get_instance_id(), at, point, arrival_squared)
+@@ -1159,0 +1244,2 @@
++			if _hq10_fast or observe:
++				_hq10.arrivals += 1
+@@ -1163 +1249,2 @@
+-		distance = plan.z.y
++		gait.y = 0.
++		distance = sqrt(plan.z.x) if code > 0 else plan.z.y
+@@ -1169,0 +1257,2 @@
++			if (_hq10_fast or observe) and kind == Kind.GROUND:
++				_hq10.arrivals += 1
+@@ -1186 +1275 @@
+-	var speed_now := minf(_speed * _leg_speed_factor() * march, distance / delta)
++	var speed_now := minf(speed, distance / delta)
+@@ -1188 +1277 @@
+-	if not is_on_floor():
++	if not step_grounded():
+@@ -1192,5 +1281,73 @@
+-	if _sand != null and not confined and _detour_index >= _detour.size() and _step_on_sand(at, delta, direction, speed_now * delta * .38):
+-		_rock_block_time = 0.0
+-		return false
+-	_sand_normal = Vector3.ZERO
+-	move_and_slide()
++	if _hq10_fast:
++		_hq10_step = Engine.get_physics_frames()
++		if code > 0:
++			# The call validated ownership, frame, position, goal and state.
++			# On success x.y and z.y hold normal.z and normal.x, y.y is stride.
++			var nx := candidate.basis.z.y
++			var nz := candidate.basis.x.y
++			_sand_normal = Vector3(nx, sqrt(maxf(0., 1. - nx * nx - nz * nz)), nz)
++			_hq10_floor = true
++			_hq10_clear = true
++			_hq10_normal = _sand_normal
++			global_position = candidate.origin
++			_hq10_origin = global_position
++			var travel := _hq10_origin - at
++			_hq10_real = travel / delta
++			_sand_stride = candidate.basis.y.y if _hq10_origin == candidate.origin else AsterArt.horizontal(travel).length()
++			_rock_block_time = 0.
++			if code == 1:
++				_hq10.open += 1
++			else:
++				_hq10.near += 1
++			return false
++	var start := 0
++	var old_clear := 0
++	var old_sweep := 0
++	var motion := Vector3.ZERO
++	var reason := ""
++	if observe:
++		motion = velocity * delta
++		if kind != Kind.GROUND:
++			reason = "other_kind"
++		elif confined:
++			reason = "confined"
++		elif _detour_index < _detour.size():
++			reason = "detour"
++		elif not _hq10.valid:
++			reason = "world"
++		elif _player_search_left > 0. or _attack_target != null or point == at:
++			reason = "engaged"
++		elif up == Vector3.ZERO:
++			reason = "contact"
++		elif velocity.length_squared() < .25:
++			reason = "slow"
++			up = Vector3.ZERO
++		old_clear = _hq10._sand.clearances
++		old_sweep = _hq10._sand.sweeps
++		start = Time.get_ticks_usec()
++	# Without a current package keep the original SandStep/slide path.
++	# Native refusals use the engine from the unchanged position.
++	var via_sand := (not _hq10_fast or code == 0 or code == -9) and _sand != null and not confined and _detour_index >= _detour.size() and _step_on_sand(at, delta, direction, speed_now * delta * .38)
++	if not via_sand:
++		_sand_normal = Vector3.ZERO
++		move_and_slide()
++	if _hq10_fast or observe:
++		if kind == Kind.GROUND:
++			_hq10_origin = global_position
++			if via_sand:
++				_hq10.sand_steps += 1
++				_hq10_real = (_hq10_origin - at) / delta
++				_hq10_floor = true
++				_hq10_clear = true
++				_hq10_normal = _sand_normal
++			else:
++				_hq10.slides += 1
++				if _hq10_fast:
++					_hq10_contact()
++		if observe:
++			_hq10.observe(self, at, motion, up, candidate, reason, old_clear, old_sweep, via_sand, Time.get_ticks_usec() - start)
++	elif _hq10 != null and kind == Kind.GROUND:
++		_hq10_origin = global_position
++	if via_sand:
++		_rock_block_time = 0.
++		return false
+@@ -1220 +1377,3 @@
+-	if _player_search_left > 0.0 or _attack_target != null or not is_on_floor() or is_on_wall() or is_on_ceiling():
++	if _player_search_left > 0.0 or _attack_target != null or not step_grounded():
++		return false
++	if (not _hq10_clear if _hq10_fast else (is_on_wall() or is_on_ceiling())):
+@@ -1229 +1388 @@
+-		if AsterArt.horizontal(get_real_velocity()).length_squared() < .25:
++		if AsterArt.horizontal(_hq10_real if _hq10_fast else get_real_velocity()).length_squared() < .25:
+@@ -1231 +1390 @@
+-		up = get_floor_normal()
++		up = _hq10_normal if _hq10_fast else get_floor_normal()
+@@ -1307 +1466,2 @@
+-		step = _sand_stride if _sand_normal != Vector3.ZERO else AsterArt.horizontal(get_position_delta()).length()
++		if not _hq10_fast or _hq10_step == Engine.get_physics_frames():
++			step = _sand_stride if _sand_normal != Vector3.ZERO else AsterArt.horizontal(get_position_delta()).length()
+@@ -1323,2 +1483,2 @@
+-	if is_on_floor():
+-		var floor_up := _sand_normal if _sand_normal != Vector3.ZERO else get_floor_normal()
++	if step_grounded():
++		var floor_up := _hq10_normal if _hq10_fast else (_sand_normal if _sand_normal != Vector3.ZERO else get_floor_normal())
+--- a/scripts/bug_movement_audio.gd
++++ b/scripts/bug_movement_audio.gd
+@@ -139 +139 @@
+-			var moving := AsterArt.horizontal(bug.get_real_velocity()).length_squared() > MIN_STEP_SPEED * MIN_STEP_SPEED
++			var moving := AsterArt.horizontal(bug.step_velocity()).length_squared() > MIN_STEP_SPEED * MIN_STEP_SPEED
+@@ -172 +172 @@
+-	return _mobile(bug) and not bug.is_airborne() and (bug.is_on_floor() or bug.state in FLOOR_ROUTE)
++	return _mobile(bug) and not bug.is_airborne() and (bug.step_grounded() or bug.state in FLOOR_ROUTE)
+--- /dev/null
++++ b/scripts/hq10.gd
+@@ -0,0 +1,340 @@
++extends RefCounted
++
++# Per-match experiment, created only for --hq10-shadow or --hq10-fast.
++# All scene access and result consumption stay on the physics thread.
++const MASK := AsterRedCanyon.SandStep.MASK
++const CODES := ["skipped", "invalid", "static", "dynamic", "gap", "slope", "crease", "sweep", "stalled", "stale", "slow"]
++const TANK_RESERVE := .25
++
++var fast := false
++var shadow := false
++var measuring := false
++var valid := false
++var frame := -1
++var clock := 0.
++var _assault: Node
++var _game: Node3D
++var _solver: AsterGroundSpacing
++var _sand: AsterRedCanyon.SandStep
++var _loaded := false
++var _indexed := false
++var _tanks: Array[AsterBug] = []
++var _late: Array[StaticBody3D] = []
++var _movers := PackedVector3Array()
++var _index_us := 0
++var _capture: FileAccess
++var _written_frame := -1
++var _window := false
++var _contact := KinematicCollision3D.new()
++var _clear := PhysicsShapeQueryParameters3D.new()
++var _previous := {}
++var _table := {}
++var _height := PackedFloat32Array()
++var _angles := PackedFloat32Array()
++
++# Cheap counts only in the combat trial. The native counters also distinguish
++# revalidated packages from requests recomputed on the live inputs.
++var ground := 0
++var slides := 0
++var sand_steps := 0
++var open := 0
++var near := 0
++var arrivals := 0
++var invalidations := 0
++var measured := 0
++var sampled := 0
++var unsafe_steps := 0
++var mismatches := 0
++var missing_floor := 0
++var over4mm := 0
++var baseline_clearances := 0
++var baseline_sweeps := 0
++var baseline_slides := 0
++var prepare_us := 0
++var probe_us := 0
++var reference_us := 0
++var batches := 0
++
++func setup(assault: Node, args: PackedStringArray) -> void:
++	_assault = assault
++	_game = assault._game
++	_solver = assault._spacing
++	_sand = _game.get_meta(AsterRedCanyon.SAND_STEP, null)
++	shadow = "--hq10-shadow" in args
++	fast = "--hq10-fast" in args and not shadow
++	if not shadow:
++		return
++	_solver.reset_counters(true)
++	var index := args.find("--hq10-out") + 1
++	if index > 0 and index < args.size():
++		var path := args[index].simplify_path() + ".steps"
++		if not path.is_absolute_path() or "/.tools/tmp/hq10/" not in path or FileAccess.file_exists(path):
++			push_error("HQ10: expected a free capture path inside .tools/tmp/hq10")
++			return
++		_capture = FileAccess.open(path, FileAccess.WRITE)
++		if _capture == null:
++			push_error("HQ10: cannot open " + path)
++		else:
++			_capture.store_var("HQ10/1")
++
++func _index() -> bool:
++	_loaded = true
++	if _sand == null:
++		return false
++	var sand := PackedVector3Array()
++	var solid := PackedVector3Array()
++	var boxes := PackedVector3Array()
++	# Include the complete union of intact and repaired walls, parapets,
++	# and the full leaf travel in both directions. No cached free lane ever
++	# exists inside this union, even during deferred layer changes.
++	for node in _game.find_children("*", "CollisionShape3D", true, false):
++		var hitbox := node as CollisionShape3D
++		var body := hitbox.get_parent() as StaticBody3D
++		if body == null or not _blocks_walk(body):
++			continue
++		var hull := hitbox.shape
++		var pose := hitbox.global_transform
++		if hull is ConcavePolygonShape3D:
++			var faces: PackedVector3Array = pose * hull.get_faces()
++			if _sand._sand.has(body.get_rid()):
++				sand.append_array(faces)
++			else:
++				solid.append_array(faces)
++		elif hull is BoxShape3D:
++			var size: Vector3 = hull.size
++			if body is AnimatableBody3D:
++				size.x *= 3.
++			var bounds := pose * AABB(-size * .5, size)
++			boxes.append(bounds.position)
++			boxes.append(bounds.end)
++		else:
++			push_warning("HQ10: unclassified collision shape " + str(hitbox.get_path()))
++			return false
++	if sand.is_empty() or solid.is_empty() or boxes.is_empty():
++		return false
++	_clear.collision_mask = MASK
++	_clear.exclude = _sand._clearance.exclude
++	_game.get_tree().node_added.connect(_added)
++	return _solver.set_ground(sand, solid, boxes)
++
++static func _blocks_walk(body: StaticBody3D) -> bool:
++	# Disabled sections and mounts may later restore SOLID. Operator-only
++	# platforms can also be disabled, but never block the ground swarm.
++	return (body.collision_layer & MASK) != 0 or (body.collision_layer == 0 and body.has_meta(&"target"))
++
++func _added(node: Node) -> void:
++	if node is StaticBody3D and (node.collision_layer & MASK) != 0 and _game.is_ancestor_of(node):
++		_late.append(node)
++		invalidate()
++
++func add_tank(tank: AsterBug) -> void:
++	_tanks.append(tank)
++	tank.set_notify_local_transform(true)
++	invalidate()
++
++func invalidate() -> void:
++	if valid:
++		invalidations += 1
++	valid = false
++
++func _update_movers() -> bool:
++	_movers.clear()
++	# A rotating capsule is contained by this box at any heading, including
++	# the change of shape at the cave exit. A tank notification cancels the
++	# batch immediately if it leaves its reserved displacement this tick.
++	for i in range(_tanks.size() - 1, -1, -1):
++		if not is_instance_valid(_tanks[i]) or not _tanks[i].is_inside_tree():
++			_tanks.remove_at(i)
++			continue
++		var tank := _tanks[i] as AsterSpecialBug
++		tank._hq10_origin = tank.global_position
++		var radius := AsterSpecialBug.TANK_LENGTH * .5 * tank._tank_scale + .04 + TANK_RESERVE
++		var extents := Vector3(radius, AsterSpecialBug.TANK_RADIUS * 2. * tank._tank_scale + .02 + TANK_RESERVE, radius)
++		_movers.append(tank._hq10_origin - extents)
++		_movers.append(tank._hq10_origin + extents)
++	for i in range(_late.size() - 1, -1, -1):
++		if not is_instance_valid(_late[i]) or not _late[i].is_inside_tree():
++			_late.remove_at(i)
++			continue
++		var body := _late[i]
++		if not _blocks_walk(body):
++			continue
++		for child in body.get_children():
++			var hitbox := child as CollisionShape3D
++			if hitbox == null:
++				continue
++			var shape := hitbox.shape as BoxShape3D
++			if shape == null:
++				return false
++			var bounds := hitbox.global_transform * AABB(-shape.size * .5, shape.size)
++			_movers.append(bounds.position)
++			_movers.append(bounds.end)
++	_solver.set_movers(_movers)
++	return true
++
++func prepare(elapsed: float, delta: float) -> void:
++	frame = Engine.get_physics_frames()
++	clock = elapsed
++	if not _loaded:
++		var started := Time.get_ticks_usec()
++		_indexed = _index()
++		_index_us = Time.get_ticks_usec() - started
++		print("HQ10 INDEX ", JSON.stringify({"us":_index_us, "ready":_indexed, "shadow":shadow, "fast":fast, "native":_solver.counters()}))
++	# Keep instrumented work off the accelerated approach except for
++	# periodic live snapshots. Measure every walker inside the window.
++	measuring = shadow and _indexed and (_window or frame % 120 == 0 or (elapsed >= 231. and elapsed <= 247.) or (elapsed >= 521. and elapsed <= 537.))
++	valid = false
++	if not _indexed or (not fast and not measuring):
++		return
++	var started := Time.get_ticks_usec() if measuring else 0
++	valid = _update_movers()
++	if valid and _assault._spacing_epoch > 0:
++		_solver.prepare_steps(_assault._spacing_points, _assault._spacing_epoch, frame, delta)
++		batches += 1
++	if measuring:
++		prepare_us += Time.get_ticks_usec() - started
++
++func _label(code: int) -> String:
++	if code > 0:
++		return "open" if code == 1 else "near"
++	return CODES[-code] if -code < CODES.size() else "other"
++
++static func _summary(values: PackedFloat32Array) -> Array:
++	if values.is_empty():
++		return [0, 0., 0.]
++	values.sort()
++	return [values.size(), values[ceili(.95 * values.size()) - 1], values[-1]]
++
++func _counts() -> Dictionary:
++	return {"ground":ground, "slides":slides, "sand_steps":sand_steps, "open":open, "near":near, "arrivals":arrivals,
++		"batches":batches, "invalidations":invalidations, "clearances":_sand.clearances if _sand != null else 0,
++		"sweeps":_sand.sweeps if _sand != null else 0, "observations":measured, "samples":sampled, "unsafe":unsafe_steps, "packet_mismatch":mismatches,
++		"missing":missing_floor, "over4mm":over4mm, "replaced_clearances":baseline_clearances,
++		"replaced_sweeps":baseline_sweeps, "replaced_slides":baseline_slides, "prepare_us":prepare_us,
++		"probe_us":probe_us, "reference_us":reference_us}
++
++func stats(reset := false, total := false) -> Dictionary:
++	var counts := _counts()
++	var native := _solver.counters()
++	var current := {"clock":clock, "shadow":shadow, "fast":fast, "ready":_indexed, "index_us":_index_us, "counts":counts, "native":native}
++	if shadow and not total:
++		current["height_mm_n_p95_max"] = _summary(_height)
++		current["normal_deg_n_p95_max"] = _summary(_angles)
++		current["by_kind_state_zone_reason"] = _table
++	if not total and not _previous.is_empty():
++		for key in counts:
++			counts[key] -= _previous.counts.get(key, 0)
++		for key in native:
++			if key == "step_codes":
++				for code in native[key]:
++					native[key][code] -= _previous.native[key].get(code, 0)
++			elif typeof(native[key]) == TYPE_INT and key not in ["ground_triangles", "solid_bounds", "mover_bounds", "index_bytes", "step_buffer_bytes", "build_ns", "revision"]:
++				native[key] -= _previous.native.get(key, 0)
++	if reset:
++		_previous = {"counts":_counts(), "native":_solver.counters()}
++		_table = {}
++		_height.clear()
++		_angles.clear()
++		_window = not _window
++		if _capture != null:
++			_capture.flush()
++	return current
++
++func close() -> void:
++	if _capture != null:
++		_capture.close()
++	if _game.get_tree().node_added.is_connected(_added):
++		_game.get_tree().node_added.disconnect(_added)
++	print("HQ10 TOTAL ", JSON.stringify(stats(false, true)))
++
++# Independent vertical sweep and capsule sweep against every non-sand body.
++# Called only by the instrumented run and the support fixture.
++func verify(bug: AsterBug, at: Vector3, to: Vector3) -> Array:
++	var from := bug.global_transform
++	from.origin = to + Vector3.UP * .05
++	var supported := bug.test_move(from, Vector3.DOWN * .1, _contact, bug.safe_margin)
++	supported = supported and _sand._sand.has(_contact.get_collider_rid()) and _contact.get_normal().y >= .85
++	var foot := from.origin + _contact.get_travel() if supported else Vector3.INF
++	var normal := _contact.get_normal() if supported else Vector3.ZERO
++	var capsule := bug.get_child(0) as CollisionShape3D
++	_clear.shape = capsule.shape
++	_clear.margin = bug.safe_margin
++	from.origin = at
++	_clear.transform = from * capsule.transform
++	_clear.motion = Vector3.ZERO
++	var space := bug.get_world_3d().direct_space_state
++	var blocked := not space.intersect_shape(_clear, 1).is_empty()
++	if not blocked:
++		_clear.motion = to - at
++		var fractions := space.cast_motion(_clear)
++		blocked = fractions.is_empty() or fractions[0] < 1.
++	return [foot, normal, blocked]
++
++func observe(bug: AsterBug, at: Vector3, motion: Vector3, up: Vector3, packet: Transform3D, reason: String, old_clear: int, old_sweep: int, used_sand: bool, us: int) -> void:
++	measured += 1
++	reference_us += us
++	var code := 0
++	var result := Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
++	var cost := 0
++	var probe := reason.is_empty()
++	if probe:
++		var started := Time.get_ticks_usec()
++		result = _solver.probe_step(at, motion, up, bug.safe_margin)
++		cost = Time.get_ticks_usec() - started
++		probe_us += cost
++		code = int(packet.basis.z.z)
++		# Compare the live packet against an unbatched solve using the exact
++		# velocity sent to Jolt. Progress and ownership checks are packet-only.
++		if code != -8 and code != -9 and (code != int(result.z.x) or (code > 0 and (
++				packet.origin != result.x or packet.basis.z.y != result.y.x or packet.basis.x.y != result.y.z or packet.basis.y.y != result.z.y))):
++			mismatches += 1
++		reason = _label(code)
++	var clear_count := _sand.clearances - old_clear
++	var sweep_count := _sand.sweeps - old_sweep
++	if code > 0:
++		open += int(code == 1)
++		near += int(code == 2)
++		baseline_clearances += clear_count
++		baseline_sweeps += sweep_count
++		baseline_slides += int(not used_sand)
++	var zone := "march" if at.z > 220. else ("open" if at.z > 60. else ("front" if at.z > 25.5 else "wall"))
++	var key := "%d/%s/%s/%s" % [bug.kind, bug.state, zone, reason]
++	var row: Array = _table.get_or_add(key, [0, 0, 0, 0, 0, 0])
++	row[0] += 1
++	row[1] += us
++	row[2] += cost
++	row[3] += clear_count
++	row[4] += sweep_count
++	row[5] += int(not used_sand)
++	if not probe or bug.kind != AsterBug.Kind.GROUND or up == Vector3.ZERO or not valid or code == -8 or code == -9:
++		return
++	# Rotate the sample over the live roster, including Jolt refusals.
++	# Every accepted actual step that touched an obstacle is checked too.
++	var collision := false
++	if code > 0 and not used_sand:
++		for i in bug.get_slide_collision_count():
++			if not _sand._sand.has(bug.get_slide_collision(i).get_collider_rid()):
++				collision = true
++				break
++	if not collision and (bug._spacing_slot + frame * 37) % (79 if _window else 23) != 0:
++		return
++	sampled += 1
++	var check := verify(bug, at, result.x if code > 0 else at + motion)
++	if code > 0:
++		if check[2] or collision:
++			unsafe_steps += 1
++		var foot: Vector3 = check[0]
++		if not foot.is_finite():
++			missing_floor += 1
++		else:
++			var error := absf(foot.y - result.x.y)
++			_height.append(1000. * error)
++			_angles.append(rad_to_deg(result.y.angle_to(check[1])))
++			over4mm += int(error >= .004)
++	if _capture == null:
++		return
++	if _written_frame != frame:
++		_capture.store_var([0, frame, clock, _movers])
++		_written_frame = frame
++	_capture.store_var([1, bug.get_instance_id(), bug.generation, bug.state, at, motion, up, bug.safe_margin, bug.global_position,
++		bug._sand_normal if used_sand else bug.get_floor_normal(), result, check, collision, used_sand, reason])
+--- /dev/null
++++ b/scripts/hq10.gd.uid
+@@ -0,0 +1 @@
++uid://dsg7q724v8g5j
+--- a/scripts/red_canyon.gd
++++ b/scripts/red_canyon.gd
+@@ -67,0 +68,2 @@
++	var clearances := 0
++	var sweeps := 0
+@@ -95,0 +98 @@
++		clearances += 1
+@@ -99,0 +103 @@
++		sweeps += 1
+--- a/tests/hq9_support.gd
++++ b/tests/hq9_support.gd
+@@ -6,0 +7 @@
++	AsterSettings.config_path = OS.get_temp_dir().path_join("aster-support-%d.cfg" % OS.get_process_id())
+@@ -55,0 +57,5 @@
++	var args := OS.get_cmdline_user_args()
++	var replay := args.find("--hq10-replay") + 1
++	if replay > 0 or "--hq10-shadow" in args or "--hq10-fast" in args:
++		await _experiment(walker, args[replay] if replay > 0 and replay < args.size() else "")
++		trial = null
+@@ -60 +66,276 @@
+-	quit()
++	quit(int(failures != 0))
++
++const Trial = preload("res://scripts/hq10.gd")
++var trial: Trial
++var heights := PackedFloat32Array()
++var angles := PackedFloat32Array()
++var codes := {}
++var accepted := 0
++var refused := 0
++var unsafe_count := 0
++var missing := 0
++var over_limit := 0
++var refused_collision := 0
++var refused_free := 0
++var replay_changes := 0
++var at_cell_edge := 0
++var _seed := 912847
++var _barrier_start := Vector3.INF
++var _barrier_up := Vector3.ZERO
++
++func _experiment(walker: AsterBug, replay: String) -> void:
++	trial = assault._hq10
++	if trial == null:
++		trial = Trial.new()
++		trial.setup(assault, PackedStringArray(["--hq10-shadow"]))
++		assault._hq10 = trial
++	assault._rebuild_grid()
++	trial.prepare(231., DT)
++	_check(trial.valid, "collision geometry indexed")
++	if not trial.valid:
++		return
++	if replay.is_empty():
++		_independent(walker)
++		_batch_identity(walker)
++		await _obstacles(walker)
++		if trial.fast:
++			await _walk_live()
++	else:
++		_replay(walker, replay)
++	_check(accepted > 0 and refused > 0, "accepted and rejected samples required")
++	_check(missing == 0 and over_limit == 0 and unsafe_count == 0, "independent support and clearance")
++	print("HQ10 SUPPORT ", JSON.stringify({"seed":_seed, "accepted":accepted, "refused":refused, "codes":codes,
++		"unsafe":unsafe_count, "missing":missing, "over4mm":over_limit, "refused_collision":refused_collision,
++		"refused_clear_supported":refused_free, "height_mm_n_p95_max":Trial._summary(heights),
++		"normal_deg_n_p95_max":Trial._summary(angles), "cell_crossings":at_cell_edge,
++		"replay":replay, "changed":replay_changes, "failures":failures}))
++
++func _score(at: Vector3, motion: Vector3, up: Vector3, result: Basis, reference: Array, collision := false) -> void:
++	var code := int(result.z.x)
++	var name := trial._label(code)
++	codes[name] = codes.get(name, 0) + 1
++	var foot: Vector3 = reference[0]
++	var normal: Vector3 = reference[1]
++	var blocked: bool = reference[2] or collision
++	if code <= 0:
++		refused += 1
++		refused_collision += int(blocked)
++		refused_free += int(not blocked and foot.is_finite())
++		return
++	accepted += 1
++	unsafe_count += int(blocked)
++	if not foot.is_finite():
++		missing += 1
++	else:
++		var error := absf(result.x.y - foot.y)
++		heights.append(error * 1000.)
++		angles.append(rad_to_deg(normal.angle_to(result.y)))
++		over_limit += int(error >= .004)
++		if error < .004 and not blocked:
++			return
++	if over_limit + missing + unsafe_count <= 8:
++		print("HQ10 FAILURE ", at, " ", motion, " ", up, " candidate=", result, " contact=", reference, " blocked=", collision)
++
++func _independent(walker: AsterBug) -> void:
++	# A different seed, different depth bands and both directions across
++	# grid boundaries. Only the exact initial Jolt contact is fed to C++.
++	var rng := RandomNumberGenerator.new()
++	rng.seed = _seed
++	var query := KinematicCollision3D.new()
++	for depth: float in [14., 19., 23., 28., 36., 52., 70., 79., 97., 137., 201., 254., 393., 501., 571.]:
++		for i in 640:
++			var x := rng.randf_range(-74., 74.)
++			var z := depth + rng.randf_range(0., 8.)
++			if i % 4 == 0:
++				x = floorf(x / 4.) * 4. - .001
++			elif i % 4 == 1:
++				z = floorf(z / 4.) * 4. + .001
++			var from := Vector3(x, AsterRedCanyon.height(x, z) + .12, z)
++			if not walker.test_move(Transform3D(Basis.IDENTITY, from), Vector3.DOWN * .24, query, walker.safe_margin):
++				continue
++			if query.get_normal().y < .85 or not walker._sand._sand.has(query.get_collider_rid()):
++				continue
++			var at := from + query.get_travel()
++			var up := query.get_normal()
++			var heading := Vector3.FORWARD.rotated(Vector3.UP, rng.randf_range(-PI, PI))
++			var motion := heading * rng.randf_range(.025, .175 if z > 220. else .098)
++			if i % 4 == 0:
++				motion = Vector3.RIGHT * .085
++			elif i % 4 == 1:
++				motion = Vector3.FORWARD * .085
++			at_cell_edge += int((at / 4.).floor() != ((at + motion) / 4.).floor())
++			var result := assault._spacing.probe_step(at, motion, up, walker.safe_margin)
++			var repeated := assault._spacing.probe_step(at, motion, up, walker.safe_margin)
++			_check(result == repeated, "deterministic repeated request")
++			var check := trial.verify(walker, at, result.x if result.z.x > 0 else at + motion)
++			_score(at, motion, up, result, check)
++			if _barrier_start == Vector3.INF and result.z.x > 0 and motion == Vector3.FORWARD * .085 and absf(x) < 20. and z >= 34. and z <= 49. and up.y > .997 and not check[2]:
++				_barrier_start = at
++				_barrier_up = up
++	_check(at_cell_edge > 100, "cell edge coverage")
++
++func _obstacles(walker: AsterBug) -> void:
++	var at := _barrier_start
++	var motion := Vector3.FORWARD * .085
++	_check(at.is_finite(), "open lane found")
++	if not at.is_finite():
++		return
++	var before := assault._spacing.probe_step(at, motion, _barrier_up, walker.safe_margin)
++	_check(before.z.x > 0, "free lane accepts the step")
++	var wall := AsterArt.collider(game, Vector3(3., 2., .06), at + Vector3(0., .65, -.59), AsterArt.SOLID)
++	wall.force_update_transform()
++	_check(not trial.valid, "new collision invalidates the live package immediately")
++	await physics_frame
++	trial.prepare(231., DT)
++	var blocked := assault._spacing.probe_step(at, motion, _barrier_up, walker.safe_margin)
++	var obstacle := trial.verify(walker, at, before.x)
++	_check(blocked.z.x < 0 and obstacle[2], "thin wall blocks the original path")
++	_score(at, motion, _barrier_up, blocked, obstacle)
++	wall.global_position += Vector3.RIGHT * 8.
++	wall.force_update_transform()
++	await physics_frame
++	trial.prepare(231., DT)
++	_check(assault._spacing.probe_step(at, motion, _barrier_up, walker.safe_margin) == before, "clear after moving wall")
++	var tank := _spawn(at.x + 8., at.z, Kind.TANK)
++	trial.prepare(231., DT)
++	tank.global_position = at + Vector3.FORWARD * 1.65
++	tank.force_update_transform()
++	_check(not trial.valid, "teleport invalidates current package")
++	await physics_frame
++	trial.prepare(231., DT)
++	var heavy := assault._spacing.probe_step(at, motion, _barrier_up, walker.safe_margin)
++	var tank_test := trial.verify(walker, at, before.x)
++	_check(heavy.z.x < 0 and tank_test[2], "live tank blocks the lane")
++	_score(at, motion, _barrier_up, heavy, tank_test)
++	tank.global_position += Vector3.RIGHT * 10.
++	tank.force_update_transform()
++	await physics_frame
++	trial.prepare(231., DT)
++	_check(assault._spacing.probe_step(at, motion, _barrier_up, walker.safe_margin) == before, "clear after moving tank")
++	# The gap is narrower than the diameter of the capsule.
++	for side: float in [-1., 1.]:
++		var edge := AsterArt.collider(game, Vector3(.10, 2., .14), at + Vector3(side * .55, .65, -.235), AsterArt.SOLID)
++		edge.force_update_transform()
++	await physics_frame
++	trial.prepare(231., DT)
++	var narrow := assault._spacing.probe_step(at, motion, _barrier_up, walker.safe_margin)
++	var narrow_test := trial.verify(walker, at, before.x)
++	_check(narrow.z.x < 0 and narrow_test[2], "gap narrower than capsule")
++	_score(at, motion, _barrier_up, narrow, narrow_test)
++
++func _batch_identity(walker: AsterBug) -> void:
++	# Use an isolated native grid. A fixed starting point and an unchanged
++	# goal must reuse the prepared step. Changing the goal, speed, slot
++	# owner, input generation or state must not reuse a stale result.
++	var at := _barrier_start
++	if not at.is_finite():
++		return
++	var solver := assault._spacing
++	var id := walker.get_instance_id()
++	var points := PackedVector3Array([at])
++	var epoch := solver.rebuild(points, PackedInt64Array([id]), PackedByteArray([0]), AsterAssault.CELL_SIZE, AsterAssault.SPACING, AsterAssault.TANK_SPACING)
++	var goal := at + Vector3.FORWARD * 12.
++	var speed := .085 / DT
++	var revision := (walker.generation << 8) | 2
++	var used := 0
++	var previous_up := _barrier_up
++	var old := solver.counters()
++	for tick in range(1, 9):
++		solver.prepare_steps(points, epoch, tick, DT)
++		match tick:
++			3: revision += 256
++			4: revision += 1
++			5: goal += Vector3.RIGHT * 3.
++			6: speed *= .61
++			7:
++				at += Vector3.RIGHT * .001
++				points[0] = at
++		var up := Vector3.ZERO if tick == 8 else previous_up
++		var output := solver.advance(points, epoch, tick, 0, id, at, goal, .01, speed, DT, up, walker.safe_margin, revision)
++		if tick == 8:
++			_check(output.basis.z.z <= 0., "unsupported transition refuses the package")
++			continue
++		var gait := output.basis.y
++		var direct := solver.probe_step(at, Vector3(gait.x * speed, 0., gait.z * speed) * DT, up, walker.safe_margin)
++		_check(output.basis.z.z == direct.z.x, "probe/advance verdict")
++		if output.basis.z.z > 0.:
++			used += 1
++			var nx := output.basis.z.y
++			var nz := output.basis.x.y
++			previous_up = Vector3(nx, sqrt(maxf(0., 1. - nx * nx - nz * nz)), nz)
++			_check(output.origin.distance_to(direct.x) < .00001, "probe/advance position")
++			_check(absf(output.basis.y.y - direct.z.y) < .00001, "probe/advance travel")
++			_check(absf(output.basis.z.y - direct.y.x) < .00001 and absf(output.basis.x.y - direct.y.z) < .00001, "probe/advance normal")
++	_check(used >= 2, "fresh and reused batch contacts")
++	var counts := solver.counters()
++	_check(counts.reused_steps > old.reused_steps and counts.replanned_steps - old.replanned_steps >= 4, "revalidate changed inputs")
++	solver.prepare_steps(points, epoch, 9, DT)
++	var stale := solver.advance(points, epoch, 9, 0, id + 1, at, goal, 0., speed, DT, _barrier_up, walker.safe_margin, revision)
++	_check(stale.basis.z.z < 0., "stale slot owner rejected")
++	assault._rebuild_grid()
++
++func _walk_live() -> void:
++	var actor := _spawn(0., 58., Kind.GROUND)
++	var goal := actor.global_position + Vector3.FORWARD * 12.
++	assault._rebuild_grid()
++	var start := trial.open + trial.near
++	for tick in 80:
++		await physics_frame
++		trial.prepare(231. + tick * DT, DT)
++		if tick == 31:
++			actor._leg_damage = .35
++		if tick == 49:
++			goal += Vector3.RIGHT * 2.
++			actor.state = &"approach"
++		if tick == 60:
++			actor.global_position += Vector3.RIGHT * .08
++			_check(not actor.step_grounded(), "displaced body cannot reuse its contact")
++		var at := actor.global_position
++		var phase := actor._stride_phase
++		var old := trial.open + trial.near
++		actor._walk(goal, DT)
++		var moved := actor.global_position
++		actor._walk(goal, DT)
++		_check(actor.global_position == moved, "one applied step per tick")
++		actor._update_pose(DT)
++		if old == trial.open + trial.near:
++			continue
++		_check(actor.step_grounded() and AsterBugMovementAudio._can_step(actor), "native contact available to movement audio")
++		_check(actor.step_velocity().distance_to((moved - at) / DT) < .00001, "effective velocity")
++		var advanced := fposmod(actor._stride_phase - phase + .5, 1.) - .5
++		_check(absf(advanced - AsterArt.horizontal(moved - at).length() / 1.36) < .0001, "actual tripod phase")
++	_check(trial.open + trial.near > start, "live native path exercised")
++	_check(actor._direct_area.global_transform.is_equal_approx(actor._look.global_transform), "hit volume follows body")
++	_check(not actor.direct_contact(actor.global_position + Vector3.UP * 3., actor.global_position).is_empty(), "precise hit follows body")
++	await physics_frame
++	trial.prepare(232.5, DT)
++	var old := trial.open + trial.near
++	actor._stop(DT)
++	_check(trial.open + trial.near == old, "attack stop uses Jolt")
++	actor.begin_carry()
++	_check(not actor.step_grounded() and actor.step_velocity() == Vector3.ZERO, "carried contact reset")
++	actor.release_from_transport(Vector3.DOWN, .3)
++	_check(not actor.step_grounded(), "transport fall still unsupported")
++
++func _replay(walker: AsterBug, path: String) -> void:
++	var file := FileAccess.open(path, FileAccess.READ)
++	_check(file != null, "replay file")
++	if file == null:
++		return
++	_check(file.get_var() == "HQ10/1", "capture format")
++	while file.get_position() < file.get_length():
++		var row: Array = file.get_var()
++		if row[0] == 0:
++			assault._spacing.set_movers(row[3])
++			continue
++		var before: Basis = row[10]
++		var result := assault._spacing.probe_step(row[4], row[5], row[6], row[7])
++		var reference: Array = row[11]
++		if before != result:
++			replay_changes += 1
++			if result.z.x > 0 and result.x != before.x:
++				reference = trial.verify(walker, row[4], result.x)
++				reference[2] = reference[2] or row[11][2]
++		_score(row[4], row[5], row[6], result, reference, row[12])
++	file.close()
++	_check(replay_changes == 0, "same-build replay")

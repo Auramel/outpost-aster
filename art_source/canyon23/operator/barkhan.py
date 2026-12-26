@@ -327,8 +327,9 @@ def pocket(part, at, width, height, depth, magazine=False):
 
 def torso():
     base = Pattern('Cuirass', 'Spine')
-    flanks = Pattern('Rank1', 'Spine')
-    gorget = Pattern('Rank2', 'Spine')
+    belly = Pattern('Rank1', 'Spine')
+    flanks = Pattern('Rank2', 'Spine')
+    gorget = Pattern('Rank5', 'Spine')
     shell = Pattern('Rank5', 'Spine')
     # Wrinkled field blouse. The lower rows overlap the jacket hem in the source.
     form = [(1038, 168, 115), (1095, 181, 125), (1108, 175, 117), (1117, 189, 121),
@@ -408,7 +409,7 @@ def torso():
                       3.3, 25, (0, 0, 1))
             for y in (-83, 85):
                 base.buckle(flank, y, z, 23, 29, 12)
-        # Rank one adds floating side inserts that wrap around the lower plate corners.
+        # Rank two adds floating side inserts that wrap around the lower plate corners.
         for k in (-1, 1):
             flanks.pad('sand_dark', flank, k*32, 1274, 64, 161, 6, 20, 12)
             flanks.pad('sand', flank, k*32, 1277, 54, 145, 17, 24, 11)
@@ -473,7 +474,41 @@ def torso():
                    3, 13, (0, 0, 1))
         for x in (-110, 110):
             shell.stud(back, x, z, 25)
-    return base, flanks, gorget, shell
+    # Rank 1. The waist shield slides underneath the low utility pouch.
+    def abdomen(u, v, d):
+        return u, 163-.0019*u*u+.34*(v-1122)+d, v
+    belly.pad('web', abdomen, 0, 1127, 268, 107, -15, 8, 24, True)
+    for i in (-1, 0, 1):
+        x = i*84
+        belly.pad('sand_dark', abdomen, x, 1120, 82, 83, 4, 17, 16, True)
+        belly.pad('sand', abdomen, x, 1123, 73, 74, 13, 23, 14, True)
+        for k in (-1, 1):
+            belly.stud(abdomen, x+20*k, 1104, 23)
+    # Woven keepers and elastic cord under load on the back of the carrier.
+    for side in (-1, 1):
+        base.seam('web', [back(side*x,z,d) for x,z,d in
+                  [(128,1448,14),(137,1401,23),(145,1329,16),(143,1263,19),
+                   (141,1219,23),(131,1192,15)]], 3.4, 19)
+        for z in (1232, 1387):
+            base.buckle(back,side*137,z,27,19,23)
+        base.seam('strap', [back(side*x,z,d) for x,z,d in
+                 [(113,1396,17),(98,1368,24),(130,1342,24),(94,1322,24),
+                  (123,1293,24),(96,1263,24),(116,1233,21),(123,1216,17)]], 2.8)
+        shell.pad('sand_dark', front, side*51, 1455, 96, 78, 42, 54, 15, True)
+        shell.pad('sand', front, side*52, 1455, 85, 67, 50, 59, 12, True)
+        shell.stud(front, side*81, 1464, 59)
+    shell.pad('dark', front, 0, 1456, 55, 55, 53, 65, 12)
+    shell.buckle(front, 0, 1456, 36, 29, 66)
+    # Keep the new flush rear grille below 180 mm from the spine axis.
+    shell.pad('sand_dark', back, 0, 1343, 161, 161, 17, 32, 24, True)
+    shell.pad('sand', back, 0, 1343, 151, 152, 28, 36, 20, True)
+    shell.pad('dark', back, 0, 1343, 124, 114, 34, 38, 13)
+    for i in range(-3,4):
+        shell.pad('edge', back, 0, 1343+i*14, 111, 9, 36, 42, 3)
+    for x in (-62,62):
+        for z in (1282,1404):
+            shell.stud(back, x, z, 36)
+    return base, belly, flanks, gorget, shell
 
 
 def apron():
@@ -547,4 +582,5 @@ def sleeves():
 
 
 def draft():
-    return (*cover(), *face(), *torso(), *apron(), *sleeves())
+    from uniform import draft_uniform
+    return (*cover(), *face(), *torso(), *apron(), *sleeves(), *draft_uniform())

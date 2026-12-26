@@ -230,15 +230,16 @@ func _assets_are_live() -> void:
 	var magazine := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
 	var bolt := player._bolt.get_node("BoltMesh") as MeshInstance3D
 	var optic := player._carbine._optic
+	var trigger := player._rifle_visual.get_node("Trigger") as MeshInstance3D
 	var triangles := carbine.mesh.get_faces()
 	var lens_to_body := carbine.transform.affine_inverse() * optic.transform
 	triangles.append_array(lens_to_body * optic.mesh.get_faces())
-	var total_faces := triangles.size() + magazine.mesh.get_faces().size() + bolt.mesh.get_faces().size()
+	var total_faces := triangles.size() + magazine.mesh.get_faces().size() + bolt.mesh.get_faces().size() + trigger.mesh.get_faces().size()
 	_expect(total_faces == 113840 * 3 and carbine.layers == AsterModels.VIEWMODEL_LAYER and not player._rifle.has_node("carbine"),
 		"first-person rig draws all approved Aster-02 geometry and uses only the new body")
 	var mapped := true
 	var indicator_surfaces := 0
-	for part: MeshInstance3D in [carbine, optic, magazine, bolt]:
+	for part: MeshInstance3D in [carbine, optic, magazine, bolt, trigger]:
 		for index in range(part.mesh.get_surface_count()):
 			var finish := part.mesh.surface_get_material(index) as StandardMaterial3D
 			var tangent: PackedFloat32Array = part.mesh.surface_get_arrays(index)[Mesh.ARRAY_TANGENT]
@@ -249,8 +250,16 @@ func _assets_are_live() -> void:
 	_expect(mapped and indicator_surfaces == 0 and player._carbine._glass.visible, "Aster-02 retains black PBR, tangents and separate transparent glass")
 	_expect(player._rifle_magazine.get_parent() == carbine.get_parent() and player._bolt.get_parent() == carbine.get_parent()
 		and player._support_hand.get_parent() == carbine.get_parent(), "magazine, bolt and support hand are independent parts of the carbine rig")
-	var grip := player._rifle_visual.get_node("carbine_grip") as MeshInstance3D
-	_expect(grip.layers == AsterModels.VIEWMODEL_LAYER and grip.position == AsterPlayer.CARBINE_GRIP, "the firing hand mounts separately to the new carbine")
+	player.view.tick(0.)
+	var rig := player.view.body.skeleton
+	var sleeve := player.view.body.model.find_child("Arms", true, false) as MeshInstance3D
+	var wrist := rig.get_bone_global_pose(rig.find_bone("HandR")).origin
+	var knuckle := rig.get_bone_global_pose(rig.find_bone("MiddleR")).origin
+	var palm := rig.to_global(wrist.lerp(knuckle,.7))
+	var socket := player._rifle_visual.to_global(AsterPlayer.CARBINE_GRIP)
+	_expect(sleeve.is_visible_in_tree() and (sleeve.layers & player.eye.cull_mask) != 0
+		and player._support_hand.mesh == null and palm.distance_to(socket) < .024,
+		"the skinned firing hand stays against the carbine grip")
 	var clear_sight := true
 	var into_mesh := carbine.transform.affine_inverse()
 	var sight_y := player._carbine._glass.position.y
@@ -2018,9 +2027,12 @@ func _operator_tuning() -> void:
 	for path in [Path.HEALTH, Path.ARMOR]:
 		for level in range(AsterTuning.MAX_LEVEL):
 			fitted = _buy_and_finish(tuning, path) and fitted
-		fitted = fitted and tuning._repair_modules[path].visible and tuning._rifle_modules[path].visible
+		player.view.tick(0.)
+		var part := "Medical5" if path == Path.HEALTH else "Rank5"
+		var kit := player.view.body.model.find_child(part, true, false) as MeshInstance3D
+		fitted = fitted and tuning._repair_modules[path].visible and kit.visible
 	_expect(fitted and is_equal_approx(player.move_speed(), stock_speed),
-		"operator gear fits both tools and keeps the existing movement speed")
+		"operator gear fits the rig and repair tool and keeps the existing movement speed")
 	_expect(player.max_hp == 165.0 and player.hp == 137.0, "max health increases while retaining prior injury")
 	game.set_tuning(false)
 	player.damage(20.0)

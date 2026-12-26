@@ -56,14 +56,20 @@ class Visor extends Control:
 		if not active and soiled:
 			lens.set_shader_parameter(&"deposits", Vector3.ZERO)
 			lens.set_shader_parameter(&"residual", Vector3.ZERO)
-			lens.set_shader_parameter(&"wipe", 0.0)
+			lens.set_shader_parameter(&"has_stroke", false)
 		if active != soiled:
 			soiled = active
 			queue_redraw()
 		if active:
 			lens.set_shader_parameter(&"deposits", surface.deposits)
 			lens.set_shader_parameter(&"residual", surface.residual)
-			lens.set_shader_parameter(&"wipe", surface.wipe)
+			var swept: ImageTexture = surface.stroke.sample_map()
+			lens.set_shader_parameter(&"has_stroke", swept != null)
+			if swept:
+				lens.set_shader_parameter(&"contact_map", swept)
+				lens.set_shader_parameter(&"overflow_load", surface.stroke.overflow)
+				lens.set_shader_parameter(&"stroke_clock", surface.stroke.time)
+				lens.set_shader_parameter(&"stroke_fade", surface.stroke.FADE)
 		lens.set_shader_parameter(&"moisture", surface.condensation)
 		var wet := breath * (.36 + .42 * exertion) * (1. - .75 * player.aim_amount)
 		lens.set_shader_parameter(&"motion", Vector4(shift.x, shift.y, wet, .48 + .50 * sun))

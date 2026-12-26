@@ -3,10 +3,10 @@ extends SceneTree
 # --script tests/arsenal.gd -- --automated [--capture-dir DIR] [--wide]
 const GAME := preload("res://scenes/outpost.tscn")
 const PARTS := {
-	"sniper": ["Body", "Magazine", "Bolt", "Scope", "LegL", "LegR"],
-	"launcher": ["Body", "Cover", "Sling", "FrontSight", "RearSight"],
-	"lmg": ["Body", "Magazine", "Bolt", "LegL", "LegR", "Handle", "FeedCover", "Belt", "Foregrip", "Optic"],
-	"shotgun": ["Body", "Bolt", "Magazine"],
+	"sniper": ["Body", "Trigger", "Magazine", "Bolt", "Scope", "LegL", "LegR"],
+	"launcher": ["Body", "Trigger", "Cover", "Sling", "FrontSight", "RearSight"],
+	"lmg": ["Body", "Trigger", "Magazine", "Bolt", "LegL", "LegR", "Handle", "FeedCover", "Belt", "Foregrip", "Optic"],
+	"shotgun": ["Body", "Trigger", "Bolt", "Magazine"],
 	"knife": ["Body", "Blade"],
 	"frag": ["Body", "Lever", "Pin"],
 	"pulse": ["Body", "Lever", "Pin"],
@@ -67,7 +67,14 @@ func _run() -> void:
 	var tool := player._repair_tool
 	var body := tool.get_node("repair") as MeshInstance3D
 	_check(tool.visible and not player._rifle.visible, "selected RM-4")
-	_check(tool.get_node("carbine_grip").is_visible_in_tree(), "glove")
+	player.view.tick(0.)
+	var rig := player.view.body.skeleton
+	var sleeve := player.view.body.model.find_child("Arms", true, false) as MeshInstance3D
+	var wrist := rig.get_bone_global_pose(rig.find_bone("HandR")).origin
+	var knuckle := rig.get_bone_global_pose(rig.find_bone("MiddleR")).origin
+	var palm := rig.to_global(wrist.lerp(knuckle,.7))
+	_check(sleeve.is_visible_in_tree() and (sleeve.layers & player.eye.cull_mask) != 0
+		and palm.distance_to(tool.to_global(AsterPlayer.FIRING_GRIP)) < .024, "skinned glove on RM-4 grip")
 	_check(body.layers == AsterModels.VIEWMODEL_LAYER and body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "layer")
 	_check(absf(body.get_aabb().position.z - AsterPlayer.REPAIR_TIP.z) < .001, "emitter plane")
 	_check(body.get_aabb().grow(.001).has_point(AsterPlayer.REPAIR_TIP), "beam origin")

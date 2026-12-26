@@ -250,9 +250,9 @@ func _lens_splash(point: Vector3, reach: float, blood: bool) -> void:
 		return
 	var amount := 1.0 - offset.length() / reach
 	if blood:
-		player.weather.deposits.y = minf(1.0, player.weather.deposits.y + amount)
+		player.weather.soil(Vector3(0.,amount,0.))
 	else:
-		player.weather.deposits.z = minf(1.0, player.weather.deposits.z + amount)
+		player.weather.soil(Vector3(0.,0.,amount))
 
 func set_tuning(opening: bool, page := TerminalPage.ARMORY) -> void:
 	if not opening and recon and recon.active:
@@ -269,6 +269,8 @@ func set_tuning(opening: bool, page := TerminalPage.ARMORY) -> void:
 			_: station = terminals[page]
 		if lost or paused or not player.alive or not player.interaction.can_reach(station):
 			return
+	if opening:
+		player.cancel_hand_action()
 	tuning_open = opening
 	terminal_page = page
 	if not opening:
@@ -721,6 +723,7 @@ func set_paused(value: bool) -> void:
 		return
 	paused = value
 	if value:
+		player.cancel_hand_action()
 		player.clear_aim()
 	get_tree().paused = value
 	if not value:

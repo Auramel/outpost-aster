@@ -7,6 +7,7 @@ var deposits := Vector3.ZERO
 var residual := Vector3.ZERO
 var condensation := 0.0
 var wipe := 0.0
+var stroke := preload("res://scripts/visor_stroke.gd").new()
 var _lens_probe := 0.0
 var _exposed := false
 var label := ""
@@ -18,6 +19,7 @@ var _active := false
 
 
 func reset_lens() -> void:
+	stroke.reset()
 	deposits = Vector3.ZERO
 	residual = Vector3.ZERO
 	condensation = 0.0
@@ -26,9 +28,21 @@ func reset_lens() -> void:
 	_exposed = false
 
 
+func soil(load_delta: Vector3) -> void:
+	var total := deposits + load_delta
+	deposits = total.min(Vector3.ONE)
+	# If the untouched rim has saturated, a newly swept column can still
+	# collect dust or droplets. Carry that excess without another texture.
+	if stroke.image != null:
+		stroke.overflow += total - deposits
+
+
 func wipe_lens(progress: float) -> void:
-	wipe = clampf(progress, 0.0, 1.0)
+	var next := clampf(progress, 0.0, 1.0)
+	stroke.advance(wipe, next, deposits)
+	wipe = next
 	if wipe == 1.0:
+		stroke.finish(deposits)
 		residual = (residual + deposits).min(Vector3.ONE) * .78
 		deposits = Vector3.ZERO
 		wipe = 0.0
@@ -46,7 +60,7 @@ func _exposure(player: CharacterBody3D, delta: float, storm: bool) -> void:
 		_lens_probe = Config.SHELTER_PROBE
 	if _exposed:
 		var facing: float = maxf(0.0, player.eye.global_basis.z.dot(AsterBattleDust.STORM_WIND.normalized()))
-		deposits.x = minf(1.0, deposits.x + delta * player._game.daylight.storm_strength * (.035 + .07 * facing))
+		soil(Vector3(delta * player._game.daylight.storm_strength * (.035 + .07 * facing),0.,0.))
 
 
 func reset() -> void:
@@ -74,6 +88,7 @@ func roof(player: CharacterBody3D) -> bool:
 
 func tick(player: CharacterBody3D, delta: float, storm: bool) -> void:
 	if player.alive:
+		stroke.time += delta
 		_exposure(player, delta, storm)
 	if not storm or not player.alive:
 		if _active:

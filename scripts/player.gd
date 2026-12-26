@@ -46,7 +46,6 @@ var mounted: Node3D
 var view := preload("res://scripts/operator_view.gd").new()
 var bipod := preload("res://scripts/operator_bipod.gd").new()
 var weather := preload("res://scripts/operator_weather.gd").new()
-var gloves: Array[MeshInstance3D] = []
 var eye := Camera3D.new()
 var movement_audio := AsterPlayerMovementAudio.new()
 var weapon_audio := AsterWeaponAudio.new()
@@ -64,6 +63,11 @@ var prone := false
 var effort := preload("res://scripts/operator_effort.gd").new()
 var _prone_shape := CapsuleShape3D.new()
 var _legs_shape := CapsuleShape3D.new()
+var trigger_pull := 0.
+var carbine_grasp := 0.
+var gesture_progress := 0.
+const GESTURE_SECONDS := 1.18
+var _gesture_left := 0.
 var _wipe_left := 0.
 var sprinting := false
 var gait := &"idle"
@@ -211,22 +215,17 @@ func _build_tools() -> void:
 	_weapon_slot.add_child(weapon_view)
 	weapon_view.hide()
 	_carbine.attach(_rifle_visual, _rifle_magazine, _bolt, rifle_tuning)
-	_support_hand = AsterModels.attach(_rifle_visual, &"carbine_support", SUPPORT_GRIP, Vector3.ONE, false)
+	_support_hand = MeshInstance3D.new()
+	_support_hand.name = "SupportSocket"
+	_support_hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_support_hand.position = SUPPORT_GRIP
 	_support_hand.layers = AsterModels.VIEWMODEL_LAYER
-	var right := AsterModels.attach(_rifle_visual, &"carbine_grip", CARBINE_GRIP, Vector3.ONE, false)
-	right.layers = AsterModels.VIEWMODEL_LAYER
-	gloves.append(right)
-	gloves.append(_support_hand)
+	_rifle_visual.add_child(_support_hand)
 	var tool_body := AsterModels.attach(_repair_tool, &"repair", Vector3.ZERO, Vector3.ONE, false)
 	tool_body.layers = AsterModels.VIEWMODEL_LAYER
 	preload("res://scripts/factory_marks.gd").repair(tool_body)
-	var repair_hand := AsterModels.attach(_repair_tool, &"carbine_grip", FIRING_GRIP, Vector3.ONE, false)
-	repair_hand.layers = AsterModels.VIEWMODEL_LAYER
-	gloves.append(repair_hand)
-	operator_tuning.setup(_balance, _support_hand, _repair_tool)
+	operator_tuning.setup(_balance, _repair_tool)
 	operator_tuning.upgraded.connect(_operator_upgraded)
-	operator_tuning.bind_wrist(right, true, true)
-	operator_tuning.bind_wrist(repair_hand, true, true)
 	repair_tuning.setup(_balance, _repair_tool)
 	max_hp = operator_tuning.stat(OperatorPath.HEALTH)
 	var fill := weapon_fill
@@ -234,8 +233,7 @@ func _build_tools() -> void:
 	fill.light_color = Color("#c9d8eb")
 	fill.light_energy = 0.66
 	fill.omni_range = 2.4
-	# Keep the fill paired with the gloves when the chase camera hides them.
-	fill.light_cull_mask = AsterModels.VIEWMODEL_LAYER | view.HAND_LAYER
+	fill.light_cull_mask = AsterModels.VIEWMODEL_LAYER | view.body.SLEEVE_LAYER
 	eye.add_child(fill)
 	Burst.prepare()
 	_gun_flash = AsterEffects.rifle_flash(_carbine.muzzle_offset, MUZZLE)
@@ -392,6 +390,7 @@ func _physics_process(delta: float) -> void:
 		_rider.reset()
 		effort.discontinuity()
 		_cancel_wipe()
+		_set_trigger(0.)
 		if alive and not _game.lost:
 			effort.update(self, delta, Vector3.ZERO, false)
 		movement_audio.reset()
@@ -403,6 +402,11 @@ func _physics_process(delta: float) -> void:
 	var buttons := DisplayServer.mouse_get_button_state() if _native_mouse else 0
 	var firing := _combat_pressed(&"fire", buttons)
 	var aiming := _combat_pressed(&"aim", buttons)
+	if using_terminal or mounted or view.remote:
+		_cancel_wipe()
+		_set_trigger(0.)
+	elif trigger_pull > 0. and (not firing or _await_fire_release or reload_left > 0. or fault.severity > 0):
+		_set_trigger(move_toward(trigger_pull, 0., delta * 16.))
 	if not using_terminal and not view.remote and Input.is_action_just_pressed(&"thermal"):
 		if operator_tuning.upgrade_level(OperatorPath.THERMAL) > 0:
 			thermal_enabled = not thermal_enabled
@@ -531,11 +535,12 @@ func _physics_process(delta: float) -> void:
 	if not view.inspecting:
 		interaction.tick(delta)
 	if mounted or _game.tuning_open:
+		_cancel_wipe()
 		_game.effects.gear.release()
 		return
 	if Input.is_action_just_pressed(&"reload") and tool == 1:
 		reload_rifle()
-	_wipe(delta, firing or aiming or reload_left > 0. or view.body.jam_progress > 0. or view.remote or binoculars_raised())
+	_wipe(delta, firing or aiming or reload_left > 0. or view.body.jam_progress > 0. or view.remote or binoculars_raised() or weapons.throw_left > 0. or fault.severity > 0)
 	if firing or aiming or reload_left > 0.:
 		_draw_left = 0.
 	var ads := tool == 1 and reload_left <= 0.0 and fault.remaining <= 0. and aiming
@@ -631,7 +636,34 @@ func _turn_clear(old: Transform3D, target: Transform3D) -> bool:
 			return false
 	return target.origin.is_equal_approx(old.origin) or not test_move(old, target.origin - old.origin)
 
+func trigger_pad() -> Node3D:
+	if tool != 1:
+		return null
+	return _carbine.pad if weapons.primary == Kind.RIFLE else weapon_view.pad
+
+func _set_trigger(value: float) -> void:
+	trigger_pull = value
+	_carbine.pull(value if tool == 1 and weapons.primary == Kind.RIFLE else 0.)
+	weapon_view.pull(value if tool == 1 and weapons.primary != Kind.RIFLE else 0.)
+
+# Before the common skeleton, F1 used an enlarged render rig. Keep the
+# original collision ray and spawn point independent of presentation scale.
+func firing_transform() -> Transform3D:
+	# Compose the original scene chain from its root, in the engine's order.
+	# Applying the same matrices in reverse to a point can perturb a distant hit.
+	return _weapon_slot.global_transform if view.third else eye.global_transform * _weapon_slot.transform
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		cancel_hand_action()
+
+func cancel_hand_action() -> void:
+	_cancel_wipe()
+	_set_trigger(0.)
+
 func _cancel_wipe() -> void:
+	_gesture_left = 0.
+	gesture_progress = 0.
 	if _wipe_left > 0.:
 		_wipe_left = 0.
 		weather.wipe_lens(0.)
@@ -641,8 +673,14 @@ func _wipe(delta: float, blocked: bool) -> void:
 	if blocked:
 		_cancel_wipe()
 		return
-	if Input.is_action_just_pressed(&"wipe") and _wipe_left == 0.:
-		_wipe_left = Config.WIPE_TIME
+	if _wipe_left == 0. and _gesture_left == 0.:
+		if Input.is_action_just_pressed(&"wipe") or Input.is_action_just_pressed(&"wipe_alt"):
+			_wipe_left = Config.WIPE_TIME
+		elif Input.is_action_just_pressed(&"gesture"):
+			_gesture_left = GESTURE_SECONDS
+	if _gesture_left > 0.:
+		_gesture_left = maxf(0., _gesture_left - delta)
+		gesture_progress = 1. - _gesture_left / GESTURE_SECONDS if _gesture_left > 0. else 0.
 	if _wipe_left > 0.:
 		_wipe_left = maxf(0., _wipe_left - delta)
 		var progress := 1. - _wipe_left / Config.WIPE_TIME
@@ -854,14 +892,6 @@ func _build_binoculars() -> void:
 	_binoculars.rotation.x = -.30
 	_weapon_slot.add_child(_binoculars)
 	AsterModels.attach(_binoculars, &"binoculars", Vector3.ZERO, Vector3.ONE, false).layers = AsterModels.VIEWMODEL_LAYER
-	for side: float in [-1.0, 1.0]:
-		var hand := AsterModels.attach(_binoculars, &"carbine_support", Vector3(.122 * side, -.018, -.054),
-			Vector3(-side, 1, 1) * .83, false)
-		hand.rotation.z = -.48 * side
-		hand.layers = AsterModels.VIEWMODEL_LAYER
-		gloves.append(hand)
-		operator_tuning.bind_wrist(hand)
-		view.set_hand_layer(hand)
 
 func binoculars_raised() -> bool:
 	return tool == BINOCULAR_SLOT and _binocular_step != 0
@@ -899,11 +929,7 @@ func set_tool(slot: int, exchange := false) -> void:
 		tool = slot
 		var id := weapons.item(slot)
 		weapon_view.equip(weapons.view_item(slot), weapons.tunings[id] if id > Kind.RIFLE else null)
-		if weapon_view._grip and not gloves.has(weapon_view._grip):
-			for hand: MeshInstance3D in [weapon_view._grip, weapon_view._support]:
-				gloves.append(hand)
-				operator_tuning.bind_wrist(hand, true, hand == weapon_view._grip)
-				view.set_hand_layer(hand)
+		_set_trigger(0.)
 		_firing_visual = 0.0
 		set_fire_fx_visible(_fire_fx_visible)
 		clear_aim()
@@ -958,11 +984,15 @@ func fire_rifle() -> void:
 			_reload_empty()
 		elif not weapon_audio._dry_trigger:
 			_shot_timer = 0.3
+			_set_trigger(1.)
 			weapon_audio.empty()
 		return
 	if not fault.attempt(_game.daylight.storm_strength, Fault.PERSONAL[weapons.primary]):
+		_set_trigger(0.)
 		weapon_audio.release_trigger()
 		return
+	_cancel_wipe()
+	_set_trigger(1.)
 	magazine -= 1
 	if weapons.primary == Kind.RIFLE:
 		_fire_carbine()
@@ -986,7 +1016,7 @@ func _fire_carbine() -> void:
 	_bolt_left = BOLT_CYCLE
 	_shot_timer += 1.0 / rifle_tuning.stat(AsterRifleTuning.Path.RATE)
 	var from := eye.global_position
-	var origin := _carbine.muzzle_offset.to_global(MUZZLE)
+	var origin := firing_transform() * _rifle.transform * _rifle_visual.transform * _carbine.muzzle_offset.transform * MUZZLE
 	var obstruction := AsterArt.ray(get_world_3d(), from, origin, WEAPON_COVER)
 	var muzzle_clear := obstruction.is_empty()
 	# Preserve the legacy random draw before spread even when the visible lip is blocked.
@@ -1110,6 +1140,8 @@ func respawn(spawn: Vector3, initial := false) -> void:
 	if mounted:
 		mounted.leave()
 	weather.reset()
+	_cancel_wipe()
+	_set_trigger(0.)
 	weather.reset_lens()
 	effort.reset()
 	_wipe_left = 0.

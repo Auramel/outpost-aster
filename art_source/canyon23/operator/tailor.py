@@ -6,6 +6,7 @@ import bmesh
 import numpy as np
 
 from barkhan import draft
+from uniform import replace_lower
 
 
 def fabrics():
@@ -28,13 +29,33 @@ def fabrics():
     palette = np.array([[116, 87, 60], [160, 124, 84], [191, 157, 111],
                         [211, 183, 142], [142, 113, 81]], dtype='f')
     dye = palette[np.digitize(pattern, [-1.57, -.52, .66, 1.49])]
+    # One tiled thread normal across garment, webbing and knee cushions.
+    height = weave-.075*(np.cos(21*x)**18+np.cos(21*y)**18)
+    dy, dx = [(np.roll(height,1,k)-np.roll(height,-1,k))*.58 for k in (0,1)]
+    vector = np.stack((dx,dy,np.ones_like(dx)),axis=2)
+    normal = np.ones((n,n,4),dtype='f')
+    normal[:,:,:3] = .5+.5*vector/np.linalg.norm(vector,axis=2,keepdims=True)
+    thread = bpy.data.images.new('Aster ripstop',width=n,height=n,alpha=False)
+    thread.colorspace_settings.name = 'Non-Color'
+    thread.pixels.foreach_set(normal.ravel())
+    thread.update()
+    thread.file_format = 'PNG'
+    thread.pack()
     for name, tint in [('fatigue', dye), ('khaki', [176, 142, 99]), ('web', [122, 96, 68])]:
         mat = bpy.data.materials.new(name)
         mat.use_nodes = True
         tree = mat.node_tree
         bs = tree.nodes.get('Principled BSDF')
-        bs.inputs['Roughness'].default_value = .83
+        bs.inputs['Roughness'].default_value = {'web':.71,'khaki':.79,'fatigue':.86}[name]
+        detail = tree.nodes.new('ShaderNodeTexImage')
+        detail.image = thread
+        detail.location = -790,-160
+        bump = tree.nodes.new('ShaderNodeNormalMap')
+        bump.location = -470,-160
+        tree.links.new(detail.outputs['Color'],bump.inputs['Color'])
+        tree.links.new(bump.outputs['Normal'],bs.inputs['Normal'])
         tex = tree.nodes.new('ShaderNodeTexImage')
+        tex.location = -500,200
         image = bpy.data.images.new('Aster '+name, width=n, height=n, alpha=False)
         image.colorspace_settings.name = 'sRGB'
         data = np.ones((n, n, 4), dtype='f')
@@ -57,14 +78,14 @@ def fabrics():
 
 def replace(section, label, center):
     # Discard the whole previous torso, including its backpack and harness,
-    # and both old hip bags. Keep the pelvic belt, kneepads and medical rails.
+    # and both old hip bags. Keep the pelvic belt, soles and medical rails.
     if section in ('Helmet', 'Cuirass'):
         return True
     if section != 'Lower body':
         return False
     if label in ('Cargo pouch', 'Pouch bellows', 'Pouch flap', 'Retainer', 'Loop'):
         return True
-    return center.z > .97 and (label.startswith('Buckle ') or label == 'Welt')
+    return replace_lower(label, center)
 
 
 def uniform(obj, label):
@@ -117,7 +138,30 @@ def assemble(parts):
         main = obj.vertex_groups.new(name=pattern.joint)
         # Keep the jacket hem under the belt when the spine bends. Blend the
         # apron fasteners to the pelvis but allow the two leaves to split.
-        if pattern.group == 'Cuirass' or (pattern.group == 'Lowerbody' and pattern.joint != 'Pelvis'):
+        fit = getattr(pattern, 'fit', None)
+        if fit == 'trouser':
+            side = pattern.joint[-1]
+            foot = obj.vertex_groups.new(name='Foot'+side)
+            thigh = obj.vertex_groups.new(name='Thigh'+side)
+            pelvis = obj.vertex_groups.new(name='Pelvis')
+            for vertex in mesh.vertices:
+                z = vertex.co.z
+                for a,b,hinge,span in ((foot,main,.166,.092), (main,thigh,.578,.178),
+                                       (thigh,pelvis,.967,.161)):
+                    if z <= hinge+span/2 or b == pelvis:
+                        t = max(0.,min(1.,.5+(z-hinge)/span))
+                        t = t*t*(3.-2.*t)
+                        if t<1: a.add([vertex.index],1.-t,'REPLACE')
+                        if t>0: b.add([vertex.index],t,'REPLACE')
+                        break
+        elif fit == 'patella':
+            thigh = obj.vertex_groups.new(name='Thigh'+pattern.joint[-1])
+            for vertex in mesh.vertices:
+                # The cup rolls with the tibia and the fabric rim bends upwards.
+                t = max(.13,min(.84,.34+(vertex.co.z-.578)*3.2))
+                main.add([vertex.index],1.-t,'REPLACE')
+                thigh.add([vertex.index],t,'REPLACE')
+        elif pattern.group == 'Cuirass' or (pattern.group == 'Lowerbody' and pattern.joint.startswith('Thigh')):
             belt = obj.vertex_groups.new(name='Pelvis')
             for vertex in mesh.vertices:
                 z = vertex.co.z

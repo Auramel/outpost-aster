@@ -1,4 +1,4 @@
-"""Validate the supplied GLBs and trim FX-01/04 meshes in Body space. Python 3.9+."""
+"""Validate the original and HQ Operator GLBs and trim FX-01/04 meshes in Body space. Python 3.9+."""
 import argparse
 from base64 import b64encode
 from hashlib import sha256
@@ -22,7 +22,10 @@ LIMITS = {
 
 def geometry(key, item):
     raw = (PROJECT / item["current_project_path"].removeprefix("res://")).read_bytes()
-    assert sha256(raw).hexdigest() == item["sha256"], key
+    original = (SRC / item["file"]).read_bytes()
+    assert sha256(original).hexdigest() == item["sha256"], key
+    record = json.loads((SRC / "operator.json").read_text())[key]
+    assert len(raw) == record["bytes"] and sha256(raw).hexdigest() == record["sha256"], key
     end = 20 + unpack_from("<I", raw, 12)[0]
     doc = json.loads(raw[20:end])
     binary = memoryview(raw)[end + 8:]
@@ -40,10 +43,17 @@ def geometry(key, item):
         return list(iter_unpack(f"<{count}{kind}", view(info["bufferView"])))
 
     images = {img["name"]: sha256(view(img["bufferView"])).hexdigest() for img in doc["images"]}
-    assert images == dict(row.split() for row in (SRC / "checks/textures.txt").read_text().splitlines()[1:])
+    assert images == record["textures"]
     nodes = {node["name"]: node for node in doc["nodes"]}
     checks = json.loads((SRC / item["contract"]).read_text())
-    assert set(nodes) == set(item["mesh_nodes"] + item["socket_nodes"])
+    expected = item["mesh_nodes"] + item["socket_nodes"] + ["Trigger", "TriggerPad"]
+    assert set(nodes) == set(expected) and len(doc["nodes"]) == len(expected)
+    roots = [doc["nodes"][i]["name"] for i in doc["scenes"][doc["scene"]]["nodes"]]
+    assert "Trigger" in roots and "TriggerPad" not in roots
+    pad, = nodes["Trigger"]["children"]
+    assert doc["nodes"][pad]["name"] == "TriggerPad" and "mesh" not in nodes["TriggerPad"]
+    checks["pivots"]["Trigger"] = record["pivot"]
+    checks["sockets"]["TriggerPad"] = record["pad_local"]
     for name, position in {**checks["pivots"], **checks["sockets"]}.items():
         node = nodes[name]
         assert dist(position, node.get("translation", [0, 0, 0])) < 1e-6
@@ -51,11 +61,14 @@ def geometry(key, item):
     if key == "lmg":
         assert doc["nodes"][nodes["Magazine"]["children"][0]]["name"] == "Belt"
     total = 0
-    for name in item["mesh_nodes"]:
+    for name in item["mesh_nodes"] + ["Trigger"]:
         part, = doc["meshes"][nodes[name]["mesh"]]["primitives"]
         assert part["material"] == 0 and part.get("mode", 4) == 4
         assert set(part["attributes"]) >= {"POSITION", "NORMAL", "TEXCOORD_0", "TANGENT", "COLOR_0"}
-        total += doc["accessors"][part["indices"]]["count"]
+        count = doc["accessors"][part["indices"]]["count"]
+        if name == "Trigger":
+            assert count == 3 * record["triangles"] > 0
+        total += count
     assert total == 3 * item["triangles"]
     body, = doc["meshes"][nodes["Body"]["mesh"]]["primitives"]
     a = body["attributes"]

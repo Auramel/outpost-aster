@@ -20,12 +20,12 @@ DESTINATION.mkdir(exist_ok=True, parents=True)
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SOURCE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from field_kit import articulate, fit_field_kit, joints
+from field_kit import fit_field_kit
+from gloves import articulate, fit_gloves
 UPGRADES = {
     # part name, rank, material, offset, scale around center
     'Pauldron | shell': ('Rank3', 'sand_light', (.023, -.004, .011), (1.13, 1.15, .95)),
     'Gauntlet | long shield': ('Rank4', 'sand_dark', (.015, -.01, 0), (1.15, 1.12, .76)),
-    'Glove | rolled collar': ('WristSeal', 'bronze', (0, 0, -.006), (1.09, 1.09, .78)),
 }
 FEED = {'Ribbon cell', 'Bullet cap', 'Brass neck', 'Rim', 'Inset', 'Stud',
         'Obsidian band', 'Joint', 'Clip tongue', 'Band backing'}
@@ -53,6 +53,11 @@ def physique(obj, section, side):
         x += side * ARM_SHIFT + (x-axis_x) * (girth-1)
         y += (y-axis_y) * (girth-1)
         z += np.interp(z, [1.263, 1.512], [0, SHOULDER_RISE])
+        if 'sleeves' in obj.name:
+            # Tuck loose fabric under the gauntlet, across the wrist blend.
+            ease = .78+.22*np.clip((z-1.024)/.055,0,1)
+            x[:] = axis_x+side*ARM_SHIFT+(x-axis_x-side*ARM_SHIFT)*ease
+            y[:] = axis_y+(y-axis_y)*ease
     elif section == 'Lower body':
         # Keep the knee and lower edge of the trousers articulated.
         heights = [.14, .35, .47, .578, .76, .85, 1.]
@@ -99,15 +104,11 @@ def weight(obj, section, label, center):
     z = center.z
     soft = []
     if section == 'Arms':
-        rigid = ('Hand' if 'love' in label or z < 1.012 else 'Lower' if z < 1.267 else 'Upper') + side
+        rigid = ('Lower' if z < 1.267 else 'Upper') + side
         if any(s in label for s in ('sleeves', 'French seam', 'Compression pleat')):
             soft = [('', 'Hand'+side), (1.01, 'Lower'+side), (1.263, 'Upper'+side)]
-        if 'Glove |' in label:
-            soft = joints(label, center, side)
     elif section == 'Lower body':
-        rigid = 'Pelvis' if z > .95 else ('Thigh' if z > .59 else 'Shin' if z > .171 else 'Foot') + side
-        if 'Ballistic weave' in label:
-            soft = [('', 'Foot'+side), (.14, 'Shin'+side), (.578, 'Thigh'+side), (.97, 'Pelvis')]
+        rigid = 'Pelvis' if z > .95 else ('Thigh' if z > .59 else 'Foot') + side
     else:
         raise ValueError(section)
     if not soft:
@@ -116,7 +117,7 @@ def weight(obj, section, label, center):
     groups = [obj.vertex_groups.new(name=name) for _, name in soft]
     for v in obj.data.vertices:
         for i, (seam, name) in enumerate(soft[1:]):
-            falloff = .016 if 'Glove' in label else .138
+            falloff = .138
             t = (v.co.z - seam) / falloff + .5
             if t < 1:
                 t = max(0, t)
@@ -176,15 +177,18 @@ def build(path, output, operator):
         center = Vector((max(v.co[i] for v in obj.data.vertices) + min(v.co[i] for v in obj.data.vertices)) / 2 for i in range(3))
         label = obj.name.split('.')[0]
         if operator:
-            if replace(section, label, center):
+            # Retire the entire old glove including its unlabelled guard screws.
+            retired = section == 'Arms' and ('glove' in label.lower() or center.z < .996)
+            shoulder = section == 'Arms' and ('Inset |' in label or 'Shoulder | trim' in label
+                       or (center.z > 1.402 and ('Ferrule' in label or 'Hex drive' in label)))
+            if retired or shoulder or replace(section, label, center):
                 bpy.data.objects.remove(obj, do_unlink=True)
                 continue
             uniform(obj, label)
             weight(obj, section, label, center)
             physique(obj, section, 1 if center.x > 0 else -1)
             piece = section.replace(' ', '')
-            if section == 'Arms' and center.x < 0 and (
-                    center.z < 1.267 or 'sleeves' in label or 'French seam' in label):
+            if section == 'Arms' and center.x < 0:
                 piece = 'LeftSleeve'
             parts[piece].append(obj)
             for pattern, (rank, material, offset, scale) in UPGRADES.items():
@@ -199,6 +203,11 @@ def build(path, output, operator):
                 panel.data.transform(Matrix.Translation(center + shift) @ Matrix.Diagonal(Vector((*scale,1))) @ Matrix.Translation(-center))
                 bpy.context.collection.objects.link(panel)
                 parts[rank].append(panel)
+                if pattern == 'Pauldron | shell':
+                    # Use this shell for rank 3 only. Base sleeves have a fabric pocket.
+                    parts[piece].remove(obj)
+                    bpy.data.objects.remove(obj, do_unlink=True)
+                    break
         else:
             if section == 'Pedestal':
                 section = 'Fork' if center.z > .69 else 'Pedestal'
@@ -208,6 +217,7 @@ def build(path, output, operator):
     if operator:
         from arm_kit import fit_arms
         fit_arms(parts)
+        fit_gloves(parts, ARM_SHIFT)
         assemble(parts)
         fit_field_kit(parts)
         # Expose just this bracer with the left sleeve when wiping in F1.
@@ -248,6 +258,10 @@ def build(path, output, operator):
     else:
         ambient(joined, joined)
     bpy.ops.object.select_all(action='SELECT')
+    if operator and '--save-source' in sys.argv:
+        bpy.context.preferences.filepaths.save_version = 0
+        bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/'Operator'/'Barkhan.blend'),
+                                    copy=True, compress=True)
     bpy.ops.export_scene.gltf(filepath=str(DESTINATION/output), export_format='GLB', use_selection=True,
                               export_vertex_color='ACTIVE', export_animations=False, export_texcoords=True,
                               export_normals=True, export_materials='EXPORT', export_image_format='AUTO',

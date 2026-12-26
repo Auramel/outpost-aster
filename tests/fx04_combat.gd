@@ -22,6 +22,8 @@ var game: Battle
 var player: AsterPlayer
 var target: AsterBug
 var paths := HashingContext.new()
+# Ejected brass originates at the visible port. Compare actual projectiles separately.
+var projectiles := HashingContext.new()
 var checks := 0
 var failed := 0
 var shots := [0, 0, 0, 0, 0]
@@ -64,6 +66,10 @@ func _run() -> void:
 	root.add_child(game)
 	current_scene = game
 	player = game.player
+	# SandFault owns a separate generator. Reproduce the same sand exposure
+	# in both runs without changing its real probability or combat behaviour.
+	if "fault" in player:
+		player.fault.rng.seed = 723
 	for node: Node in [game, player, game.assault, game.effects]:
 		node.set_physics_process(false)
 	for node: Node in [game.ballistics, game.effects, game.dust, game.bug_fx]:
@@ -83,6 +89,7 @@ func _run() -> void:
 	await physics_frame
 	seed(723)
 	paths.start(HashingContext.HASH_SHA256)
+	projectiles.start(HashingContext.HASH_SHA256)
 	var before := target.hp
 	for id in range(Kind.KNIFE):
 		var tuning := player.weapons.tunings[id]
@@ -218,6 +225,7 @@ func _run() -> void:
 	impacts.start(HashingContext.HASH_SHA256)
 	impacts.update(var_to_bytes(game.events))
 	print("FX04 CONTACTS ", game.events.size(), " ", impacts.finish().hex_encode())
+	print("FX04 PROJECTILES ", projectiles.finish().hex_encode())
 	print("FX04 PATHS ", game.step, " ", paths.finish().hex_encode())
 	print("FX04 END hp=", target.hp, " kills=", game.kills, " rewards=", game.combat_points, " rng=", randi())
 	if not folder.is_empty():
@@ -259,7 +267,9 @@ func _tick(aimed: bool) -> void:
 		var hit := AsterBallistics.trace(game.get_world_3d(), bullet.position, end, Weapons.MASK, bullet.blast_radius <= 0.)
 		if not hit.is_empty() and bullet.blast_radius <= 0. and hit.has("organ"):
 			game.events.append([game.step, hit.position, hit.normal, hit.get("organ", -1), bullet.damage])
-		paths.update(var_to_bytes([bullet.position, bullet.direction, bullet.damage, bullet.penetration, bullet.traveled, bullet.remaining]))
+		var sample := var_to_bytes([bullet.position, bullet.direction, bullet.damage, bullet.penetration, bullet.traveled, bullet.remaining])
+		paths.update(sample)
+		projectiles.update(sample)
 	for casing in game.ballistics._cases:
 		paths.update(var_to_bytes([casing.position, casing.velocity, casing.life, casing.audio_pending]))
 	player.hit_flash = maxf(0., player.hit_flash - DT)
@@ -349,6 +359,10 @@ func _cover() -> void:
 	player._shot_timer = 0.
 	var slot := game.effects._next_fume
 	player.fire_rifle()
+	if game.ballistics._rounds.is_empty():
+		_check(false, "covered launch missing")
+		wall.free()
+		return
 	var bullet := game.ballistics._rounds.back() as AsterBallistics.Round
 	var contact := AsterArt.ray(player.get_world_3d(), bullet.position, bullet.position + bullet.direction * .04, AsterArt.SOLID)
 	_check(contact.get("collider") == wall and bullet.position.distance_to(player.eye.global_position) > .45

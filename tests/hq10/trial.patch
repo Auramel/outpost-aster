@@ -1,0 +1,478 @@
+--- a/native/src/ground_spacing.cpp
++++ b/native/src/ground_spacing.cpp
+@@ -65,0 +66 @@
++		bool defer_next = false;
+@@ -80,0 +82 @@
++		int64_t misses = 0, deferred = 0, separated_slopes = 0;
+@@ -345,0 +348,6 @@
++			// A mismatched live request gets one tick of on-demand solving.
++			// Skip speculation only, never the movement or the live steering.
++			if (s.defer_next) {
++				++stats.deferred;
++				continue;
++			}
+@@ -384,0 +393 @@
++			s.defer_next = false;
+@@ -394,0 +404,4 @@
++					if (s.ready_frame == frame) {
++						s.defer_next = true;
++						++stats.misses;
++					}
+@@ -407 +420,3 @@
+-			s.up = up;
++			// Jolt determines support on a refusal. Its new normal is
++			// unknown until the next live request, not the previous up.
++			s.up = Vector3();
+@@ -408,0 +424 @@
++				if (r.separated_slope) ++stats.separated_slopes;
+@@ -450,0 +467,3 @@
++		result["prediction_misses"] = stats.misses;
++		result["deferred_predictions"] = stats.deferred;
++		result["separated_slopes"] = stats.separated_slopes;
+--- a/native/src/ground_surface.hpp
++++ b/native/src/ground_surface.hpp
+@@ -29,0 +30 @@
++		bool separated_slope = false;
+@@ -35,0 +37 @@
++	static constexpr real_t SEPARATION = .00025f;
+@@ -321,0 +324,21 @@
++	// Reject a neighbouring steep triangle only from the candidate set,
++	// never from collision detection, if it is strictly outside the full
++	// sweep. The projected triangle is CCW in XZ. A separating edge must
++	// exclude BOTH endpoints by more than the expanded capsule radius.
++	static bool beyond_edge(const Point &a, const Point &b, const Point &p, const Point &q, real_t r) {
++		const Point edge = b - a;
++		const real_t d = std::max(side(edge, p - a), side(edge, q - a));
++		return d < 0 && d*d > r*r*horizontal_sq(edge);
++	}
++	static bool separated(const Triangle &t, const Point &p, const Point &q, real_t r) {
++		// At this stage q.y == p.y. Check the two horizontal endpoints
++		// and both vertical extremes of the segment of sphere centres,
++		// including the original SandStep lift and downward sweep.
++		const real_t d0 = (p - t.a).dot(t.normal);
++		const real_t d1 = (q - t.a).dot(t.normal);
++		if (std::min(d0, d1) + (.535f - .12f)*t.normal.y > r ||
++				std::max(d0, d1) + (.625f + .12f)*t.normal.y < -r) return true;
++		return beyond_edge(t.a, t.b, p, q, r) || beyond_edge(t.b, t.c, p, q, r) ||
++				beyond_edge(t.c, t.a, p, q, r);
++	}
++
+@@ -326 +349 @@
+-	static bool edge_clear(const Point &p, const Point &v, const Point &a, const Point &e) {
++	static bool edge_clear(const Point &p, const Point &v, const Point &a, const Point &e, real_t radius) {
+@@ -338,4 +361,4 @@
+-		return (w + v*s - e*t).length_squared() >= RADIUS*RADIUS;
+-	}
+-	static bool face_clear(const Point &p, real_t d, const Triangle &t) {
+-		if (d >= RADIUS) return true;
++		return (w + v*s - e*t).length_squared() >= radius*radius;
++	}
++	static bool face_clear(const Point &p, real_t d, const Triangle &t, real_t radius) {
++		if (d >= radius) return true;
+@@ -347 +370 @@
+-	static bool clear(const Triangle &t, const Point &p, const Point &q) {
++	static bool clear(const Triangle &t, const Point &p, const Point &q, real_t radius) {
+@@ -350 +373,7 @@
+-		if (std::min(d0, d1) >= RADIUS) return true;
++		if (std::min(d0, d1) >= radius) return true;
++		// A nearby steep face may be outside the projected footprint yet
++		// have a close supporting plane. Prove that the plane stays below
++		// the bottom centre over the entire swept disk. This excludes the
++		// cylinder and upper hemisphere. Then test the whole lower sphere
++		// against the finite triangle including the numerical reserve.
++		if (t.normal.y < MIN_UP && std::min(d0, d1) <= radius*std::sqrt(horizontal_sq(t.normal)) + SEPARATION) return false;
+@@ -353 +382 @@
+-		if (!face_clear(p, d0, t) || !face_clear(q, d1, t)) return false;
++		if (!face_clear(p, d0, t, radius) || !face_clear(q, d1, t, radius)) return false;
+@@ -355,2 +384,2 @@
+-		return edge_clear(p, v, t.a, t.b - t.a) && edge_clear(p, v, t.b, t.c - t.b) &&
+-				edge_clear(p, v, t.c, t.a - t.c);
++		return edge_clear(p, v, t.a, t.b - t.a, radius) && edge_clear(p, v, t.b, t.c - t.b, radius) &&
++				edge_clear(p, v, t.c, t.a - t.c, radius);
+@@ -414,0 +444 @@
++		bool steep_neighbor = false;
+@@ -418 +448,5 @@
+-			if (t.normal.y < MIN_UP) return {SLOPE};
++			if (t.normal.y < MIN_UP) {
++				steep_neighbor = true;
++				if (separated(t, at, end, r + SEPARATION)) continue;
++				if (t.normal.y < .65f) return {SLOPE};
++			}
+@@ -421 +455 @@
+-			if (t.x0 <= std::max(at.x, end.x) && t.x1 >= std::min(at.x, end.x) &&
++			if (t.normal.y >= MIN_UP && t.x0 <= std::max(at.x, end.x) && t.x1 >= std::min(at.x, end.x) &&
+@@ -437,3 +471,7 @@
+-			if (!clear(triangles[local[i]], start_centre, finish_centre)) return {SWEEP};
+-		}
+-		return {nearby ? NEAR_SOLID : OPEN, end, hit.normal, std::sqrt(horizontal_sq(travel))};
++			const Triangle &t = triangles[local[i]];
++			const bool steep = t.normal.y < MIN_UP;
++			if (!clear(t, start_centre, finish_centre, steep ? r + SEPARATION : RADIUS)) {
++				return {steep ? SLOPE : SWEEP};
++			}
++		}
++		return {nearby ? NEAR_SOLID : OPEN, end, hit.normal, std::sqrt(horizontal_sq(travel)), steep_neighbor};
+--- a/scripts/bug.gd
++++ b/scripts/bug.gd
+@@ -1177,2 +1177,4 @@
+-func _hq10_up(at: Vector3, delta: float) -> Vector3:
+-	if not _hq10.valid or _hq10.frame != Engine.get_physics_frames() or _hq10_origin != at or _sand == null:
++# Frame, slot and current origin are checked by the caller. A direct
++# step always carries the actual support instead of the previous slide.
++func _hq10_up(delta: float) -> Vector3:
++	if _sand == null or delta <= 0. or delta > .017 or velocity.y != 0. or collision_mask != AsterRedCanyon.SandStep.MASK:
+@@ -1180,5 +1182 @@
+-	if delta <= 0. or delta > .017 or velocity.y != 0. or collision_mask != AsterRedCanyon.SandStep.MASK:
+-		return Vector3.ZERO
+-	if hp <= 0. or is_queued_for_deletion() or transport != null or _player_search_left > 0. or _attack_target != null:
+-		return Vector3.ZERO
+-	if state != &"incoming" and state != &"front" and state != &"approach":
++	if transport != null or _player_search_left > 0. or _attack_target != null or state == &"inside":
+@@ -1187 +1185 @@
+-		if not _hq10_clear or (_sand_normal == Vector3.ZERO and AsterArt.horizontal(_hq10_real).length_squared() < .25):
++		if not _hq10_clear:
+@@ -1189 +1187,5 @@
+-		return _hq10_normal
++		if _sand_normal != Vector3.ZERO:
++			return _sand_normal
++		return _hq10_normal if _hq10_real.x * _hq10_real.x + _hq10_real.z * _hq10_real.z >= .25 else Vector3.ZERO
++	if hp <= 0. or is_queued_for_deletion():
++		return Vector3.ZERO
+@@ -1209 +1211,3 @@
+-	if _hq10_fast and (_hq10_step == Engine.get_physics_frames() or hp <= 0. or is_queued_for_deletion() or state == &"carried" or state == &"transport_fall"):
++	var observe := not _hq10_fast and _hq10 != null and _hq10.measuring
++	var tick := Engine.get_physics_frames() if _hq10_fast or observe else -1
++	if _hq10_fast and (_hq10_step == tick or hp <= 0. or is_queued_for_deletion() or state == &"carried" or state == &"transport_fall"):
+@@ -1218 +1221,0 @@
+-	var observe := _hq10 != null and _hq10.measuring
+@@ -1221,3 +1224,2 @@
+-	var candidate := Transform3D.IDENTITY
+-	var code := 0
+-	if _hq10 != null and kind == Kind.GROUND and (_hq10_fast or observe):
++	var candidate: Transform3D
++	if _hq10_fast or (observe and kind == Kind.GROUND):
+@@ -1228,2 +1229,0 @@
+-		if _hq10_fast or observe:
+-			up = _hq10_up(at, delta)
+@@ -1231,3 +1231,4 @@
+-		var prepared := (_hq10_fast or observe) and _hq10.valid and _hq10.frame == Engine.get_physics_frames()
+-		if prepared:
+-			var route := 1 if state == &"incoming" else (2 if state == &"front" else (3 if state == &"approach" else 4))
++		if (_hq10_fast or observe) and _hq10.valid and _hq10.frame == tick and _hq10_origin == at:
++			up = _hq10_up(delta)
++		if up != Vector3.ZERO:
++			var route := 1 if state == &"incoming" else (2 if state == &"front" else 3)
+@@ -1235 +1236 @@
+-				_hq10.frame, _spacing_slot, get_instance_id(), at, point, arrival_squared, speed,
++				tick, _spacing_slot, get_instance_id(), at, point, arrival_squared, speed,
+@@ -1237 +1238 @@
+-		if _hq10_fast and prepared:
++		if _hq10_fast and up != Vector3.ZERO:
+@@ -1239 +1240,28 @@
+-			code = int(plan.z.z)
++			if plan.z.z > 0.:
++				# Advance already verified floor, goal, speed and ownership.
++				# GROUND bodies are upright children of the map with unit scale.
++				# Read the current heading even after external tank / carrier moves.
++				gait = plan.y
++				var rate := speed if plan.z.x >= speed * speed * delta * delta else sqrt(plan.z.x) / delta
++				velocity = Vector3(gait.x * rate, 0., gait.z * rate)
++				var pose := global_transform
++				if gait.x * gait.x + gait.z * gait.z > .0001:
++					var yaw := atan2(pose.basis.z.x, pose.basis.z.z)
++					var next := rotate_toward(yaw, atan2(-gait.x, -gait.z), 10. * delta)
++					if next != yaw:
++						pose.basis = Basis(Vector3.UP, next)
++				pose.origin = candidate.origin
++				global_transform = pose
++				_hq10_step = tick
++				_hq10_origin = candidate.origin
++				_hq10_real = (candidate.origin - at) / delta
++				var nx := plan.z.y
++				var nz := plan.x.y
++				_sand_normal = Vector3(nx, sqrt(maxf(0., 1. - nx * nx - nz * nz)), nz)
++				_sand_stride = gait.y
++				_rock_block_time = 0.
++				if plan.z.z == 1.:
++					_hq10.open += 1
++				else:
++					_hq10.near += 1
++				return false
+@@ -1249,2 +1277 @@
+-		gait.y = 0.
+-		distance = sqrt(plan.z.x) if code > 0 else plan.z.y
++		distance = plan.z.y
+@@ -1277 +1304,2 @@
+-	if not step_grounded():
++	var grounded := (_hq10_floor and _hq10_origin == at) if _hq10_fast else is_on_floor()
++	if not grounded:
+@@ -1281,27 +1308,0 @@
+-	if _hq10_fast:
+-		_hq10_step = Engine.get_physics_frames()
+-		if code > 0:
+-			# The call validated ownership, frame, position, goal and state.
+-			# On success x.y and z.y hold normal.z and normal.x, y.y is stride.
+-			var nx := candidate.basis.z.y
+-			var nz := candidate.basis.x.y
+-			_sand_normal = Vector3(nx, sqrt(maxf(0., 1. - nx * nx - nz * nz)), nz)
+-			_hq10_floor = true
+-			_hq10_clear = true
+-			_hq10_normal = _sand_normal
+-			global_position = candidate.origin
+-			_hq10_origin = global_position
+-			var travel := _hq10_origin - at
+-			_hq10_real = travel / delta
+-			_sand_stride = candidate.basis.y.y if _hq10_origin == candidate.origin else AsterArt.horizontal(travel).length()
+-			_rock_block_time = 0.
+-			if code == 1:
+-				_hq10.open += 1
+-			else:
+-				_hq10.near += 1
+-			return false
+-	var start := 0
+-	var old_clear := 0
+-	var old_sweep := 0
+-	var motion := Vector3.ZERO
+-	var reason := ""
+@@ -1309,22 +1310,4 @@
+-		motion = velocity * delta
+-		if kind != Kind.GROUND:
+-			reason = "other_kind"
+-		elif confined:
+-			reason = "confined"
+-		elif _detour_index < _detour.size():
+-			reason = "detour"
+-		elif not _hq10.valid:
+-			reason = "world"
+-		elif _player_search_left > 0. or _attack_target != null or point == at:
+-			reason = "engaged"
+-		elif up == Vector3.ZERO:
+-			reason = "contact"
+-		elif velocity.length_squared() < .25:
+-			reason = "slow"
+-			up = Vector3.ZERO
+-		old_clear = _hq10._sand.clearances
+-		old_sweep = _hq10._sand.sweeps
+-		start = Time.get_ticks_usec()
+-	# Without a current package keep the original SandStep/slide path.
+-	# Native refusals use the engine from the unchanged position.
+-	var via_sand := (not _hq10_fast or code == 0 or code == -9) and _sand != null and not confined and _detour_index >= _detour.size() and _step_on_sand(at, delta, direction, speed_now * delta * .38)
++		_hq10.before_contact(velocity * delta)
++	# On every refusal preserve the original Jolt clearance, support and
++	# slide chain. The native prediction never moved the actual capsule.
++	var via_sand := _sand != null and not confined and _detour_index >= _detour.size() and _step_on_sand(at, delta, direction, speed_now * delta * .38)
+@@ -1334 +1317,10 @@
+-	if _hq10_fast or observe:
++	if _hq10_fast:
++		_hq10_step = tick
++		if via_sand:
++			_hq10.sand_steps += 1
++			_hq10_origin = global_position
++			_hq10_real = (_hq10_origin - at) / delta
++		else:
++			_hq10.slides += 1
++			_hq10_contact()
++	elif _hq10 != null:
+@@ -1337,10 +1328,0 @@
+-			if via_sand:
+-				_hq10.sand_steps += 1
+-				_hq10_real = (_hq10_origin - at) / delta
+-				_hq10_floor = true
+-				_hq10_clear = true
+-				_hq10_normal = _sand_normal
+-			else:
+-				_hq10.slides += 1
+-				if _hq10_fast:
+-					_hq10_contact()
+@@ -1348,3 +1330 @@
+-			_hq10.observe(self, at, motion, up, candidate, reason, old_clear, old_sweep, via_sand, Time.get_ticks_usec() - start)
+-	elif _hq10 != null and kind == Kind.GROUND:
+-		_hq10_origin = global_position
++			_hq10.observe(self, at, point, up, candidate, confined, via_sand)
+@@ -1377,3 +1357,6 @@
+-	if _player_search_left > 0.0 or _attack_target != null or not step_grounded():
+-		return false
+-	if (not _hq10_clear if _hq10_fast else (is_on_wall() or is_on_ceiling())):
++	if _player_search_left > 0.0 or _attack_target != null:
++		return false
++	if _hq10_fast:
++		if not _hq10_clear or _hq10_origin != at:
++			return false
++	elif not is_on_floor() or is_on_wall() or is_on_ceiling():
+@@ -1484 +1467 @@
+-		var floor_up := _hq10_normal if _hq10_fast else (_sand_normal if _sand_normal != Vector3.ZERO else get_floor_normal())
++		var floor_up := _sand_normal if _sand_normal != Vector3.ZERO else (_hq10_normal if _hq10_fast else get_floor_normal())
+--- a/scripts/hq10.gd
++++ b/scripts/hq10.gd
+@@ -30,0 +31,4 @@
++var _test_motion := Vector3.ZERO
++var _old_clear := 0
++var _old_sweep := 0
++var _test_start := 0
+@@ -273 +277,11 @@
+-func observe(bug: AsterBug, at: Vector3, motion: Vector3, up: Vector3, packet: Transform3D, reason: String, old_clear: int, old_sweep: int, used_sand: bool, us: int) -> void:
++# Only shadow reaches these two calls. There is one synchronous contact
++# operation between them on the scene thread.
++func before_contact(motion: Vector3) -> void:
++	_test_motion = motion
++	_old_clear = _sand.clearances
++	_old_sweep = _sand.sweeps
++	_test_start = Time.get_ticks_usec()
++
++func observe(bug: AsterBug, at: Vector3, goal: Vector3, up: Vector3, packet: Transform3D, confined: bool, used_sand: bool) -> void:
++	var us := Time.get_ticks_usec() - _test_start
++	var motion := _test_motion
+@@ -275,0 +290,18 @@
++	var reason := ""
++	if bug.kind != AsterBug.Kind.GROUND:
++		reason = "other_kind"
++	else:
++		sand_steps += int(used_sand)
++		slides += int(not used_sand)
++		if confined:
++			reason = "confined"
++		elif bug._detour_index < bug._detour.size():
++			reason = "detour"
++		elif not valid:
++			reason = "world"
++		elif bug._player_search_left > 0. or bug._attack_target != null or goal == at:
++			reason = "engaged"
++		elif up == Vector3.ZERO:
++			reason = "contact"
++		elif int(packet.basis.z.z) == -10:
++			reason = "slow"
+@@ -292,2 +324,2 @@
+-	var clear_count := _sand.clearances - old_clear
+-	var sweep_count := _sand.sweeps - old_sweep
++	var clear_count := _sand.clearances - _old_clear
++	var sweep_count := _sand.sweeps - _old_sweep
+--- a/tests/hq9_support.gd
++++ b/tests/hq9_support.gd
+@@ -59,2 +59,6 @@
+-	if replay > 0 or "--hq10-shadow" in args or "--hq10-fast" in args:
+-		await _experiment(walker, args[replay] if replay > 0 and replay < args.size() else "")
++	var compare := args.find("--hq10-compare") + 1
++	var source := maxi(replay, compare)
++	if source > 0 and (mini(replay, compare) > 0 or source >= args.size() or args[source].begins_with("--")):
++		_check(false, "choose one replay or comparison file")
++	elif source > 0 or "--hq10-shadow" in args or "--hq10-fast" in args:
++		await _experiment(walker, args[source] if source > 0 else "", compare > 0)
+@@ -80,0 +85,6 @@
++var transitions := {}
++var newly_accepted := 0
++var newly_refused := 0
++var rechecked := 0
++var needs_shadow := {}
++var unclear_refusals := 0
+@@ -86 +96 @@
+-func _experiment(walker: AsterBug, replay: String) -> void:
++func _experiment(walker: AsterBug, replay: String, compare: bool) -> void:
+@@ -104 +114 @@
+-		_replay(walker, replay)
++		_replay(walker, replay, compare)
+@@ -111 +121,3 @@
+-		"replay":replay, "changed":replay_changes, "failures":failures}))
++		"replay":replay, "compare":compare, "changed":replay_changes, "new_accept":newly_accepted,
++		"new_refusal":newly_refused, "changed_path_rechecked":rechecked, "unknown_refusals":unclear_refusals,
++		"needs_live_shadow":needs_shadow, "transitions":transitions, "failures":failures}))
+@@ -281,0 +294 @@
++	var restored := false
+@@ -294,0 +308,7 @@
++		var previous_sand := trial.sand_steps
++		var force_refusal := tick >= 20 and tick <= 25
++		if force_refusal:
++			# A deliberately conservative moving envelope blocks the native
++			# result on a free lane. Only the ordinary SandStep may proceed.
++			assault._spacing.set_movers(PackedVector3Array([at - Vector3.ONE, at + Vector3.ONE]))
++			assault._spacing.prepare_steps(assault._spacing_points, assault._spacing_epoch, trial.frame, DT)
+@@ -300,0 +321,3 @@
++		if force_refusal:
++			_check(old == trial.open + trial.near, "no native displacement through the exclusion volume")
++			restored = restored or trial.sand_steps > previous_sand
+@@ -307,0 +331 @@
++	_check(restored, "native refusal still uses the original Jolt sand support")
+@@ -320 +344,20 @@
+-func _replay(walker: AsterBug, path: String) -> void:
++# HQ10/1 records the actual Jolt verdict for a single endpoint per row.
++# It also records the conservative mover envelopes for the entire tick.
++# They can exclude a moving object, but cannot reconstruct a tank's exact
++# instantaneous orientation or the state of a gate during a breach.
++func _unknown_path(at: Vector3, to: Vector3, margin: float, movers: PackedVector3Array) -> String:
++	# The furthest outwork geometry reaches Z 26.76 in the recorded map.
++	# Keep the entire repair/gate zone, including capsule margin, unresolved.
++	if minf(at.z, to.z) <= 28.:
++		return "gate_or_wall"
++	var radius := .52 + margin
++	var lo := at.min(to) + Vector3(-radius, .015 - margin, -radius)
++	var hi := at.max(to) + Vector3(radius, 1.145 + margin, radius)
++	for i in range(0, movers.size(), 2):
++		var a := movers[i]
++		var b := movers[i + 1]
++		if lo.x <= b.x and hi.x >= a.x and lo.z <= b.z and hi.z >= a.z and lo.y <= b.y and hi.y >= a.y:
++			return "moving_envelope"
++	return ""
++
++func _replay(walker: AsterBug, path: String, compare: bool) -> void:
+@@ -325 +368,6 @@
+-	_check(file.get_var() == "HQ10/1", "capture format")
++	if file.get_var() != "HQ10/1":
++		_check(false, "capture format")
++		file.close()
++		return
++	var movers := PackedVector3Array()
++	var frame := -1
+@@ -329 +377,6 @@
+-			assault._spacing.set_movers(row[3])
++			frame = row[1]
++			movers = row[3]
++			if movers.size() % 2:
++				_check(false, "incomplete mover snapshot")
++				break
++			assault._spacing.set_movers(movers)
+@@ -330,0 +384,5 @@
++		if frame < 0 or row.size() < 15:
++			_check(false, "missing original scene snapshot")
++			break
++		var at: Vector3 = row[4]
++		var motion: Vector3 = row[5]
+@@ -332 +390 @@
+-		var result := assault._spacing.probe_step(row[4], row[5], row[6], row[7])
++		var result := assault._spacing.probe_step(at, motion, row[6], row[7])
+@@ -336,4 +394,29 @@
+-			if result.z.x > 0 and result.x != before.x:
+-				reference = trial.verify(walker, row[4], result.x)
+-				reference[2] = reference[2] or row[11][2]
+-		_score(row[4], row[5], row[6], result, reference, row[12])
++			var key := "%s>%s" % [trial._label(int(before.z.x)), trial._label(int(result.z.x))]
++			transitions[key] = transitions.get(key, 0) + 1
++			newly_accepted += int(before.z.x <= 0. and result.z.x > 0.)
++			newly_refused += int(before.z.x > 0. and result.z.x <= 0.)
++			if not compare:
++				continue
++			var old_to := before.x if before.z.x > 0. else at + motion
++			var new_to := result.x if result.z.x > 0. else at + motion
++			if old_to != new_to:
++				if result.z.x <= 0.:
++					# This is a safe refusal, but the original reference
++					# measured another endpoint. Do not call it a clear lane.
++					var reason := trial._label(int(result.z.x))
++					codes[reason] = codes.get(reason, 0) + 1
++					refused += 1
++					unclear_refusals += 1
++					continue
++				var unknown := _unknown_path(at, new_to, row[7], movers)
++				if reference[2] or row[12]:
++					unknown = "recorded_collision"
++				if not unknown.is_empty():
++					needs_shadow[unknown] = needs_shadow.get(unknown, 0) + 1
++					continue
++				# Same immutable terrain and solid geometry. No dynamic
++				# envelope intersects this sweep. Verify the new endpoint.
++				walker.safe_margin = row[7]
++				reference = trial.verify(walker, at, new_to)
++				rechecked += 1
++		_score(at, motion, row[6], result, reference, row[12])
+@@ -341 +424,2 @@
+-	_check(replay_changes == 0, "same-build replay")
++	if not compare:
++		_check(replay_changes == 0, "same-build replay")

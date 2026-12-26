@@ -1,9 +1,9 @@
 extends RefCounted
 
 const Config := preload("res://scripts/operator_config.gd")
-const HAND_LAYER := 1 << 17
 const MASK := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.OPERATOR_BARRIER | AsterArt.TANK
-const WORLD_GRIP := Transform3D(Basis(Vector3(.515,0,0), Vector3(0,.515,0), Vector3(0,0,.515)), Vector3(-.018, -.023, .074))
+const EYE_GRIP := Transform3D(Basis(Vector3(.515,0,0), Vector3(0,.515,0), Vector3(0,0,.515)), Vector3.ZERO)
+const WORLD_GRIP := Transform3D(EYE_GRIP.basis, Vector3(-.018, -.023, .074))
 
 enum Mode { FIRST, FOLLOW, FREE }
 
@@ -23,7 +23,6 @@ var remote := false
 var carry := Node3D.new()
 var _sweep := PhysicsShapeQueryParameters3D.new()
 var _reach := 0.
-var _wiping := false
 var _player: CharacterBody3D
 
 
@@ -31,10 +30,10 @@ func setup(player: CharacterBody3D) -> void:
 	_player = player
 	chase.name = "Shoulder"
 	chase.near = .055
-	chase.cull_mask &= ~HAND_LAYER
-	# Keep one world-space silhouette casting shadows. The helmet camera
-	# sees trouser legs, boots and the weapon's own pair of detailed gloves.
-	player.eye.cull_mask &= ~(Config.BODY_LAYER | body.SLEEVE_LAYER | HAND_LAYER)
+	# A uniform scale about the pupil preserves the original projection,
+	# including the sight axis. External cameras retain the original stock offset.
+	carry.transform = EYE_GRIP
+	player.eye.cull_mask &= ~Config.BODY_LAYER
 	player.add_child(chase)
 	var sphere := SphereShape3D.new()
 	sphere.radius = Config.CHASE_RADIUS
@@ -98,24 +97,13 @@ func orbit(relative: Vector2, sensitivity: float) -> void:
 	_pitch = clampf(_pitch - relative.y * sensitivity, Config.ORBIT_PITCH_MIN, Config.ORBIT_PITCH_MAX)
 
 
-func set_hand_layer(hand: MeshInstance3D) -> void:
-	var support: bool = hand == _player._support_hand or hand == _player.weapon_view._support
-	if hand.get_parent() == _player._binoculars and hand.position.x < 0:
-		support = true
-	hand.layers = HAND_LAYER if third or (_wiping and support) else AsterModels.VIEWMODEL_LAYER
-	for part: MeshInstance3D in hand.find_children("*", "MeshInstance3D", true, false):
-		part.layers = hand.layers
-
-
 func _change(show: bool) -> void:
 	if show == third:
 		if not show and not remote and not _player.mounted and chase.current:
 			_player.eye.make_current()
 		return
 	third = show
-	carry.transform = WORLD_GRIP if show else Transform3D.IDENTITY
-	for hand: MeshInstance3D in _player.gloves:
-		set_hand_layer(hand)
+	carry.transform = WORLD_GRIP if show else EYE_GRIP
 	if _player.mounted == null and not remote:
 		if show:
 			chase.make_current()
@@ -123,22 +111,9 @@ func _change(show: bool) -> void:
 			_player.eye.make_current()
 
 
-func _set_wipe(enabled: bool) -> void:
-	if enabled == _wiping:
-		return
-	_wiping = enabled
-	if enabled:
-		_player.eye.cull_mask |= body.SLEEVE_LAYER
-	else:
-		_player.eye.cull_mask &= ~body.SLEEVE_LAYER
-	for hand: MeshInstance3D in _player.gloves:
-		set_hand_layer(hand)
-
-
 func reset() -> void:
 	remote = false
 	body.reset()
-	_set_wipe(false)
 	if inspecting:
 		mode = Mode.FOLLOW
 	_change(false)
@@ -159,7 +134,11 @@ func tick(delta: float) -> void:
 	else:
 		present = false
 	_change(present)
-	_set_wipe(not present and not remote and not _player.mounted and body.wipe_progress > 0. and body.wipe_progress < 1.)
+	# Hide the arms together with the weapon behind a full-screen scope.
+	if _player.scoped() or _player.binoculars_raised():
+		_player.eye.cull_mask &= ~body.SLEEVE_LAYER
+	else:
+		_player.eye.cull_mask |= body.SLEEVE_LAYER
 	if body.model == null:
 		body.setup(_player)
 	body.model.show()
@@ -192,14 +171,6 @@ func tick(delta: float) -> void:
 		else:
 			right = _player._rifle_visual.to_global(_player.CARBINE_GRIP)
 			left = _player._support_hand.global_position
-		if not present:
-			# F1 guns use an enlarged camera-space rig. Convert the anchors to
-			# the same world pose as F2 without moving the muzzle or shot ray.
-			var eye: Camera3D = _player.eye
-			if right.is_finite():
-				right = eye.to_global(WORLD_GRIP * eye.to_local(right))
-			if left.is_finite():
-				left = eye.to_global(WORLD_GRIP * eye.to_local(left))
 	body.update(_player, delta, right, left)
 
 
@@ -216,6 +187,8 @@ func handling(blend: float, draw: float, inspection: float) -> Transform3D:
 	var rise := 4.*blend*(1. - blend)
 	var reach := 4.*draw*(1. - draw)
 	var wipe := smoothstep(.0,.18,body.wipe_progress) * (1. - smoothstep(.78,1.,body.wipe_progress))
+	var gesture: float = _player.gesture_progress
+	wipe += .68 * smoothstep(.0,.29,gesture) * (1. - smoothstep(.69,1.,gesture))
 	var dip := body._land() - .45*body._takeoff
 	var offset := Vector3(.025*sin(step-.46), -.018*cos(step*2. - .74), .012*sin(step*2.)) * carry_weight
 	var tilt := Vector3(.019*sin(2.*step-.31), -.022*cos(step), -.035*sin(step)) * carry_weight
@@ -244,11 +217,13 @@ func carbine_reload(progress: float) -> void:
 	var hand: MeshInstance3D = _player._support_hand
 	var magazine: Node3D = _player._rifle_magazine
 	if progress >= 1. or progress <= 0.:
+		_player.carbine_grasp = 0.
 		magazine.transform = Transform3D(Basis.IDENTITY, _player.MAGAZINE_SEAT)
 		hand.transform = Transform3D(Basis(Vector3.RIGHT, .40), _player.SUPPORT_GRIP)
 		return
 	var tactical: bool = _player.magazine > 0
 	var grip := smoothstep(.05,.225,progress) * (1. - smoothstep(.755,.98,progress))
+	_player.carbine_grasp = grip
 	var pivot: Vector3 = _player.RELOAD_GRIP
 	var extra: float = _player.rifle_tuning.magazine_draw_extension()
 	var transfer: Transform3D = _player.weapon_view.magazine_path(progress, tactical, false, extra)
