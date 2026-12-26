@@ -337,7 +337,7 @@ func _weapon(key: StringName) -> Node3D:
 	if key == &"rifle":
 		var tuning := AsterRifleTuning.new()
 		tuning.setup(balance)
-		AsterCarbineModel.new().attach(holder, _joint(holder), _joint(holder), tuning)
+		AsterCarbineModel.new().attach(holder, _joint(holder, AsterPlayer.MAGAZINE_SEAT), _joint(holder, AsterPlayer.BOLT_SEAT), tuning)
 	elif key == &"repair":
 		var tool := AsterModels.attach(holder, &"repair")
 		preload("res://scripts/factory_marks.gd").repair(tool)

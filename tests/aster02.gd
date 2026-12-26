@@ -68,83 +68,52 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 func _art() -> void:
+	var model := player._carbine
+	var source := model.SCENE.instantiate() as Node3D
+	var meshes := {"Body": player._rifle_visual.get_node("carbine"), "Optic": model._optic,
+		"Magazine": player._rifle_magazine.get_node("MagazineMesh"), "Bolt": player._bolt.get_node("BoltMesh")}
 	var total := 0
-	var surfaces := 0
-	var materials := {}
-	var magazine := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
-	_check(magazine.mesh.get_faces().size() == (13574 + 2160 + 880) * 3, "screws and paired red rails travel with the magazine")
-	_check(player._carbine._skins[0].piece.get_aabb().end.x < 0., "barrel heat stays clear of the receiver screws")
-	var branches := player._carbine._branches
-	_check(branches.size() == Path.size() and branches[Path.RESERVE].size() == 5, "five reserve clips on the stock")
-	for path in branches.size():
-		var seen := {}
-		for part: AsterCarbineModel.Layer in branches[path]:
-			var node := part.mesh
-			var moving := path == Path.MAGAZINE
-			seen[part.first] = true
-			_check(node.get_parent() == (player._rifle_magazine if moving else player._rifle_visual), str(node.name))
-			var expected: Transform3D = player._rifle_visual.get_node("carbine").global_transform
-			if path == Path.ACCURACY:
-				expected *= Transform3D(Basis.from_scale(Vector3.ONE * 1.35), AsterCarbineModel.OPTIC_ANCHOR * (1. - 1.35))
-			_check(node.global_transform.is_equal_approx(expected), "authored transform " + str(node.name))
-			_check(node.layers == AsterModels.VIEWMODEL_LAYER and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "layer " + str(node.name))
-			for surface in node.mesh.get_surface_count():
-				var arrays := node.mesh.surface_get_arrays(surface)
-				var mat := node.mesh.surface_get_material(surface) as BaseMaterial3D
-				materials[mat] = true
-				_check(not arrays[Mesh.ARRAY_NORMAL].is_empty() and not arrays[Mesh.ARRAY_TANGENT].is_empty() and not arrays[Mesh.ARRAY_TEX_UV].is_empty(), "attributes")
-				_check(mat.normal_enabled and mat.roughness_texture != null and mat.metallic_texture != null and mat.albedo_texture.get_size() == Vector2(2048,2048), "PBR")
-				total += int(arrays[Mesh.ARRAY_INDEX].size() / 3)
-				if part.first <= 3 and part.last >= 3:
-					surfaces += 1
-		_check(seen.size() == (0 if path in [Path.RATE, Path.DAMAGE] else 5), "only active branches have art")
-	_check(total == 156580, "six branches including the sight shields and reserve clips")
-	print("ASTER GEOMETRY ", total, " triangles, ", surfaces, " active surfaces at R3")
-	var lights := 0
-	for mat: BaseMaterial3D in materials:
-		lights += int(mat.emission_enabled)
-		if directory.is_empty():
-			continue
-		for tex: Texture2D in [mat.albedo_texture, mat.normal_texture, mat.roughness_texture]:
-			var img := tex.get_image()
-			_check(img.has_mipmaps(), "mip chain " + mat.resource_name)
-			print("ASTER MAP ", mat.resource_name, " ", img.get_size(), " format ", img.get_format(), " mips ", img.get_mipmap_count())
-	_check(lights == 2, "blue glass and ice light remain on active branches")
+	for key: String in meshes:
+		var node: MeshInstance3D = meshes[key]
+		var ref := source.get_node(key) as MeshInstance3D
+		_check(node.mesh == ref.mesh and node.visible, "authored " + key)
+		_check(node.global_transform.is_equal_approx(player._rifle_visual.global_transform * model.FRAME * ref.transform), "one transform " + key)
+		_check(node.layers == AsterModels.VIEWMODEL_LAYER and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "layer " + key)
+		for surface in node.mesh.get_surface_count():
+			var arrays := node.mesh.surface_get_arrays(surface)
+			var mat := node.mesh.surface_get_material(surface) as BaseMaterial3D
+			_check(not arrays[Mesh.ARRAY_NORMAL].is_empty() and not arrays[Mesh.ARRAY_TANGENT].is_empty() and not arrays[Mesh.ARRAY_TEX_UV].is_empty(), "attributes")
+			_check(mat.normal_enabled and mat.normal_texture and mat.roughness_texture and mat.metallic_texture and mat.albedo_texture and not mat.emission_enabled, "black PBR")
+			total += int(arrays[Mesh.ARRAY_INDEX].size() / 3)
+			if not directory.is_empty():
+				for tex: Texture2D in [mat.albedo_texture, mat.normal_texture, mat.roughness_texture]:
+					_check(tex.get_image().has_mipmaps(), "mip chain " + mat.resource_name)
+	_check(total == 113840, "supplied four-mesh geometry")
+	_check(model._skins.size() == 1 and model._skins[0].piece.get_parent() == meshes.Body, "one barrel mask")
+	_check(not source.has_node("Foregrip") and not source.has_node("LegL"), "clear fore-end")
+	_check(model._glass.position.is_equal_approx(model.FRAME * source.get_node("Glass").position), "authored glass")
+	_check(model.ejection_port().is_equal_approx(player._rifle_visual.to_global(model.FRAME * source.get_node("Eject").position)), "Eject")
+	source.free()
 
 func _state() -> void:
 	player._carbine.sync(tuning)
-	for path in player._carbine._branches.size():
+	for path in Path.size():
 		var grade := 0 if path in [Path.RATE, Path.DAMAGE] else 3
 		_check(tuning.visual_rank(path) == grade and tuning.upgrade_level(path) == 0, "fixed presentation " + str(path))
-		for part: AsterCarbineModel.Layer in player._carbine._branches[path]:
-			_check(part.mesh.visible == (part.first <= grade and grade <= part.last), "fixed art " + part.mesh.name)
-	_check(player._carbine._glass.visible and not player._carbine._open_trim.visible, "factory optic")
+	_check(player._carbine._glass.visible and player._carbine._optic.visible, "factory optic")
 	player._update_aim(.4, true)
 	_check(player.window_mark_alpha() > 0.0, "factory mark")
 	_check(player.eye.fov == game.balance.aim_fov and player._weapon_slot.position.is_equal_approx(AsterPlayer.AIM_POSITION), "presentation only")
 	_optic(3)
-	const LIP_Z := -.998215
+	const LIP_Z := -.998
 	var lip := player._rifle_visual.to_local(player._gun_flash.global_position)
 	_check(absf(lip.z - LIP_Z) < .00002 and player._gun_flash.position == AsterPlayer.MUZZLE, "factory muzzle")
 	player.clear_aim()
 
 func _optic(rank: int) -> void:
 	var model := player._carbine
-	var frame := model._open_trim.transform
-	var seat := frame * AsterCarbineModel.OPTIC_ANCHOR
-	var fitted := rank >= AsterCarbineModel.WINDOW_RANK
-	var scale := AsterCarbineModel.SCALE * (1.35 if fitted else 1.0)
-	var aligned := true
-	for part: AsterCarbineModel.Layer in model._branches[Path.ACCURACY]:
-		var pose := part.mesh.transform
-		aligned = aligned and pose.basis.get_scale().is_equal_approx(Vector3.ONE * scale)
-		aligned = aligned and (pose * AsterCarbineModel.OPTIC_ANCHOR).is_equal_approx(seat)
-	_check(aligned, "common rail seat and uniform optic scale R%d" % rank)
-	if not fitted:
-		return
 	var size := (model._glass.mesh as QuadMesh).size
-	var original := Vector2(.034, .024) if rank == 3 else Vector2(.042, .023)
-	_check(size.is_equal_approx(original * scale), "larger transparent window R%d" % rank)
+	_check(size.is_equal_approx(Vector2(.041, .043) * model.SCALE), "factory window size")
 	var centre := player.eye.to_local(model._glass.global_position)
 	_check(absf(centre.x) < .0001 and absf(centre.y) < .0016, "ADS centre including idle sway R%d" % rank)
 	var radius := 13.0 if rank == 3 else 19.0
@@ -221,7 +190,7 @@ func _terminal() -> void:
 	for path in Path.size():
 		_check(panel.card_for(tuning, path) == null, "no rifle tuning card " + str(path))
 		_check(not tuning.queue_upgrade(path) and tuning.remaining(path) == 0., "no installation " + str(path))
-	_check(before == game.combat_points and player._rifle_visual.get_node("Range_R3").visible, "factory rangefinder")
+	_check(before == game.combat_points and player._carbine._optic.visible and not player._rifle_visual.has_node("Range_R3"), "integral optic")
 	_check(player._carbine._glass.visible and player.window_mark_alpha() == 0., "no mark on terminal")
 	await _shot("ammunition")
 	game.set_tuning(false)
@@ -271,8 +240,8 @@ func _play() -> void:
 	_check(player.reload_left > 0 and player.window_mark_alpha() == 0., "reload")
 	var seat := player._rifle_magazine
 	var expected := AsterCarbineModel.ORIGIN - AsterPlayer.MAGAZINE_SEAT
-	for layer: AsterCarbineModel.Layer in player._carbine._branches[Path.MAGAZINE]:
-		_check(layer.mesh.global_transform.is_equal_approx(seat.get_node("MagazineMesh").global_transform) and layer.mesh.position.is_equal_approx(expected), "moving art")
+	var magazine := seat.get_node("MagazineMesh") as MeshInstance3D
+	_check(magazine.position.is_equal_approx(expected) and not seat.position.is_equal_approx(AsterPlayer.MAGAZINE_SEAT), "moving art")
 	await _shot("reload")
 	await _frames(45)
 	_check(seat.position.is_equal_approx(AsterPlayer.MAGAZINE_SEAT), "return after reload")

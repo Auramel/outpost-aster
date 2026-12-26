@@ -165,7 +165,7 @@ func _guns() -> void:
 			_check(_count(cue) == before, id + " no early cycle")
 			player._update_aim(.19, false)
 			player._update_aim(.30, false)
-			_check(_count(cue) == before + 1, id + " crossing cycle mark once")
+			_check(_count(cue) == before + int(kind == Kind.SNIPER), id + " only the sniper cycles after firing")
 		_fire()
 		_check(audio._previous[family] != index, id + " no immediate repeat")
 		if kind == Kind.SHOTGUN:
@@ -180,25 +180,24 @@ func _reloads() -> void:
 	for kind in 5:
 		audio.stop_all()
 		player.weapons.issue(kind)
-		player.magazine -= 2
+		player.magazine = maxi(player.magazine - 2, 0)
 		player.reload_rifle()
 		player._advance_reload(4.)
 		var expected := [&"reload_out", &"reload_in", &"reload_end"]
 		if kind == Kind.SNIPER:
 			expected[2] = &"bolt"
-		if kind == Kind.SHOTGUN:
-			expected = [&"shell", &"shell", &"shell", &"pump"]
+		var family: StringName = &"Aster02" if kind == Kind.SHOTGUN else audio.FAMILY[Catalog.IDS[kind]]
 		var actual := []
 		for voice in audio._mechanics:
 			if voice.playing:
 				actual.append(voice.cue)
-				_check(voice.family == audio.FAMILY[Catalog.IDS[kind]], "family on reload")
+				_check(voice.family == family, "family on reload")
 		_check(actual == expected, "%s full animation crossed once" % Catalog.IDS[kind])
 
 func _interrupt() -> void:
 	audio.stop_all()
 	player.weapons.issue(Kind.LAUNCHER)
-	player.magazine = 1
+	player.magazine = 0
 	player.reserve = 2
 	player.reload_rifle()
 	player._advance_reload(player._reload_duration * .4)
@@ -208,7 +207,7 @@ func _interrupt() -> void:
 	_check(audio._mechanics[0].fade != null, "interruption fades the mechanism")
 	for frame in 8:
 		await process_frame
-	_check(not audio._mechanics[0].playing and player.reload_left == 0. and player.magazine == 1
+	_check(not audio._mechanics[0].playing and player.reload_left == 0. and player.magazine == 0 and player.reserve == 2
 		and _count(&"reload_in") == prior, "interrupted reload cannot finish on RM-4")
 	player.weapons.issue(Kind.SNIPER)
 	_fire()

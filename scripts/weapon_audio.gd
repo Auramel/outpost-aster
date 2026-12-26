@@ -3,7 +3,7 @@ extends Node3D
 
 const SHOT_VOICES := 8
 const WET_VOICES := 4
-# A single long simulation step can cross all three shell inserts and the final pump.
+# A long simulation step may cross several reload markers.
 const MECHANICAL_VOICES := 4
 const CASE_VOICES := 4
 const CASE_DISTANCE := 10.0
@@ -13,17 +13,17 @@ const FAMILY := {
 	&"rifle": &"Aster02", &"sniper": &"S12", &"launcher": &"RG4", &"lmg": &"M75", &"shotgun": &"DK12",
 }
 # Fractions of the actual animations in AsterPlayer._pose_reload and WeaponView.
-# The DK-12 hand makes three full strokes between the grip transitions.
+# DK-12 uses the approved detachable-magazine foley. The shot and case keep their own bank.
 const RELOAD := {
 	&"rifle": [[.24, &"reload_out"], [.72, &"reload_in"], [.86, &"reload_end"]],
 	&"sniper": [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"bolt"]],
 	&"launcher": [[.229, &"reload_out"], [.68, &"reload_in"], [.77, &"reload_end"]],
 	&"lmg": [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"reload_end"]],
-	&"shotgun": [[.25, &"shell"], [5./12., &"shell"], [7./12., &"shell"], [.77, &"pump"]],
+	&"shotgun": [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"reload_end"]],
 }
 const LEVEL_DB := {
 	&"shot": -9.0, &"empty": -6.0, &"reload_out": -5.0, &"reload_in": -6.0, &"reload_end": -5.0,
-	&"case": -9.0, &"bolt": -6.0, &"pump": -6.0, &"shell": -5.0, &"throw": -5.0,
+	&"case": -9.0, &"bolt": -6.0, &"throw": -5.0,
 	&"slash": -5.0, &"stab": -5.0, &"cut_hit": -5.0, &"stab_hit": -5.0,
 }
 const REPLIES := {&"canyon": &"wet_canyon", &"deck": &"wet_deck", &"hall": &"wet_hall"}
@@ -102,7 +102,7 @@ func shot(id: StringName = &"rifle") -> void:
 	metrics.count(&"events")
 	if not can_process():
 		return
-	_pending_cycle = id if id in [&"sniper", &"shotgun"] else &""
+	_pending_cycle = id if id == &"sniper" else &""
 	stats.requests += 1
 	metrics.count(&"requests")
 	var chosen: Voice
@@ -162,13 +162,13 @@ func empty() -> void:
 func reload_progress(previous: float, current: float, id: StringName = &"rifle") -> void:
 	for marker: Array in RELOAD[id]:
 		if previous < marker[0] and current >= marker[0]:
-			_action(FAMILY[id], marker[1])
+			_action(&"Aster02" if id == &"shotgun" else FAMILY[id], marker[1])
 
 # The view resets its age on fire and sets it to INF on weapon changes.
 func cycle(id: StringName, previous: float, current: float) -> void:
-	if id == _pending_cycle and previous < .09 and current >= .09:
+	if id == &"sniper" and id == _pending_cycle and previous < .09 and current >= .09:
 		_pending_cycle = &""
-		_action(FAMILY[id], &"bolt" if id == &"sniper" else &"pump")
+		_action(FAMILY[id], &"bolt")
 
 func swing(stab: bool) -> void:
 	_action(&"K9", &"stab" if stab else &"slash")
@@ -211,7 +211,7 @@ func _nearby(at: Vector3, limit: float) -> bool:
 func cancel_reload() -> void:
 	_pending_cycle = &""
 	for voice in _mechanics:
-		if voice.cue in [&"reload_out", &"reload_in", &"reload_end", &"bolt", &"pump", &"shell"]:
+		if voice.cue in [&"reload_out", &"reload_in", &"reload_end", &"bolt"]:
 			voice.cancel()
 
 func stop_all() -> void:

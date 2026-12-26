@@ -86,7 +86,15 @@ func _inspect(key: String, prefix: String) -> void:
 	var xy := Vector3.ZERO
 	var width := 0.
 	var normal := Vector3.ZERO
-	if key == "mine":
+	if key in ["rifle", "sniper", "lmg", "shotgun", "launcher"]:
+		var anchor := v._specimen.find_child("Mark", true, false) as Node3D
+		_expect(marks.is_empty() and anchor != null, "integral stamp " + key)
+		if not anchor:
+			return
+		xy = anchor.global_position
+		normal = anchor.global_basis.z.normalized()
+		width = anchor.global_basis.x.length() * (.134 if key == "launcher" else .082)
+	elif key == "mine":
 		var charge := v._specimen.get_child(0) as MeshInstance3D
 		_expect(charge.mesh.has_meta(&"product_key"), "mine has stencil")
 		xy = charge.to_global(Vector3(.107,.12,.258))

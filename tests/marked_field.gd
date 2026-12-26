@@ -38,7 +38,8 @@ func _reload(prefix: String) -> void:
 	player.magazine -= 9
 	player.reload_rifle()
 	_check(player.reload_left > 0., "reload started")
-	var mark := player._rifle_visual.find_child("FactoryMark",true,false) as MeshInstance3D
+	var mark := player._rifle_visual.get_node("carbine") as MeshInstance3D
+	_check(mark.has_node("Mark") and not mark.find_child("FactoryMark", true, false), "integral rifle stamp")
 	_check(mark != null and mark.layers == AsterModels.VIEWMODEL_LAYER,"carbine marking layer")
 	for percent in [26,44,57,72]:
 		while player.reload_left > (1.-.01*percent)*player._reload_duration:
@@ -78,7 +79,12 @@ func _run() -> void:
 	for i in 9:
 		book.select_entry(i)
 		await _wait(2)
-		_check(book._viewer._specimen.find_child("FactoryMark",true,false) != null,"weapon %d" % i)
+		var item := book._viewer._specimen
+		var key: String = book._catalog.groups[1][i].key
+		if key in ["rifle", "sniper", "lmg", "shotgun", "launcher"]:
+			_check(item.find_child("Mark",true,false) != null and not item.find_child("FactoryMark",true,false), "integral stamp " + key)
+		else:
+			_check(item.find_child("FactoryMark",true,false) != null,"weapon %d" % i)
 	await _key(KEY_ESCAPE)
 	_check(current_scene._home.visible, "return from book")
 	current_scene._start.pressed.emit()

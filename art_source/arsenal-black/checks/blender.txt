@@ -1,0 +1,9 @@
+SOURCE launcher.blend scenes ['GLB', 'Source'] objects 372 mesh 5 maps 3
+SOURCE lmg.blend scenes ['GLB', 'Source'] objects 820 mesh 10 maps 3
+SOURCE rifle.blend scenes ['GLB', 'Source'] objects 910 mesh 4 maps 3
+SOURCE shotgun.blend scenes ['GLB', 'Source'] objects 658 mesh 3 maps 3
+SOURCE sniper.blend scenes ['GLB', 'Source'] objects 495 mesh 6 maps 3
+WINDOW rifle 25 rays through centre of optic. Occluded rays: []
+WINDOW sniper 25 rays through centre of optic. Occluded rays: []
+WINDOW lmg 25 rays through centre of optic. Occluded rays: []
+PASS Blender checks

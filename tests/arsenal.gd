@@ -3,10 +3,10 @@ extends SceneTree
 # --script tests/arsenal.gd -- --automated [--capture-dir DIR] [--wide]
 const GAME := preload("res://scenes/outpost.tscn")
 const PARTS := {
-	"sniper": ["Body", "Magazine", "Bolt", "Scope"],
-	"launcher": ["Body", "Cover", "Round"],
-	"lmg": ["Body", "Magazine", "Bolt", "LegL", "LegR", "Handle"],
-	"shotgun": ["Body", "Bolt", "Pump", "Shells"],
+	"sniper": ["Body", "Magazine", "Bolt", "Scope", "LegL", "LegR"],
+	"launcher": ["Body", "Cover", "Sling", "FrontSight", "RearSight"],
+	"lmg": ["Body", "Magazine", "Bolt", "LegL", "LegR", "Handle", "FeedCover", "Belt", "Foregrip", "Optic"],
+	"shotgun": ["Body", "Bolt", "Magazine"],
 	"knife": ["Body", "Blade"],
 	"frag": ["Body", "Lever", "Pin"],
 	"pulse": ["Body", "Lever", "Pin"],
@@ -99,7 +99,7 @@ func _run() -> void:
 	player.velocity = Vector3.ZERO
 	player.eye.rotation.x = 0.
 	await _wait(6)
-	# Temporarily exhibit the complete assemblies in the play scene, including the loose round.
+	# Temporarily exhibit the complete assemblies in the play scene.
 	player._weapon_slot.hide()
 	game.hud.hide()
 	for key: String in PARTS:
@@ -168,7 +168,10 @@ func _assembly(key: String) -> void:
 				for tex: Texture2D in [mat.albedo_texture, mat.normal_texture, mat.roughness_texture]:
 					_check(tex.get_image().has_mipmaps(), key + " mipmaps")
 	print("ASTER MODEL ", key, " triangles ", count, " surfaces ", surfaces, " AABB ", bounds)
-	_check(count > 0 and leds > 0, key + " emissive accents")
+	if model.has_node("Mark"):
+		_check(count > 0 and leds == 0 and model.has_node("Muzzle"), key + " factory finish")
+	else:
+		_check(count > 0 and leds > 0, key + " emissive accents")
 	if not captures.is_empty():
 		var rotation := Basis.from_euler(Vector3(.19, .29, .10))
 		if key == "repair":

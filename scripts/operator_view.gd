@@ -69,7 +69,9 @@ func select(next: Mode) -> void:
 		_player.interaction.cancel()
 		_player._binocular_step = 0
 		_player.clear_aim()
-	_player.bipod.release(true)
+	# F1 and F2 share world contacts. Inspection leaves the aiming pose.
+	if next == Mode.FREE or inspecting:
+		_player.bipod.release(true)
 	mode = next
 	tick(0.)
 
@@ -188,7 +190,7 @@ func tick(delta: float) -> void:
 		elif _player.tool == 2:
 			right = _player._repair_tool.to_global(_player.FIRING_GRIP)
 		else:
-			right = _player._rifle_visual.to_global(_player.FIRING_GRIP)
+			right = _player._rifle_visual.to_global(_player.CARBINE_GRIP)
 			left = _player._support_hand.global_position
 		if not present:
 			# F1 guns use an enlarged camera-space rig. Convert the anchors to
@@ -228,12 +230,6 @@ func handling(blend: float, draw: float, inspection: float) -> Transform3D:
 	offset += Vector3(-.026*body._brake.x, -.043*dip, .027*body._brake.z) * low
 	tilt += Vector3(-.059*dip, -.16*body._turn, .061*body._brake.x) * low
 	if _player.tool == 1:
-		if body.jam_progress > 0. and _player.weapon_view._key == &"launcher":
-			# The cassette is behind the trigger. Bring the shoulder mount
-			# forward before reaching around it, clear of the helmet.
-			var jam := jam_motion()
-			offset += Vector3(.032, -.072, -.43) * jam.x
-			tilt.y -= .44 * jam.x
 		# Delayed shoulder compression and a small counter-rotation during
 		# recovery. No additional impulses enter the camera or shot clock.
 		tilt.x += (.024*body._kick - .013*body._slide) * low
@@ -263,7 +259,7 @@ func carbine_reload(progress: float) -> void:
 	hand.basis = transfer.basis * Basis.from_euler(turn)
 	var rack := smoothstep(.72,.80,progress) * (1. - smoothstep(.914,.995,progress))
 	var pull := smoothstep(.80,.86,progress) * (1. - smoothstep(.87,.94,progress))
-	var latch := Vector3(-.056,-.043,-.105) if tactical else Vector3(-.029,.028,.009 + .022*pull)
+	var latch: Vector3 = _player.MAGAZINE_SEAT + Vector3(-.056,-.02,0.) if tactical else _player.BOLT_SEAT + Vector3(-.08,0.,.022*pull)
 	hand.position = hand.position.lerp(latch, rack) + Vector3.LEFT*.21*rack*(1. - rack)
 	hand.basis = hand.basis.slerp(Basis.from_euler(Vector3(-.11,-.28,1.04)), rack)
 

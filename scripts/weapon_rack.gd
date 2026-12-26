@@ -23,6 +23,9 @@ const SLOTS := [
 ]
 
 static var _mounts: ArrayMesh
+# Keep the four imported scenes resident while the rack displays their meshes.
+# ResourceLoader can then serve the first issue without decoding GLB maps again.
+var _stock_scenes: Array[PackedScene] = []
 var _metal: SurfaceTool
 var _light: SurfaceTool
 
@@ -102,28 +105,24 @@ func _stow(key: String, x: float, heel: float, factor: float, upright := false) 
 	var scene := AsterCarbineModel.SCENE
 	if key != "carbine":
 		scene = load("res://assets/art/models/arsenal/%s.glb" % key) as PackedScene
+	if upright and key != "carbine":
+		_stock_scenes.append(scene)
 	var model := scene.instantiate() as Node3D
 	model.name = key
 	var facing := Basis(Vector3.BACK, -PI / 2) if upright else Basis.IDENTITY
 	var pose := facing.scaled(Vector3.ONE * factor)
 	var bounds := AABB()
-	var round_mesh: MeshInstance3D
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if part.name == &"Round":
-			# The launcher comes with a separate round. Rest it in its own trough.
-			round_mesh = part
-			continue
-		var box := Transform3D(pose, Vector3.ZERO) * (part.transform * part.get_aabb())
+		var local := part.transform
+		var parent := part.get_parent_node_3d()
+		while parent != model:
+			local = parent.transform * local
+			parent = parent.get_parent_node_3d()
+		var box := Transform3D(pose, Vector3.ZERO) * local * part.get_aabb()
 		bounds = bounds.merge(box) if bounds.has_volume() else box
 	model.transform = Transform3D(pose, Vector3(x - bounds.get_center().x, heel - bounds.position.y, .209))
 	if key == "knife":
 		model.position.z = .283
-	if round_mesh:
-		# A smaller display round fits between the two heel stops, above the K-9.
-		var cradle := Vector3(.016, .334, .206)
-		var scale_basis := Basis.IDENTITY.scaled(Vector3.ONE * .69)
-		var center := scale_basis * round_mesh.get_aabb().get_center()
-		round_mesh.transform = model.transform.affine_inverse() * Transform3D(scale_basis, cradle - center)
 	if key == "carbine":
 		AsterCarbineModel.dress_display(model)
 	else:
@@ -156,7 +155,7 @@ func _build_frame() -> void:
 		_plate(s*.961, 1.925, .349, 1.10, .009, .006, STEEL, .003)
 		for y in [1.894,1.956]:
 			_plate(s*1.609, y, .35, .018, .018, .007, GASKET, .008)
-	# The original wall sill carries the knife, the round and both grenades.
+	# The original wall sill carries the knife and both grenades.
 	_plate(0, .027, .187, 3.309, .053, .339, STEEL)
 	_plate(0, .029, .357, 3.222, .048, .006, GASKET)
 	for x in [.929,1.156]:
@@ -166,11 +165,6 @@ func _build_frame() -> void:
 	for x in [-1.163,-.638]:
 		_plate(x, .076, .28, .054, .047, .084, GRAPHITE, .006)
 		_plate(x, .103, .282, .054, .013, .081, GASKET, .004)
-	_plate(.016, .334, .078, .52, .143, .024, GRAPHITE)
-	_plate(.016, .334, .092, .49, .113, .015, GASKET)
-	for x in [-.085,.121]:
-		_plate(x, .304, .143, .036, .037, .172, STEEL, .006)
-		_plate(x, .309, .221, .04, .047, .03, GASKET, .006)
 	for slot: Array in SLOTS:
 		var x: float = slot[2]
 		var y: float = slot[3]

@@ -1,0 +1,4 @@
+All five GLBs use identical embedded PBR maps. SHA-256 per image
+BlackColor afb4504a7071b70f2f0fd6b3e4467761e7e95f4e1564ccc2ad9a94bad4d57ea6
+BlackGrain 7eb532a6a769f0cd241031f975994e7c75a3f3e31a0c110bbd1aaa68a1e083a9
+BlackMR eaf0444fe641c0459c16f0af1ce349c4f5223426b163f9099582e05ebaee6b0d

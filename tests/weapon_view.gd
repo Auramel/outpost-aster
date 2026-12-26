@@ -66,6 +66,7 @@ func _run() -> void:
 	_check(not view.visible and not view._flash.visible, "stowed")
 	await _cover(player)
 	await _launcher(player)
+	_shotgun(player)
 	_live_fx(player)
 	game.environment_audio.stop_all()
 	current_scene = null
@@ -147,13 +148,18 @@ func _exercise(key: StringName) -> void:
 	view.animate(.235, 0., 1.)
 	_check(not view._flash.visible, key + " flash decay")
 	if key == &"shotgun":
-		_check(view._pump.position.x > .05, "pump travelled")
-		await _capture(key + "-pump")
+		_check(not view._model.has_node("Pump") and not view._model.has_node("Shells") and view._bolt.position.x == 0., "DK-12 self-loading action returned")
+		await _capture(key + "-cycle")
 	if key == &"sniper":
 		_check(view._bolt.position.x > .03, "bolt travelled")
 	holder.position = view.hip + Vector3(-.032, .057, -.19)
 	holder.rotation = Vector3(.12, .36, .52)
+	var belt := view._model.get_node_or_null("Magazine/Belt") as Node3D
+	var nested := belt.transform if belt else Transform3D.IDENTITY
 	view.animate(1., 0., .51)
+	if key == &"lmg":
+		_check(belt != null and belt.transform.is_equal_approx(nested), "belt inherits one box transfer")
+		_check(view._feed_cover.rotation.z > 0. and view._model.has_node("Foregrip"), "latch and stock foregrip")
 	if view._magazine:
 		_check(view._magazine.position.y < -.12, key + " removed magazine")
 	await _capture(key + "-reload")
@@ -177,7 +183,7 @@ func _fire_profiles() -> void:
 		var state := view.salvo
 		var profile := Salvo.KEYS.find(key)
 		var body := view._model.find_child("Body", true, false)
-		var count := 4 if key == &"launcher" else 1
+		var count := 1
 		_check(state.profile == profile and state._skins.size() == count, key + " profile")
 		for skin in state._skins:
 			_check(skin.piece.get_parent() == body and skin.piece.layers == WeaponView.LAYER, key + " fixed heat layer")
@@ -213,89 +219,146 @@ func _fire_profiles() -> void:
 		var state := view._salvos[key]
 		_check(state.variant == 0 and state.heat.count(0.) == state.heat.size(), key + " reset")
 
-func _check_pack(rounds: int, seated: bool) -> void:
-	var visible_rounds := 0
-	var lights := 0
-	for charge in view._charges:
-		visible_rounds += int(charge.visible)
-	for lamp in view._cells:
-		lights += int(lamp.visible)
-	_check(visible_rounds == rounds and lights == (rounds if seated else 0), "RG-4 charges / lamps %d" % rounds)
-	_check(view._sockets.visible != seated, "RG-4 socket visibility")
-	_check(view._cassette.transform.is_equal_approx(Transform3D.IDENTITY) == seated, "RG-4 cassette seating")
-
-# Use the actual player slot and reload clock to catch cancellation, rounding
-# and partial-reserve errors that cannot be seen in a standalone pose.
 func _launcher(player: AsterPlayer) -> void:
+	const Kind = WeaponView.Catalog.Kind
 	player._weapon_slot.show()
-	player.weapons.issue(WeaponView.Catalog.Kind.LAUNCHER)
+	player.weapons.issue(Kind.LAUNCHER)
 	view = player.weapon_view
-	player.magazine = 4
-	player.reserve = 8
 	player._update_aim(.4, false)
-	_check(not view._model.find_child("Round", true, false).visible, "RG-4 display round hidden")
+	var ammo := current_scene.ballistics as AsterBallistics
+	var warehouse = current_scene.warehouse
+	var caliber := WeaponView.Catalog.caliber(Kind.LAUNCHER)
+	var capacity := player.reserve_capacity()
+	_check(player.magazine == 1 and player.reserve == capacity, "one tube issued")
+	for old in ["Round", "Cassette", "Sockets", "Cell"]:
+		_check(not view._model.find_child(old + "*", true, false), "no " + old)
 	for piece: MeshInstance3D in view._model.find_children("*", "MeshInstance3D", true, false):
 		_check(piece.layers == AsterModels.VIEWMODEL_LAYER and piece.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "RG-4 layer")
-	_check_pack(4, true)
 	await _capture("launcher")
 	player.reload_rifle()
-	_check(player.reload_left == 0., "RG-4 cannot reload a full cassette")
-	player._update_aim(.4, true)
-	var bead := camera.to_local(view._model.to_global(Vector3(-.40761, .16938, 0)))
-	_check(absf(bead.x) < .001 and bead.y < 0 and bead.y > -.007, "RG-4 front sight below centre")
-	await _capture("launcher-ads")
-	player._update_aim(.4, false)
-	var flashes: Array[Vector3] = []
-	var rounds := (current_scene.ballistics as AsterBallistics)._rounds
-	for shot in 4:
-		var aimed := shot >= 2
+	_check(player.reload_left == 0., "cannot reload a full tube")
+	for aimed in [false, true]:
 		player._update_aim(.4, aimed)
-		player._shot_timer = 0.
-		# Capture the pre-kick pose. fire_rifle also rotates the camera.
+		if aimed:
+			var bead := camera.to_local(view._model.get_node("Aim").global_position)
+			_check(absf(bead.x) < .001 and absf(bead.y) < .003, "RG-4 sight axis")
+			await _capture("launcher-ads")
 		var pose := view.global_transform
-		var origin := player._weapon_slot.to_global(view.muzzle())
+		var origin: Vector3 = view._model.get_node("Muzzle").global_position
+		var cases := ammo._cases.size()
+		var reserve := player.reserve
+		player._shot_timer = 0.
 		player.fire_rifle()
-		_check(not rounds.is_empty() and origin.is_equal_approx(rounds.back().position), "RG-4 shot starts at channel")
-		_check(origin.is_equal_approx(pose * view._flash.position), "RG-4 origin matches active channel")
-		_check(view.salvo.active_bore == shot and view.salvo.heat[shot] == .58
-			and view.salvo._skins[shot].piece.visible, "RG-4 heats the fired tube")
-		for other in range(shot + 1, 4):
-			_check(view.salvo.heat[other] == 0., "RG-4 untouched tube stays cold")
-		player._update_aim(.015, aimed)
-		_check(is_equal_approx(view.salvo.age, .015), "RG-4 aim advances one visual step")
-		_check(view._flash.visible and view._flash.position not in flashes, "RG-4 unique port")
-		flashes.append(view._flash.position)
-		_check_pack(3 - shot, true)
-		if shot == 0:
-			await _capture("launcher-fire")
-		if shot == 2:
-			await _capture("launcher-ads-fire")
+		_check(player.magazine == 0 and player.reserve == reserve and player.reload_left == 3.2, "one fired, automatic reload")
+		_check(ammo._cases.size() == cases and ammo._rounds.back().position.is_equal_approx(origin), "no casing and projectile at Muzzle")
+		_check(origin.is_equal_approx(pose * view._flash.position), "RG-4 flash at Muzzle")
+		_check(view.salvo.active_bore == 0 and view.salvo.heat.size() == 1 and view.salvo.heat[0] >= .58 and view.salvo._skins[0].piece.visible, "single heated channel")
+		player._update_aim(.015, false)
+		_check(is_equal_approx(view.salvo.age, .015) and view._flash.visible, "one flash clock")
+		await _capture("launcher-ads-fire" if aimed else "launcher-fire")
 		player._recoil = 0.
 		player._set_view_kick(0.)
+		player._advance_reload(1.54)
 		player._update_aim(.4, false)
-		_check(not view._flash.visible and view.transform.is_equal_approx(Transform3D.IDENTITY), "RG-4 settles")
-	await _reload(player, 0, 8, 4)
-	await _reload(player, 2, 6, 4)
-	await _reload(player, 1, 2, 3, true)
-	await _reload(player, 0, 1, 1)
-	player.reserve = 0
-	player.reload_rifle()
-	_check(player.reload_left == 0., "RG-4 empty reserve")
-	player.reserve = 3
-	player.reload_rifle()
-	player._advance_reload(player._reload_duration * .65)
-	player._update_aim(.01, false)
-	_check_pack(4, false)
-	player.set_tool(6)
-	_check(player.reload_left == 0. and not view._cassette.is_visible_in_tree(), "RG-4 interrupted")
-	player.set_tool(1)
-	_check(player.magazine == 1 and player.reserve == 3, "RG-4 cancelled reload keeps ammo")
-	_check_pack(1, true)
-	_check(view.muzzle().is_equal_approx(flashes[3]), "RG-4 returns to the last loaded port")
-	player.set_fire_fx_visible(false)
+		_check(view.position.y < -.7 and absf(view._sling.rotation.x) > .1 and absf(view._front_sight.rotation.z) > 1., "tube leaves shoulder with sling and sights")
+		_check(player.magazine == 0 and player.reserve == reserve, "no early debit")
+		await _capture("launcher-reload")
+		if not aimed:
+			player.set_tool(6)
+			_check(player.reload_left == 0. and not view._models[&"launcher"].is_visible_in_tree(), "RG-4 interrupted")
+			player.set_tool(1)
+			player._update_aim(.4, false)
+			_check(player.magazine == 0 and player.reserve == reserve and view.transform.is_equal_approx(Transform3D.IDENTITY), "cancelled change keeps empty tube")
+			player.reload_rifle()
+		player._advance_reload(player.reload_left)
+		player._update_aim(.4, false)
+		_check(player.magazine == 1 and player.reserve == reserve - 1 and view.transform.is_equal_approx(Transform3D.IDENTITY), "one tube transferred")
+		_check(is_equal_approx(view._cover.rotation.z, 2.67) and view._front_sight.rotation.z == 0., "open cap and sights")
+	var available: int = warehouse.stock(caliber) + player.magazine + player.reserve
 	player._shot_timer = 0.
 	player.fire_rifle()
-	_check(not view._flash.visible, "RG-4 disabled flash")
+	player._advance_reload(.75)
+	player.weapons.issue(Kind.RIFLE)
+	_check(player.weapons._stored[Kind.LAUNCHER] + warehouse.stock(caliber) == available - 1, "stowed empty tube")
+	player.weapons.issue(Kind.LAUNCHER)
+	_check(player.magazine == 1 and player.reserve + 1 + warehouse.stock(caliber) == available - 1, "exchange conserves stock")
+	# Model a single remaining charge in the depot. Crossing the boundary
+	# twice must not mint a second reserve round.
+	player.reserve = 0
+	warehouse.take(caliber, warehouse.stock(caliber) - 1)
+	var point := AsterRedCanyonDepot.ISSUE_ZONE.get_center()
+	for i in 2:
+		player.reserve = AsterRedCanyonDepot.refill(point, current_scene, warehouse, player.reserve, capacity, caliber)
+		_check(player.reserve == 1 and warehouse.stock(caliber) == 0, "last charge picked up at depot")
+	player._shot_timer = 0.
+	player.fire_rifle()
+	player._advance_reload(.5)
+	player.weapons.issue(Kind.RIFLE)
+	_check(player.weapons.available(Kind.LAUNCHER) == 1, "one stowed charge, empty warehouse")
+	player.weapons.issue(Kind.LAUNCHER)
+	_check(player.magazine == 1 and player.reserve == 0 and warehouse.stock(caliber) == 0, "last reserve issued once")
+	player._shot_timer = 0.
+	player.set_fire_fx_visible(false)
+	player.fire_rifle()
+	_check(not view._flash.visible, "disabled flash")
+	player.reload_rifle()
+	_check(player.reload_left == 0. and player.magazine == 0 and player.reserve == 0, "last shot stays empty")
+	player.weapons.issue(Kind.RIFLE)
+	_check(player.weapons.available(Kind.LAUNCHER) == 0 and player.weapons.unavailable(Kind.LAUNCHER) == "Нет боеприпасов", "empty launcher issue blocked")
+
+func _shotgun(player: AsterPlayer) -> void:
+	var ammo := current_scene.ballistics as AsterBallistics
+	player.weapons.issue(WeaponView.Catalog.Kind.SHOTGUN)
+	player.set_fire_fx_visible(true)
+	player._update_aim(.4, false)
+	var shots := ammo._rounds.size()
+	var cases := ammo._cases.size()
+	var before := player.magazine
+	player._shot_timer = 0.
+	player.fire_rifle()
+	_check(player.magazine == before - 1 and ammo._rounds.size() == shots + 9 and ammo._cases.size() == cases + 1, "DK-12 one shell, nine pellets, one case")
+	player._update_aim(.02, false)
+	_check(view._bolt.position.x > .03 and view._support.position.is_equal_approx(view._support_rest), "automatic bolt and fixed fore-end")
+	player.reload_rifle()
+	player._advance_reload(.9)
+	player._update_aim(.4, false)
+	player.set_tool(2)
+	player.set_tool(1)
+	player._update_aim(.4, false)
+	_check(player.magazine == before - 1 and player.reload_left == 0. and view._magazine.transform.is_equal_approx(Transform3D.IDENTITY), "DK-12 mid-motion cancel")
+	for loaded in [before - 1, 0]:
+		player.magazine = loaded
+		var reserve := player.reserve
+		player.reload_rifle()
+		var local_grip := view._model.transform.affine_inverse() * view._reload_grip
+		for percent in range(1, 73):
+			player._advance_reload(.0195)
+			player._update_aim(.0195, false)
+			if percent >= 24:
+				_check(view._magazine.to_global(local_grip).distance_to(view._support.global_position) < .001, "grip follows DK-12 box at %d" % percent)
+			if percent == 46:
+				_check(view._magazine.position.y < -.12 and player.reserve == reserve, "box removed")
+		player._advance_reload(.50)
+		player._update_aim(.02, false)
+		_check(player.reload_left > 0. and player.reserve == reserve, "no early debit after seating")
+		player.set_tool(2)
+		player.set_tool(1)
+		player._update_aim(.4, false)
+		_check(player.reload_left == 0. and player.magazine == loaded and player.reserve == reserve and view._magazine.transform.is_equal_approx(Transform3D.IDENTITY), "interrupt preserves magazine")
+		player.reload_rifle()
+		player._advance_reload(1.95)
+		_check(player.magazine == 12 and player.reserve == reserve - 12 + loaded, "box reload")
+	player.fault.severity = 2
+	player.reload_rifle()
+	player.fault.advance(.6)
+	player.view.body.jam_severity = 2
+	player.view.body.jam_progress = player.fault.progress()
+	player._update_aim(.02, false)
+	_check(view._bolt.position.x > 0. and view._support.position.distance_to(view._bolt_handle()) < .01, "jam grip follows bolt")
+	player.fault.advance(2.)
+	player.view.body.jam_progress = 0.
+	player._update_aim(.4, false)
+	_check(player.fault.severity == 0 and player.magazine == 12 and view._bolt.position.x == 0., "jam cleared without debit")
 
 func _live_fx(player: AsterPlayer) -> void:
 	const Kind = WeaponView.Catalog.Kind
@@ -351,21 +414,3 @@ func _live_fx(player: AsterPlayer) -> void:
 	for id in view._salvos:
 		var state := view._salvos[id]
 		_check(state.heat.count(0.) == state.heat.size() and not state.visible, id + " cold on respawn")
-
-func _reload(player: AsterPlayer, before: int, reserve: int, expected: int, capture := false) -> void:
-	player.magazine = before
-	player.reserve = reserve
-	player.reload_rifle()
-	var last := 0
-	for percent: int in [22, 31, 35, 48, 64, 69, 78, 84]:
-		player._advance_reload(player._reload_duration * (percent - last) * .01)
-		player._update_aim(.02, false)
-		last = percent
-		_check_pack(before if percent < 49 else expected, percent < 24 or percent >= 77)
-		_check(player.magazine == before and player.reserve == reserve, "RG-4 visual transfer only")
-		if capture:
-			await _capture("launcher-reload" if percent == 31 else "launcher-%02d" % percent)
-	player._advance_reload(player.reload_left)
-	player._update_aim(.02, false)
-	_check_pack(expected, true)
-	_check(player.magazine == expected and player.reserve == reserve + before - expected, "RG-4 ammo transferred")

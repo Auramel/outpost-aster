@@ -73,6 +73,11 @@ func _run() -> void:
 func _ready_gun(id: int, mode: int) -> void:
 	if player.weapons.primary != id:
 		player.weapons.issue(id)
+	if id == Kind.LAUNCHER and player.magazine == 0:
+		var reserve := player.reserve
+		_check(player.reload_left > 0., "single shot starts tube exchange")
+		await _frames(ceili(player.reload_left * 60.) + 2)
+		_check(player.magazine == 1 and player.reserve == reserve - 1, "one tube before second camera")
 	player.view.select(mode)
 	player._shot_timer = 0.
 	Input.action_press(&"aim")

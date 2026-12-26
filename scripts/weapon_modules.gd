@@ -1,40 +1,42 @@
 extends RefCounted
-## Assemble the same factory equipment in hand, on the wall and in catalog views.
+## The factory equipment is integral to each GLB. Add the transparent pane once
+## in model space so the hand, rack and codex share the same sight axis.
 
-const Catalog := preload("res://scripts/weapon_tuning.gd")
-const SCENE := "res://assets/art/models/arsenal/operator_tuning.glb"
 const SUPPORTED := [&"sniper", &"launcher", &"lmg", &"shotgun"]
-# In AsterRifleTuning.Path order with the area branch added by weapon_tuning.gd.
-const BRANCHES := ["Rate", "Damage", "Accuracy", "Recoil", "Penetration", "Magazine", "Reserve", "Range", "Radius"]
 
-static var _meshes: Dictionary[StringName, Mesh] = {}
+# The supplied GLBs embed byte-identical normal, base color and ORM maps.
+# Share their fixed finish only. Heat, ammunition and glass are per-instance.
+static var _finish: StandardMaterial3D
 
 static func sync(model: Node3D, id: StringName) -> void:
-	if not model or id not in SUPPORTED or model.has_meta(&"factory_modules"):
+	if not model or (id != &"rifle" and id not in SUPPORTED):
 		return
-	if _meshes.is_empty():
-		var art := (load(SCENE) as PackedScene).instantiate()
-		for item: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
-			var fields := String(item.name).split("_")
-			var weapon := Catalog.IDS.find(StringName(fields[0]))
-			var path := BRANCHES.find(fields[1])
-			if fields[2].trim_prefix("R").to_int() <= Catalog.model_rank(weapon, path):
-				_meshes[item.name] = item.mesh
-		art.free()
-	var kind := Catalog.IDS.find(id)
-	for path in BRANCHES.size():
-		for i in Catalog.model_rank(kind, path):
-			_mount(model, id, path, i + 1)
-	model.set_meta(&"factory_modules", true)
-
-static func _mount(model: Node3D, id: StringName, path: int, rank: int) -> void:
-	# The DK-12 extension sits on the fixed tube. The two detachable cassettes
-	# carry their own bottom plates through the existing reload animation.
-	var moving := path == AsterRifleTuning.Path.MAGAZINE and id in [&"sniper", &"lmg"]
-	var anchor := model.find_child("Magazine" if moving else "Body", true, false) as MeshInstance3D
-	var piece := MeshInstance3D.new()
-	piece.name = "%s_%s_R%d" % [id, BRANCHES[path], rank]
-	piece.mesh = _meshes[piece.name]
-	piece.layers = anchor.layers
-	piece.cast_shadow = anchor.cast_shadow
-	anchor.add_child(piece)
+	for piece: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if not piece.mesh is ArrayMesh:
+			continue
+		var material := piece.mesh.surface_get_material(0) as StandardMaterial3D
+		if not material or material.resource_name != "Aster_%s_black" % id:
+			continue
+		if not _finish:
+			_finish = material
+		elif _finish != material:
+			piece.mesh.surface_set_material(0, _finish)
+	if id not in [&"lmg", &"sniper"]:
+		return
+	var optic := model.get_node("Scope" if id == &"sniper" else "Optic") as MeshInstance3D
+	if optic.has_node("WindowGlass"):
+		return
+	var center := (model.get_node("Glass") as Node3D).position
+	var aim := (model.get_node("Aim") as Node3D).position
+	var pane := QuadMesh.new()
+	pane.size = Vector2.ONE * (.027 if id == &"sniper" else .0265)
+	var coating := ShaderMaterial.new()
+	coating.shader = preload("res://assets/art/models/aster-02/window.gdshader")
+	pane.material = coating
+	var window := MeshInstance3D.new()
+	window.name = "WindowGlass"
+	window.mesh = pane
+	window.transform = optic.transform.affine_inverse() * Transform3D(Basis.looking_at(center - aim), center)
+	window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	window.layers = optic.layers
+	optic.add_child(window)

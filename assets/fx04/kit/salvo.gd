@@ -9,7 +9,10 @@ const DOSE := [.39, .58, .027, .31]
 const HOLD := [.22, .18, .19, .16]
 const COOL := [3.1, 1.65, 8.0, 2.45]
 const THROTTLE := [.30, .30, .17, .265]
-const SKINS := [[preload("masks/sniper.tres")], [preload("masks/launcher0.tres"), preload("masks/launcher1.tres"), preload("masks/launcher2.tres"), preload("masks/launcher3.tres")], [preload("masks/lmg.tres")], [preload("masks/shotgun.tres")]]
+const SKINS := [
+	preload("masks/sniper.tres"), preload("masks/launcher.tres"),
+	preload("masks/lmg.tres"), preload("masks/shotgun.tres")
+]
 var profile: int
 var active_bore := 0
 var variant := 0
@@ -30,20 +33,19 @@ static func supports(id: StringName) -> bool:
 func _init(id: StringName) -> void:
 	profile = KEYS.find(id)
 	assert(profile >= 0, "FX-04 accepts four new firearms only")
-	heat.resize(4 if profile == Profile.LAUNCHER else 1)
+	heat.resize(1)
 	idle.resize(heat.size())
 	idle.fill(60.0)
 
-## Attach once under the original Body. This follows the RG-4 tilt, not its sliding rear cassette.
+## One fixed muzzle per weapon. The RG-4 cap moves independently of its metal rim.
 func mount(heat_script: Script, body: MeshInstance3D) -> void:
 	assert(_skins.is_empty() and body != null)
 	heat_script.prepare()
-	for i in heat.size():
-		var skin: RefCounted = heat_script.new()
-		skin.mount(body, SKINS[profile][i])
-		skin.piece.name = "Fx04Tint%d" % i
-		_skins.append(skin)
-		_apply(i)
+	var skin: RefCounted = heat_script.new()
+	skin.mount(body, SKINS[profile])
+	skin.piece.name = "Fx04Tint0"
+	_skins.append(skin)
+	_apply(0)
 
 func lifetime() -> float:
 	return AIM_LIFE[profile] if aimed else LIFE[profile]

@@ -4,18 +4,18 @@ extends CharacterBody3D
 const HIP_POSITION := Vector3(0.309, -0.326, -0.57)
 const REPAIR_POSITION := Vector3(0.30, -0.30, -0.53)
 const FIRING_GRIP := Vector3(0.025, -0.135, 0.060)
-const SUPPORT_GRIP := Vector3(-0.047, -0.140, -0.458)
-const MAGAZINE_SEAT := Vector3(0, -0.0309, -0.15075)
-const RELOAD_GRIP := Vector3(-0.089, -0.195, -0.146)
+const CARBINE_GRIP := Vector3(.025, -.116, -.0028)
+const SUPPORT_GRIP := Vector3(-.033, -.048, -.5475)
+const MAGAZINE_SEAT := Vector3(0, -.017269, -.236867)
+const RELOAD_GRIP := Vector3(-.069, -.195, -.282)
 const SIGHT_HEIGHT := 0.211
 const CARBINE_SIGHT_LIFT := 0.054
 const AIM_POSITION := Vector3(0, -SIGHT_HEIGHT, -0.61)
 const MUZZLE := Vector3(0, 0.027, -0.998)
-const BOLT_SEAT := Vector3(0.0447, 0.0253, -0.0122)
+const BOLT_SEAT := Vector3(.071056, .062702, -.183868)
 const BOLT_CYCLE := 0.092
 const HIP_FLASH_SIZE := Vector3(1.42, 1.46, 1.32)
 const Burst = preload("res://assets/fx01/kit/burst.gd")
-const EJECTION_PORT := Vector3(0.049, 0.029, -0.013)
 const REPAIR_TIP := Vector3(0, 0.028, -0.53)
 const WEAPON_CLEARANCE := .13
 const WEAPON_COVER := AsterArt.SOLID | AsterArt.ACCESS
@@ -213,7 +213,7 @@ func _build_tools() -> void:
 	_carbine.attach(_rifle_visual, _rifle_magazine, _bolt, rifle_tuning)
 	_support_hand = AsterModels.attach(_rifle_visual, &"carbine_support", SUPPORT_GRIP, Vector3.ONE, false)
 	_support_hand.layers = AsterModels.VIEWMODEL_LAYER
-	var right := AsterModels.attach(_rifle_visual, &"carbine_grip", FIRING_GRIP, Vector3.ONE, false)
+	var right := AsterModels.attach(_rifle_visual, &"carbine_grip", CARBINE_GRIP, Vector3.ONE, false)
 	right.layers = AsterModels.VIEWMODEL_LAYER
 	gloves.append(right)
 	gloves.append(_support_hand)
@@ -736,7 +736,6 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 		if weapon_view.visible and scoped():
 			_game.effects.clear_operator_gas()
 		weapon_view.visible = not scoped()
-		weapon_view.set_load(magazine, reserve)
 		var previous_age := weapon_view._age
 		weapon_view.animate(delta, blend, progress, false, bipod, magazine > 0, jam)
 		if tool == 1:
@@ -905,7 +904,6 @@ func set_tool(slot: int, exchange := false) -> void:
 				gloves.append(hand)
 				operator_tuning.bind_wrist(hand, true, hand == weapon_view._grip)
 				view.set_hand_layer(hand)
-		weapon_view.set_load(magazine, reserve)
 		_firing_visual = 0.0
 		set_fire_fx_visible(_fire_fx_visible)
 		clear_aim()
@@ -988,7 +986,7 @@ func _fire_carbine() -> void:
 	_bolt_left = BOLT_CYCLE
 	_shot_timer += 1.0 / rifle_tuning.stat(AsterRifleTuning.Path.RATE)
 	var from := eye.global_position
-	var origin := _rifle.to_global(MUZZLE)
+	var origin := _carbine.muzzle_offset.to_global(MUZZLE)
 	var obstruction := AsterArt.ray(get_world_3d(), from, origin, WEAPON_COVER)
 	var muzzle_clear := obstruction.is_empty()
 	# Preserve the legacy random draw before spread even when the visible lip is blocked.
@@ -1027,7 +1025,7 @@ func _fire_carbine() -> void:
 	elif from.distance_squared_to(end) <= from.distance_squared_to(origin):
 		origin = from
 		direction = view_direction
-	var port := _rifle_visual.to_global(EJECTION_PORT)
+	var port := _carbine.ejection_port()
 	var lip := _gun_flash.global_position if origin != from and lip_clear else Vector3.INF
 	_game.fire_round(origin, direction, reach, rifle_tuning.stat(RiflePath.DAMAGE), false, port,
 		_rifle.global_basis.x.normalized(), AsterTurretTuning.Type.THRESHER, self, lip, null, null, Vector3.ZERO, &"rifle")

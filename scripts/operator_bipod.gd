@@ -6,10 +6,8 @@ const MASK := AsterArt.SOLID | AsterArt.OPERATOR_BARRIER
 const SEATS := {Kind.RIFLE: -.62, Kind.SNIPER: -.75, Kind.LMG: -.655}
 const RUBBER := Color("#21242a")
 const STEEL := Color("#545b60")
-const SAND := Color("#b49b72")
+const COLLAR := Color("#393e42")
 
-# Pivot coordinates from art_source/arsenal/src/lmg.py, after GLB export.
-const TRUNNION := Vector3(-.32643, .02403, 0)
 var offset := Vector3.ZERO
 var tilt := Vector3.ZERO
 var grip := 0.
@@ -17,9 +15,11 @@ var _tracking := false
 var _present := false
 var _lift_from := 0.
 var _recover := 0.
-var _seat := 0.
 var _mount: Array[Node3D] = []
 var _trusses: Array[Node3D] = []
+var _folded: Array[Transform3D] = []
+var _hinges: Array[Vector3] = []
+var _rests: Array[Vector3] = []
 var _targets := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var active := false
 var feet := PackedVector3Array()
@@ -48,8 +48,8 @@ func setup(slot: Node3D) -> void:
 		_legs.append(leg)
 		AsterArt.primitive(leg, "cylinder", Vector3(.023, .99, .023), Vector3.DOWN * .5, STEEL)
 		AsterArt.primitive(leg, "cylinder", Vector3(.032, .53, .032), Vector3.DOWN * .285, RUBBER)
-		AsterArt.primitive(leg, "cylinder", Vector3(.036, .064, .036), Vector3.DOWN * .554, SAND)
-		var pin := AsterArt.primitive(root, "cylinder", Vector3(.039, .026, .039), Vector3(.048 * side, 0, 0), SAND)
+		AsterArt.primitive(leg, "cylinder", Vector3(.036, .064, .036), Vector3.DOWN * .554, COLLAR)
+		var pin := AsterArt.primitive(root, "cylinder", Vector3(.039, .026, .039), Vector3(.048 * side, 0, 0), COLLAR)
 		pin.rotation.z = PI / 2
 		_mount.append(pin)
 		_shoes.append(AsterArt.box(root, Vector3(.057, .025, .058), Vector3.ZERO, RUBBER))
@@ -77,8 +77,7 @@ func reset() -> void:
 	offset = Vector3.ZERO
 	tilt = Vector3.ZERO
 	grip = 0.
-	for truss in _trusses:
-		truss.transform = Transform3D.IDENTITY
+	_fold_trusses()
 	root.hide()
 
 
@@ -180,26 +179,54 @@ func guide(hand: MeshInstance3D) -> void:
 		hand.rotation += grip * Vector3(-.24, -.1, .34)
 
 
+func _fold_trusses() -> void:
+	for i in _trusses.size():
+		_trusses[i].transform = _folded[i]
+	_trusses.clear()
+	_folded.clear()
+	_hinges.clear()
+	_rests.clear()
+
+
+func _bind_trusses(model: Node3D, kind: int) -> void:
+	_fold_trusses()
+	for side in ["L", "R"]:
+		var leg := model.get_node("Leg" + side) as MeshInstance3D
+		_trusses.append(leg)
+		_folded.append(leg.transform)
+		# SV-12 origins are the hinge pins, with the feet at the forward
+		# mesh bounds. The M-75 exports separate sockets in chassis space.
+		var hinge := leg.position
+		var foot := hinge + Vector3.RIGHT * leg.get_aabb().position.x
+		if kind == Kind.LMG:
+			hinge = (model.get_node("Hinge" + side) as Node3D).position
+			foot = (model.get_node("Foot" + side) as Node3D).position
+		_hinges.append(model.transform * hinge)
+		_rests.append(model.basis * (foot - hinge))
+	root.position = (_hinges[0] + _hinges[1]) * .5
+	for i in 2:
+		_hinges[i] -= root.position
+
+
 func solve(player: CharacterBody3D) -> void:
 	var kind: int = player.weapons.primary
-	root.visible = player.tool == 1 and SEATS.has(kind) and not player.scoped()
-	if not root.visible and not _tracking:
+	var strut := kind == Kind.LMG or kind == Kind.SNIPER
+	root.visible = player.tool == 1 and SEATS.has(kind) and not player.scoped() and _blend > 0.
+	if not _tracking and _blend <= 0.:
+		if not _trusses.is_empty():
+			_fold_trusses()
 		return
-	var slot := root.get_parent_node_3d()
-	var rail: float = SEATS[kind]
-	var strut := kind == Kind.LMG
+	if player.tool != 1 or not SEATS.has(kind):
+		reset()
+		return
 	if strut:
-		# The M-75's two trusses are individual meshes in the source GLB.
-		# Turn those meshes about their pins instead of drawing a second pair.
-		if _trusses.is_empty():
-			for part in ["LegL", "LegR"]:
-				_trusses.append(player.weapon_view._model.find_child(part, true, false))
-		root.position = player.weapon_view._model.transform * TRUNNION
+		var model: Node3D = player.weapon_view._model
+		if _trusses.is_empty() or _trusses[0].get_parent() != model:
+			_bind_trusses(model, kind)
 	else:
-		if _tracking:
-			_seat = clampf(slot.to_local((feet[0] + feet[1]) * .5).z, rail, -.245)
-		var lift: float = player._rifle_visual.position.y if kind == Kind.RIFLE else 0.
-		root.position = Vector3(0, -.048 + lift, lerpf(rail, _seat, smoothstep(.05, .69, _blend)))
+		if not _trusses.is_empty():
+			_fold_trusses()
+		root.position = Vector3(0, -.048 + player._rifle_visual.position.y, SEATS[kind])
 	for part in _mount:
 		part.visible = not strut
 	if active and (player.global_position.distance_to(_anchor) > .05 or kind != _kind or not _intact(player)):
@@ -207,8 +234,8 @@ func solve(player: CharacterBody3D) -> void:
 	var flat := root.global_basis.orthonormalized().inverse() * Basis(Vector3.UP, player.rotation.y)
 	for i in 2:
 		var side := -1. if i == 0 else 1.
-		var hinge := Vector3(side * (.0679 if strut else .043), 0, 0)
-		var rest := Vector3(-side * .01944, .057915, -.33014) if strut else Vector3(hinge.x * .21, -.029, -.295)
+		var hinge := _hinges[i] if strut else Vector3(side * .043, 0, 0)
+		var rest := _rests[i] if strut else Vector3(hinge.x * .21, -.029, -.295)
 		if _tracking:
 			_targets[i] = root.to_local(feet[i] + Vector3.UP * .0125) - hinge
 		var axis := rest
@@ -240,7 +267,7 @@ func solve(player: CharacterBody3D) -> void:
 func _swing_truss(model: Node3D, i: int, hinge: Vector3, rest: Vector3, axis: Vector3) -> Vector3:
 	var truss := _trusses[i]
 	if _blend <= .16:
-		truss.transform = Transform3D.IDENTITY
+		truss.transform = _folded[i]
 		return hinge + rest
 	var mount := model.transform.affine_inverse() * (root.position + hinge)
 	var from := model.basis.inverse() * rest
@@ -250,7 +277,7 @@ func _swing_truss(model: Node3D, i: int, hinge: Vector3, rest: Vector3, axis: Ve
 	var ratio := minf(1., to.length() / from.length())
 	var frame := Basis.looking_at(from.normalized())
 	var basis := turn * frame * Basis.from_scale(Vector3(1, 1, ratio)) * frame.transposed()
-	truss.transform = Transform3D(basis, mount - basis * mount)
+	truss.transform = Transform3D(basis, mount - basis * mount) * _folded[i]
 	return hinge + axis.normalized() * minf(rest.length(), axis.length())
 
 
@@ -324,7 +351,7 @@ func _intact(player: CharacterBody3D) -> bool:
 	for i in 2:
 		var foot := feet[i]
 		var side := -1. if i == 0 else 1.
-		var joint := frame * Vector3(side * (.0679 if _kind == Kind.LMG else .043), 0, 0)
+		var joint := frame * (_hinges[i] if not _hinges.is_empty() else Vector3(side * .043, 0, 0))
 		if not _contact(world, foot) or joint.distance_to(foot) > Config.BIPOD_MAX_LENGTH or joint.y <= foot.y + .065:
 			return false
 	return true

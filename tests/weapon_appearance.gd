@@ -108,8 +108,14 @@ func _inspect(key: StringName) -> void:
 		if key in [&"knife", &"frag", &"pulse"]:
 			return
 		var changed := false
-		for part: MeshInstance3D in booth._specimen.find_children("*_R*", "MeshInstance3D", true, false):
-			part.hide()
+		var retired := booth._specimen.find_children("*_R*", "MeshInstance3D", true, false)
+		if not retired.is_empty():
+			printerr("FAIL obsolete overlays ", key)
+			failures += 1
+		var witness := {&"rifle":"Optic", &"sniper":"Scope", &"shotgun":"Magazine", &"lmg":"Foregrip", &"launcher":"Sling"}
+		var fitted := booth._specimen.find_child(witness[key], true, false) as MeshInstance3D
+		if fitted:
+			fitted.hide()
 		for i in ANGLES.size():
 			var image := await _render(ANGLES[i])
 			changed = changed or _different(base[i].get_data(), image.get_data())

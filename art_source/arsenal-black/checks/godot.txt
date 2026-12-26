@@ -1,0 +1,9 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Godot 4.8-stable (official) | GLB scene check
+rifle | nodes 14 | surfaces 4 | imported triangles 113840
+lmg | nodes 25 | surfaces 10 | imported triangles 145100
+launcher | nodes 13 | surfaces 5 | imported triangles 65576
+shotgun | nodes 12 | surfaces 3 | imported triangles 77704
+sniper | nodes 16 | surfaces 6 | imported triangles 82188
+Failed checks: 0

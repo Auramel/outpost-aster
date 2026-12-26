@@ -68,6 +68,11 @@ func _run() -> void:
 	_check(_brass_count() == 0, "rebuilding the deck never restores old deposits")
 	_operator_flight(floor_body)
 	floor_body.set_meta(AsterArt.FOOTSTEP_SURFACE, &"sand")
+	# A marker on the far side of the deck cannot pull the case through it.
+	ammo.fire(PORT, Vector3.FORWARD, 4., 0., false, DECK + Vector3.DOWN, Vector3.RIGHT,
+		0., false, 0., Payload.STANDARD, player, true, false, PORT, Vector3.ZERO, &"shotgun")
+	_check(ammo._cases.back().position.y > DECK.y and ammo._rounds.back().position == PORT,
+		"covered Eject keeps the case in front of cover and leaves the shot unchanged")
 	_fire(thresher)
 	for i in 100:
 		ammo.tick(DT)
@@ -363,12 +368,17 @@ func _operator_flight(deck: StaticBody3D) -> void:
 	player.eye.rotation.x = .05
 	var origin := player._rifle.to_global(AsterPlayer.MUZZLE)
 	var lip := player._gun_flash.global_position
+	var ports: Dictionary = {}
 	# Fire every weapon before drawing. Earlier shots must keep their original style.
 	for kind in [Kind.RIFLE, Kind.SNIPER, Kind.LAUNCHER, Kind.LMG, Kind.SHOTGUN]:
 		if kind != Kind.RIFLE:
 			player.weapons.issue(kind)
 		player._shot_timer = 0.0
 		var loaded := player.magazine
+		if kind == Kind.RIFLE:
+			ports[kind] = player._carbine.ejection_port()
+		elif kind in [Kind.LMG, Kind.SHOTGUN]:
+			ports[kind] = (player.weapon_view._model.get_node("Eject") as Node3D).global_position
 		player.fire_rifle()
 		var bullet: AsterBallistics.Round = ammo._rounds.back()
 		_check(bullet.operator_id == Catalog.IDS[kind] and bullet.operator_visible and not bullet.fx03
@@ -377,13 +387,14 @@ func _operator_flight(deck: StaticBody3D) -> void:
 			_check(bullet.position == origin and (bullet.position + bullet.lip_delta).distance_to(lip) < .0001,
 				"carbine snapshot preserves the physical muzzle and records the visible lip")
 	ammo._process(0.0)
-	_check(_drawn() == 0 and ammo._rounds.size() == 13 and ammo._cases.size() == 3 and _brass_count() == 2,
-		"no early bodies, no S-12 or RG-4 brass, DK-12 physical ejection already active")
+	_check(_drawn() == 0 and ammo._rounds.size() == 13 and ammo._cases.size() == 3 and _brass_count() == 3,
+		"no early bodies, no S-12 or RG-4 brass, one visible DK-12 case for nine pellets")
 	var lmg := ammo._cases[1]
-	var pump := ammo._cases[2]
+	var shotgun := ammo._cases[2]
 	var eye := player.eye.global_position
-	_check(lmg.visual_port.is_finite() and lmg.visual_port != lmg.position and fx._case_count[0] == 1
-		and pump.port_pending and pump.visual_port.is_finite(), "M-75 keeps its own port after switching to DK-12")
+	_check(ammo._cases[0].position == ports[Kind.RIFLE] and lmg.position == ports[Kind.LMG]
+		and shotgun.position == ports[Kind.SHOTGUN] and fx._case_count[0] == 1 and fx._case_count[1] == 1,
+		"each case starts at its own Eject marker before recoil, including after switching weapons")
 	ammo.tick(.004)
 	ammo._draw_rounds(eye)
 	_check(fx._count == PackedInt32Array([1,1,1,1,8]) and fx._trail_count == PackedInt32Array([11,1])
@@ -398,21 +409,24 @@ func _operator_flight(deck: StaticBody3D) -> void:
 		and ammo._sniper_mesh.visible_instance_count == 1 and _drawn() == 13, "one distant trail per operator round")
 	ammo.tick(.085)
 	ammo._draw_cases(eye)
-	_check(fx._case_count[1] == 0 and pump.port_pending, "pump brass remains hidden at 89 ms")
+	_check(fx._case_count[1] == 1 and shotgun.position != ports[Kind.SHOTGUN],
+		"DK-12 brass is moving and visible at 89 ms")
+	var before_move := shotgun.position
 	player.global_position += Vector3.RIGHT * .16
 	ammo.tick(.002)
 	ammo._draw_cases(eye)
-	var port := pump.visual_port
-	_check(fx._case_count[1] == 1 and not pump.port_pending and port.is_finite()
-		and port == player.weapon_view.case_port(&"shotgun"), "first visible frame follows the moving pump port")
+	var port := player.weapon_view.ejection_port()
+	_check(fx._case_count[1] == 1 and port.is_finite() and port != ports[Kind.SHOTGUN]
+		and shotgun.position.distance_to(before_move) < .01, "movement does not drag the ejected case")
 	player._shot_timer = 0.0
 	player.fire_rifle()
 	var second: AsterBallistics.Casing = ammo._cases.back()
+	_check(second != shotgun and second.position == port, "second shot samples the moved Eject marker")
 	player.set_tool(2)
 	ammo.tick(.091)
 	ammo._draw_cases(eye)
-	_check(pump.visual_port == port and second.visual_port == Vector3.INF and not second.port_pending
-		and fx._case_count[1] == 2, "stowing DK-12 before ejection keeps the shell but drops its port correction")
+	_check(shotgun.position != second.position and second.position != port
+		and fx._case_count[1] == 2, "stowing DK-12 does not affect either case")
 	var events: int = player.weapon_audio.metrics.totals.get(&"events", 0)
 	for frame in 100:
 		ammo.tick(DT)
@@ -460,7 +474,7 @@ func _operator_limits() -> void:
 	var old := ammo._rounds[0]
 	var shell := ammo._cases[0]
 	_check(old.operator_id == &"" and not old.operator_visible and old.lip_delta == Vector3.ZERO
-		and shell.operator_id == &"" and shell.visual_port == Vector3.INF and not shell.port_pending,
+		and shell.operator_id == &"" and shell.kind == AsterBallistics.CaseKind.THRESHER and shell.position == PORT,
 		"wall shots do not inherit recycled operator markers")
 	ammo.tick(3.)
 	ammo._process(0.0)

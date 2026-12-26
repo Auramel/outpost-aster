@@ -217,6 +217,7 @@ func _rack() -> void:
 	_check(ui.get_global_rect().encloses(ui.get_child(0).get_global_rect()), "rack bounds")
 	for button in ui.buttons:
 		_check(ui.get_global_rect().encloses(button.get_global_rect()), "rack fits screen")
+	_check(ui.details[Kind.LAUNCHER].text.contains("Заряжено 1") and ui.details[Kind.LAUNCHER].text.contains("Резерв 20"), "ready tube and actual reserve")
 	var cost: int = game.combat_points
 	ui.buttons[Kind.SNIPER].pressed.emit()
 	_check(not game.tuning_open and game.combat_points == cost - Catalog.PRICES[Kind.SNIPER] and player.tool == 1, "click replaces rifle")
@@ -266,6 +267,10 @@ func _combat() -> void:
 			_check(round_.gauss and round_.penetration == 68., "sniper penetration")
 		if id == Kind.LAUNCHER:
 			_check(round_.blast_radius == 5.25, "launcher splash")
+			_check(player.magazine == 0 and player.reload_left > 0., "automatic tube change after miss")
+			# The shot may have been triggered by frame_post_draw, after this tick.
+			await _wait(ceili(player.reload_left * 60.) + 3)
+			_check(player.magazine == 1 and player.reserve == total - 2, "one tube ready after miss")
 			await _launcher_hit()
 			total -= 1 # Extra live shot for the hit marker check.
 		if id == Kind.SHOTGUN:
@@ -274,10 +279,10 @@ func _combat() -> void:
 		_check(player.reload_left > 0.0, "reload started")
 		if id == Kind.LAUNCHER:
 			await _wait(118)
-			_check(player.magazine == 2 and player.reload_left > 0., "no rounds granted until cassette seats")
+			_check(player.magazine == 0 and player.reload_left > 0., "no rounds granted until tube seats")
 			await _capture("launcher-reload")
 			await _press(&"knife")
-			_check(player.magazine == 2 and player.reload_left == 0., "cancelled cassette change")
+			_check(player.magazine == 0 and player.reload_left == 0., "cancelled tube change")
 			await _press(&"rifle")
 			await _press(&"reload")
 		player._advance_reload(5.)
@@ -392,8 +397,8 @@ func _tuning() -> void:
 	var rig := player.weapon_view._model
 	var rounds := Vector2i(player.magazine, player.reserve)
 	var rates := [11.5, 1.425, 1.275, 18., 2.1, 2., 0., 0.]
-	var damage := [24., 115., 135., 19., 16., 72., 165., 145.]
-	var upgraded := [28., 135., 155., 22., 19.]
+	var damage := [24., 125., 145., 19., 16., 72., 165., 145.]
+	var upgraded := [28., 145., 170., 23., 19.]
 	var penetration := [12.5, 80., 27., 9.5, 9.]
 	await _wait(3)
 	await _capture("05-ammunition")
@@ -418,10 +423,10 @@ func _tuning() -> void:
 		_check(gear.stat(P.DAMAGE) == upgraded[id] and gear.stat(P.PENETRATION) == penetration[id]
 			and is_equal_approx(gear.stat(P.RATE), rates[id]), "upgraded stats")
 		if id == Kind.LAUNCHER:
-			_check(gear.stat(Catalog.RADIUS) == 6., "larger blast")
+			_check(gear.stat(Catalog.RADIUS) == 6.25, "larger blast")
 			await _capture("06-ammunition-active")
 		if id == Kind.LMG:
-			_check(gear.stat(P.RANGE) == 157.5, "extended range")
+			_check(gear.stat(P.RANGE) == 162.5, "extended range")
 	_check(rounds == Vector2i(player.magazine, player.reserve) and rig == player.weapon_view._model, "same ammo count and model")
 	game.set_tuning(false)
 	_check(not game.purchase_personal_ammo(Kind.RIFLE), "closed terminal")
@@ -435,10 +440,10 @@ func _tuning() -> void:
 	player._shot_timer = 0.
 	player.fire_rifle()
 	var rocket: AsterBallistics.Round = game.ballistics._rounds.back()
-	_check(rocket.damage == 155. and rocket.blast_radius == 6. and rocket.penetration == 27., "live enhanced projectile")
+	_check(rocket.damage == 170. and rocket.blast_radius == 6.25 and rocket.penetration == 27., "live enhanced projectile")
 	await _approach()
 	await _open()
-	_check(game.purchase_weapon(Kind.SNIPER) and weapons.active().stat(P.DAMAGE) == 135., "switch back retains enhanced ammo")
+	_check(game.purchase_weapon(Kind.SNIPER) and weapons.active().stat(P.DAMAGE) == 145., "switch back retains enhanced ammo")
 
 func _supplies() -> void:
 	_station(Page.COMMANDER)
@@ -459,7 +464,7 @@ func _death() -> void:
 	var pouches := player.weapons.grenades.duplicate()
 	player.respawn(game.SPAWN)
 	_check(player.weapons.grenades == pouches, "no free grenade refill on respawn")
-	_check(player.weapons.has_ammo_upgrade(Kind.SNIPER) and player.weapons.active().stat(P.DAMAGE) == 135., "ammo survives respawn")
+	_check(player.weapons.has_ammo_upgrade(Kind.SNIPER) and player.weapons.active().stat(P.DAMAGE) == 145., "ammo survives respawn")
 	_check(player.weapons.primary == Kind.SNIPER and game.warehouse.stock(AsterSupply.Ammo.SNIPER) == stock - player.magazine - player.reserve, "respawn draws own caliber")
 	await _key(KEY_4)
 	await _key(KEY_F3)

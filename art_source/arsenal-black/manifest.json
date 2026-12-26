@@ -1,0 +1,176 @@
+{
+  "project": "Auramel/outpost-aster",
+  "observed_main": "3416ffb4bf7c75f81c32b8e018cbe1b41a2902d2",
+  "snapshot_date": "2026-12-26",
+  "finish": "black",
+  "task": "DIRECTOR.md",
+  "notes": "INTEGRATION.md",
+  "asset_count": 5,
+  "assets": {
+    "rifle": {
+      "code": "А-02",
+      "current_game_title": "Кречет",
+      "file": "models/rifle.glb",
+      "bytes": 17341332,
+      "sha256": "c89fc373dfdde2cc63e0b190cb3de59ce36dacc882651aa028af858ba1c2cbcd",
+      "current_project_path": "res://assets/art/models/aster-02/carbine.glb",
+      "contract": "checks/rifle.json",
+      "blender": "blender/rifle.blend",
+      "profile": "previews/profile_rifle.png",
+      "field": "previews/field_rifle.png",
+      "mesh_nodes": [
+        "Body",
+        "Bolt",
+        "Magazine",
+        "Optic"
+      ],
+      "socket_nodes": [
+        "Muzzle",
+        "Grip_L",
+        "BoltGrip",
+        "Mark",
+        "Eject",
+        "MagSeat",
+        "Grip_R",
+        "Butt",
+        "Glass",
+        "Aim"
+      ],
+      "triangles": 113840
+    },
+    "lmg": {
+      "code": "М-75",
+      "current_game_title": "Косарь",
+      "file": "models/lmg.glb",
+      "bytes": 19256292,
+      "sha256": "dc50845dd4fb9c0a216c85416ff2dccb00f92bdc07569cf89e79a816f59962ec",
+      "current_project_path": "res://assets/art/models/arsenal/lmg.glb",
+      "contract": "checks/lmg.json",
+      "blender": "blender/lmg.blend",
+      "profile": "previews/profile_lmg.png",
+      "field": "previews/field_lmg.png",
+      "mesh_nodes": [
+        "Body",
+        "Bolt",
+        "FeedCover",
+        "LegL",
+        "LegR",
+        "Foregrip",
+        "Magazine",
+        "Belt",
+        "Handle",
+        "Optic"
+      ],
+      "socket_nodes": [
+        "Mark",
+        "Eject",
+        "BoltGrip",
+        "Muzzle",
+        "Grip_L_Slim",
+        "HingeL",
+        "FootL",
+        "HingeR",
+        "FootR",
+        "Grip_L",
+        "Butt",
+        "Grip_R",
+        "BoxGrip",
+        "Glass",
+        "Aim"
+      ],
+      "triangles": 145100
+    },
+    "shotgun": {
+      "code": "ДК-12",
+      "current_game_title": "Отбойник",
+      "file": "models/shotgun.glb",
+      "bytes": 14186180,
+      "sha256": "c6d401599cac3b2ee7a9a1ad263aa57be95a16b35998ea35640940b42e7be3a9",
+      "current_project_path": "res://assets/art/models/arsenal/shotgun.glb",
+      "contract": "checks/shotgun.json",
+      "blender": "blender/shotgun.blend",
+      "profile": "previews/profile_shotgun.png",
+      "field": "previews/field_shotgun.png",
+      "mesh_nodes": [
+        "Body",
+        "Bolt",
+        "Magazine"
+      ],
+      "socket_nodes": [
+        "BoltGrip",
+        "Mark",
+        "Eject",
+        "Grip_R",
+        "Muzzle",
+        "Butt",
+        "Grip_L",
+        "Aim",
+        "MagSeat"
+      ],
+      "triangles": 77704
+    },
+    "sniper": {
+      "code": "СВ-12",
+      "current_game_title": "Копьё",
+      "file": "models/sniper.glb",
+      "bytes": 13742636,
+      "sha256": "91eec47daa0208b206bf9d84130b89f68f222c3e40b1cc126f86383a1816adf2",
+      "current_project_path": "res://assets/art/models/arsenal/sniper.glb",
+      "contract": "checks/sniper.json",
+      "blender": "blender/sniper.blend",
+      "profile": "previews/profile_sniper.png",
+      "field": "previews/field_sniper.png",
+      "mesh_nodes": [
+        "Body",
+        "Magazine",
+        "Bolt",
+        "Scope",
+        "LegL",
+        "LegR"
+      ],
+      "socket_nodes": [
+        "Mark",
+        "BoltGrip",
+        "MagSeat",
+        "Grip_R",
+        "Grip_L",
+        "Aim",
+        "Glass",
+        "Muzzle",
+        "Butt",
+        "Eject"
+      ],
+      "triangles": 82188
+    },
+    "launcher": {
+      "code": "РГ-4",
+      "current_game_title": "Квартет",
+      "file": "models/launcher.glb",
+      "bytes": 12973956,
+      "sha256": "01f82789da360582f6ca9f105c331b7a397fc39d4fb6195c0af2ab5267324cb7",
+      "current_project_path": "res://assets/art/models/arsenal/launcher.glb",
+      "contract": "checks/launcher.json",
+      "blender": "blender/launcher.blend",
+      "profile": "previews/profile_launcher.png",
+      "field": "previews/field_launcher.png",
+      "mesh_nodes": [
+        "Body",
+        "Cover",
+        "Sling",
+        "FrontSight",
+        "RearSight"
+      ],
+      "socket_nodes": [
+        "Muzzle",
+        "Butt",
+        "Shoulder",
+        "Grip_L",
+        "Grip_R",
+        "Aim",
+        "Mark",
+        "Tube"
+      ],
+      "triangles": 65576
+    }
+  }
+}

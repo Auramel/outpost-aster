@@ -54,8 +54,7 @@ func _run() -> void:
 		var part: MeshInstance3D
 		match id:
 			&"rifle": part = player._rifle_magazine.get_node("MagazineMesh")
-			&"launcher": part = view._cassette
-			&"shotgun": part = view._model.find_child("Shells", true, false)
+			&"launcher": part = view._model.get_node("Body")
 			_: part = view._magazine
 		_check(part != null and part.material_overlay != null, "marked " + str(id))
 	var bug := game.assault.spawn_enemy(Vector3(0, 2, 55), AsterBug.Kind.GROUND)

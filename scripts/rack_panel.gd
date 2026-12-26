@@ -121,7 +121,8 @@ func _readout(id: int) -> String:
 	if id == player.weapons.primary:
 		mag = player.magazine
 		reserve = player.reserve
-	return stats + "\nМагазин %d   ·   Резерв %d" % [mag, reserve]
+	var load_label := "Заряжено" if id == Kind.LAUNCHER else "Магазин"
+	return stats + "\n%s %d   ·   Резерв %d" % [load_label, mag, reserve]
 
 func refresh() -> void:
 	funds.text = "%s БО" % AsterUI.count(game.combat_points)

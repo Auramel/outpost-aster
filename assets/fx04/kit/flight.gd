@@ -18,8 +18,6 @@ const NEAR_CASES := 12
 const TO_Y := Basis(Vector3.RIGHT, -PI * .5)
 const FLIP := Basis(Vector3.RIGHT, PI)
 const MUZZLE_JOIN := 2.4
-const PORT_LMG := Vector3(.154, .028, -.056)
-const PORT_SHOTGUN := Vector3(.0585, .0506, -.038)
 
 var _body: Array[MultiMesh] = []
 var _tails: Array[MultiMesh] = []
@@ -130,39 +128,12 @@ func finish_projectiles() -> void:
 func begin_cases() -> void:
 	_case_count.fill(0)
 
-## GLB coordinates. The weapon's model transform already contains its scale.
-static func port(id: StringName, model: Transform3D) -> Vector3:
-	if id == &"lmg":
-		return model * PORT_LMG
-	if id == &"shotgun":
-		return model * PORT_SHOTGUN
-	return Vector3.INF
-
-static func case_visible(id: StringName, age: float) -> bool:
-	return id != &"shotgun" or age >= .09
-
-## The launch frame is sampled at the port. The shared physics pose, lifetime,
-## sound and support checks remain untouched. Bare cases are oriented mouth first.
-static func case_pose(id: StringName, physical: Transform3D, age: float,
-		origin := Vector3.INF, eject_direction := Vector3.RIGHT) -> Transform3D:
+## Eject is sampled before recoil. Keep the physics position, including on the
+## first frame and after stowing. The two bare case meshes point mouth first.
+static func case_pose(id: StringName, physical: Transform3D) -> Transform3D:
 	if id != &"lmg" and id != &"shotgun":
 		return physical
-	var result := Transform3D(physical.basis * FLIP, physical.origin)
-	if not origin.is_finite() or age >= .18:
-		return result
-	var delay := .09 if id == &"shotgun" else 0.
-	var elapsed := maxf(0., age - delay)
-	var side := eject_direction.normalized()
-	var takeoff := origin + side * (elapsed * 2.0) + Vector3.UP * (elapsed * 1.3)
-	var join := smoothstep(delay, .18, age)
-	result.origin = takeoff.lerp(physical.origin, join)
-	var axis := Vector3.UP.cross(side).normalized()
-	var size := physical.basis.x.length()
-	if not axis.is_zero_approx() and size > .00001:
-		var frame := Basis(side, axis, side.cross(axis))
-		var turn := frame.slerp(result.basis.orthonormalized(), join)
-		result.basis = turn.scaled(Vector3.ONE * size)
-	return result
+	return Transform3D(physical.basis * FLIP, physical.origin)
 
 ## True means consumed. False means pass the same pose to FX-01 Brass.push.
 ## A quota rejection for one of our cases is consumed, never a second attempt.

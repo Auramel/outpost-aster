@@ -204,21 +204,14 @@ static func _land(parent: Node3D, key: String, center: Vector3, size: Vector2, d
 		_cuts[key] = st.commit()
 	return _mount(parent,key,_cuts[key],center,normal,Vector3.UP,size.x,9.)
 
-static func rifle(receiver: MeshInstance3D) -> void:
-	# The rear bevel above the fixed receiver is clear of the tallest sight
-	# and the recoil sleeve. Orient the cut across the shoulder towards the eye.
-	_land(receiver,"rifle",Vector3(.282,.0828,.001),Vector2(.043,.027),.016,Vector3(.42,1.,0.))
-
 # Measurements refer to the unscaled GLB nodes. The front caps of the
 # grenade saddles are only a few mm tall, immediately above the indicators.
 static func weapon(model: Node3D, key: String) -> void:
+	# The five GLBs already carry their own lettering at Mark.
+	if model.has_node("Mark"):
+		return
 	var body := model.find_child("Blade" if key == "knife" else "Body", true, false) as MeshInstance3D
 	match key:
-		"rifle": rifle(body)
-		"sniper": _stamp(body,key,Vector3(.2585,.045,.03720),Vector3.BACK,Vector2(.086,.033),false)
-		"shotgun": _stamp(body,key,Vector3(.213,.0615,.03256),Vector3.BACK,Vector2(.048,.019),true)
-		"launcher": _stamp(body,key,Vector3(.1,-.0165,.04022),Vector3.BACK,Vector2(.050,.019),true)
-		"lmg": _stamp(body,key,Vector3(-.197,.0065,.03145),Vector3.BACK,Vector2(.059,.025),true)
 		"knife": _stamp(body,key,Vector3(-.104,-.007,.00640),Vector3.BACK,Vector2(.044,.018),false)
 		"frag": _stamp(body,key,Vector3(0,-.00623,.03551),Vector3.BACK,Vector2(.013,.0057),true,.099)
 		"pulse": _stamp(body,key,Vector3(0,-.00165,.03006),Vector3.BACK,Vector2(.0122,.0052),true,.098)

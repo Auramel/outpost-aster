@@ -31,7 +31,7 @@ const ADS_VIEW_RETURN := 7.5
 const ADS_WEAPON_RETURN := 12.0
 const PITCH := [1., .66, .52, .87, .71]
 # Values formerly controlled by the armory are fixed at the midpoint, with rounded ammo counts.
-const TUBES := 4
+const TUBES := 1
 const FIXED_STATS := {
 	Kind.SNIPER: {
 		P.DAMAGE: 125., P.RATE: 1.425, P.PENETRATION: 68., P.RANGE: 242.5,

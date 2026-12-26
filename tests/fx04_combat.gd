@@ -109,6 +109,7 @@ func _run() -> void:
 			player._shot_timer = 0.
 			var count := (22 if aimed else 14) if id == Kind.LMG else 2 if id == Kind.LAUNCHER else 1
 			var start := player.magazine
+			var initial_reserve := player.reserve
 			var label := "%02d-%s-%s" % [1 + id * 2 + mode, Catalog.IDS[id], "ads" if aimed else "hip"]
 			for index in count:
 				while player._shot_timer > 0.:
@@ -121,16 +122,32 @@ func _run() -> void:
 				if fx04 and id != Kind.RIFLE:
 					var state = player.weapon_view.get("salvo")
 					_check(state.visible == (not hidden and not player.scoped()), "jet admission")
-					_check(state.active_bore == (shots[id] - 1 if id == Kind.LAUNCHER else 0), "tube")
+					_check(state.active_bore == 0 and state.heat.size() == 1 and state.heat[0] > 0.
+						and state._skins.size() == 1, "one hot muzzle")
 				_tick(aimed)
 				# Capture the launcher before the first impact can obscure the target.
 				if index == (0 if id == Kind.LAUNCHER else count - 1):
 					await _snap(label)
-			_check(player.magazine == start - count, "ammunition spent")
+				if id == Kind.LAUNCHER:
+					var reserve := player.reserve
+					_check(player.magazine == 0 and player.reload_left > 0., "spent tube starts replacement")
+					for frame in ceili(Catalog.RELOAD[id] / DT) + 1:
+						if player.reload_left <= 0.:
+							break
+						player._advance_reload(DT)
+						_tick(false)
+						if aimed and index == count - 1 and frame == 18:
+							await _snap("18-launcher-impact")
+					_check(player.magazine == 1 and player.reserve == reserve - 1, "one tube seated")
+					player._update_aim(.4, aimed)
+			var spent := start - player.magazine
+			if id == Kind.LAUNCHER:
+				spent += initial_reserve - player.reserve
+			_check(spent == count, "ammunition spent")
 			if id == Kind.SHOTGUN and not aimed:
-				for i in 6:
-					_tick(aimed)
-				await _snap("11-pump")
+				_tick(aimed)
+				_check(player.weapon_view._bolt.position.x > .02, "DK-12 bolt recoils after the shot")
+				await _snap("11-bolt")
 			if id == Kind.LMG and aimed:
 				for i in 13:
 					_tick(aimed)
@@ -138,9 +155,7 @@ func _run() -> void:
 			for i in 68:
 				_tick(aimed)
 			if id == Kind.LAUNCHER:
-				# Keep a separate view of impact dust, then let it clear before the next pair.
-				if aimed:
-					await _snap("18-launcher-impact")
+				# Clear the dust before the next pair.
 				for i in 126:
 					_tick(aimed)
 	_check(target.hp < before, "operator damaged the target")
@@ -270,6 +285,7 @@ func _tick(aimed: bool) -> void:
 		player._carbine.update_heat(player._visual_heat(), allowed)
 		if tail and allowed and player._muzzle_visible():
 			game.effects.rifle_gas(player._barrel, player._gun_flash.global_position, -player._rifle_visual.global_basis.z, aimed, true)
+	player.weapon_view.advance_fx(DT)
 	player._update_aim(DT, aimed)
 	game.ballistics.tick(DT)
 	game.ballistics._process(DT)

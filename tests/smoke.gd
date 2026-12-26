@@ -229,30 +229,31 @@ func _assets_are_live() -> void:
 	var carbine := player._rifle_visual.get_node("carbine") as MeshInstance3D
 	var magazine := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
 	var bolt := player._bolt.get_node("BoltMesh") as MeshInstance3D
-	var trim := player._rifle_visual.get_node("OpenTrim") as MeshInstance3D
+	var optic := player._carbine._optic
 	var triangles := carbine.mesh.get_faces()
-	triangles.append_array(trim.mesh.get_faces())
+	var lens_to_body := carbine.transform.affine_inverse() * optic.transform
+	triangles.append_array(lens_to_body * optic.mesh.get_faces())
 	var total_faces := triangles.size() + magazine.mesh.get_faces().size() + bolt.mesh.get_faces().size()
-	_expect(total_faces == 181472 * 3 and carbine.layers == AsterModels.VIEWMODEL_LAYER and not player._rifle.has_node("carbine"),
+	_expect(total_faces == 113840 * 3 and carbine.layers == AsterModels.VIEWMODEL_LAYER and not player._rifle.has_node("carbine"),
 		"first-person rig draws all approved Aster-02 geometry and uses only the new body")
 	var mapped := true
 	var indicator_surfaces := 0
-	for part: MeshInstance3D in [carbine, trim, magazine, bolt]:
+	for part: MeshInstance3D in [carbine, optic, magazine, bolt]:
 		for index in range(part.mesh.get_surface_count()):
 			var finish := part.mesh.surface_get_material(index) as StandardMaterial3D
 			var tangent: PackedFloat32Array = part.mesh.surface_get_arrays(index)[Mesh.ARRAY_TANGENT]
-			mapped = (mapped and finish.albedo_texture != null and finish.albedo_texture.get_size() == Vector2(4096, 2048)
+			mapped = (mapped and finish.albedo_texture != null and finish.albedo_texture.get_size() == Vector2(1536, 1536)
 				and finish.normal_enabled and finish.roughness_texture != null and finish.metallic_texture != null
 				and not tangent.is_empty())
 			indicator_surfaces += int(finish.emission_enabled)
-	_expect(mapped and indicator_surfaces == 1, "Aster-02 retains its atlases, tangents and separate emissive indicators")
+	_expect(mapped and indicator_surfaces == 0 and player._carbine._glass.visible, "Aster-02 retains black PBR, tangents and separate transparent glass")
 	_expect(player._rifle_magazine.get_parent() == carbine.get_parent() and player._bolt.get_parent() == carbine.get_parent()
 		and player._support_hand.get_parent() == carbine.get_parent(), "magazine, bolt and support hand are independent parts of the carbine rig")
 	var grip := player._rifle_visual.get_node("carbine_grip") as MeshInstance3D
-	_expect(grip.layers == AsterModels.VIEWMODEL_LAYER and grip.position == AsterPlayer.FIRING_GRIP, "the firing hand mounts separately to the new carbine")
+	_expect(grip.layers == AsterModels.VIEWMODEL_LAYER and grip.position == AsterPlayer.CARBINE_GRIP, "the firing hand mounts separately to the new carbine")
 	var clear_sight := true
 	var into_mesh := carbine.transform.affine_inverse()
-	var sight_y := AsterPlayer.SIGHT_HEIGHT - AsterPlayer.CARBINE_SIGHT_LIFT
+	var sight_y := player._carbine._glass.position.y
 	var sight_from := into_mesh * Vector3(0, sight_y, 0.55)
 	var sight_to := into_mesh * Vector3(0, sight_y, -1.05)
 	for index in range(0, triangles.size(), 3):

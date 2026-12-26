@@ -91,9 +91,6 @@ class Casing:
 	var orientation := Basis.IDENTITY
 	var spin_axis := Vector3.RIGHT
 	var operator_id: StringName = &""
-	var visual_port := Vector3.INF
-	var visual_side := Vector3.RIGHT
-	var port_pending := false
 
 var _rounds: Array[Round] = []
 var _cases: Array[Casing] = []
@@ -215,6 +212,13 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 			kind = CaseKind.DRAGONFLY
 		elif not heavy and source is AsterPlayer:
 			kind = CaseKind.OPERATOR
+			# Retraction can place Eject behind nearby cover. Keep the case on
+			# the operator's side without changing the projectile's launch point.
+			if operator_id in [&"rifle", &"lmg", &"shotgun"]:
+				var eye: Vector3 = source.eye.global_position
+				var cover := AsterArt.ray(get_world_3d(), eye, port, AsterPlayer.WEAPON_COVER)
+				if not cover.is_empty():
+					port = eye.move_toward(port, maxf(0., eye.distance_to(cover.position) - .04))
 		elif heavy and source is AsterTurret and source.tuning.type == AsterTurretTuning.Type.THRESHER:
 			kind = CaseKind.THRESHER
 		bullet.tapered = kind != CaseKind.LEGACY
@@ -342,13 +346,6 @@ func _camera_position() -> Vector3:
 	var camera := get_viewport().get_camera_3d()
 	return camera.global_position if camera != null else _game.player.eye.global_position
 
-func _case_port(id: StringName) -> Vector3:
-	var player: AsterPlayer = _game.player
-	var port := player.weapon_view.case_port(id)
-	if port.is_finite() and AsterArt.ray(get_world_3d(), player.eye.global_position, port, AsterPlayer.WEAPON_COVER).is_empty():
-		return port
-	return Vector3.INF
-
 func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind, case_axis: Vector3,
 		operator_id: StringName = &"") -> void:
 	var casing: Casing
@@ -366,9 +363,6 @@ func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind, case_
 	casing.life = CASE_LIFE
 	casing.kind = kind
 	casing.operator_id = operator_id
-	casing.visual_port = _case_port(operator_id) if operator_id in [&"lmg", &"shotgun"] else Vector3.INF
-	casing.visual_side = ejection.normalized() if operator_id != &"" else Vector3.RIGHT
-	casing.port_pending = operator_id == &"shotgun"
 	casing.audio_pending = kind != CaseKind.LEGACY
 	if kind == CaseKind.LEGACY:
 		var settle_point := port + ejection.normalized() * 0.73
@@ -568,7 +562,7 @@ func _advance_brass(casing: Casing, previous_y: float, delta: float) -> bool:
 		casing.position = hit.position + normal * radius
 		var pose := Transform3D(casing.orientation.scaled(Vector3.ONE * casing.size), casing.position)
 		if pose.origin.distance_squared_to(_game.player.eye.global_position) < Brass.REST_SQ and casing.life >= .36:
-			pose = OperatorFlight.case_pose(casing.operator_id, pose, CASE_LIFE - casing.life)
+			pose = OperatorFlight.case_pose(casing.operator_id, pose)
 			_brass.remember(pose, heavy, _case_time, support, casing.operator_id)
 	return true
 
@@ -714,16 +708,8 @@ func _draw_cases(eye: Vector3) -> void:
 				continue
 			if kind == CaseKind.OPERATOR and casing.operator_id != &"":
 				var id := casing.operator_id
-				var age := CASE_LIFE - casing.life
-				if not OperatorFlight.case_visible(id, age):
-					continue
-				# The pump starts after recoil. Sample its port once, even if the player
-				# has switched away and only the physics pose is available.
-				if casing.port_pending:
-					casing.port_pending = false
-					casing.visual_port = _case_port(id)
-				var shown := OperatorFlight.case_pose(id, pose, age, casing.visual_port, casing.visual_side)
-				if _operator_fx.push_case(_brass, id, shown, shown.origin.distance_squared_to(eye)):
+				var shown := OperatorFlight.case_pose(id, pose)
+				if _operator_fx.push_case(_brass, id, shown, distance):
 					continue
 			_brass.push(pose, kind == CaseKind.THRESHER, distance)
 	_ammo.finish_cases()

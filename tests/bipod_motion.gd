@@ -174,7 +174,8 @@ func _cycle(id: int, mode: int) -> void:
 	_check(folded in range(17, 24), "fold time " + label)
 	_check(player.view.third == side, "camera restored " + label)
 	if id == Kind.LMG:
-		for arm in rest._trusses:
+		for leg_name in ["LegL", "LegR"]:
+			var arm := player.weapon_view._model.get_node(leg_name) as Node3D
 			_check(arm.transform.is_equal_approx(Transform3D.IDENTITY), "truss locked back against barrel")
 	print("BIPOD ", label, " start=", first, " settled=", settled, " folded=", folded)
 

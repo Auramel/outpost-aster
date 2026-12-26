@@ -78,11 +78,12 @@ func _run() -> void:
 		_check(rack.has_node(key), key)
 	_factory(rack)
 	var local_rack := rack.global_transform.affine_inverse()
-	var round_mesh := rack.get_node("launcher").find_child("Round", true, false) as MeshInstance3D
-	var shell := local_rack * round_mesh.global_transform * round_mesh.get_aabb()
+	_check(not rack.get_node("launcher").has_node("Round"), "no spare round in the niche")
+	var tube := rack.get_node("launcher/Body") as MeshInstance3D
+	var shell := local_rack * tube.global_transform * tube.get_aabb()
 	for part: MeshInstance3D in rack.get_node("knife").find_children("*", "MeshInstance3D", true, false):
 		var bounds := local_rack * part.global_transform * part.get_aabb()
-		_check(bounds.end.y < shell.position.y and bounds.position.x > -rack.SIZE.x * .5, "K-9 clear of shell and side panel")
+		_check(bounds.end.y < shell.position.y and bounds.position.x > -rack.SIZE.x * .5, "K-9 clear of tube and side panel")
 	var inset := local_rack * rack.get_node("WallMounts").global_transform * rack.get_node("WallMounts").get_aabb() as AABB
 	_check(inset.size.x > 3.30 and rack.anchor().x < -.08, "two bays, inside structural face")
 	for part: MeshInstance3D in rack.find_children("*", "MeshInstance3D", true, false):
@@ -167,14 +168,15 @@ func _run() -> void:
 
 func _factory(rack: Node3D) -> void:
 	var local := rack.global_transform.affine_inverse()
-	var mounts := {"carbine": 25, "sniper": 18, "launcher": 12, "lmg": 18, "shotgun": 18}
+	var mounts := {"carbine": 5, "sniper": 7, "launcher": 5, "lmg": 11, "shotgun": 3}
 	for key: String in mounts:
 		var gun := rack.get_node(key) as Node3D
-		var layers := gun.find_children("*_R*", "MeshInstance3D", true, false)
-		_check(layers.size() == mounts[key], key + " R3 factory assembly")
+		var layers := gun.find_children("*", "MeshInstance3D", true, false)
+		_check(gun.has_node("Mark") and gun.find_children("*_R*", "MeshInstance3D", true, false).is_empty(), key + " integral markings")
+		_check(layers.size() == mounts[key], key + " factory assembly")
 		for layer: MeshInstance3D in layers:
 			var box := local * layer.global_transform * layer.get_aabb()
 			_check(layer.visible and layer.visibility_range_end == rack.RANGE_END, key + " same visibility range " + layer.name)
 			_check(absf(box.position.x) < rack.SIZE.x * .5 and absf(box.end.x) < rack.SIZE.x * .5 and box.position.y >= 0. and box.end.y <= rack.SIZE.y, key + " modules inside niche " + layer.name)
 		if key == "carbine":
-			_check(gun.get_node("WindowGlass").visible and gun.has_node("Range_R3") and gun.has_node("Reserve_R3"), "R3 optic, rangefinder and stock")
+			_check(gun.get_node("WindowGlass").visible and gun.has_node("Optic") and not gun.has_node("Foregrip"), "factory window")

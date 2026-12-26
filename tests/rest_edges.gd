@@ -58,8 +58,48 @@ func _run() -> void:
 	_check(not rest.active,"release moving")
 	Input.action_release(&"aim")
 	Input.action_release(&"left")
+	for kind in [Kind.RIFLE, Kind.LMG, Kind.SNIPER]:
+		await _service(kind)
 	current_scene = null
 	game.free()
-	await create_timer(.4).timeout
+	for frame in 6:
+		await process_frame
+		OS.delay_msec(20)
 	print("ASTER EDGES checks=",checks," failures=",failures)
 	quit(int(failures > 0))
+
+func _service(kind: int) -> void:
+	var key: String = Catalog.IDS[kind]
+	await _prepare(kind, Mode.FIRST)
+	Input.action_press(&"aim")
+	await _frames(32)
+	var rest := player.bipod
+	var pads := rest.feet.duplicate()
+	_contact(pads, key)
+	player.magazine -= 1
+	var reserve := player.reserve
+	player.reload_rifle()
+	await _frames(23)
+	_check(player.reload_left > 0. and rest.active and rest.feet == pads, key + " holds during service")
+	await _frames(ceili(player.reload_left * 60.) + 4)
+	_check(player.reserve == reserve - 1 and rest.active, key + " reloaded in position")
+	for mode in [Mode.FOLLOW, Mode.FIRST, Mode.FOLLOW]:
+		player.view.select(mode)
+		await _frames(4)
+		_check(player.view.third == (mode == Mode.FOLLOW and kind != Kind.SNIPER), key + " scoped or follow camera")
+		_contact(pads, key + " camera switch")
+	_check(rest.active and rest._blend == 1., key + " no fold across F1/F2")
+	player.fault.severity = 3
+	Input.action_press(&"reload")
+	await _frames(2)
+	Input.action_release(&"reload")
+	await _frames(25)
+	_check(player.fault.remaining > 0. and not rest.active and rest._blend == 0., key + " heavy jam releases")
+	Input.action_release(&"aim")
+	await _frames(174)
+	_check(player.fault.severity == 0, key + " heavy jam cleared")
+	Input.action_press(&"aim")
+	await _frames(32)
+	_check(rest.active and rest.feet.size() == 2, key + " redeploy after heavy jam")
+	Input.action_release(&"aim")
+	await _frames(25)
