@@ -1,0 +1,111 @@
+extends RefCounted
+
+# Generated names, 16 AsterBug.Kind slots and one untyped slot per metric.
+const NAMES := @names
+const STRIDE := 17
+static var us := PackedInt64Array()
+static var calls := PackedInt64Array()
+static var positive := PackedInt64Array()
+static var histogram := {}
+static var segments := {}
+static var checking := false
+static var mismatches := {}
+static var calibration := []
+
+static func _static_init() -> void:
+	us.resize(NAMES.size() * STRIDE)
+	calls.resize(us.size())
+	positive.resize(us.size())
+
+static func add(index: int, elapsed: int, species: int = 16, yes: bool = false) -> void:
+	var cell := index * STRIDE + species
+	us[cell] += elapsed
+	calls[cell] += 1
+	if yes:
+		positive[cell] += 1
+
+static func start() -> void:
+	# cost of an empty pair of timestamps + indexed recording, outside window
+	for batch in 4:
+		var before := Time.get_ticks_usec()
+		for i in 20000:
+			var a := Time.get_ticks_usec()
+			add(@empty, Time.get_ticks_usec() - a, 0)
+		calibration.append([Time.get_ticks_usec() - before, us[@empty * STRIDE]])
+		us[@empty * STRIDE] = 0
+	us.fill(0)
+	calls.fill(0)
+	positive.fill(0)
+	histogram.clear()
+	segments.clear()
+	mismatches.clear()
+	checking = "--hq11-repeat" in OS.get_cmdline_user_args()
+
+static func compare(label: String, equal: bool) -> void:
+	if not equal:
+		mismatches[label] = int(mismatches.get(label, 0)) + 1
+
+static func ray(space: PhysicsDirectSpaceState3D, query: PhysicsRayQueryParameters3D, index: int, depth := -1) -> Dictionary:
+	var a := Time.get_ticks_usec()
+	var result := space.intersect_ray(query)
+	var dt := Time.get_ticks_usec() - a
+	var hit := not result.is_empty()
+	add(index, dt, 16, hit)
+	if depth >= 0:
+		var bin: Vector3i = histogram.get(depth, Vector3i.ZERO)
+		histogram[depth] = bin + Vector3i(1, int(hit), dt)
+	if checking:
+		a = Time.get_ticks_usec()
+		var again := space.intersect_ray(query)
+		add(@repeat_ray, Time.get_ticks_usec() - a, 16, hit)
+		compare(NAMES[index], again == result)
+	return result
+
+static func shape(space: PhysicsDirectSpaceState3D, query: PhysicsShapeQueryParameters3D, index: int, species: int) -> bool:
+	var a := Time.get_ticks_usec()
+	var result := space.intersect_shape(query, 1)
+	add(index, Time.get_ticks_usec() - a, species, not result.is_empty())
+	if checking and calls[index * STRIDE + species] % 64 == 1:
+		a = Time.get_ticks_usec()
+		var again := space.intersect_shape(query, 1)
+		add(@repeat_shape, Time.get_ticks_usec() - a, species, not result.is_empty())
+		compare(NAMES[index], again == result)
+	return result.is_empty()
+
+static func snap(body: CharacterBody3D, origin: Transform3D, motion: Vector3, contact: KinematicCollision3D, species: int) -> bool:
+	var a := Time.get_ticks_usec()
+	var result := body.test_move(origin, motion, contact, body.safe_margin)
+	add(@test_move, Time.get_ticks_usec() - a, species, result)
+	if checking and calls[@test_move * STRIDE + species] % 64 == 1:
+		var other := KinematicCollision3D.new()
+		a = Time.get_ticks_usec()
+		var again := body.test_move(origin, motion, other, body.safe_margin)
+		add(@repeat_snap, Time.get_ticks_usec() - a, species, result)
+		compare("test_move", result == again and (not result or (
+			contact.get_collider_rid() == other.get_collider_rid() and contact.get_travel() == other.get_travel()
+			and contact.get_normal() == other.get_normal() and contact.get_position() == other.get_position()
+			and contact.get_collider_shape_index() == other.get_collider_shape_index())))
+	return result
+
+static func report(scene: String, seed_value: int, window: Dictionary, native: Dictionary, kinds: Array) -> void:
+	checking = false
+	var records := {}
+	kinds.append("all")
+	for i in NAMES.size():
+		var grouped := {}
+		for k in STRIDE:
+			var cell := i * STRIDE + k
+			if calls[cell]:
+				grouped[kinds[k]] = [calls[cell], us[cell], positive[cell]]
+		records[NAMES[i]] = grouped
+	var depths := {}
+	for depth in histogram:
+		var bin: Vector3i = histogram[depth]
+		depths[depth] = [bin.x, bin.y, bin.z]
+	print("HQ11_QUERY ", JSON.stringify({"case":scene,"key":seed_value,"ticks":window.ticks,
+		"begin_us":window.begin_us,"end_us":window.end_us,"complete":window.complete,
+		"start":window.start.clock,"end":window.end.clock,"tick_error":window.tick_error,
+		"repeat":"--hq11-repeat" in OS.get_cmdline_user_args(),"mismatches":mismatches,
+		"empty_20000_total_and_inner_us":calibration,"native":native,
+		"columns":["calls","inclusive_us","positive"],"metrics":records,
+		"exclude_depth_calls_hits_us":depths,"segments_by_candidate_count":segments}))
