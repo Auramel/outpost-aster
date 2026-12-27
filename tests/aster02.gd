@@ -236,14 +236,14 @@ func _play() -> void:
 	Input.action_release(&"aim")
 	_check(player.magazine < start, "live fire")
 	player.reload_rifle()
-	await _frames(36)
+	await _frames(ceili(.48 * player._reload_duration * Engine.physics_ticks_per_second))
 	_check(player.reload_left > 0 and player.window_mark_alpha() == 0., "reload")
 	var seat := player._rifle_magazine
 	var expected := AsterCarbineModel.ORIGIN - AsterPlayer.MAGAZINE_SEAT
 	var magazine := seat.get_node("MagazineMesh") as MeshInstance3D
 	_check(magazine.position.is_equal_approx(expected) and not seat.position.is_equal_approx(AsterPlayer.MAGAZINE_SEAT), "moving art")
 	await _shot("reload")
-	await _frames(45)
+	await _frames(ceili(player.reload_left * Engine.physics_ticks_per_second) + 2)
 	_check(seat.position.is_equal_approx(AsterPlayer.MAGAZINE_SEAT), "return after reload")
 	for tool in [2,5]:
 		player._update_aim(.4,true)

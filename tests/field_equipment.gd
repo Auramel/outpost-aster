@@ -2,7 +2,6 @@ extends SceneTree
 
 const GAME := preload("res://scenes/outpost.tscn")
 const Page = AsterTuningPanel.Page
-const THERMAL := AsterPlayerTuning.Path.THERMAL
 const Kind = AsterBug.Kind
 
 var game: Node
@@ -116,7 +115,6 @@ func _full_roster() -> void:
 	await _press(&"interact")
 	_check(game.map_open() and game.hud._command_panel._map.contacts == room.plotter.contacts, "the table and expanded map share the full roster")
 	game.set_tuning(false)
-	player.operator_tuning.apply_upgrade(THERMAL)
 	await _press(&"thermal")
 	_check(director.enemies.all(func(bug: AsterBug) -> bool: return bug._thermal), "all nine species receive thermal signatures")
 	await _press(&"thermal")
@@ -129,33 +127,42 @@ func _full_roster() -> void:
 func _equipment() -> void:
 	var input: InputEventKey = InputMap.action_get_events(&"thermal")[0]
 	await _press(&"thermal")
-	_check(input.physical_keycode == KEY_N and not player.thermal_enabled, "N is locked before installation")
+	_check(input.physical_keycode == KEY_N and player.thermal_enabled and game.combat_points == 0, "N works from spawn without spending points")
+	await _press(&"thermal")
+	await _press(&"flashlight")
+	_check(not player.thermal_enabled and player.flashlight.visible, "helmet light works independently at spawn")
+	await _press(&"flashlight")
 	var armory: Node3D = game.terminals[Page.ARMORY]
 	var at := armory.global_position + armory.global_basis.z * 1.85
 	at.y = AsterCommandLift.FLOOR_Y + .06
 	await _look(at, player.interaction.anchor(armory))
 	await _press(&"interact")
 	var panel: AsterTuningPanel = game.hud._tuning
-	panel.select_armory(6)
-	var tuning := player.operator_tuning
-	var card := panel.card_for(tuning, THERMAL)
-	game.combat_points = game.balance.thermal_price - 1
-	_check(card != null and not game.purchase_tuning(tuning, THERMAL), "the equipment card checks funds")
+	panel.select_armory(AsterTuningPanel.REPAIR_TAB)
+	var tuning := player.repair_tuning
+	var path := AsterRepairTuning.Path.AREA
+	var card := panel.card_for(tuning, path)
+	var price := tuning.upgrade_price(path)
+	var installation := tuning.upgrade_time(path)
+	game.combat_points = price - 1
+	_check(card != null and not game.purchase_tuning(tuning, path), "the repair module checks funds")
 	game.combat_points += 1
 	panel.refresh()
 	await _frames(8)
-	_check(panel._cards.size() == 7 and panel._page_body.size.y <= panel._scroll.size.y, "seven cards fit on the equipment screen")
+	_check(panel._cards.size() == 3 and panel._page_body.size.y <= panel._scroll.size.y
+		and panel._cards.all(func(item: AsterUpgradeCard) -> bool: return item.tuning == tuning), "only repair cards on the final tab")
 	await _capture("equipment")
 	card.button.pressed.emit()
-	_check(tuning.remaining(THERMAL) > 0.0 and game.combat_points == 1, "thermal purchase grants one point and starts installation")
+	_check(tuning.remaining(path) > 0.0 and game.combat_points == 1, "repair module purchase starts installation")
 	game.set_tuning(false)
 	await _press(&"thermal")
-	_check(not player.thermal_enabled, "N is locked during installation")
-	tuning.advance_upgrades(game.balance.thermal_time)
-	game.combat_points = game.balance.thermal_price
+	_check(player.thermal_enabled and player.max_hp == 100, "repair upgrades do not affect thermal or operator health")
+	await _press(&"thermal")
+	tuning.advance_upgrades(installation)
+	game.combat_points = price
 	game.set_tuning(true)
-	panel.select_armory(6)
-	_check(tuning.upgrade_level(THERMAL) == 1 and not game.purchase_tuning(tuning, THERMAL), "one rank cannot be bought twice")
+	panel.select_armory(AsterTuningPanel.REPAIR_TAB)
+	_check(tuning.upgrade_level(path) == 1 and not game.purchase_tuning(tuning, path), "one module cannot be bought twice")
 	game.set_tuning(false)
 	game.hud._update_feed(AsterHUD.NOTICE_TIME + 1.0)
 

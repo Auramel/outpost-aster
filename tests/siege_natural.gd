@@ -261,11 +261,6 @@ func _order() -> void:
 	var item := ""
 	var qty := 1
 	if "--strategy" in args:
-		var path := AsterPlayerTuning.Path.STORM
-		if game.player.operator_tuning.upgrade_level(path) == 0:
-			if game._pay_upgrade(game.player.operator_tuning, true, path):
-				_record_order("seal", before)
-			return
 		var budget: int = game.balance.orbital_price
 		if assault.horde.active and assault.enemies.size() >= 500 and assault.horde.contact - assault.elapsed <= 28. and before >= budget:
 			# Model terminal use remotely. Same weather, cooldown and BO checks.
@@ -323,9 +318,6 @@ func _develop() -> String:
 			for site: AsterTurretSite in game.turret_sites:
 				if site.type == family and site.can_order() and game._order_site(site):
 					return site.title
-	var protection: AsterPlayerTuning = game.player.operator_tuning
-	if game._pay_upgrade(protection, true, AsterPlayerTuning.Path.STORM):
-		return "seal"
 	for level in range(1, 6):
 		for family in [3, 2, 0, 1, 4]:
 			var tuning: AsterTurretTuning = game.turret_tunings[family]

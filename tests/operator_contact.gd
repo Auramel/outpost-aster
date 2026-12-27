@@ -2,6 +2,7 @@ extends "res://tests/arsenal_field.gd"
 # Exercise the installed physical keys and the real player clock. A rendered
 # pass can additionally record F1, F2 and F3 without driving animation phases.
 const Weather = preload("res://scripts/operator_weather.gd")
+const WipeSound = preload("res://scripts/visor_audio.gd")
 const Controls = preload("res://scripts/controls.gd")
 
 func _lens() -> void:
@@ -23,6 +24,15 @@ func _lens() -> void:
 	_check(trace.get_pixel(127,0).g > .7, "long frame covers through lift")
 	w.wipe_lens(1.)
 	_check(w.deposits.is_zero_approx() and w.residual.x > .5 and w.condensation == .8, "residue and internal moisture")
+	_check(WipeSound.damp_glass(w), "fresh exterior streak is damp")
+	w.stroke.time += w.stroke.FADE
+	_check(not WipeSound.damp_glass(w), "inside moisture and old rim stains stay dry to the glove")
+	w.reset_lens()
+	w.soil(Vector3(0., .5, 0.))
+	w.wipe_lens(.9)
+	w.wipe_lens(0.)
+	w.stroke.time += w.stroke.FADE
+	_check(not WipeSound.damp_glass(w), "cancel after lift retains the dry swept area")
 	w.reset_lens()
 	w.soil(Vector3.ONE)
 	w.wipe_lens(.5)
@@ -32,6 +42,8 @@ func _lens() -> void:
 	w.soil(Vector3(0.,.21,0.))
 	w.wipe_lens(1.)
 	_check(w.stroke.image.get_pixel(4,0).g < -.20 and w.stroke.image.get_pixel(4,0).r < -.14, "late splash preserved")
+	w.stroke.time += w.stroke.FADE
+	_check(WipeSound.damp_glass(w), "late splash stays wet on the arc")
 	w.reset_lens()
 	w.wipe_lens(1.)
 	_check(w.stroke.image.get_pixel(50,1).g == 0. and w.residual.is_zero_approx(), "no streak on clean lens")
@@ -48,6 +60,46 @@ func _shot(label: String) -> void:
 	if not output.is_empty():
 		game.hud._update()
 		_capture(label, false)
+
+func _wipe_audio() -> void:
+	var voice := player.wipe_audio
+	_check(voice.bus == &"PlayerMovement" and voice.max_polyphony == 1, "single local gear voice")
+	for clip: AudioStreamWAV in [WipeSound.CLOTH, WipeSound.DAMP]:
+		_check(clip.format == AudioStreamWAV.FORMAT_16_BITS and clip.loop_mode == AudioStreamWAV.LOOP_DISABLED
+			and not clip.stereo and clip.mix_rate == 48000 and is_equal_approx(clip.get_length(), AsterPlayer.Config.WIPE_TIME),
+			"one complete mono PCM wipe " + clip.resource_path)
+		if OS.has_feature("editor"):
+			var raw := FileAccess.get_file_as_bytes(ProjectSettings.globalize_path(clip.resource_path))
+			_check(raw.slice(44) == clip.data, "original samples " + clip.resource_path)
+	var starts: int = voice.metrics.totals.get(&"started", 0)
+	player.weather.reset_lens()
+	player.weather.condensation = .8
+	player.weather.soil(Vector3(.9, 0., .6))
+	_physical(KEY_F, true)
+	_physical(KEY_G, true)
+	await _frames(3)
+	_physical(KEY_F, false)
+	_physical(KEY_G, false)
+	_check(voice.playing and voice.stream == WipeSound.CLOTH, "dust, soot and inside condensation use cloth")
+	player.weather.soil(Vector3(0., .48, 0.))
+	for mode in [Mode.FOLLOW, Mode.FREE, Mode.FIRST]:
+		player.view.select(mode)
+		await _frames(2)
+	_check(voice.metrics.totals.get(&"started", 0) == starts + 1 and voice.stream == WipeSound.CLOTH,
+		"both keys, changing cameras and new droplets keep the same take")
+	game.set_paused(true)
+	for i in 5:
+		await process_frame
+	game.set_paused(false)
+	_check(not voice.playing and player.weather.wipe == 0., "no leftover sound after pause")
+	_physical(KEY_G, true)
+	await _frames(4)
+	_physical(KEY_G, false)
+	_check(voice.playing and voice.stream == WipeSound.DAMP and voice.volume_db == WipeSound.LEVEL_DB,
+		"next pass hears splash and restores gain")
+	player.cancel_hand_action()
+	await _frames(5)
+	_check(not voice.playing, "hand cancellation fades out")
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -82,7 +134,7 @@ func _run() -> void:
 			_physical(KEY_CTRL,true)
 		if stance == "step":
 			_physical(KEY_W,true)
-		await _frames(24)
+		await _frames(54 if stance == "prone" else 26)
 		_check(player.crouching == (stance == "crouch") and player.prone == (stance == "prone"), "actual "+stance)
 		_shot("down-"+stance)
 		_physical(KEY_CTRL,false)
@@ -111,6 +163,7 @@ func _run() -> void:
 	Input.action_release("aim")
 	_check(player.weather.wipe == 0. and player.weather.deposits.x > .9, "aim interrupts")
 	await _frames(12)
+	_check(not player.wipe_audio.playing and player.wipe_audio.metrics.cues.get(&"damp", 0) == 1, "G starts once, aim cuts audio")
 	_shot("partial")
 	_physical(KEY_F, true)
 	await _frames(3)
@@ -120,6 +173,7 @@ func _run() -> void:
 	await _frames(12)
 	_check(player.weather.deposits.is_zero_approx() and player.weather.residual.length() > 0., "F finishes")
 	await _frames(102)
+	_check(not player.wipe_audio.playing and player.wipe_audio.metrics.cues.get(&"damp", 0) == 2, "F completes one wet wipe")
 	_shot("settled")
 	print("LENS breath=", humid, " later=", player.weather.condensation)
 	for mode in [Mode.FIRST, Mode.FOLLOW, Mode.FREE]:
@@ -181,8 +235,13 @@ func _run() -> void:
 	_check(player.trigger_pull == 1. and player.magazine == 0 and player.reserve == 0, "dry trigger, no consumption")
 	await _frames(9)
 	_check(player.trigger_pull == 0., "dry release")
+	await _ready_at(Kind.RIFLE, Mode.FIRST, TERRACE)
+	await _wipe_audio()
 	current_scene = null
 	game.free()
-	await _frames(5)
+	# Leave the audio driver time to release voices even with --fixed-fps.
+	for i in 6:
+		await process_frame
+		OS.delay_msec(20)
 	print("ASTER CONTACT checks=%d failures=%d" % [checks, failures])
 	quit(int(failures > 0))

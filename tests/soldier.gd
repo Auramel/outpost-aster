@@ -67,7 +67,7 @@ func _posture() -> void:
 	Input.action_release(&"sprint")
 	await _frames(18)
 	await _tap(&"prone")
-	await _frames(20)
+	await _frames(55)
 	_check(player.prone and player.eye.position.y == player.PRONE_EYE, "Z lowers camera")
 	var ceiling := AsterArt.collider(game, Vector3(4, .1, 4), player.global_position + Vector3.UP, AsterArt.SOLID)
 	await _frames(3)
@@ -221,6 +221,9 @@ func _run() -> void:
 	await _falls()
 	current_scene = null
 	game.free()
-	await _frames(4)
+	# The ambient loop is mixed on another thread, even with dummy audio.
+	for tick in 8:
+		await process_frame
+		OS.delay_msec(15)
 	print("ASTER SOLDIER checks=%d failures=%d" % [checks, failures])
 	quit(int(failures > 0))

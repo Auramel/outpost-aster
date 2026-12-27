@@ -1,5 +1,5 @@
 """KZ-05 pattern in bind-space millimetres. +Y looks forward, +Z is up.
-Each island belongs to one named kit switch and one joint. No Blender state
+Each island belongs to one display mesh and one joint. No Blender state
 here so patterns, normals and fit limits can also be checked before export.
 """
 from math import ceil, copysign, cos, sin, sqrt, pi, tau
@@ -138,7 +138,7 @@ class Pattern:
 
 def cover():
     head = Pattern('Helmet', 'Head')
-    # Compression lining stops inside both lower-face options.
+    # Compression lining stops inside the faceplate.
     rows = [(1609, 55, 47, 10), (1642, 68, 61, 8), (1680, 73, 82, 5),
             (1717, 85, 100, 4), (1757, 89, 106, 5), (1800, 77, 89, 6)]
     head.loft('cloth', [[(rx*sin(t), oy+ry*cos(t), z) for t in angles(48)]
@@ -186,24 +186,6 @@ def cover():
         if mat == 'smoke':
             head.seam('black', [lens(a, f, hi) for a, f in path], 2.7, loop=True)
 
-    # Sloped brow dovetail. Two apertures lock to it only with Thermal.
-    brow = plane(0, 116, 1808, 0, .49)
-    head.pad('rubber', brow, 0, 2, 66, 54, -18, 3, 10)
-    head.pad('metal', brow, 0, 2, 59, 49, 1, 7, 8)
-    head.pad('black', brow, 0, 2, 33, 31, 5, 8, 3)
-    for s in (-1, 1):
-        head.pad('edge', brow, s*17, 1, 5, 32, 6, 12, 2)
-        for v in (-12, 16):
-            head.stud(brow, 23*s, v, 7, 2.2)
-    optic = Pattern('Thermal', 'Head')
-    optic.pad('metal', brow, 0, 0, 40, 35, 7, 16, 5)
-    optic.pad('sand', brow, 0, 0, 73, 41, 12, 27, 8)
-    for x, r in [(-14, 15), (16, 11)]:
-        for mat, f, a, b in [('dark', 1, 24, 34), ('bronze', .87, 30, 36),
-                             ('black', .77, 32, 37), ('visor', .63, 35, 37.4)]:
-            optic.loft(mat, [[brow(x+r*f*cos(t), r*f*sin(t), d)
-                             for t in angles(24)] for d in (a, b)])
-
     for s in (-1, 1):
         # Curved side rail, pivot, ear cushion and strain relief on the cable.
         def rail(u, v, d):
@@ -232,90 +214,82 @@ def cover():
         head.seam('web', [(s*x, y, z) for x, y, z in
                            [(99, 34, 1741), (90, 43, 1702), (80, 48, 1671),
                             (63, 51, 1640), (29, 65, 1622)]], 2.6, 16, (0, 1, 0))
-    head.seam('metal', [(-120, 0, 1706), (-126, 28, 1689), (-118, 81, 1678),
-                        (-100, 116, 1677), (-78, 140, 1676), (-48, 145, 1678)], 3.2)
-    head.pad('cloth', plane(-44, 145, 1678), 0, 0, 34, 18, -9, 10, 9, True)
-    return head, optic
+    return head
 
-def face():
-    cloth = Pattern('Balaclava', 'Head')
-    mask = Pattern('Seal', 'Head')
-    # Both options continue under the skirt of the same goggles.
+
+def hood():
+    lining = Pattern('Helmet', 'Head')
+    lining.fit = 'hood'
     profile = [(1593, 59, 58, 10), (1607, 63, 64, 13), (1620, 68, 75, 15),
                (1631, 69, 84, 15), (1644, 73, 89, 15), (1660, 76, 91, 16),
                (1677, 81, 95, 14), (1694, 84, 100, 11), (1705, 86, 102, 9),
                (1715, 86, 105, 8), (1732, 87, 107, 6), (1758, 87, 106, 6)]
-    def fold(i, a, fabric, out=0.):
-        z, rx, ry, oy = profile[i]
+    def fold(z, rx, ry, oy, a):
         nose = max(0, 1-abs(sin(a))*2.2)**2*max(0, cos(a))*max(0, 1-abs(1710-z)/45)
-        if fabric:
-            out += 2.4*sin(5*a+.28*z)+1.2*sin(13*a+.18*z)
-            z += 3*sin(3*a+.038*z)+1.9*sin(a*7)
-        return (rx+out)*sin(a), oy+(ry+out)*cos(a)+11*nose, z
-    for part in (cloth, mask):
-        part.loft('khaki' if part == cloth else 'rubber',
-                  [[fold(i, t, part == cloth) for t in angles(48)] for i in range(len(profile))])
-    for s in (-1, 1):
-        for a in (.55, 1.94):
-            cloth.seam('web', [fold(i, s*a, True, 1) for i in range(10)], 1.2)
-    for i in (2, 4, 5, 7):
-        cloth.seam('khaki', [fold(i, .09*k, True, .65) for k in range(-12, 13)], 1.9)
-
-    def jaw(u, v, d):
-        a = u/88
-        r = 104+.27*v-.0028*v*v+d
-        return (.78*r+5)*sin(a), 14+r*cos(a), 1668+v+19*(1-cos(a))
-    outline = [(-77, 14), (-55, 31), (-25, 34), (-12, 50), (12, 50),
-               (25, 34), (55, 31), (77, 14), (61, -22), (26, -48),
-               (-26, -48), (-61, -22)]
-    for mat, scale, lo, hi in [('black', 1.08, -12, 4), ('sand_dark', 1., 1, 10)]:
-        mask.relief(mat, jaw, [(x*scale, z*scale) for x, z in outline], lo, hi, 4, True)
-    mask.pad('dark', jaw, 0, -4, 34, 50, 5, 13, 9)
-    for i in range(-2, 3):
-        mask.pad('metal', jaw, 0, -5+i*7, 23, 3.8, 11, 15, 1.5)
-    for s in (-1, 1):
-        cartridge = plane(s*51, 102, 1671, s*.68, -.17)
-        for mat, r, a, b in [('rubber', 26, -17, 7), ('edge', 24, 4, 14),
-                             ('sand', 22, 12, 20), ('black', 18, 18, 21)]:
-            mask.loft(mat, [[cartridge(f*r*cos(t), f*r*sin(t), d) for t in angles(28)]
-                            for d, f in [(a, .92), (a+1, 1), (b-1, 1), (b, .94)]])
-        for i in range(-2, 3):
-            mask.pad('bronze', cartridge, 0, i*6, 37-3*i*i, 3.6, 20, 23, 1.4)
-    return cloth, mask
+        return rx*sin(a), oy+ry*cos(a)+11*nose, z
+    lining.loft('rubber', [[fold(*row, a) for a in angles(48)] for row in profile])
+    return lining
 
 
 def pocket(part, at, width, height, depth, magazine=False):
     # Bellows, folded side seam, draw tab and zipper pull on the service pouches.
     a, b = width/2, height/2
-    rings = []
-    for z, k, f in [(-b, .77, .70), (-b+5, .92, .91), (-b+11, 1, 1),
-                    (-.24*b, .95, .96), (.1*b, .99, 1), (.56*b, .98, .93),
-                    (b-7, 1, .95), (b, .89, .78)]:
-        row = []
-        for t in angles(24):
-            u = k*a*sp(sin(t), .44)
-            d = depth*(.42+.58*f*sp(cos(t), .53))
-            d += 1.4*sin(5*t+z*.09)+1.1*cos(7*t+z*.07)
-            row.append(at(u, z+1.6*sin(t*4+.05*z), d))
-        rings.append(row)
-    part.loft('fatigue', rings)
+    # Round off the corners at the seams. A full pocket bulges between
+    # the keepers and puckers diagonally under each point of tension.
+    phase = sum(at(0,0,0))*.033
+    tight = magazine or a < 40
+    def shell(t, f, k, height, extra=0):
+        x = sp(sin(t), .59 if magazine else .69)
+        y = sp(cos(t), .61 if magazine else .73)
+        u = a*k*x
+        z = b*f
+        drape = sin(4*t+phase+z*.072)+.63*cos(7*t+z*.12)
+        scale = .95 if tight else 2.3
+        pull = max(0, 1-abs(abs(x)-.76)*6)
+        d = depth*(.40+.6*y*height)+scale*drape
+        if not tight:
+            d += (1-x*x)*(7-4*f*f)-4.5*pull
+            d -= 5*sin(.096*u+phase+.84*f)**6*abs(f)
+            u += 1.8*cos(.12*z+phase+2*t)
+            z += 5.2*x*x + 1.6*x
+        return at(u+extra*sin(t), z+scale*sin(t*4+.05*z), d+extra*cos(t))
+    crosscuts = [(-1.,.67,.43),(-.94,.85,.77),(-.81,.96,.96),
+                 (-.58,1,1),(-.42,.97,1),(-.25,.98,.95),(-.12,.96,.99),
+                 (.08,1,1),(.41,.96,.98),(.64,.99,.95),(.80,.95,.90),
+                 (.93,.82,.72),(1,.67,.40)]
+    part.loft('fatigue',[[shell(t,*section) for t in angles(24 if tight else 32)]
+                         for section in crosscuts])
     for side in (-1, 1):
-        part.seam('web', [at(side*(a-5), z, d*depth) for z, d in
-                           [(-b+4,.56), (-b+12,.77), (-.2*b,.74), (.5*b,.77), (b-5,.74)]], 1.8)
+        part.seam('web',[shell(side*1.27,*section,1) for section in crosscuts],2.)
+    if not tight:
+        # Welt, twin zip tracks and a loop of pull cord seated in the gusset.
+        for f,k,h,r,mat in [(-.81,.96,.96,2.1,'web'),(.80,.95,.9,1.3,'khaki')]:
+            part.seam(mat,[shell(t,f,k,h,1) for t in angles(32)],r,loop=True)
+        for t in (1.45,1.59):
+            part.seam('web',[shell(t,*section,1) for section in crosscuts[4:]]+
+                      [at(u*a*.69,b+1.6,depth*(.4+.12*cos(t*10))) for u in (.6,0,-.6)]+
+                      [shell(-t,*section,1) for section in crosscuts[:3:-1]],1.8)
+        part.seam('bronze',[shell(-1.54,*crosscuts[8],1),shell(-1.54,*crosscuts[8],9),
+                             shell(-1.53,*crosscuts[7],14),shell(-1.54,*crosscuts[7],2)],2.)
+        part.seam('web',[shell(-1.50,*crosscuts[i],ex)
+                         for i,ex in [(7,9),(6,15),(4,16),(2,19)]],2.,9,(0,1,0))
     if magazine:
         part.pad('metal', at, 0, b+1, width-13, 33, 1, depth-6, 5)
         part.pad('dark', at, 0, b+15, width-9, 9, 0, depth-4, 2)
         def flap(u, v, d):
-            return at(u*(1+.0017*v), v, depth+d-.004*u*u)
+            return at(u*(1+.0026*v), v+.006*u*u+.6*sin(phase+.12*v),
+                      depth+d-.008*u*u+1.3*sin(phase+.08*v)+2.5*cos(.05*u+.6))
         part.seam('web', [at(0, z, d) for z, d in [(b-6, 0), (b+20, 3),
                            (b+23, depth-9), (b+17, depth), (b-5, depth+1)]], 3, width-22)
-        part.pad('khaki', flap, 0, b*.46, width-7, b+24, -4, 5, 10, True)
+        leaf = [(sp(cos(t),.56)*(a-4),b*.45+sp(sin(t),.69)*(b*.54+8)) for t in angles(18)]
+        part.relief('fatigue',flap,leaf,-5,6,6,True)
         for s in (-1, 1):
             part.seam('web', [flap(s*u, v, 4.7) for u, v in
                                [(a-8, b+5), (a-8, 0), (a-13, -7), (0, -8)]], .9)
-        part.pad('web', at, 0, -b*.35, 18, b, depth-3, depth+6, 3, True)
+        part.seam('web',[at(0,z,depth+d) for z,d in [(-b+4,-13),(-b+15,2),
+                           (-b*.39,6),(-16,7),(0,9),(5,5)]],2.7,17)
         part.buckle(at, 0, -b*.45, 24, 19, depth+6)
-    else:
+    elif tight:
         for i in (-1, 1):
             part.seam('web', [at(x, b-5+i*2, depth*.68) for x in
                                (-.87*a, -.6*a, 0, .6*a, .87*a)], 1.7)
@@ -326,18 +300,19 @@ def pocket(part, at, width, height, depth, magazine=False):
 
 
 def torso():
-    base = Pattern('Cuirass', 'Spine')
-    belly = Pattern('Rank1', 'Spine')
-    flanks = Pattern('Rank2', 'Spine')
-    gorget = Pattern('Rank5', 'Spine')
-    shell = Pattern('Rank5', 'Spine')
+    # Deform the shirt and harness independently of rigid plates and pockets.
+    shirt = Pattern('Cuirass', 'Spine')
+    straps = Pattern('Cuirass', 'Chest')
+    collar_cloth = Pattern('Cuirass', 'Chest')
+    shirt.fit, straps.fit, collar_cloth.fit = 'shirt', 'straps', 'collar'
+    base = Pattern('Cuirass', 'Chest')
     # Wrinkled field blouse. The lower rows overlap the jacket hem in the source.
     form = [(1038, 168, 115), (1095, 181, 125), (1108, 175, 117), (1117, 189, 121),
             (1129, 179, 118), (1140, 186, 121), (1150, 179, 119), (1189, 181, 120),
             (1260, 194, 122), (1325, 202, 127), (1390, 215, 136), (1460, 228, 129),
             (1506, 236, 119), (1535, 228, 110), (1560, 193, 91), (1572, 136, 79),
             (1579, 88, 74), (1601, 66, 65)]
-    base.loft('fatigue', [[((rx+2*sin(7*t+z*.12))*sp(sin(t), .85),
+    shirt.loft('fatigue', [[((rx+2*sin(7*t+z*.12))*sp(sin(t), .85),
                            (ry+3*cos(6*t+z*.18))*sp(cos(t), .85),
                            z+3*sin(3*t+z*.05)) for t in angles(48)] for z, rx, ry in form])
 
@@ -392,10 +367,10 @@ def torso():
                  (161, -53, 1572), (146, -90, 1555), (135, -112, 1527),
                  (129, -126, 1490), (123, -135, 1440)]
         for mat, w, h, extra in [('khaki', 69, 10, 0), ('web', 44, 4, 10)]:
-            base.seam(mat, [(side*x, y*(1+extra/140), z+extra*(1-abs(y)/147))
+            straps.seam(mat, [(side*x, y*(1+extra/140), z+extra*(1-abs(y)/147))
                             for x, y, z in route], h, w)
         for i in (-1, 1):
-            base.seam('khaki', [(side*(x+i*17), y*1.10, z+14*(1-abs(y)/147))
+            straps.seam('khaki', [(side*(x+i*17), y*1.10, z+14*(1-abs(y)/147))
                                 for x, y, z in route], 1.3)
         base.buckle(plane(side*122, 147, 1465, .25*side, .39), 0, 0, 50, 40, 2)
         base.buckle(plane(side*128, -140, 1484, pi-.25*side, .34), 0, 0, 50, 25, 1)
@@ -409,81 +384,54 @@ def torso():
                       3.3, 25, (0, 0, 1))
             for y in (-83, 85):
                 base.buckle(flank, y, z, 23, 29, 12)
-        # Rank two adds floating side inserts that wrap around the lower plate corners.
-        for k in (-1, 1):
-            flanks.pad('sand_dark', flank, k*32, 1274, 64, 161, 6, 20, 12)
-            flanks.pad('sand', flank, k*32, 1277, 54, 145, 17, 24, 11)
-            for z in (1220, 1330):
-                flanks.stud(flank, k*32, z, 24)
-        for at in (front, back):
-            flanks.relief('sand_dark', at, [(side*x, z) for x, z in
-                            [(122, 1196), (159, 1209), (179, 1241), (182, 1345),
-                             (167, 1359), (142, 1351), (131, 1318)]], 9, 23, 5)
-            for z in (1232, 1320):
-                flanks.stud(at, side*153, z, 23)
-
-        # Upper wings and interlocking scales run along the outer edges of the
-        # carrier. No extension into the lumbar area or out from the centre.
-        for at in (front, back):
-            outline = [(128, 1361), (174, 1360), (188, 1400), (169, 1473),
-                       (137, 1510), (115, 1491), (120, 1440)]
-            shell.relief('sand_dark', at, [(side*x, z) for x, z in outline], 3, 25, 6)
-            for i in range(3):
-                x = side*(154-i*7)
-                shell.pad('sand_light', at, x, 1391+i*36, 44-i*4, 33, 22, 32, 7)
-                shell.stud(at, x, 1391+i*36, 32, 3)
 
     def collar(a, f, d=0):
         lift = 65-32*cos(a)-11*cos(2*a)
         return ((140-19*f+d)*sin(a), (118-8*f+d)*cos(a)-8,
                 1535+lift*f+3*sin(6*a+2*f))
-    base.loft('fatigue', [[collar(a, i/8, 2.8*sin(1.7*i+a*4)) for a in angles(48)]
+    collar_cloth.loft('fatigue', [[collar(a, i/8, 2.8*sin(1.7*i+a*4)) for a in angles(48)]
                           for i in range(9)])
-    base.seam('web', [collar(a, 1) for a in angles(48)], 4.4, loop=True)
+    collar_cloth.seam('web', [collar(a, 1) for a in angles(48)], 4.4, loop=True)
     for i in (0, 1, 2):
-        base.seam('khaki', [collar(a, .23+i*.23, 2.4) for a in angles(48)], 1.65, loop=True)
-    # Scalloped laminated neck guard, open below the chin and at the stock.
-    for i in range(-3, 4):
-        a = pi+i*.58
-        def segment(u, v, d):
-            x, y, z = collar(a+u/122, v/84, d)
-            return x, y, z+v*.18
-        gorget.pad('sand_dark', segment, 0, 47, 69, 81, -6, 9, 12)
-        gorget.pad('sand', segment, 0, 54, 60, 59, 5, 14, 9)
-        for u in (-19, 19):
-            gorget.stud(segment, u, 40, 14)
-    for s in (-1, 1):
-        for at in (front, back):
-            gorget.pad('sand', at, s*94, 1510, 51, 52, 4, 26, 10)
-            gorget.stud(at, s*92, 1520, 26)
+        collar_cloth.seam('khaki', [collar(a, .23+i*.23, 2.4) for a in angles(48)], 1.65, loop=True)
 
-    pocket(base, plane(0, 154, 1452, lean=.09), 176, 88, 34)
-    for x in (-48, 0, 48):
-        base.pad('web', front, x, 1452, 22, 54, 39, 49, 5, True)
-    for i in range(-2, 3):
-        at = plane(i*64, 154-5*i*i, 1309-3*abs(i), i*.123)
-        pocket(base, at, 60, 133, 53, True)
-    pocket(base, plane(0, 145, 1188, lean=-.10), 215, 83, 60)
-    # Rank five is a continuous ballistic yoke and interleaved anti-spall
-    # battens on the rear sleeve. The centre tapers back into the cloth.
-    for i in range(4):
-        z = 1239+43*i
-        shell.seam('sand_dark', [back(x, z, 17) for x in range(-138, 139, 23)],
-                   5, 19, (0, 0, 1))
-        shell.seam('sand', [back(x, z, 22) for x in range(-138, 139, 23)],
-                   3, 13, (0, 0, 1))
-        for x in (-110, 110):
-            shell.stud(back, x, z, 25)
-    # Rank 1. The waist shield slides underneath the low utility pouch.
-    def abdomen(u, v, d):
-        return u, 163-.0019*u*u+.34*(v-1122)+d, v
-    belly.pad('web', abdomen, 0, 1127, 268, 107, -15, 8, 24, True)
+    # Centre three long pockets, with two offset fast-release utility pouches.
     for i in (-1, 0, 1):
-        x = i*84
-        belly.pad('sand_dark', abdomen, x, 1120, 82, 83, 4, 17, 16, True)
-        belly.pad('sand', abdomen, x, 1123, 73, 74, 13, 23, 14, True)
-        for k in (-1, 1):
-            belly.stud(abdomen, x+20*k, 1104, 23)
+        pocket(base, plane(67*i, 151-5*i*i, 1309+3*i, i*.145, .025*i),
+               65, 144-5*i, 53+2*i, True)
+    for side in (-1, 1):
+        at = plane(side*138, 132, 1304+side*7, side*.37)
+        pocket(base, at, 64, 106, 52)
+        base.pad('khaki',at,0,29,59,46,46,55,7,True)
+        base.seam('web', [at(0,z,d) for z,d in [(51,9),(56,36),(49,55),
+                            (22,58),(-5,58),(-34,55)]], 2.6, 24)
+        base.buckle(at,0,4,29,23,60)
+        base.pad('dark',at,0,4,22,18,61,67,4,True)
+        for x in (-7,0,7):
+            base.pad('edge',at,x,4,2,12,65,68,1)
+    # A softly folded lower pocket with reinforced corners and compression tape.
+    def lower(u,v,d):
+        return u,143+d-.00119*u*u+.13*v,1174+v+.00045*u*u-.095*d
+    pocket(base, lower, 245, 105, 61)
+    for side in (-1,1):
+        def keeper(z,d,x=0):
+            return lower(side*(84+.095*z+x),z,d)
+        edge = [(-48,16),(-41,45),(-30,56),(-6,59),(13,58),(32,56),(47,36),(51,11)]
+        base.seam('web',[keeper(z,d) for z,d in edge],2.8,19)
+        base.seam('khaki',[keeper(z,d+2,7) for z,d in edge],1.2)
+    # The two courses of webbing carry the upper pocket.
+    for z in (1424, 1462):
+        base.seam('web',[front(i*9,z,16+2*sin(pi*i/4)**2) for i in range(-10,11)],
+                  2.5,23,(0,0,1))
+        for x in range(-72,73,36):
+            base.seam('khaki',[front(x,z+k,19) for k in (-10,0,10)],1.)
+    def admin(u,v,d):
+        return u,154-.00145*u*u+d-.1*v,1451+v+.1*d-.05*u
+    pocket(base,admin,182,89,47)
+    for x in (-72,72):
+        base.seam('web', [admin(x,z,d) for z,d in [(41,18),(38,41),(11,50),
+                           (-20,50),(-39,38)]],2.2,19)
+        base.buckle(admin,x,-5,20,19,51)
     # Woven keepers and elastic cord under load on the back of the carrier.
     for side in (-1, 1):
         base.seam('web', [back(side*x,z,d) for x,z,d in
@@ -494,93 +442,122 @@ def torso():
         base.seam('strap', [back(side*x,z,d) for x,z,d in
                  [(113,1396,17),(98,1368,24),(130,1342,24),(94,1322,24),
                   (123,1293,24),(96,1263,24),(116,1233,21),(123,1216,17)]], 2.8)
-        shell.pad('sand_dark', front, side*51, 1455, 96, 78, 42, 54, 15, True)
-        shell.pad('sand', front, side*52, 1455, 85, 67, 50, 59, 12, True)
-        shell.stud(front, side*81, 1464, 59)
-    shell.pad('dark', front, 0, 1456, 55, 55, 53, 65, 12)
-    shell.buckle(front, 0, 1456, 36, 29, 66)
-    # Keep the new flush rear grille below 180 mm from the spine axis.
-    shell.pad('sand_dark', back, 0, 1343, 161, 161, 17, 32, 24, True)
-    shell.pad('sand', back, 0, 1343, 151, 152, 28, 36, 20, True)
-    shell.pad('dark', back, 0, 1343, 124, 114, 34, 38, 13)
-    for i in range(-3,4):
-        shell.pad('edge', back, 0, 1343+i*14, 111, 9, 36, 42, 3)
-    for x in (-62,62):
-        for z in (1282,1404):
-            shell.stud(back, x, z, 36)
-    return base, belly, flanks, gorget, shell
+    return base, shirt, straps, collar_cloth
 
 
 def apron():
     belt = Pattern('Lowerbody', 'Pelvis')
-    # Original belt and hardware stay. Each half overlaps the pelvic shield,
-    # flexing with its own thigh to clear the knee when the operator crouches.
+    # Each padded leaf hangs from the belt and flexes with its own thigh.
+    # This leaves room for the knee as the operator crouches.
+    def lumbar(u,v,d):
+        return u,-153+.0021*u*u-d,1039+v-.038*u
+    pocket(belt,lumbar,176,93,43)
+    for x in (-52,52):
+        belt.seam('web',[lumbar(x,z,d) for z,d in [(-40,11),(-34,29),(-19,42),
+                       (-6,46),(12,43),(26,39),(40,26),(47,7)]],2.6,17)
     yield belt
     for s, suffix in [(-1, 'L'), (1, 'R')]:
         pocket(belt, plane(s*190, 6, 1034, s*1.52), 112, 137, 60)
         panel = Pattern('Lowerbody', 'Thigh'+suffix)
         def flap(u, v, d):
-            return s*(u+.04*(1030-v)), 168+.052*(1030-v)-.0018*(u-61)**2+d, v
-        shape = [(4, 1038), (87, 1040), (109, 1018), (106, 942),
-                 (82, 909), (35, 890), (8, 910)]
-        panel.relief('khaki', flap, shape, -29, 6, 9, True)
+            return s*(u+.10*(1030-v)), 157+.069*(1030-v)-.0039*(u-46)**2+d+2.7*cos(.10*v+.044*u), v+s*(u*.078-4)
+        shape = [(56+sp(cos(t),.63)*(50+5*sin(t)),966+77*sp(sin(t),.6)+8*cos(t))
+                 for t in angles(28)]
+        panel.relief('fatigue', flap, shape, -29, 6, 9, True)
         panel.seam('web', [flap(u, v, 3) for u, v in shape], 3, loop=True)
+        panel.seam('khaki',[flap(56+(u-56)*.89,966+(v-966)*.91,6) for u,v in shape],1.3,loop=True)
         for x in (24, 76):
             panel.pad('web', flap, x, 1014, 21, 54, 2, 10, 4, True)
             panel.buckle(flap, x, 1016, 24, 19, 10)
         yield panel
-        # Keep the lateral rail for all five medical inserts. Front and
-        # posterolateral lames stop above the knee joint.
-        thigh = Pattern('ThighGuard', 'Thigh'+suffix)
-        def scale(u, z, d):
-            return s*(151+u-.082*(z-796)), 169-.25*u-.003*u*u+.035*(z-796)+d, z
-        thigh.pad('dark', scale, 0, 798, 146, 202, -31, 16, 23)
-        for j in range(3):
-            z = 735+j*62
-            thigh.pad('sand', scale, 0, z, 133, 60, 10, 26, 12)
-            thigh.pad('sand_light', scale, 0, z, 74, 41, 22, 31, 9)
-            for x in (-52, 52):
-                thigh.stud(scale, x, z, 26)
-        rear = plane(s*178, -101, 800, s*2.7, .07)
-        thigh.pad('web', rear, 0, 0, 110, 192, -39, 8, 18, True)
-        for j in (-1, 0, 1):
-            thigh.pad('sand_dark', rear, 0, j*55, 96, 52, 3, 17, 10)
-            thigh.pad('sand', rear, 0, j*55, 81, 41, 12, 21, 9)
-        yield thigh
 
 
 def sleeves():
     for s, suffix in [(-1, 'L'), (1, 'R')]:
-        # Overlapping side leaves bridge the original hard shoulder and biceps.
-        # The elbow cup lies behind the hinge, outside the stock contact area.
-        upper = Pattern('Rank3', 'Upper'+suffix)
+        # A soft binding around a dished shoulder. The inner hem rises at
+        # the neck, while the outer sleeve hangs over the upper arm.
+        forearm = Pattern('LeftSleeve' if s < 0 else 'Arms', 'Lower'+suffix)
+        upper = Pattern('Cuirass', 'Upper'+suffix)
+        def dome(t,f,d=0):
+            r = sin(f*1.66)
+            lift = (1-cos(t))*.5
+            z = 1464+130*cos(f*1.66)+f*(35*lift+7*sin(2*t))
+            x = 278+23*f*f+(112+d)*r*cos(t)
+            return s*x, -2+(115+d)*r*sin(t), z+d*cos(f*1.66)
+        profile = [(i/13, 1.4*sin(i*1.77)) for i in range(1,14)]
+        profile += [(1.025,-3),(1.025,-11),(.99,-16),(.74,-16),(.42,-17),(.11,-17)]
+        upper.loft('fatigue',[[dome(t,f,d) for t in angles(40)] for f,d in profile])
+        for f,d,r,mat in [(1.016,-3,4.5,'web'),(.958,1,1.3,'khaki'),(.922,1,1.1,'khaki')]:
+            upper.seam(mat,[dome(t,f,d) for t in angles(48)],r,loop=True)
+        for t in (-1.12,1.12):
+            upper.seam('web',[dome(t+.18*sin(i*.27),i/14,1.6) for i in range(2,15)],2.1)
         def band(u, v, d):
             a = u/88
-            x = 308-.21*(v-1400)+(87+d)*cos(a)
-            return s*x, -6+(86+d)*sin(a), v+6*cos(2*a)
-        upper.pad('web', band, 0, 1400, 218, 112, -15, 2, 20, True)
-        for i in range(-1, 2):
-            upper.pad('sand', band, 68*i, 1400, 67, 94, -4, 10, 12)
-            upper.pad('sand_dark', band, 68*i, 1403, 54, 53, 7, 14, 8)
-            for z in (1364, 1435):
-                upper.stud(band, 68*i, z, 10)
+            r = 91+d-.0015*(v-1400)**2
+            x = 308-.21*(v-1400)+r*cos(a)
+            return s*x,-6+r*sin(a),v+6*cos(2*a)
+        leaf = [(sp(cos(t),.8)*(121+15*sin(t)), 1406+sp(sin(t),.9)*83) for t in angles(32)]
+        upper.relief('web',band,leaf,-18,3,10,True)
+        upper.relief('fatigue',band,[(x*.94,1406+(v-1406)*.92) for x,v in leaf],-1,10,9,True)
+        upper.seam('khaki',[band(x*.89,1406+(v-1406)*.87,10) for x,v in leaf],2,loop=True)
+        upper.seam('web',[band(x,1378+.07*x,11) for x in range(-95,96,10)],2.8,24,(0,0,1))
+        upper.buckle(band,-45,1375,31,26,14)
+        # Sew the tape into the inside of the biceps guard.
+        upper.seam('web',[band(x,1378+6*cos(x/58),-2) for x in range(78,479,10)],3.5,26,(0,0,1))
         yield upper
 
-        elbow = Pattern('Rank4', 'Lower'+suffix)
-        def cap(u, v, d):
-            a = u/72
-            x = 346-.3*v+(68+d)*sin(a)
-            return s*x, -9-(69+d)*cos(a), 1239+v
-        elbow.pad('rubber', cap, 0, 0, 182, 98, -19, 3, 19, True)
-        elbow.pad('sand_dark', cap, 0, 1, 168, 89, -4, 9, 17)
-        elbow.pad('sand_light', cap, 0, 1, 107, 73, 4, 16, 16)
-        for i in (-1, 0, 1):
-            elbow.pad('edge', cap, 0, i*15, 79, 10, 14, 20, 4)
-        for u in (-69, 69):
-            elbow.stud(cap, u, 0, 10, 5)
-        yield elbow
+        # A soft oval inlet overlaps the glove when the wrist turns. Keep the
+        # lower lip on the forearm to preserve its volume through pronation.
+        def wrist(t, h, depth, rib=0.):
+            a = t-.84
+            c, k = cos(a), sin(a)
+            ripple = .94*sin(3*t+.055*h) + .64*cos(7*t-.08*h)
+            r = depth + ripple + rib*cos(20*t)
+            x, y = sp(c,.92)*(r+2), sp(k,.93)*(r-2)
+            dx, dy = .667*x-.745*y, .745*x+.667*y
+            return (s*(422-.30*h+dx), 32-.18*h+dy,
+                    1010+h+.048*dx+.024*dy+1.6*sin(t*2+.032*h))
+
+        knit = [(-12,33),(-10,37),(-7,39),(-3,39.6),(1,39),(5,40.5),
+                (9,41),(17,42),(21,40)]
+        forearm.loft('clothlight',[[wrist(t,h,r,.83) for t in angles(60)] for h,r in knit])
+        forearm.seam('leather',[wrist(t,-7,39.6) for t in angles(36)],1.9,loop=True)
+
+        # The bias-cut sleeve flares behind its cinch. Vary fold heights and
+        # radii independently so the compression ridges taper into the seam.
+        def gaiter(t,v,d):
+            r = 59+.145*v-.00052*v*v+d
+            r += 1.7*cos(4*t+.13*v)+1.2*sin(7*t-.09*v)
+            f = max(0.,min(1.,(-v-17)/49))
+            h = v+110
+            a = t-.84
+            r += f*(1.9*sin(5*t+.115*v)+1.05*cos(3*t-.09*v)+1.7*cos(2*a))
+            y = (r+3-2*f)*sin(t)
+            drape = 3*cos(t*2+.05*v) + f*(3.3*sin(t+.04*h)+1.4*cos(t*3-.056*h))
+            return s*(390-.31*v+r*cos(t)),10-.19*v+y,1120+v+drape
+        rows = [(-110,-1),(-106,5),(-101,7),(-94,5),(-90,4),(-86,7),
+                (-82,10),(-78,10),(-75,6),(-71,3),(-68,5),(-64,8),(-59,7),
+                (-54,1),(-49,2),(-44,6),(-36,4),(-22,1),(-14,-1),(-5,3),
+                (8,4),(24,1),(32,4),(42,0),(50,1),(61,5),(72,2),(78,-5)]
+        forearm.loft('fatigue',[[gaiter(t,v,d) for t in angles(32)] for v,d in rows])
+        for t in (1.42, 4.65):
+            forearm.seam('web',[gaiter(t+.04*sin(.08*v),v,d+.25)
+                                for v,d in rows[5:20]],1.45)
+        # Turned tape edges and the folded return are built on the same oval.
+        cinch = [(1,37),(1,43),(3,45),(8,46),(15,47),(19,46),(20,44),(20,39)]
+        forearm.loft('web',[[wrist(t,h,r) for t in angles(36)] for h,r in cinch])
+        for h,r in [(4,45.1),(16,47)]:
+            forearm.seam('khaki',[wrist(t,h,r) for t in angles(36)],1.05,loop=True)
+        for t in (1.54,4.41):
+            forearm.seam('khaki',[wrist(t+.043*sin(h*.16),h,r) for h,r in
+                          [(0,40),(3,46),(6,47),(12,48),(17,48),(22,46),(25,41)]],
+                          1.95,12,(0,1,0) if abs(cos(t))>.7 else (1,0,0))
+        yield forearm
 
 
 def draft():
     from uniform import draft_uniform
-    return (*cover(), *face(), *torso(), *apron(), *sleeves(), *draft_uniform())
+    from helmet_kit import refine_helmet
+    head = cover()
+    refine_helmet(head)
+    return (head, hood(), *torso(), *apron(), *sleeves(), *draft_uniform())

@@ -51,8 +51,11 @@ func _run() -> void:
 	print("Automatic reload checks ", checks, " failures ", failures)
 	Input.action_release(&"fire")
 	Input.action_release(&"reload")
-	game.queue_free()
-	await process_frame
+	game.free()
+	# Leave the audio server time to release the last burst on fast headless runs.
+	for frame in 10:
+		await process_frame
+		OS.delay_msec(20)
 	quit(1 if failures else 0)
 
 func _personal(kind: int) -> void:
@@ -60,6 +63,9 @@ func _personal(kind: int) -> void:
 	var count := Catalog.PELLETS if kind == Catalog.Kind.SHOTGUN else 1
 	var capacity := player.magazine_capacity()
 	var stock: int = game.warehouse.stock(player.weapons.ammo_kind())
+	var tube := kind == Catalog.Kind.LAUNCHER
+	if tube:
+		_check(capacity == 1, "RG-4 holds one rocket")
 	for supply: int in [player.reserve_capacity(), 2, 0]:
 		var tag := "%s reserve %d" % [id, supply]
 		player.weapon_audio.stop_all()
@@ -93,7 +99,14 @@ func _personal(kind: int) -> void:
 			player._advance_reload(player.reload_left - .5 * DT)
 			player._physics_process(DT)
 			Input.action_release(&"fire")
-			_check(player.magazine == 1 and player.reserve == 0 and game.ballistics._rounds.size() == old + 2 * count, "held " + tag)
+			var fired_again: bool = game.ballistics._rounds.size() == old + 2 * count
+			if tube:
+				# The second launch immediately starts another rocket reload.
+				_check(fired_again and player.magazine == 0 and player.reserve == 1 and player.reload_left > 0., "held " + tag)
+				player._advance_reload(player.reload_left)
+				_check(player.magazine == 1 and player.reserve == 0, "last spare seated")
+			else:
+				_check(fired_again and player.magazine == 1 and player.reserve == 0, "held " + tag)
 		else:
 			player._advance_reload(player.reload_left)
 			_check(player.magazine == capacity and player.reserve == supply - capacity, "released " + tag)
@@ -108,9 +121,14 @@ func _personal(kind: int) -> void:
 	player._physics_process(DT)
 	Input.action_release(&"fire")
 	Input.action_release(&"reload")
-	_check(player.magazine == 1 and player.reserve == 2 and player.reload_left > 0., "R takes priority over simultaneous trigger " + str(id))
-	player._advance_reload(player.reload_left)
-	_check(player.magazine == 3 and player.reserve == 0, "one early reload " + str(id))
+	if tube:
+		_check(player.magazine == 0 and player.reserve == 2 and player.reload_left > 0., "full tube fires once on simultaneous R")
+		player._advance_reload(player.reload_left)
+		_check(player.magazine == 1 and player.reserve == 1, "one rocket seated")
+	else:
+		_check(player.magazine == 1 and player.reserve == 2 and player.reload_left > 0., "R takes priority over simultaneous trigger " + str(id))
+		player._advance_reload(player.reload_left)
+		_check(player.magazine == 3 and player.reserve == 0, "one early reload " + str(id))
 	_check(game.warehouse.stock(player.weapons.ammo_kind()) == stock, "no warehouse fallback " + str(id))
 	player.magazine = 1
 	player.reserve = 3

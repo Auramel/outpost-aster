@@ -23,15 +23,37 @@ def fabrics():
             wave += np.sin(a*x+b*y+rng.random()*tau)
         return wave*.5
 
-    pattern = field(4)+.56*field(9)+.25*field(19)+.13*field(42)+.08*field(96)
-    weave = .10*np.sin(270*x)*np.sin(246*y)+.035*np.sin(129*(x+y))
-    weave += .055*field(42)+.045*rng.normal(size=x.shape)
-    palette = np.array([[116, 87, 60], [160, 124, 84], [191, 157, 111],
-                        [211, 183, 142], [142, 113, 81]], dtype='f')
-    dye = palette[np.digitize(pattern, [-1.57, -.52, .66, 1.49])]
+    # Wind-blown streaks and small broken chips sit on independent fields.
+    # Preserve the sandy ground between the larger umber and khaki lobes.
+    def island(u, v, n):
+        out = np.zeros_like(u)
+        for k in range(10):
+            a, b = rng.integers(-n, n+1, 2)
+            out += np.sin(a*u+b*v+rng.random()*tau)
+        return out*.45
+    u, v = x+.15*field(3), y+.11*field(4)
+    torn = .13*field(15)+.07*field(38)+.042*field(87)
+    band = island(u,v,4)+torn
+    patch = island(x+.08*band,y+.035*band,6)+torn
+    trail = island(x,y+.075*field(6),9)+.21*field(22)+.04*field(80)
+    dye = np.zeros((n,n,3), dtype='f')
+    dye[:] = [158,132,95]
+    dye[band<-.44] = [121,101,70]
+    dye[(patch>.20)&(band>-.47)] = [177,151,108]
+    dye[(patch<-.35)&(band<.76)] = [121,116,76]
+    dye[(patch<-.94)&(band<.55)] = [92,86,57]
+    dye[(trail+patch*.25>1.16)&(band<.45)] = [91,63,46]
+    dye[(trail-.55*band< -1.32)] = [196,174,136]
+    dye[(trail+.29*patch>1.96)] = [63,48,38]
+    dye += (5.8*field(3)+3.6*field(7)+1.9*field(29))[:,:,None]
+    # Dust on high threads, deeper brown on the shadowed yarns.
+    dye *= np.array([.88,.907,.94], dtype='f')
+    dye[trail+field(13)*.11>1.92] *= .79
+    weave = .106*np.sin(270*x)*np.sin(246*y)+.034*np.sin(129*(x+y))
+    weave += .033*field(42)+.04*rng.normal(size=x.shape)
     # One tiled thread normal across garment, webbing and knee cushions.
     height = weave-.075*(np.cos(21*x)**18+np.cos(21*y)**18)
-    dy, dx = [(np.roll(height,1,k)-np.roll(height,-1,k))*.58 for k in (0,1)]
+    dy, dx = [(np.roll(height,1,k)-np.roll(height,-1,k))*.78 for k in (0,1)]
     vector = np.stack((dx,dy,np.ones_like(dx)),axis=2)
     normal = np.ones((n,n,4),dtype='f')
     normal[:,:,:3] = .5+.5*vector/np.linalg.norm(vector,axis=2,keepdims=True)
@@ -41,7 +63,7 @@ def fabrics():
     thread.update()
     thread.file_format = 'PNG'
     thread.pack()
-    for name, tint in [('fatigue', dye), ('khaki', [176, 142, 99]), ('web', [122, 96, 68])]:
+    for name, tint in [('fatigue', dye), ('khaki', [143, 117, 82]), ('web', [100, 79, 56])]:
         mat = bpy.data.materials.new(name)
         mat.use_nodes = True
         tree = mat.node_tree
@@ -78,12 +100,14 @@ def fabrics():
 
 def replace(section, label, center):
     # Discard the whole previous torso, including its backpack and harness,
-    # and both old hip bags. Keep the pelvic belt, soles and medical rails.
+    # and both old hip bags. Keep the pelvic belt and soles.
     if section in ('Helmet', 'Cuirass'):
         return True
     if section != 'Lower body':
         return False
-    if label in ('Cargo pouch', 'Pouch bellows', 'Pouch flap', 'Retainer', 'Loop'):
+    if label in ('Cargo pouch', 'Pouch bellows', 'Pouch flap', 'Retainer', 'Loop',
+                 'Rear guard', 'Rear guard pad', 'Guard catch', 'Pelvic guard',
+                 'Guard backing', 'Pelvic panel', 'Latch recess', 'Latch'):
         return True
     return replace_lower(label, center)
 
@@ -98,9 +122,97 @@ def uniform(obj, label):
         # The original weave was projected with one 14 cm repeat.
         for layer in obj.data.uv_layers:
             for loop in layer.data:
-                loop.uv *= .14/.36
+                loop.uv *= .14/.43
     elif any(key in label for key in ('French seam', 'Compression pleat', 'Glove | guard')):
         obj.data.materials[0] = bpy.data.materials['khaki']
+
+
+def smooth(a, b, x):
+    t = min(1., max(0., (x-a)/(b-a)))
+    return t*t*(3.-2.*t)
+
+
+def skin_cloth(obj, fit):
+    # The loose jacket bridges pelvis and chest under the single-piece carrier.
+    # Lift the strap over each clavicle while its buckle stays on the plate.
+    groups = {g.name: g for g in obj.vertex_groups}
+    for v in obj.data.vertices:
+        x, y, z = v.co
+        shoulder = 'Clavicle'+('R' if x > 0 else 'L')
+        if fit == 'shirt':
+            hem = 1.-smooth(1.047, 1.147, z)
+            chest = smooth(1.145, 1.347, z)
+            neck = smooth(1.535, 1.602, z)*.9
+            clavicle = smooth(1.414, 1.555, z)*smooth(.085, .234, abs(x))*.88*(1.-neck)
+            weights = {'Pelvis':hem, 'Spine':(1.-hem)*(1.-chest),
+                       'Chest':(1.-hem)*chest-neck-clavicle, shoulder:clavicle, 'Neck':neck}
+        elif fit == 'straps':
+            lift = .63*smooth(1.495, 1.578, z)
+            weights = {'Chest':1.-lift, shoulder:lift}
+        elif fit == 'collar':
+            # Ease the neck into the high rear fold of the padded collar.
+            neck = .28*smooth(1.532, 1.615, z)
+            weights = {'Chest':1.-neck, 'Neck':neck}
+        else:
+            assert fit == 'hood'
+            turn = smooth(1.584, 1.648, z)
+            weights = {'Neck':1.-turn, 'Head':turn}
+        for key, amount in weights.items():
+            if amount > 0.:
+                if key not in groups:
+                    groups[key] = obj.vertex_groups.new(name=key)
+                groups[key].add([v.index], amount, 'REPLACE')
+
+
+def flex_sole(obj, sign):
+    # Insert deformation loops through the long faces of the original boot.
+    # Preserve Surface UV and the bevels, including on the tread sidewalls.
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    for d in (.110, .130, .150):
+        bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces],
+                               dist=.000005, plane_co=(sign*(.182+.19*d), .982*d, 0),
+                               plane_no=(.19*sign,.982,0))
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+
+
+def skin_limbs(parts):
+    # Share a weight field across the joined panels, piping and embroidery.
+    for obj in parts:
+        if obj.name not in ('Arms','LeftSleeve','Lowerbody'):
+            continue
+        def split(source, target, profile):
+            group = obj.vertex_groups[source]
+            other = obj.vertex_groups.get(target) or obj.vertex_groups.new(name=target)
+            for vertex in obj.data.vertices:
+                for influence in vertex.groups:
+                    if influence.group != group.index:
+                        continue
+                    ratio = profile(*vertex.co)
+                    weight = influence.weight
+                    if ratio > 0.:
+                        if ratio >= 1.:
+                            group.remove([vertex.index])
+                        else:
+                            influence.weight = weight*(1.-ratio)
+                        other.add([vertex.index], weight*ratio, 'REPLACE')
+                    break
+        if obj.name == 'Lowerbody':
+            for suffix, sign in [('L',-1), ('R',1)]:
+                def toe(x, y, z):
+                    # The 130 mm line cuts both boots across the ball. Broaden
+                    # the turn into a crease above the sole at the instep.
+                    half = .019+.021*smooth(.018, .095, z)
+                    return smooth(.130-half, .130+half, .19*(sign*x-.182)+.982*y)
+                split('Foot'+suffix, 'Toe'+suffix, toe)
+        else:
+            side = 'L' if obj.name == 'LeftSleeve' else 'R'
+            split('Lower'+side, 'ForearmRoll'+side,
+                  lambda x,y,z: 1.-smooth(1.055, 1.238, z))
+            split('Upper'+side, 'Clavicle'+side,
+                  lambda x,y,z: smooth(1.407, 1.569, z)*(.86-.79*smooth(.218, .354, abs(x))))
 
 
 def assemble(parts):
@@ -123,7 +235,7 @@ def assemble(parts):
             mat = materials[face.material_index]
             axis = max(range(3), key=lambda k: abs(face.normal[k]))
             a, b = ((1, 2), (0, 2), (0, 1))[axis]
-            repeat = .36 if mat == 'fatigue' else .24 if mat in ('khaki', 'web') else .32
+            repeat = .43 if mat == 'fatigue' else .24 if mat in ('khaki', 'web') else .32
             for loop in face.loops:
                 p = loop.vert.co
                 loop[uv].uv = p[a]/repeat, p[b]/repeat
@@ -139,7 +251,9 @@ def assemble(parts):
         # Keep the jacket hem under the belt when the spine bends. Blend the
         # apron fasteners to the pelvis but allow the two leaves to split.
         fit = getattr(pattern, 'fit', None)
-        if fit == 'trouser':
+        if fit in ('shirt', 'straps', 'collar', 'hood'):
+            skin_cloth(obj, fit)
+        elif fit == 'trouser':
             side = pattern.joint[-1]
             foot = obj.vertex_groups.new(name='Foot'+side)
             thigh = obj.vertex_groups.new(name='Thigh'+side)
@@ -161,11 +275,11 @@ def assemble(parts):
                 t = max(.13,min(.84,.34+(vertex.co.z-.578)*3.2))
                 main.add([vertex.index],1.-t,'REPLACE')
                 thigh.add([vertex.index],t,'REPLACE')
-        elif pattern.group == 'Cuirass' or (pattern.group == 'Lowerbody' and pattern.joint.startswith('Thigh')):
+        elif pattern.group == 'Lowerbody' and pattern.joint.startswith('Thigh'):
             belt = obj.vertex_groups.new(name='Pelvis')
             for vertex in mesh.vertices:
                 z = vertex.co.z
-                t = (1.147-z)/.1 if pattern.group == 'Cuirass' else (z-.956)/.06
+                t = (z-.956)/.06
                 t = min(max(t, 0), 1)
                 t = t*t*(3-2*t)
                 if t < 1:
@@ -178,18 +292,19 @@ def assemble(parts):
 
 
 def check_rig(parts, rig):
-    expected = {'Helmet', 'Cuirass', 'Lowerbody', 'Arms', 'LeftSleeve', 'LeftGuard',
-                'Balaclava', 'Seal', 'Thermal', 'WristSeal', 'ThighGuard'}
-    expected.update(key+str(i) for key in ('Rank', 'Medical') for i in range(1, 6))
+    expected = {'Helmet', 'Cuirass', 'Lowerbody', 'Arms', 'LeftSleeve'}
     names = {p.name for p in parts}
     assert names == expected, names ^ expected
     bones = set(rig.data.bones.keys())
-    assert len(bones) == 43
+    assert len(bones) == 51
+    weighted = set()
     for part in parts:
         assert part.data.polygons and part.data.uv_layers.active
         for group in part.vertex_groups:
             assert group.name in bones, (part.name, group.name)
         for v in part.data.vertices:
+            weighted.update(part.vertex_groups[g.group].name for g in v.groups if g.weight > .01)
             assert 0 < len(v.groups) <= 4 and abs(sum(g.weight for g in v.groups)-1) < .001, part.name
-    assert all(v.co.y > -.18 for p in parts if p.name in ('Cuirass', 'Rank1', 'Rank2', 'Rank5')
+    assert bones == weighted, bones ^ weighted
+    assert all(v.co.y > -.18 for p in parts if p.name == 'Cuirass'
                for v in p.data.vertices)

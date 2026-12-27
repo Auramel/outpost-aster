@@ -10,19 +10,16 @@ const HMG = preload("res://assets/art/models/canyon23/operator/hmg.glb")
 const Perimeter := preload("res://scripts/perimeter.gd")
 const Mine = preload("res://scripts/mine_model.gd")
 
-static func outfit(b: AsterBalance) -> AsterPlayerTuning:
-	var t := AsterPlayerTuning.new()
-	t.configure(b, AsterPlayerTuning.Path.size())
-	return t
-
 static func entries(b: AsterBalance, game: Node) -> Array:
 	var result := [
-		{"key": &"operator", "tab": 6, "title": Products.ROWS.operator.role, "role": "Снаряжение",
-		 "summary": "Пять рангов брони. Аптечка и тепловизор ставятся отдельно. В бурю нужны крыша или гермокомплект. Визор — %s / %s, жест — %s." % [AsterSettings.binding_name(&"wipe"), AsterSettings.binding_name(&"wipe_alt"), AsterSettings.binding_name(&"gesture")],
-		 "tuning": game.player.operator_tuning if game else outfit(b),
-		 "fields": [["Здоровье, HP", 1.], ["Броня", 1.], ["Тепловизор", 1.], ["Герметизация", 1.]],
-		 "details": [["Урон бури в секунду", AsterUI.amount(Operator.STORM_DAMAGE / Operator.STORM_TICK)],
-			["Герметизация", "%s БО · %s с" % [AsterUI.count(Operator.STORM_PRICE), AsterUI.amount(Operator.STORM_TIME)]]]},
+		{"key": &"operator", "tab": -1, "title": Products.ROWS.operator.role, "role": "Снаряжение",
+		 "summary": "Тепловизор встроен в визор. Фонарь на шлеме доступен с начала боя. В бурю укройтесь под крышей, чтобы остановить потерю здоровья.",
+		 "stats": [["Здоровье", "%s HP" % AsterUI.amount(b.player_hp)], ["Броня", AsterUI.amount(b.player_armor)],
+			["Урон бури в минуту", "%s HP" % AsterUI.amount(Operator.STORM_DPS * 60.)]],
+		 "details": [["Тепловизор", AsterSettings.binding_name(&"thermal")],
+			["Фонарь на шлеме", AsterSettings.binding_name(&"flashlight")],
+			["Протереть визор", "%s / %s" % [AsterSettings.binding_name(&"wipe"), AsterSettings.binding_name(&"wipe_alt")]],
+			["Жест «шака»", AsterSettings.binding_name(&"gesture")]]},
 		{"key": &"hmg", "tab": -1, "title": Products.ROWS.hmg.role, "role": "Стационарная установка",
 		 "summary": "Займите свободную установку на галерее или палубе дронов. Пулемёт заряжен. Курьер пополняет резерв патронами %s. Клавиша %s меняет ленту." % [Products.code(&"thresher"), AsterSettings.binding_name(&"reload")],
 		 "stats": [["Урон", AsterUI.amount(Operator.HMG_DAMAGE)], ["Пробитие", AsterUI.amount(Operator.HMG_PENETRATION)],
@@ -45,8 +42,7 @@ static func entries(b: AsterBalance, game: Node) -> Array:
 static func specimen(key: StringName, ranks: Array) -> Node3D:
 	var root := Node3D.new()
 	match key:
-		&"operator": Body.preview(root, ranks[AsterPlayerTuning.Path.ARMOR], ranks[AsterPlayerTuning.Path.STORM] > 0,
-			ranks[AsterPlayerTuning.Path.HEALTH], ranks[AsterPlayerTuning.Path.THERMAL] > 0)
+		&"operator": Body.preview(root)
 		&"hmg":
 			var gun := HMG.instantiate() as Node3D
 			root.add_child(gun)

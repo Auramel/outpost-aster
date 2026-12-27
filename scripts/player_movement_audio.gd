@@ -2,7 +2,6 @@ class_name AsterPlayerMovementAudio
 extends Node
 
 const VOICE_LIMIT := 6
-const FIRST_CONTACT := PI * 0.5
 const AIR_TIME_MIN := 0.12
 const LAND_SPEED_MIN := 2.2
 const TELEPORT_DISTANCE := 0.10
@@ -17,7 +16,7 @@ var _voices: Array[AudioStreamPlayer] = []
 var _last_variant: Dictionary[StringName, int] = {}
 var _rng := RandomNumberGenerator.new()
 var _last_position := Vector3.INF
-var _contact_phase := FIRST_CONTACT
+var _contact_phase := -1.
 var _air_time := 0.0
 var _left_support := false
 
@@ -32,7 +31,7 @@ func _ready() -> void:
 
 func reset() -> void:
 	_last_position = Vector3.INF
-	_contact_phase = FIRST_CONTACT
+	_contact_phase = -1.
 	_air_time = 0.0
 	_left_support = false
 	for voice in _voices:
@@ -48,15 +47,18 @@ func continuous_from(at: Vector3) -> bool:
 	return false
 
 func update_contact(body: CharacterBody3D, delta: float, continuous: bool,
-		was_on_floor: bool, fall_speed: float, phase_travel: float, gait: StringName, launch_surface: StringName) -> void:
+		was_on_floor: bool, fall_speed: float, stride_phase: float, gait: StringName, launch_surface: StringName) -> void:
 	_last_position = body.global_position
+	# Both feet share the rendered stride. At the start of each half-cycle
+	# one boot plants. Sample that edge once on the next physics tick.
+	var previous := _contact_phase
+	_contact_phase = fposmod(stride_phase, PI)
 	if not continuous:
 		return
 	if not body.is_on_floor():
 		if was_on_floor:
 			_left_support = true
 			_air_time = delta
-			_contact_phase = 0.0
 			if launch_surface != &"" and body.get_position_delta().dot(body.up_direction) > 0.004:
 				_foot(launch_surface, &"jump")
 		elif _left_support:
@@ -69,11 +71,7 @@ func update_contact(body: CharacterBody3D, delta: float, continuous: bool,
 		_left_support = false
 		_air_time = 0.0
 		return
-	if gait == &"" or phase_travel < 0.0015:
-		return
-	_contact_phase += phase_travel
-	if _contact_phase >= PI:
-		_contact_phase = fposmod(_contact_phase, PI)
+	if gait != &"" and previous > _contact_phase:
 		_foot(support_surface(body), gait)
 
 func stance(crouching: bool) -> void:

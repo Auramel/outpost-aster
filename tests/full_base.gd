@@ -160,7 +160,7 @@ func _maximize(points: int, primary: int, occupy_breach := false) -> void:
 	_check_fortress()
 	_check_supply()
 	var player: AsterPlayer = game.player
-	_check(player.hp == player.max_hp and player.max_hp == player.operator_tuning.stat(AsterPlayer.OperatorPath.HEALTH), "operator health")
+	_check(player.hp == player.max_hp and player.max_hp == 100. and game.balance.player_armor == 6., "F6 restores fixed operator health and keeps armour")
 	_check(player.weapons.grenades.count(AsterPlayer.Catalog.GRENADE_LIMIT) == 2, "both grenade pouches full")
 	for id in Kind.KNIFE:
 		if id == primary:
@@ -177,11 +177,13 @@ func _maximize(points: int, primary: int, occupy_breach := false) -> void:
 
 func _check_upgrades() -> void:
 	# List the catalogs independently of the game's queue scheduler.
-	var tunings: Array = [game.player.operator_tuning, game.player.repair_tuning, game.economy_tuning,
+	var tunings: Array = [game.player.repair_tuning, game.economy_tuning,
 		game.warehouse, game.warehouse.transport, game.ammo_fleet.station_tuning, game.fleet_tuning,
 		game.engineering.robot_tuning, game.engineering.station_tuning, game.fortification_tuning, game.drone_tuning]
 	for type in AsterTurretTuning.Type.size():
 		tunings.append(game.turret_tunings[type])
+	_check(tunings.size() == game._tunings.size() and tunings.all(func(t: AsterTuning) -> bool: return t in game._tunings),
+		"only the active upgrade catalogs are scheduled")
 	for id in Kind.KNIFE:
 		_check(game.player.weapons.has_ammo_upgrade(id) and game.player.weapons.tunings[id] not in game._tunings,
 			"free ammunition upgrade %d" % id)

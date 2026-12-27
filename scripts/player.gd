@@ -36,7 +36,6 @@ const BODY_RADIUS := 0.33
 const STAND_EYE := 1.55
 const CROUCH_EYE := 0.96
 const RiflePath = AsterRifleTuning.Path
-const OperatorPath = AsterPlayerTuning.Path
 const RepairPath = AsterRepairTuning.Path
 
 const Config := preload("res://scripts/operator_config.gd")
@@ -69,6 +68,7 @@ var gesture_progress := 0.
 const GESTURE_SECONDS := 1.18
 var _gesture_left := 0.
 var _wipe_left := 0.
+var wipe_audio := preload("res://scripts/visor_audio.gd").new()
 var sprinting := false
 var gait := &"idle"
 const Fault := preload("res://scripts/sand_fault.gd")
@@ -86,7 +86,6 @@ var interaction: AsterInteraction
 var rifle_tuning := AsterRifleTuning.new()
 var weapons := preload("res://scripts/operator_weapons.gd").new()
 var weapon_view := preload("res://scripts/weapon_view.gd").new()
-var operator_tuning := AsterPlayerTuning.new()
 var repair_tuning := AsterRepairTuning.new()
 var _game: Node
 var _balance: AsterBalance
@@ -189,6 +188,7 @@ func setup(game: Node, spawn: Vector3) -> void:
 	interaction.player = self
 	add_child(interaction)
 	add_child(movement_audio)
+	add_child(wipe_audio)
 	add_child(weapon_audio)
 	weapon_audio.setup(eye)
 	bipod.setup(_weapon_slot)
@@ -224,10 +224,8 @@ func _build_tools() -> void:
 	var tool_body := AsterModels.attach(_repair_tool, &"repair", Vector3.ZERO, Vector3.ONE, false)
 	tool_body.layers = AsterModels.VIEWMODEL_LAYER
 	preload("res://scripts/factory_marks.gd").repair(tool_body)
-	operator_tuning.setup(_balance, _repair_tool)
-	operator_tuning.upgraded.connect(_operator_upgraded)
 	repair_tuning.setup(_balance, _repair_tool)
-	max_hp = operator_tuning.stat(OperatorPath.HEALTH)
+	max_hp = _balance.player_hp
 	var fill := weapon_fill
 	fill.position = Vector3(-0.35, 0.24, -0.35)
 	fill.light_color = Color("#c9d8eb")
@@ -343,15 +341,6 @@ func move_speed() -> float:
 func magazine_capacity() -> int:
 	return roundi(weapons.active().stat(RiflePath.MAGAZINE))
 
-func _operator_upgraded(path: int, _level: int) -> void:
-	if path != OperatorPath.HEALTH:
-		return
-	var previous := max_hp
-	max_hp = operator_tuning.stat(path)
-	if alive:
-		hp = clampf(hp + max_hp - previous, 0.0, max_hp)
-
-
 func _visual_heat() -> float:
 	return _barrel.heat * lerpf(.94, 1.0, _game.daylight.sky_brightness)
 
@@ -408,12 +397,7 @@ func _physics_process(delta: float) -> void:
 	elif trigger_pull > 0. and (not firing or _await_fire_release or reload_left > 0. or fault.severity > 0):
 		_set_trigger(move_toward(trigger_pull, 0., delta * 16.))
 	if not using_terminal and not view.remote and Input.is_action_just_pressed(&"thermal"):
-		if operator_tuning.upgrade_level(OperatorPath.THERMAL) > 0:
-			thermal_enabled = not thermal_enabled
-		elif operator_tuning.remaining(OperatorPath.THERMAL) > 0.0:
-			_game.notify("Тепловизор устанавливается")
-		else:
-			_game.notify("Тепловизор · Боевой терминал → Экипировка")
+		thermal_enabled = not thermal_enabled
 	if mounted:
 		effort.update(self, delta, Vector3.ZERO, false)
 		effort.discontinuity()
@@ -436,7 +420,8 @@ func _physics_process(delta: float) -> void:
 		movement_audio.reset()
 	else:
 		axis = Input.get_vector(&"left", &"right", &"forward", &"back")
-		_update_stance(delta, axis, firing or aiming)
+		_update_stance(axis, firing or aiming)
+	view.body.advance_stance(self, delta)
 	var direction := global_basis * Vector3(axis.x, 0, axis.y)
 	var speed := move_speed()
 	velocity.x = move_toward(velocity.x, direction.x * speed, 34.0 * delta)
@@ -478,10 +463,9 @@ func _physics_process(delta: float) -> void:
 		gait = &"walk" if walking else &"idle"
 	_sprint_blend = move_toward(_sprint_blend, 1.0 if gait == &"sprint" else 0.0, delta * 7.0)
 	if not using_terminal:
-		var phase_travel := AsterArt.horizontal(get_position_delta() - platform_motion).length() * WALK_PHASE_PER_METRE
 		var step_sound := &"sneak" if crouching or prone else &"run" if gait == &"sprint" else &"walk"
 		movement_audio.update_contact(self, delta, continuous_motion, was_grounded, fall_speed,
-			phase_travel, step_sound if axis != Vector2.ZERO else &"", launch_surface)
+			view.body._step, step_sound if walking and axis != Vector2.ZERO else &"", launch_surface)
 	damage_flash = maxf(0.0, damage_flash - delta * 1.65)
 	hit_flash = maxf(0.0, hit_flash - delta)
 	_shot_timer = maxf(-delta, _shot_timer - delta)
@@ -588,7 +572,7 @@ func suppress_held_fire() -> void:
 	_await_fire_release = _combat_pressed(&"fire", buttons)
 	_await_stab_release = _combat_pressed(&"aim", buttons)
 
-func _update_stance(delta: float, axis: Vector2, using_mouse: bool) -> void:
+func _update_stance(axis: Vector2, using_mouse: bool) -> void:
 	if Input.is_action_just_pressed(&"prone") and not view.remote:
 		if prone and _can_stand():
 			_set_stance(false)
@@ -603,9 +587,6 @@ func _update_stance(delta: float, axis: Vector2, using_mouse: bool) -> void:
 		_set_stance(false)
 		movement_audio.stance(false)
 	sprinting = not prone and not effort.exhausted and Input.is_action_pressed(&"sprint") and axis.y < -0.15 and not crouching and tool != BINOCULAR_SLOT and aim_amount < 0.05 and not using_mouse
-	var target := PRONE_EYE if prone else CROUCH_EYE if crouching else STAND_EYE
-	eye.position.y = move_toward(eye.position.y, target, delta * 5.)
-	view.body.prone_amount = move_toward(view.body.prone_amount, 1. if prone else 0., delta * 3.6)
 
 func _set_stance(crouched: bool, lying := false) -> void:
 	prone = lying
@@ -666,6 +647,7 @@ func _cancel_wipe() -> void:
 	gesture_progress = 0.
 	if _wipe_left > 0.:
 		_wipe_left = 0.
+		wipe_audio.cancel()
 		weather.wipe_lens(0.)
 		view.body.wipe_progress = 0.
 
@@ -676,6 +658,7 @@ func _wipe(delta: float, blocked: bool) -> void:
 	if _wipe_left == 0. and _gesture_left == 0.:
 		if Input.is_action_just_pressed(&"wipe") or Input.is_action_just_pressed(&"wipe_alt"):
 			_wipe_left = Config.WIPE_TIME
+			wipe_audio.begin(weather)
 		elif Input.is_action_just_pressed(&"gesture"):
 			_gesture_left = GESTURE_SECONDS
 	if _gesture_left > 0.:
@@ -686,6 +669,8 @@ func _wipe(delta: float, blocked: bool) -> void:
 		var progress := 1. - _wipe_left / Config.WIPE_TIME
 		view.body.wipe_progress = progress if _wipe_left > 0. else 0.
 		weather.wipe_lens(progress)
+		if _wipe_left == 0.:
+			wipe_audio.cancel()
 
 func _capsule_center(height: float) -> float:
 	return height * 0.5 + 0.016
@@ -743,11 +728,32 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	var inspection := _pose_reload(progress) if not custom else _reload_tilt(progress)
 	if bipod.active:
 		inspection *= .1
-	pose += inspection * Vector3(-0.032, 0.057, -0.19)
-	var rotation := inspection * Vector3(0.12, 0.36, 0.52) + Vector3(_recoil * 0.41, 0, _recoil * 0.12)
+	var rotation := Vector3(_recoil * .41, 0, _recoil * .12)
+	if tool == 1 and inspection > 0. and weapons.primary != Kind.LAUNCHER:
+		var transfer := view.presentation(weapons.primary, progress, magazine > 0)
+		pose += inspection * transfer.origin
+		rotation += inspection * transfer.basis.get_euler()
 	if tool == 1 and weapons.primary == Kind.LAUNCHER:
-		pose = pose.lerp(weapon_view.launcher_reload_position, inspection)
-		rotation = rotation.lerp(weapon_view.launcher_reload_angles, inspection)
+		# The shoulder saddle lies to the right of the helmet in the world view.
+		# Keep the eye camera sight axis and the loading presentation independent.
+		if view.third:
+			pose += Vector3(.117+.255*blend,.014-.022*blend,-.148+.09*blend)
+		else:
+			pose += Vector3(.052,-.015,-.105)*(1.-blend)
+		# Swing the mouth left and up. Keep the rear of the tube on
+		# the right of the helmet while the free hand brings in a round.
+		if reload_left > 0.:
+			var turn: float = weapon_view.tube_turn(progress)
+			# Start the shoulder return as the support hand opens.
+			inspection = smoothstep(0.,.21,progress)*(1.-smoothstep(.670,1.,progress))
+			var meet := smoothstep(.212,.45,progress)*(1.-smoothstep(.695,.85,progress))
+			var stop := sin(PI*smoothstep(.55,.685,progress))
+			var center: Vector3 = weapon_view.LOAD_CENTER + Vector3(.009*stop,.012*meet-.006*stop,.023*stop)
+			if view.third:
+				center += Vector3(.026,-.018,-.133)
+			center.y += view.body.prone_amount*.117
+			pose = pose.lerp(center, inspection) + Vector3(.118,.242,-.078)*sin(PI*turn)
+			rotation = rotation.lerp(weapon_view.LOAD_TURN+Vector3(.034*meet,-.035*stop,.034*meet), turn)
 	if draw > 0.:
 		pose += Vector3(.06, -.275, .08) * draw
 		rotation += Vector3(-.26, -.05, -.32) * draw
@@ -804,6 +810,14 @@ func _place_tool(pose: Vector3, rotation: Vector3, delta: float) -> void:
 		tip = weapon_view.tip + TOOL_TIP_MARGIN
 	var nominal_tip := pose + Basis.from_euler(rotation) * tip
 	var overlap := 1.0 - _tool_clear_fraction(nominal_tip)
+	# In a prone hip hold the original downward tuck drives the tip into
+	# rising terrain. Pivot at the grip only if a second sweep is clear.
+	if overlap > 0. and (prone or view.body.prone_amount > 0.) and tool == 1 and not bipod.active and aim_amount < .9:
+		var higher := rotation
+		higher.x += minf(.38, .82*overlap+.03) * (1.-aim_amount)
+		if _tool_clear_fraction(pose + Basis.from_euler(higher) * tip) >= 1.:
+			rotation = higher
+			overlap = 0.
 	# Tuck the weapon immediately on contact and ease it back when there is room.
 	_weapon_retract = maxf(overlap, move_toward(_weapon_retract, 0.0, delta * 5.5))
 	if _weapon_retract > 0.0:
@@ -818,7 +832,10 @@ func _place_tool(pose: Vector3, rotation: Vector3, delta: float) -> void:
 
 func _tool_clear_fraction(local_tip: Vector3) -> float:
 	_weapon_sweep.transform = Transform3D(Basis.IDENTITY, eye.global_position)
-	_weapon_sweep.motion = eye.global_basis * local_tip
+	# Sweep to the same muzzle used by firing_transform(). Only F2/F3
+	# use the scaled shoulder mount for both collision and ballistics.
+	var end := view.carry.transform * local_tip if view.third else local_tip
+	_weapon_sweep.motion = eye.global_basis * end
 	var fractions := get_world_3d().direct_space_state.cast_motion(_weapon_sweep)
 	return fractions[0] if not fractions.is_empty() else 1.0
 
@@ -913,6 +930,7 @@ func set_tool(slot: int, exchange := false) -> void:
 		_game.notify("%s · Купите гранату у стойки на складе" % Catalog.NAMES[weapons.item(slot)])
 		return
 	if slot != tool or exchange:
+		view.exchange.reset()
 		for mechanism: Fault in feed_faults:
 			mechanism.cancel()
 		_game.effects.gear.release()
@@ -970,7 +988,7 @@ func reload_rifle() -> void:
 func _advance_reload(delta: float) -> void:
 	var previous := 1.0 - reload_left / _reload_duration
 	reload_left = maxf(0.0, reload_left - delta)
-	weapon_audio.reload_progress(previous, 1.0 - reload_left / _reload_duration, Catalog.IDS[weapons.primary])
+	weapon_audio.reload_progress(previous, 1.0 - reload_left / _reload_duration, Catalog.IDS[weapons.primary], magazine > 0, _reload_duration)
 	if reload_left == 0.0:
 		var amount := mini(_reload_capacity - magazine, reserve)
 		magazine += amount
@@ -1107,13 +1125,14 @@ func reticle_gap() -> float:
 	settled *= 1.0 - 0.34 * weapons.active().stat(RiflePath.ACCURACY)
 	return settled + 7.0 * motion + 5.0 * _sprint_blend + 75.0 * _recoil
 
-func damage(amount: float, penetration := 0.0) -> void:
+func damage(amount: float, penetration := 0.0, show_flash := true) -> void:
 	if not alive or _game.lost or amount <= 0.0:
 		return
-	var armor := operator_tuning.stat(OperatorPath.ARMOR)
+	var armor := _balance.player_armor
 	var received := AsterDamage.after_armor(amount, armor, penetration)
 	hp = maxf(0.0, hp - received)
-	damage_flash = maxf(damage_flash, lerpf(0.64, 1.0, clampf(received / 30.0, 0.0, 1.0)))
+	if show_flash:
+		damage_flash = maxf(damage_flash, lerpf(0.64, 1.0, clampf(received / 30.0, 0.0, 1.0)))
 	if hp <= 0.0:
 		alive = false
 		fault.cancel()

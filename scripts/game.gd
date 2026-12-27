@@ -118,7 +118,6 @@ func _ready() -> void:
 	economy_tuning = AsterEconomyTuning.new(balance)
 	fleet_tuning = AsterFleetTuning.new(balance)
 	_tunings.assign(turret_tunings)
-	_tunings.append(player.operator_tuning)
 	_tunings.append(player.repair_tuning)
 	_tunings.append(economy_tuning)
 	_tunings.append_array([warehouse, warehouse.transport, ammo_fleet.station_tuning, fleet_tuning])

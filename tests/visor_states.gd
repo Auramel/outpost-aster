@@ -1,5 +1,27 @@
 extends "res://tests/bipod_motion.gd"
 
+func _glove_contact() -> void:
+	var stroke := preload("res://scripts/visor_stroke.gd").new()
+	var load_now := Vector3(.42, .24, .33)
+	stroke.advance(0., .95, load_now)
+	var pads := stroke.image.get_pixel(28, 2)
+	var grip := stroke.image.get_pixel(28, 3)
+	var far := stroke.image.get_pixel(109, 2)
+	_check(pads.r < pads.g and pads.g < pads.b and pads.b < pads.a and pads.a < 0., "separate pad tracks")
+	_check(pads != far and grip.r > stroke.image.get_pixel(0, 3).r, "hand rolls and presses into arc")
+	stroke.reset()
+	stroke.advance(0., .13, load_now)
+	stroke.advance(.13, .39, load_now)
+	stroke.advance(.39, .95, load_now)
+	_check(pads == stroke.image.get_pixel(28, 2) and grip == stroke.image.get_pixel(28, 3), "print independent of frame duration")
+	stroke.finish(load_now)
+	stroke.advance(0., .5, load_now)
+	_check(pads != stroke.image.get_pixel(28, 2) and grip != stroke.image.get_pixel(28, 3), "new contact pattern")
+	_check(far == stroke.image.get_pixel(109, 2), "interruption preserves earlier print beyond glove")
+	stroke.reset()
+	stroke.advance(0., 1., Vector3.ZERO)
+	_check(stroke.image.get_pixel(28, 3) == Color.TRANSPARENT, "no fresh print on clean glass")
+
 func _state(label: String, expected: StringName) -> void:
 	var hud: AsterHUD = game.hud
 	hud._update()
@@ -18,6 +40,7 @@ func _run() -> void:
 	if not "--automated" in args:
 		quit(2)
 		return
+	_glove_contact()
 	if "--settings-file" in args:
 		AsterSettings.config_path = args[args.find("--settings-file")+1]
 	if "--capture-dir" in args and DisplayServer.get_name() != "headless":
@@ -61,22 +84,26 @@ func _run() -> void:
 	Input.action_release(&"sprint")
 	wall.queue_free()
 	Input.action_press(&"crouch")
-	await _frames(14)
+	await _frames(26)
+	_check(is_equal_approx(player.eye.position.y, player.CROUCH_EYE), "eyes reach crouch height")
 	await _state("crouch",&"crouch")
 	Input.action_release(&"crouch")
-	await _frames(12)
+	await _frames(33)
+	_check(is_equal_approx(player.eye.position.y, player.STAND_EYE), "finish standing before dropping prone")
 	player._set_stance(false,true)
-	await _frames(25)
+	await _frames(56)
+	_check(is_equal_approx(player.eye.position.y, player.PRONE_EYE), "eyes reach prone height")
 	await _state("prone",&"prone")
 	Input.action_press(&"forward")
 	await _frames(16)
 	await _state("crawl",&"crawl")
 	Input.action_release(&"forward")
 	player._set_stance(false)
-	player.operator_tuning.apply_upgrade(AsterPlayerTuning.Path.HEALTH)
 	player.damage(35.)
 	game.daylight.set_clock(425.,true)
-	await _frames(25)
+	await _frames(70)
+	_check(is_equal_approx(player.eye.position.y, player.STAND_EYE) and player.view.body.prone_amount == 0., "full rise from prone")
+	_check(player.max_hp == 100. and player.hp == 71., "fixed armour reduces a 35 point hit by six")
 	await _state("night",&"idle")
 	game.daylight._storm_duration = 100.
 	game.daylight._storm_left = 60.
@@ -109,6 +136,9 @@ func _run() -> void:
 	await _state("respawn",&"idle")
 	current_scene = null
 	game.free()
-	await create_timer(.4).timeout
+	# Fixed-step headless simulation can outrun the audio driver on teardown.
+	for i in 8:
+		await process_frame
+		OS.delay_msec(20)
 	print("ASTER VISOR checks=",checks," failures=",failures)
 	quit(int(failures > 0))

@@ -20,7 +20,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var rifle_damage: float = 24.0
 @export var rifle_rate: float = 11.5
 @export var rifle_range: float = 120.0
-@export var rifle_reload: float = 1.25
+@export var rifle_reload: float = 2.10
 @export var rifle_accuracy_gain: float = 0.35
 @export var rifle_recoil_reduction: float = 0.325
 @export_range(40.0, 105.0, 1.0) var hip_fov: float = 79.0
@@ -60,10 +60,6 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var turret_price_factors: Array[float] = [1.0, 1.4, 1.25, 1.75, 2.5]
 
 @export_group("Экипировка игрока")
-@export var operator_hp_gain: float = 0.65
-@export var operator_armor_gain: float = 8.0
-@export var thermal_price := 1500
-@export var thermal_time := 5.0
 @export var repair_rate_gain: float = 1.0
 @export var repair_range_gain: float = 0.40
 @export var area_repair_price: int = 10000
@@ -261,7 +257,7 @@ var front_weights := {
 @export var bounty_income_percents: Array[int] = [25, 45, 65, 85, 100]
 
 @export_group("Броня и бронепробитие")
-@export var player_armor := 2.0
+@export var player_armor := 6.0
 @export var turret_armor := 3.0
 @export var wall_armor := 2.0
 @export var gate_armor := 3.0

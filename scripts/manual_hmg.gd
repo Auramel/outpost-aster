@@ -288,7 +288,7 @@ func trigger(down: bool) -> bool:
 	_game.ballistics.fire(origin, direction, Config.HMG_RANGE, Config.HMG_DAMAGE, false, gun.to_global(PORT),
 		gun.global_basis.x, 0., false, Config.HMG_PENETRATION, AsterTurretTuning.Payload.STANDARD, _player,
 		true, false, origin, Vector3.ZERO, &"hmg")
-	_player.weapon_audio.shot(&"lmg")
+	_player.weapon_audio.shot(&"lmg", true)
 	_barrel.fired()
 	_flash_left = .043
 	_start_offset = _sleeve.position.z
@@ -367,7 +367,7 @@ func _physics_process(delta: float) -> void:
 		var previous := 1. - reload_left / Config.HMG_RELOAD
 		reload_left = maxf(0., reload_left - delta)
 		if occupied:
-			_player.weapon_audio.reload_progress(previous, 1. - reload_left / Config.HMG_RELOAD, &"lmg")
+			_player.weapon_audio.mounted_reload(previous, 1. - reload_left / Config.HMG_RELOAD)
 		if reload_left <= .00001:
 			reload_left = 0.
 			rounds += _pending

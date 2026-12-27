@@ -207,7 +207,7 @@ func _siege_hit(actor: AsterBug, target: Node, before: float, power: float) -> v
 		armor = game.fortification_tuning.turret_armor()
 	elif target is AsterPlayer:
 		group = "player"
-		armor = target.operator_tuning.stat(AsterPlayerTuning.Path.ARMOR)
+		armor = game.balance.player_armor
 	elif target is AsterEngineer:
 		group = "engineer"
 		armor = target._tuning.stat(AsterEngineeringTuning.Robot.ARMOR)

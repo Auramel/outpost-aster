@@ -97,7 +97,7 @@ func open(game: Node = null, station := false) -> void:
 		var tab: int = _game.hud._tuning.armory_tab
 		if tab == AsterTuningPanel.AMMO_TAB and _game.hud._tuning.ammo_tab == AsterTuningPanel.AmmoTab.TURRETS:
 			tab = AsterTurretTuning.Type.THRESHER
-		initial = Group.EQUIPMENT if tab == 6 else Group.TURRETS if tab < Catalog.FAMILIES.size() else Group.WEAPONS
+		initial = Group.TURRETS if tab < Catalog.FAMILIES.size() else Group.WEAPONS
 		for i in _catalog.groups[initial].size():
 			if _matches_tab(_catalog.groups[initial][i], tab):
 				_selection[initial] = i
@@ -369,7 +369,7 @@ func select_entry(index: int) -> void:
 	_description.text = _entry.summary
 	var source: AsterTuning = _entry.get("tuning")
 	var tunable: bool = source != null and _entry.tab >= 0
-	_purchase = _station and tunable and (_group != Group.EQUIPMENT or _entry.key == &"operator")
+	_purchase = _station and tunable and _group != Group.EQUIPMENT
 	if _purchase and not _turret_ammo_open():
 		_sync_terminal()
 	_tuning = source
@@ -601,7 +601,7 @@ func _refresh_order() -> void:
 			figure.add_theme_color_override(&"font_color", color)
 	_branch_title.text = _entry.fields[_path][0]
 	_branch_note.text = "Выберите ветку, чтобы примерить следующий ранг. Покупки доступны в боевом терминале."
-	if _group == Group.EQUIPMENT and _entry.key != &"operator":
+	if _group == Group.EQUIPMENT:
 		_branch_note.text = "Здесь можно примерить улучшения. Для установки откройте терминал базы."
 	if _purchase:
 		_branch_note.text = "После установки улучшение действует на все турели этого семейства, включая будущие." if _group == Group.TURRETS else "Улучшение вступит в силу после установки. Другие ветки можно улучшать одновременно."

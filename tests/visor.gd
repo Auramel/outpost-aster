@@ -80,7 +80,11 @@ func _exercise() -> void:
 	player.hp = 22.
 	player.magazine = 3
 	player.reload_left = 2.
-	player.weather.label = "БУРЯ · ГЕРМОКОМПЛЕКТ"
+	game.daylight._storm_duration = 100.
+	game.daylight._storm_left = 60.
+	game.daylight.storm_strength = 1.
+	await physics_frame
+	await physics_frame
 	await _capture("low")
 	_check(hud._health.text == "22" and hud._health_fill.bg_color == AsterHUD.DANGER, "low health")
 	_check(hud._weather.visible and "ПЕРЕЗАРЯДКА" in hud._weapon.text, "weather and reload together")
@@ -88,13 +92,9 @@ func _exercise() -> void:
 func _armour() -> void:
 	await _key(KEY_F3)
 	player.look(Vector2(-2.39, -.13) / player.sensitivity)
-	for rank in range(1, 6):
-		player.operator_tuning.apply_upgrade(AsterPlayerTuning.Path.ARMOR)
-		player.view.tick(.1)
-		await _capture("rank%d" % rank)
-	player.operator_tuning.apply_upgrade(AsterPlayerTuning.Path.STORM)
 	player.view.tick(.1)
-	await _capture("sealed")
+	_check(player.max_hp == 100. and player.view.body.model.find_child("Helmet", true, false).is_visible_in_tree(), "standard helmet and health")
+	await _capture("operator")
 	var camera := Camera3D.new()
 	game.add_child(camera)
 	camera.cull_mask = player.view.chase.cull_mask
@@ -103,13 +103,12 @@ func _armour() -> void:
 		camera.global_position = player.to_global(Vector3(.48, 1.48, angle * 1.17))
 		camera.look_at(player.to_global(Vector3(0, 1.24, 0)))
 		camera.make_current()
-		await _capture("pack" if angle == 1 else "cuirass")
+		await _capture("back" if angle == 1 else "cuirass")
 	player.view.chase.make_current()
 	camera.queue_free()
 	await _key(KEY_F2)
-	await _capture("follow5")
 	await _key(KEY_F1)
-	_check(hud._visor.visible, "sealed helmet in first person")
+	_check(hud._visor.visible, "standard helmet in first person")
 
 func _check(ok: bool, label: String) -> void:
 	if not ok:

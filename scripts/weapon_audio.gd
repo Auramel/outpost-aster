@@ -9,23 +9,35 @@ const CASE_VOICES := 4
 const CASE_DISTANCE := 10.0
 const CASE_GAP := 0.075
 const BLADE_DISTANCE := 8.0
-const FAMILY := {
-	&"rifle": &"Aster02", &"sniper": &"S12", &"launcher": &"RG4", &"lmg": &"M75", &"shotgun": &"DK12",
-}
-# Fractions of the actual animations in AsterPlayer._pose_reload and WeaponView.
-# DK-12 uses the approved detachable-magazine foley. The shot and case keep their own bank.
+const Personal = preload("res://scripts/stcs_audio.gd")
+# Contact fraction, seconds to the matching transient, clip.
+# Only the hand-held weapons use this animation clock.
 const RELOAD := {
-	&"rifle": [[.24, &"reload_out"], [.72, &"reload_in"], [.86, &"reload_end"]],
-	&"sniper": [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"bolt"]],
-	&"launcher": [[.229, &"reload_out"], [.68, &"reload_in"], [.77, &"reload_end"]],
-	&"lmg": [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"reload_end"]],
-	&"shotgun": [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"reload_end"]],
+	&"rifle": [[.227, .065, &"out"], [.72, .627, &"in"], [.94, .421, &"end"]],
+	&"sniper": [[.227, .130, &"out"], [.72, .066, &"in"], [.925, .248, &"close"]],
+	&"launcher": [[.229, .130, &"out"], [.636, .331, &"in"], [.68, .202, &"end"]],
+	&"lmg": [[.206, .190, &"lift"], [.227, .082, &"out"], [.746, .561, &"feed"],
+		[.72, .114, &"in"], [.83, .087, &"end"], [.95, .242, &"charge"]],
+	# Leave 139 ms of decay and one physics tick after the bolt returns.
+	&"shotgun": [[.227, .088, &"out"], [.72, .415, &"in"], [.928, .454, &"end"]],
+}
+# The mounted KP-12 keeps the original M75 takes and has no pouch.
+const MOUNTED := [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"reload_end"]]
+const BOLT_START := .12
+const BOLT_RETURN := .326
+const CUES := {
+	&"out": &"reload_out", &"in": &"reload_in", &"end": &"reload_end",
+	&"lift": &"cover_lift", &"feed": &"belt", &"charge": &"charge",
+	&"open": &"bolt_open", &"close": &"bolt",
 }
 const LEVEL_DB := {
-	&"shot": -9.0, &"empty": -6.0, &"reload_out": -5.0, &"reload_in": -6.0, &"reload_end": -5.0,
-	&"case": -9.0, &"bolt": -6.0, &"throw": -5.0,
+	&"shot": -9.0, &"empty": -6.0, &"reload_out": -12., &"reload_in": -11., &"reload_end": -11.,
+	&"case": -9.0, &"bolt": -11., &"bolt_open": -11., &"pouch": -6.0, &"throw": -5.0,
+	&"cover_lift": -12., &"belt": -12., &"charge": -11.,
 	&"slash": -5.0, &"stab": -5.0, &"cut_hit": -5.0, &"stab_hit": -5.0,
 }
+const SHOT_TRIM_DB := {&"shotgun": -2.5, &"sniper": -2.5, &"launcher": -2.5}
+const MOUNTED_DB := {&"reload_out": -5., &"reload_in": -6., &"reload_end": -5.}
 const REPLIES := {&"canyon": &"wet_canyon", &"deck": &"wet_deck", &"hall": &"wet_hall"}
 
 class Voice extends AudioStreamPlayer:
@@ -54,6 +66,7 @@ var _mechanics: Array[Voice] = []
 var _casings: Array[AudioStreamPlayer3D] = []
 var _blade: AudioStreamPlayer3D
 var _previous: Dictionary[StringName, int] = {}
+var _takes: Dictionary[StringName, Array] = {}
 var _rng := RandomNumberGenerator.new()
 var _eye: Camera3D
 var _dry_trigger := false
@@ -63,7 +76,7 @@ var _case_left := 0.0
 func setup(eye: Camera3D) -> void:
 	_eye = eye
 	_rng.randomize()
-	for id in FAMILY:
+	for id in Personal.PROFILES:
 		shot_stats[id] = {"events": 0, "requests": 0, "started": 0, "stolen": 0, "pool": 0, "peak": 0, "layers": 0}
 	for index in SHOT_VOICES:
 		_shots.append(_local("RifleShot%d" % index))
@@ -96,7 +109,7 @@ func _world(label: String, limit: float) -> AudioStreamPlayer3D:
 func _physics_process(delta: float) -> void:
 	_case_left = maxf(0.0, _case_left - delta)
 
-func shot(id: StringName = &"rifle") -> void:
+func shot(id: StringName = &"rifle", mounted := false) -> void:
 	var stats := shot_stats[id]
 	stats.events += 1
 	metrics.count(&"events")
@@ -126,23 +139,28 @@ func shot(id: StringName = &"rifle") -> void:
 	if chosen.playing:
 		stats.stolen += 1
 		metrics.count(&"stolen")
-	var family: StringName = FAMILY[id]
-	var variants: Array = AsterAudio05Bank.PROFILES[family][&"near"]
+	var family: StringName = &"M75" if mounted else id
+	var variants: Array = AsterAudio05Bank.PROFILES[family][&"near"] if mounted else Personal.PROFILES[id][&"fire"]
 	var index := _variant(family, variants.size())
-	_start(chosen, family, &"shot", variants[index], LEVEL_DB[&"shot"])
+	# Retain the single M75 report, trim only the build-up in dense bursts.
+	var level := float(LEVEL_DB[&"shot"]) + float(SHOT_TRIM_DB.get(family, 0.))
+	if family == &"lmg":
+		level -= minf(3.2, active * .8)
+	_start(chosen, family, &"shot", variants[index], level)
 	_started(&"shot")
 	stats.started += 1
 	stats.peak = maxi(stats.peak, mini(active + 1, SHOT_VOICES))
 	# Start the dry signal first. Room classification and capacity never gate it.
 	if acoustics != null:
-		_reflection(stats, family, index, active)
+		_reflection(stats, family, index, active, level)
 
-func _reflection(stats: Dictionary, family: StringName, index: int, active: int) -> void:
+func _reflection(stats: Dictionary, family: StringName, index: int, active: int, dry_level: float) -> void:
 	for voice in _wet:
 		if not voice.playing:
 			var zone := acoustics.zone(_eye.global_position, _eye)
-			var clip: AudioStreamWAV = AsterAudio05Bank.PROFILES[family][REPLIES[zone]][index]
-			var level := float(LEVEL_DB[&"shot"]) - minf(6., active * 1.5)
+			var clip: AudioStreamWAV = (AsterAudio05Bank.PROFILES[family][REPLIES[zone]][index] if family == &"M75"
+				else Personal.PROFILES[family][zone][index])
+			var level := dry_level - minf(6., active * 1.5)
 			_start(voice, family, zone, clip, level)
 			metrics.count(&"layers")
 			stats.layers += 1
@@ -159,16 +177,47 @@ func empty() -> void:
 	_dry_trigger = true
 	_action(&"Operator", &"empty")
 
-func reload_progress(previous: float, current: float, id: StringName = &"rifle") -> void:
-	for marker: Array in RELOAD[id]:
-		if previous < marker[0] and current >= marker[0]:
-			_action(&"Aster02" if id == &"shotgun" else FAMILY[id], marker[1])
+func mounted_reload(previous: float, current: float) -> void:
+	for event: Array in MOUNTED:
+		if previous < event[0] and current >= event[0]:
+			_action(&"M75", event[1])
+
+func reload_progress(previous: float, current: float, id: StringName, retained: bool, duration: float) -> void:
+	if id == &"sniper" and not retained:
+		# The last shot leaves the action open until the fresh box is seated.
+		_pending_cycle = &""
+		if previous * duration < BOLT_START and current * duration >= BOLT_START:
+			_open_bolt()
+	# Drop a stale fabric cue rather than burst a whole reach in one frame.
+	var draw := .50 if id == &"launcher" else .505
+	if previous < draw and current >= draw and current < .645:
+		var gear: Array = AsterMovementBank.GEAR[&"crouch" if retained else &"stand"]
+		_action(&"Gear", &"pouch", gear[_variant(&"pouch", gear.size())], 1., 0., -5. if retained else 0.)
+	for event: Array in RELOAD[id]:
+		var part: StringName = event[2]
+		# The retaining catch is already in the magazine's insertion sound.
+		if retained and (part in [&"close", &"charge"] or (part == &"end" and id in [&"rifle", &"shotgun"])):
+			continue
+		var start: float = event[0] - event[1] / duration
+		if previous < start and current >= start:
+			var clip: AudioStreamWAV = Personal.ACTIONS[id][part]
+			if part in [&"lift", &"feed"] and (current - start) * duration >= clip.get_length():
+				continue
+			_action(id, CUES[part], clip)
+
+func _open_bolt() -> void:
+	# Cue the actual slide. The source also contains an earlier hand tap.
+	_action(&"sniper", &"bolt_open", Personal.ACTIONS[&"sniper"][&"open"], 1.08, .206)
 
 # The view resets its age on fire and sets it to INF on weapon changes.
 func cycle(id: StringName, previous: float, current: float) -> void:
-	if id == &"sniper" and id == _pending_cycle and previous < .09 and current >= .09:
+	if id != &"sniper" or id != _pending_cycle:
+		return
+	if previous < BOLT_START and current >= BOLT_START:
+		_open_bolt()
+	if previous < BOLT_RETURN and current >= BOLT_RETURN:
 		_pending_cycle = &""
-		_action(FAMILY[id], &"bolt")
+		_action(id, &"bolt", Personal.ACTIONS[id][&"close"], 1.09, .052)
 
 func swing(stab: bool) -> void:
 	_action(&"K9", &"stab" if stab else &"slash")
@@ -211,7 +260,7 @@ func _nearby(at: Vector3, limit: float) -> bool:
 func cancel_reload() -> void:
 	_pending_cycle = &""
 	for voice in _mechanics:
-		if voice.cue in [&"reload_out", &"reload_in", &"reload_end", &"bolt"]:
+		if voice.cue == &"pouch" or CUES.values().has(voice.cue):
 			voice.cancel()
 
 func stop_all() -> void:
@@ -225,7 +274,7 @@ func stop_all() -> void:
 		voice.stop()
 	_blade.stop()
 
-func _action(family: StringName, cue: StringName) -> void:
+func _action(family: StringName, cue: StringName, clip: AudioStreamWAV = null, pitch := 1., offset := 0., trim := 0.) -> void:
 	metrics.count(&"events")
 	if not can_process():
 		return
@@ -240,17 +289,20 @@ func _action(family: StringName, cue: StringName) -> void:
 	if chosen == null:
 		metrics.count(&"pool")
 		return
-	_start(chosen, family, cue, _clip(family, cue), LEVEL_DB[cue])
+	if clip == null:
+		clip = _clip(family, cue)
+	var level: float = MOUNTED_DB[cue] if family == &"M75" else LEVEL_DB[cue]
+	_start(chosen, family, cue, clip, level + trim, pitch, offset)
 	_started(cue)
 
-func _start(voice: Voice, family: StringName, cue: StringName, clip: AudioStreamWAV, level: float) -> void:
+func _start(voice: Voice, family: StringName, cue: StringName, clip: AudioStreamWAV, level: float, pitch := 1., offset := 0.) -> void:
 	voice.clear()
 	voice.family = family
 	voice.cue = cue
 	voice.volume_db = level
-	voice.pitch_scale = 1.0
+	voice.pitch_scale = pitch
 	voice.stream = clip
-	voice.play()
+	voice.play(offset)
 
 func _world_action(voice: AudioStreamPlayer3D, family: StringName, cue: StringName, at: Vector3) -> void:
 	voice.stop()
@@ -271,10 +323,22 @@ func _clip(family: StringName, cue: StringName) -> AudioStreamWAV:
 	return variants[_variant(key, variants.size())]
 
 func _variant(key: StringName, size: int) -> int:
-	var previous: int = _previous.get(key, -1)
-	var index := _rng.randi_range(0, size - (1 if previous < 0 else 2))
-	if previous >= 0 and index >= previous:
-		index += 1
+	# Exhaust the takes in random order. Avoid a repeat at the boundary
+	# without perturbing the game's global random sequence.
+	var takes: Array = _takes.get(key, [])
+	var count := takes.size()
+	if count == 0:
+		takes = range(size)
+		_takes[key] = takes
+		count = size
+		if size > 1 and _previous.has(key):
+			var last: int = _previous[key]
+			takes[last] = takes.back()
+			takes[-1] = last
+			count -= 1
+	var pick := _rng.randi_range(0, count - 1)
+	var index: int = takes[pick]
+	takes.remove_at(pick)
 	_previous[key] = index
 	return index
 

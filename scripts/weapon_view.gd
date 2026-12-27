@@ -20,8 +20,9 @@ const RELEASE := Catalog.RELEASE_TIME
 var hip := Vector3.ZERO
 var ads := Vector3.ZERO
 var tip := Vector3.ZERO
-var launcher_reload_position := Vector3(.194, -.122, -.877)
-var launcher_reload_angles := Vector3(.092, -.69, .14)
+# Present the open muzzle ahead of the chest and to the left of the sight.
+const LOAD_CENTER := Vector3(.468,-.148,-.371)
+const LOAD_TURN := Vector3(.443,.818,-.836)
 
 var salvo: Fx04Salvo
 var _salvos: Dictionary[StringName, Fx04Salvo] = {}
@@ -34,6 +35,7 @@ var _grip: MeshInstance3D
 var _support: MeshInstance3D
 var _support_rest: Vector3
 var bolt_grasp := 0.
+var right_bolt := 0.
 var magazine_grasp := 0.
 var _trigger: Node3D
 var _trigger_rest: Basis
@@ -46,11 +48,20 @@ var _eject: Node3D
 var _bolt_grip: Vector3
 var _reload_grip: Vector3
 var _feed_cover: Node3D
+var _bridge: Node3D
+var _bridge_rest: Transform3D
+var cover_grasp := 0.
+var feed_grasp := 0.
 var _cover: Node3D
 var _front_sight: Node3D
 var _rear_sight: Node3D
 var _sling: Node3D
 var _shoulder: Vector3
+var _rocket: Node3D
+var rocket_hold := 0.
+var rocket_push := 0.
+var _mouth: Vector3
+const ROUND_HALF := .145
 var _pin: Node3D
 var _flash: MeshInstance3D
 var _light: OmniLight3D
@@ -89,6 +100,11 @@ func _assembly(id: StringName) -> Node3D:
 		var art := scene.instantiate() as Node3D
 		if id in [&"knife", &"frag", &"pulse"]:
 			preload("res://scripts/factory_marks.gd").weapon(art, id)
+		if id == &"launcher":
+			_rocket = (load(MODEL % "rg4_load") as PackedScene).instantiate() as Node3D
+			_rocket.name = "LoadingRocket"
+			_rocket.hide()
+			art.add_child(_rocket)
 		for piece: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
 			piece.layers = LAYER
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -101,11 +117,13 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 	pull(0.)
 	if _belt:
 		_belt.position = _feed_rest
+		_belt.rotation.x = 0.
 	_trigger = null
 	_belt = null
 	pad = null
 	magazine_grasp = 0.
 	bolt_grasp = 0.
+	right_bolt = 0.
 	if salvo:
 		# Stowing cancels any live flash and pending gas, but keeps the metal warm.
 		salvo.set_view(false, _moonlight)
@@ -117,9 +135,12 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 			_launcher(1.)
 		elif _magazine:
 			_magazine.transform = Transform3D.IDENTITY
-			_bolt.position.x = 0.
+			_bolt.transform = Transform3D.IDENTITY
 			if _feed_cover:
 				_feed_cover.rotation.z = 0.
+				_bridge.transform = _bridge_rest
+				cover_grasp = 0.
+				feed_grasp = 0.
 		_model.hide()
 		_flash.hide()
 	transform = Transform3D.IDENTITY
@@ -143,6 +164,9 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 	_bolt = _model.find_child("Bolt", true, false) as Node3D
 	_eject = _model.get_node_or_null("Eject") as Node3D
 	_feed_cover = _model.get_node_or_null("FeedCover") as Node3D
+	if _feed_cover:
+		_bridge = _model.get_node("Optic") as Node3D
+		_bridge_rest = _bridge.transform
 	_pin = _model.find_child("Pin", true, false) as Node3D
 	_grip.transform = Transform3D(Basis.IDENTITY, Vector3(.025, -.135, .06))
 	_support.visible = id not in [&"knife", &"frag", &"pulse"]
@@ -166,6 +190,7 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 			_front_sight = _model.get_node("FrontSight")
 			_rear_sight = _model.get_node("RearSight")
 			_shoulder = _anchor("Shoulder")
+			_mouth = (_model.get_node("Muzzle") as Node3D).position
 		&"knife":
 			var blade := Basis.from_euler(Vector3(.606, .435, -.39)) * FORWARD
 			blade = blade.scaled(Vector3.ONE * 1.42)
@@ -186,7 +211,7 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 		tip = _anchor("Muzzle")
 		ads.y = -_anchor("Aim").y
 		_grip.position = _anchor("Grip_R") + Vector3(.025, 0, 0)
-		_support_rest = _anchor("Grip_L") + Vector3(-.034, -.044, 0)
+		_support_rest = _anchor("Grip_L") + Vector3(-.031, -.013, .015)
 		if id == &"launcher":
 			_grip.position += Vector3(.037, -.045, 0)
 			_grip.rotation.z = -.78
@@ -194,7 +219,7 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 		else:
 			_bolt_grip = (_model.get_node("BoltGrip") as Node3D).position
 			if id == &"lmg":
-				_support_rest = _anchor("Grip_L") + Vector3.LEFT * .047
+				_support_rest = _anchor("Grip_L") + Vector3(.013,-.009,.053)
 				_reload_grip = _anchor("BoxGrip") + Vector3.LEFT * .046
 			else:
 				_reload_grip = _anchor("MagSeat") + Vector3(-.068, -.045 if id == &"sniper" else -.117, 0)
@@ -247,6 +272,8 @@ func fire(show_flash: bool) -> void:
 	if _key == &"":
 		return
 	_age = 0.0
+	if _key == &"launcher":
+		_rocket.hide()
 	if not salvo:
 		return
 	_flash.position = tip
@@ -289,10 +316,11 @@ func animate(delta: float, blend: float, progress: float, advance_clock := true,
 			_throw()
 		_:
 			if _key == &"launcher":
-				_launcher(progress)
+				_launcher(progress, tactical)
 			else:
 				_action(progress, tactical)
 			if jam.x > 0.:
+				right_bolt = 0.
 				_clear_action(jam)
 	if _support.visible and bipod:
 		bipod.guide(_support)
@@ -300,16 +328,35 @@ func animate(delta: float, blend: float, progress: float, advance_clock := true,
 # Shared by the A-02, DK-12, SV-12 and M-75. Clear the well along its axis,
 # roll towards the belt, then feed the replacement straight up. All parts
 # sample a continuous path, including the hand-off at the pouch.
-func magazine_path(t: float, retained: bool, box: bool, extension := 0.) -> Transform3D:
+func magazine_path(t: float, retained: bool, key: StringName, extension := 0.) -> Transform3D:
 	var clear := smoothstep(.24, .39, t) * (1. - smoothstep(.57, .72, t))
 	var carry := smoothstep(.325, .46, t) * (1. - smoothstep(.505, .64, t))
 	var exchange := smoothstep(.425, .55, t)
 	var exit := Vector3(-.171,-.061,.158) if retained else Vector3(-.066,-.153,.038)
 	var feed := Vector3(-.138,-.114,.089)
-	var offset := Vector3.DOWN * ((.347 if box else .222) + extension) * clear
+	var stroke := .222
+	var swivel := Vector3(.13, -.09, -.18)
+	var roll := Vector3(.096, .125, -.173)
+	match key:
+		&"lmg":
+			# Sling the heavy box in close to the chest. Let the elbow
+			# take its weight only after the belt has cleared the cover.
+			stroke = .286
+			exit = Vector3(-.119,-.042,.174) if retained else Vector3(-.069,-.066,.129)
+			feed = Vector3(-.095,-.057,.128)
+			swivel = Vector3(.072,-.049,-.27)
+			roll = Vector3(.047,.062,-.115)
+		&"sniper":
+			stroke = .171
+			swivel = Vector3(.16,-.18,-.34)
+			roll = Vector3(.12,.21,-.19)
+		&"shotgun":
+			stroke = .199
+			swivel = Vector3(.18,-.13,-.26)
+			roll = Vector3(.15,.16,-.14)
+	var offset := Vector3.DOWN * (stroke + extension) * clear
 	offset += exit.lerp(feed, exchange) * carry
-	var swivel := Vector3(.13, -.09, -.31 if box else -.18)
-	swivel += Vector3(.096, .125, -.173) * (1. - 2.*exchange)
+	swivel += roll * (1. - 2.*exchange)
 	return Transform3D(Basis.from_euler(swivel * carry), offset)
 
 
@@ -332,58 +379,117 @@ func _clear_action(jam: Vector3) -> void:
 	_support.rotation.z += .87 * jam.x
 
 
+# The bolt handle is on the right. Lift around the bore, draw, feed and lock.
+# On the last shot the bolt stays back until the replacement box is seated.
+func _sniper_cycle(t: float, retained: bool) -> void:
+	var loading := t < 1. and not retained
+	var age := _age
+	if loading and not is_finite(age):
+		age = t*Catalog.RELOAD[Catalog.Kind.SNIPER]
+	var open := smoothstep(.12,.19,age)
+	var rear := smoothstep(.18,.294,age)
+	var grasp := smoothstep(.012,.13,age)
+	if loading:
+		grasp *= 1.-smoothstep(.285,.48,age)
+		grasp = maxf(grasp,smoothstep(.745,.809,t)*(1.-smoothstep(.93,.994,t)))
+		rear *= 1.-smoothstep(.81,.878,t)
+		open *= 1.-smoothstep(.874,.932,t)
+	else:
+		rear *= 1.-smoothstep(.326,.439,age)
+		open *= 1.-smoothstep(.425,.507,age)
+		grasp *= 1.-smoothstep(.507,.637,age)
+	var pivot := Vector3(0.,.027,0.)
+	var turn := Basis(Vector3.RIGHT,open*.81)
+	_bolt.transform = Transform3D(turn,pivot-turn*pivot+Vector3.RIGHT*.065*rear)
+	right_bolt = grasp
+
+
+# A partial magazine leaves the action closed. Separate the two weights
+# so the glove cannot rotate twice as it releases the replacement.
+func box_hold(t: float, retained: bool, key: StringName) -> float:
+	var start := .045 if key != &"lmg" else .082
+	var stop := .94 if retained else .832
+	if key == &"sniper":
+		stop = .834
+	if key == &"lmg":
+		stop = .807
+	return smoothstep(start,.224,t)*(1.-smoothstep(.721,stop,t))
+
+
+func handle_hold(t: float, retained: bool, key: StringName) -> float:
+	if retained or key == &"sniper":
+		return 0.
+	if key == &"lmg":
+		return smoothstep(.788,.86,t)*(1.-smoothstep(.905,.996,t))
+	return smoothstep(.721,.812,t)*(1.-smoothstep(.885,.999,t))
+
+
 func _action(progress: float, tactical := false) -> void:
 	var box := _key == &"lmg"
-	var transfer := magazine_path(progress, tactical, box)
+	var transfer := magazine_path(progress, tactical, _key)
 	var moved := Transform3D(transfer.basis, _reload_grip + transfer.origin - transfer.basis * _reload_grip)
 	_magazine.transform = _model.transform.affine_inverse() * moved * _model.transform
 	if box:
-		# The fixed optic bridge allows only a short latch lift. The belt
-		# withdraws downwards as a child of Magazine.
-		var lift := smoothstep(.08, .235, progress) * (1. - smoothstep(.72, .80, progress))
-		_feed_cover.rotation.z = .048 * lift
+		# Carry the optic and its pane on the hinged top rail. The
+		# receiver and the gameplay sight axis stay in weapon space.
+		var lift := smoothstep(.084,.219,progress)*(1.-smoothstep(.767,.831,progress))
+		_feed_cover.rotation.z = 1.16*lift
+		var hinge := _feed_cover.position
+		_bridge.transform = Transform3D(_feed_cover.basis,hinge-_feed_cover.basis*hinge)*_bridge_rest
+		var release := smoothstep(.012,.087,progress)*(1.-smoothstep(.205,.321,progress))
+		var close_lid := smoothstep(.704,.764,progress)*(1.-smoothstep(.841,.951,progress))
+		cover_grasp = release + close_lid
+		feed_grasp = smoothstep(.581,.69,progress)*(1.-smoothstep(.706,.765,progress))
 		if _belt:
-			# One short feed stroke per actual discharge, local to the moving box.
-			var feed := smoothstep(.003, .026, _age) * (1. - smoothstep(.041, .073, _age))
-			_belt.position = _feed_rest + Vector3.UP * .010 * feed
+			var feed := smoothstep(.003,.026,_age)*(1.-smoothstep(.041,.073,_age))
+			var lay := smoothstep(.615,.68,progress)*(1.-smoothstep(.713,.765,progress))
+			_belt.position = _feed_rest + Vector3.UP*.010*feed + Vector3(.012,.019,.032)*lay
+			_belt.rotation.x = .27*lay
 	var stroke := smoothstep(.0, .015, _age) * (1.0 - smoothstep(.025, .09, _age))
-	if _key == &"sniper":
-		stroke = smoothstep(.09, .24, _age) * (1.0 - smoothstep(.32, .51, _age))
-	var pull := .25 if tactical else 1.
-	stroke = maxf(stroke, pull * smoothstep(.8, .875, progress) * (1.0 - smoothstep(.89, .99, progress)))
-	_bolt.position.x = (.015 if box else .038) * stroke
-	var grip := smoothstep(.06, .23, progress) * (1.0 - smoothstep(.75, .99, progress))
-	var reach := 4.*grip*(1. - grip)
-	_support.position = _support_rest.lerp(_reload_grip + transfer.origin, grip) + Vector3(-.042, -.061, 0.) * reach
+	var draw := smoothstep(.845 if box else .8,.896 if box else .875,progress)
+	if not tactical:
+		stroke = maxf(stroke,draw*(1.-smoothstep(.9,.952,progress)))
+	_bolt.position.x = (.015 if box else .038)*stroke
+	var grip := box_hold(progress,tactical,_key)
+	var reach := 4.*grip*(1.-grip)
+	_support.position = _support_rest.lerp(_reload_grip + transfer.origin,grip) + Vector3(-.054,-.082,.012)*reach
 	var rest_rot := Vector3(.04 if box else .4, 0, 0)
-	_support.basis = transfer.basis * Basis.from_euler(rest_rot.lerp(Vector3(-.2, -.42, .49), grip))
-	var close := smoothstep(.72, .8, progress) * (1. - smoothstep(.924, .99, progress))
-	if _key == &"sniper" and progress >= 1.:
-		close = smoothstep(.025,.09,_age) * (1. - smoothstep(.48,.595,_age))
+	_support.basis = transfer.basis * Basis.from_euler(rest_rot.lerp(Vector3(-.2,-.42,.49),grip))
+	if _key == &"sniper":
+		_sniper_cycle(progress,tactical)
+	var close := handle_hold(progress,tactical,_key)
 	bolt_grasp = close
-	magazine_grasp = grip * (1. - close)
+	magazine_grasp = grip
 	_support.position = _support.position.lerp(_bolt_handle(), close) + Vector3.LEFT*.19*close*(1.-close)
 	_support.basis = _support.basis.slerp(Basis.from_euler(Vector3(-.09,-.17,1.08)), close)
 
 
-func _launcher(progress: float) -> void:
-	# Both hands carry the complete tube off the shoulder. The replacement
-	# comes up with its cap closed, then the sights unfold and the cap opens.
+func tube_turn(progress: float) -> float:
+	return smoothstep(.032,.245,progress)*(1.-smoothstep(.683,.974,progress))
+
+
+func _launcher(progress: float, loaded := false) -> void:
+	# The right hand keeps the tube. A single presentation round follows
+	# the left hand, then slides tail first through the front collar.
 	var kick := smoothstep(.0, .026, _age) * (1.0 - smoothstep(.027, .27, _age))
-	var away := smoothstep(.229, .467, progress) * (1. - smoothstep(.515, .68, progress))
-	var incoming := smoothstep(.425, .55, progress)
-	var seat := smoothstep(.68, .75, progress) * (1. - smoothstep(.75, .83, progress))
-	var turn := Vector3(.12,.39,-.23).lerp(Vector3(.15,.55,-.43), incoming)
-	rotation = Vector3(.028, -.008, -.015) * kick + turn * away + Vector3(.016, .025, 0) * seat
-	position = _shoulder - basis * _shoulder + Vector3(0, 0, .012 * kick)
-	position += Vector3(-.145, -.91, -.085) * away + Vector3(0, .009, -.021) * seat
-	var fold := smoothstep(.19, .45, progress) * (1. - smoothstep(.68, .77, progress))
-	_front_sight.rotation.z = -1.42 * fold
-	_rear_sight.rotation.z = 1.42 * fold
-	_cover.rotation.z = 2.67 * (1. - incoming * (1. - smoothstep(.77, .87, progress)))
-	_sling.rotation.x = .27 * away + .065 * kick
-	_support.position = _support_rest
-	_support.rotation = Vector3(.23, 0, 0)
+	var lift := smoothstep(.08,.229,progress)*(1.-smoothstep(.77,.96,progress))
+	var latch := smoothstep(.604,.68,progress)*(1.-smoothstep(.68,.74,progress))
+	rotation = Vector3(.028,-.008,-.015)*kick + Vector3(.016,.025,0.)*latch
+	position = _shoulder - basis * _shoulder + Vector3(0., .004*latch, .012*kick-.012*latch)
+	_front_sight.rotation.z = 0.
+	_rear_sight.rotation.z = 0.
+	_cover.rotation.z = 2.67
+	_sling.rotation.x = .18*lift + .065*kick
+	rocket_hold = smoothstep(.045,.229,progress)*(1.-smoothstep(.663,.938,progress))
+	rocket_push = smoothstep(.441,.636,progress)
+	var align := smoothstep(.229,.44,progress)
+	var swing := sin(PI*align)
+	_rocket.visible = progress >= .229 and (progress < 1. or loaded)
+	_rocket.position = _mouth + Vector3(lerpf(-.198,-.054,rocket_push),0.,0.)
+	_rocket.position += Vector3(.410,-.747,-.139)*(1.-align) + Vector3(-.127,-.053,-.022)*swing
+	_rocket.rotation = Vector3(.0,-.16,-.38)*(1.-align)
+	_support.position = _support_rest.lerp(_model.transform * _rocket.position,rocket_hold)
+	_support.rotation = Vector3(.23,0,0)
 
 # The collision sweep samples the upcoming frame before the sleeve is fitted.
 # The idle pose and both returns share exactly the same grip and blade anchor.

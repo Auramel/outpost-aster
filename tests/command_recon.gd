@@ -181,7 +181,6 @@ func _cctv() -> void:
 	pilot.view.toggle()
 	await physics_frame
 	var before := root.get_camera_3d()
-	pilot.operator_tuning.apply_upgrade(AsterPlayerTuning.Path.THERMAL)
 	pilot.thermal_enabled = true
 	await process_frame
 	_check(recon.open_station(), "station accepts the shoulder view")

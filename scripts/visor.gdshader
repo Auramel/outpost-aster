@@ -24,6 +24,25 @@ float ridge(float distance_to_edge, float radius) {
 	return 1.0 - smoothstep(0.0, radius, abs(distance_to_edge));
 }
 
+// A few broken pad impressions above a broader, dragged patch of fabric.
+// Both noise samples follow the arc and stay fixed after the hand lifts.
+float glove_trace(vec4 pads, vec4 grip, float x, float y, float speck) {
+	vec2 shift = vec2(0.081, 0.032) * grip.a;
+	float drag = textureLod(patina, vec2(0.13 * x, 1.65 * y) + shift, 0.0).r;
+	float threads = textureLod(patina, vec2(0.38 * x, 9.7 * y + 0.045 * drag) - shift, 1.0).r;
+	float gaps = smoothstep(0.32, 0.68, drag + 0.21 * (speck - 0.5));
+	float fibres = smoothstep(0.41, 0.77, threads);
+	vec4 widths = vec4(0.017, 0.024, 0.013, 0.028) * grip.r * (0.61 + 0.86 * drag);
+	vec4 dist = vec4(y + 0.007 * (drag - 0.5)) - pads;
+	vec4 pad = 1.0 - smoothstep(vec4(0.0), widths, abs(dist));
+	vec4 lip = 1.0 - smoothstep(vec4(0.0), widths * 0.36, abs(dist + widths * 0.72));
+	float fingers = dot(pad + 0.74 * lip, vec4(1.0, 0.59, 0.82, 0.47));
+	float heel = ridge(y - grip.g * grip.r, 0.045);
+	float palm = ridge(y - grip.b - 0.035, 0.094);
+	float cloth = (0.84 * heel + palm) * (0.014 + 0.115 * fibres);
+	return (0.011 + 0.022 * speck + fingers * (0.084 + 0.042 * fibres) + cloth) * (0.18 + gaps);
+}
+
 void fragment() {
 	vec2 uv = (point - canvas_size * 0.5) / canvas_size.y;
 	vec2 p = uv - motion.xy;
@@ -94,21 +113,32 @@ void fragment() {
 	float trace = 0.0;
 	float bank = 0.0;
 	vec3 tint = vec3(0.82, 0.77, 0.66);
-	if (has_stroke) {
+	if (has_stroke && abs(uv.x) < span * 0.56 + 0.2 && abs(uv.y) < 0.38) {
 		float t = clamp((point.x / canvas_size.x - 0.22) / 0.56, 0.0, 1.0);
 		float u = (t * 127.0 + 0.5) / 128.0;
-		vec4 lifted = texture(contact_map, vec2(u, 0.25));
-		vec4 line = texture(contact_map, vec2(u, 0.75));
-		vec2 path = vec2(0.22 + 0.56 * t, line.r);
+		vec2 path = vec2(0.22 + 0.56 * t, texture(contact_map, vec2(u, 0.375)).r);
 		vec2 rel = (point - path * canvas_size) / canvas_size.y;
-		float dist = length(rel * vec2(1.34, 1.0)) + 6.0 * irregular;
-		float band = 1.0 - smoothstep(0.143, 0.19, dist);
+		// The heel and outer pads trail the centre. Sampling a later column
+		// rounds off an interrupted pass without cleaning ahead of the hand.
+		float lag = max(0.0, 1.9 * rel.y * rel.y + 0.14 * rel.y + 12.0 * irregular + 0.008 * speck);
+		float hit = min(127.5 / 128.0, u + lag / (1.12 * span));
+		vec4 lifted = texture(contact_map, vec2(hit, 0.125));
+		vec4 line = texture(contact_map, vec2(hit, 0.375));
+		vec4 grip = texture(contact_map, vec2(hit, 0.875));
+		float edge = mix(0.231, 0.181, smoothstep(-0.075, 0.075, rel.y)) * grip.r;
+		float dist = length(rel * vec2(1.34, 1.0)) + 9.0 * irregular;
+		float band = 1.0 - smoothstep(edge - 0.029, edge + 0.013, dist);
 		vec3 swept = clamp(deposits + overflow_load - lifted.rgb, vec3(0.0), vec3(1.0));
 		film = mix(deposits + residual, swept, band);
 		float fresh = 1.0 - smoothstep(0.0, stroke_fade, stroke_clock - lifted.a);
-		float groove = 0.5 + 0.5 * cos(463.0 * rel.y + 3.5 * mottling);
-		trace = fresh * line.g * band * (0.015 + 0.093 * pow(groove, 5.0) + 0.032 * speck);
-		bank = ridge(dist - 0.18, 0.014) * (residual.x + clamp(lifted.r - overflow_load.x, 0.0, 1.0)) * (0.12 + 0.10 * dirt);
+		if (fresh * line.g * band > 0.0) {
+			vec4 pads = texture(contact_map, vec2(hit, 0.625));
+			// Continue along the tangent beyond the two ends of the arc.
+			float y = rel.y - abs(rel.x) * (0.14 * PI / (1.12 * span)) + 2.5 * irregular;
+			trace = fresh * line.g * band * glove_trace(pads, grip, uv.x, y, speck);
+		}
+		float sand_load = residual.x + clamp(lifted.r - overflow_load.x, 0.0, 1.0);
+		bank = ridge(dist - edge + 0.005, 0.006 + 0.014 * mottling) * sand_load * (0.033 + 0.20 * dirt);
 		tint = mix(tint, vec3(0.39,0.11,0.06), line.b);
 		tint = mix(tint, vec3(0.20,0.19,0.18), line.a);
 	}

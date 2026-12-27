@@ -135,9 +135,11 @@ func _run() -> void:
 	spent = first-player.magazine
 	_test(spent > 25,"long burst")
 	player.reload_rifle()
-	await _wait(30)
+	# Keep the same total window for archived packs and sample the magazine pull.
+	var pull_ticks := ceili(.4 * player._reload_duration * Engine.physics_ticks_per_second)
+	await _wait(pull_ticks)
 	await _snap("08-reload")
-	await _wait(185)
+	await _wait(maxi(215 - pull_ticks, ceili(player.reload_left * Engine.physics_ticks_per_second) + 2))
 	player.set_tool(2)
 	await _snap("09-tool")
 	await _wait(360)

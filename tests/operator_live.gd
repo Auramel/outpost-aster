@@ -3,7 +3,6 @@ extends SceneTree
 
 const Kind := preload("res://scripts/weapon_tuning.gd").Kind
 const Config := preload("res://scripts/operator_config.gd")
-const Path := AsterPlayerTuning.Path
 var game: Node
 var player: AsterPlayer
 var checks := 0
@@ -274,8 +273,19 @@ func _poses() -> void:
 	body.jam_severity = 1
 	player._update_aim(0., false)
 	view.tick(0.)
-	var specimen := preload("res://scripts/codex_equipment.gd").specimen(&"operator", [5, 5, 1, 1])
-	for key in ["WristSeal", "Thermal", "LeftGuard", "Medical5"]:
+	var specimen := preload("res://scripts/codex_equipment.gd").specimen(&"operator", [])
+	var lamp := body._lamp_lens
+	_check(lamp != null, "lamp surface on helmet")
+	var preview_helmet: MeshInstance3D = specimen.find_child("Helmet",true,false)
+	if lamp:
+		var was_lit := player.flashlight.visible
+		for lit in [true, false, was_lit]:
+			player.flashlight.visible = lit
+			view.tick(1./60.)
+			_check(lamp.emission_enabled == lit, "helmet follows flashlight")
+		for idx in preview_helmet.mesh.get_surface_count():
+			_check(preview_helmet.get_active_material(idx) != lamp, "emission isolated from preview")
+	for key in ["Helmet", "Cuirass", "Arms", "Lowerbody", "LeftSleeve"]:
 		_check(specimen.find_child(key, true, false).visible, "codex equipment " + key)
 	specimen.free()
 	player.set_physics_process(simulation)
@@ -293,7 +303,7 @@ func _body() -> void:
 	_check(player.view.third and not player.view.inspecting, "F2 selects shoulder camera")
 	await _frames()
 	var body := player.view.body
-	_check(player.view.chase.current and body.model.visible and body.skeleton.get_bone_count() == 43, "rig in chase mode")
+	_check(player.view.chase.current and body.model.visible and body.skeleton.get_bone_count() == 51, "rig in chase mode")
 	_check((player.view.chase.cull_mask & body.SLEEVE_LAYER) != 0 and player._support_hand.mesh == null, "no duplicate sleeves")
 	var finger := body.skeleton.find_bone("TipIndexL")
 	var first := body.skeleton.get_bone_pose(finger)
@@ -304,17 +314,12 @@ func _body() -> void:
 	await _capture("02-third")
 	await _check_views()
 	await _angle("02-front", Vector3(-1.3,1.53,-1.62), Vector3(0,1.1,-.17))
-	for rank in range(6):
-		if rank:
-			player.operator_tuning.apply_upgrade(Path.ARMOR)
-		player.view.tick(.1)
-		for index in range(1, 6):
-			var part := body.model.find_child("Rank%d" % index, true, false) as Node3D
-			_check(part.visible == (rank >= index), "visible armor rank %d part %d" % [rank, index])
-		await _capture("03-rank-%d" % rank)
-		await _angle("03-armor-%d" % rank, Vector3(-1.06,1.58,-1.23), Vector3(0,1.23,-.17))
+	for key in ["WristSeal","Thermal","LeftGuard","Medical5","Rank5","ThighGuard"]:
+		_check(body.model.find_child(key,true,false) == null, "removed " + key)
+	await _capture("03-standard")
+	await _angle("03-armor", Vector3(-1.06,1.58,-1.23), Vector3(0,1.23,-.17))
 	Input.action_press(&"crouch")
-	await _frames(19)
+	await _frames(26)
 	player.view.tick(.1)
 	_check(player.crouching and body.skeleton.get_bone_global_pose(body._bones.Pelvis).origin.y < .56, "crouched IK")
 	await _capture("04-crouch")
@@ -403,17 +408,19 @@ func _shelter() -> void:
 	player.set_remote(true)
 	game.daylight._storm_left = 4.
 	await _frames(64)
-	_check(is_equal_approx(player.hp, before - Config.STORM_DAMAGE), "storm hits body in remote mode through armor V")
+	_check(absf(before - player.hp - Config.STORM_DPS*64./60.) < .009, "storm hits operator during remote control")
 	player.set_remote(false)
 	var canopy := AsterArt.collider(game, Vector3(2., .165, 2.), open + Vector3.UP * 2.6, AsterArt.SOLID)
-	await _frames(73)
-	_check(state.sheltered and is_equal_approx(player.hp, before - Config.STORM_DAMAGE), "confirmed roof stops damage")
+	await _frames(23)
+	var protected_hp := player.hp
+	await _frames(50)
+	_check(state.sheltered and is_equal_approx(player.hp, protected_hp), "confirmed roof stops damage")
 	canopy.queue_free()
 	await _frames(19)
 	_check(not state.sheltered, "leaving roof")
-	player.operator_tuning.apply_upgrade(Path.STORM)
+	var outdoor_hp := player.hp
 	await _frames(69)
-	_check(is_equal_approx(player.hp, before - Config.STORM_DAMAGE) and state.label.contains("ГЕРМО"), "sealed helmet immunity")
+	_check(absf(outdoor_hp-player.hp-Config.STORM_DPS*69./60.) < .009 and "ОЗ/МИН" in state.label, "visor does not grant immunity")
 	game.daylight._storm_left = 0.
 	await _frames()
 	_check(state.label.is_empty(), "storm ends")
@@ -620,16 +627,14 @@ func _thermal_at_post() -> void:
 	var gun := player.emplacements[2]
 	await _warp(gun.to_global(Vector3(0, 0, 1.65)))
 	if not gun.board():
-		_check(false, "board before fitting thermal visor")
+		_check(false, "board with standard helmet")
 		return
 	await _thermal_key()
-	_check(not player.thermal_enabled and not game.hud._thermal_view.visible, "mounted visor locked before upgrade")
+	_check(player.thermal_enabled and game.hud._thermal_view.visible, "mounted visor available without purchase")
+	await _thermal_key()
+	_check(not player.thermal_enabled, "mounted visor switches off")
 	gun.leave()
-	# Advance the locked-visor notification through its normal fade before fitting the upgrade.
-	game.hud._update_feed(AsterHUD.NOTICE_TIME + .1)
-	_check(game.hud._events.is_empty(), "purchase prompt has expired")
 	game.ballistics.tick(1.)
-	_check(player.operator_tuning.apply_upgrade(Path.THERMAL), "install visor")
 	await _thermal_key()
 	_check(player.thermal_enabled and game.hud._thermal_view.is_visible_in_tree(), "visor active before boarding")
 	if not gun.board():

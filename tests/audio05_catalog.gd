@@ -1,6 +1,7 @@
 extends SceneTree
 # Also runs as an external script on the actual exported PCK.
 const Bank = preload("res://scripts/audio_05_bank.gd")
+const Personal = preload("res://scripts/stcs_audio.gd")
 const Types = AsterTurretTuning.Type
 const VIEW_COUNTS := {&"Aster02":6, &"S12":3, &"RG4":4, &"M75":8, &"DK12":4, &"T1":4,
 	&"T2":3, &"T3":4, &"Grad":4, &"T5":2, &"F3":3, &"P8":2, &"RG4_Hit":3,
@@ -52,6 +53,17 @@ func _run() -> void:
 			for clip in Bank.ACTIONS[id][role]:
 				_pcm(clip)
 	_check(seen.size() == 350 and imported == 334, "PCM coverage")
+	for id in Personal.PROFILES:
+		var count := 3 if id in [&"rifle",&"lmg"] else 2
+		for layer in [&"fire",&"canyon",&"deck",&"hall"]:
+			var takes: Array = Personal.PROFILES[id][layer]
+			_check(takes.size() == count, "hand-held takes " + id + "/" + layer)
+			for index in takes.size():
+				_pcm(takes[index])
+				_check(takes[index].resource_path.ends_with("/%s/%s_%02d.wav" % [id, layer, index+1]), "same take on every return")
+		for clip in Personal.ACTIONS[id].values():
+			_pcm(clip)
+	_check(seen.size() == 417, "additional 12 shots, 36 matching returns and 19 actions")
 	_check(FileAccess.file_exists("res://assets/audio/audio-05/CREDITS.txt"), "credit file")
 	game = load("res://scenes/outpost.tscn").instantiate()
 	root.add_child(game)

@@ -4,20 +4,19 @@ from barkhan import angles, sp, plane, Pattern
 
 
 def replace_lower(label, center):
-    # Keep the original sole, heel, upper, metalwork of the medical rail,
-    # pelvic harness and back pockets. Retire the entire overlapping plate
-    # stack, including the small screws whose object names are shared.
+    # Keep the sole, heel, upper, pelvic harness and back pockets. Retire
+    # the complete plate stack, including the tiny screws with shared names.
     z = center.z
     if label in ('Side plate', 'Side backing', 'Side infill'):
-        return False
-    if label in ('Flush socket', 'Bolt inset') and abs(center.x) > .222 and .695 < z < .91:
-        return False
+        return True
     if label in ('Welt', 'Ballistic weave', 'Ankle panel', 'Ankle collar', 'Instep webbing'):
         return True
     if label.startswith('Buckle '):
         return True
     if label in ('Flush socket', 'Bolt inset'):
-        return z < .946
+        # Only the nine belt keepers retain their studs. The forks of
+        # the soft apron replace the original front and rear plates.
+        return abs(z - 466/440) > .001
     return .156 < z < .949
 
 
@@ -69,33 +68,18 @@ def trouser(s, suffix):
                            [(-13,-3),(-12,2),(-10,4),(10,4),(12,2),(13,-3)]])
         for k in (-9,9):
             band.seam('khaki',[strap(t,k,4) for t in angles(32)],.95,loop=True)
-        theta = 1.76 if z < 720 else 2.19
-        at = plane(s*(cx+(w+4)*sin(theta)),cy+(h+4)*cos(theta),z,s*theta)
-        band.pad('leather',at,0,0,49,32,-7,4,7,True)
-        band.buckle(at,0,0,32,25,5)
+        # The upper two bands terminate at the carrier's own rolled locks.
+        if z < 720:
+            theta = 1.76
+            at = plane(s*(cx+(w+4)*sin(theta)),cy+(h+4)*cos(theta),z,s*theta)
+            band.pad('leather',at,0,0,49,32,-7,4,7,True)
+            band.buckle(at,0,0,32,25,5)
         yield band
     yield cloth
 
-    # Cloth pocket folded around the thigh, with a split flap and a pull tab.
-    thigh = Pattern('Lowerbody','Thigh'+suffix)
-    def front(x,z,d):
-        a,b = axis(z)
-        return s*(a+x), b+101-.0046*x*x+.14*(z-789)+d, z
-    thigh.pad('web',front,0,792,139,161,-20,7,24,True)
-    thigh.pad('fatigue',front,0,791,132,153,3,18,19,True)
-    thigh.pad('khaki',front,0,841,138,56,11,23,11,True)
-    for x in (-48,48):
-        thigh.seam('web',[front(x,z,d) for z,d in [(868,17),(854,24),(826,25),(802,20),(789,19)]],
-                   2.5,19)
-        thigh.stud(front,x,829,27)
-    for z in (719,725,820):
-        thigh.seam('web',[front(x,z,24 if z>800 else 18) for x in range(-50,51,10)],1.2)
-    yield thigh
-
 
 def kneepad(s, suffix):
-    # Contoured foam mantle, floating ceramic cup and a beveled replaceable
-    # rubber contact surface. They share the same hinge weights in tailor.py.
+    # Contoured foam and cup share the same hinge weights in tailor.py.
     cup = Pattern('Lowerbody','Shin'+suffix)
     cup.fit = 'patella'
     def surface(u, v, d):
@@ -108,11 +92,6 @@ def kneepad(s, suffix):
     cup.relief('rubber',surface,[(x*.85,y*.88) for x,y in shape],-3,10,8,True)
     cup.relief('sand_dark',surface,[(x*.77,y*.81) for x,y in shape],6,16,8,True)
     cup.relief('sand',surface,[(x*.70,y*.74) for x,y in shape],13,22,8,True)
-    cup.pad('dark',surface,0,-6,82,76,19,25,22,True)
-    for i in range(-2,3):
-        length=33-2*i*i
-        cup.seam('edge',[surface(x, i*13-6-.13*abs(x),26) for x in
-                         [-length,-length*.5,0,length*.5,length]],3,8,(0,0,1))
     for k in (-1,1):
         for z in (-36,41):
             cup.stud(surface,k*47,z,20)
@@ -155,31 +134,10 @@ def boot(s, suffix):
     return shoe
 
 
-def shoulders(s, suffix):
-    # The hard outer shell is issued at rank 3. The base has a quilted
-    # carrier on the rounded deltoid, with one accessible zip pull.
-    sleeve = Pattern('Arms' if s>0 else 'LeftSleeve','Upper'+suffix)
-    def surface(u,v,d):
-        a=u/92
-        r=84+d-.0019*v*v
-        return s*(291-.21*v+r*cos(a)),r*sin(a),1495+v
-    sleeve.pad('web',surface,0,0,174,128,-23,0,29,True)
-    sleeve.pad('fatigue',surface,0,0,163,120,-6,8,27,True)
-    for z in (21,26):
-        sleeve.seam('strap',[surface(x,z,8) for x in range(-68,69,8)],1.9)
-    sleeve.pad('web',surface,0,-12,112,48,5,10,9,True)
-    sleeve.pad('khaki',surface,0,-12,101,39,9,12,7,True)
-    for z in (-27,3):
-        sleeve.seam('web',[surface(x,z,12) for x in range(-42,43,7)],1.15)
-    sleeve.seam('bronze',[surface(x,y,11) for x,y in
-               [(57,22),(55,30),(64,32),(69,23),(59,16),(55,21)]],1.6)
-    sleeve.seam('web',[surface(x,y,13) for x,y in [(61,20),(65,9),(63,-6)]],2.2,8)
-    return sleeve
-
-
 def draft_uniform():
+    from thigh_kit import thigh_carrier
     for s,suffix in ((1,'R'),(-1,'L')):
         yield from trouser(s,suffix)
+        yield from thigh_carrier(s,suffix)
         yield kneepad(s,suffix)
         yield boot(s,suffix)
-        yield shoulders(s,suffix)

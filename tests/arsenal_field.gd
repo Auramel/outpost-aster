@@ -24,8 +24,8 @@ func _run() -> void:
 	player = game.player
 	await _frames(8)
 	if "--reel" in args:
-		await _exchange(Kind.SHOTGUN, 80)
-		await _exchange(Kind.LAUNCHER, 116)
+		await _exchange(Kind.SHOTGUN)
+		await _exchange(Kind.LAUNCHER)
 		await _legs()
 	else:
 		for id in [Kind.RIFLE, Kind.LMG, Kind.SHOTGUN, Kind.SNIPER, Kind.LAUNCHER]:
@@ -94,9 +94,9 @@ func _field(id: int) -> void:
 	player.weapons.enhance(id)
 	player.magazine -= 1
 	player.reload_rifle()
-	await _frames(ceili(player._reload_duration * 19.))
+	await _frames(ceili(player._reload_duration * Engine.physics_ticks_per_second * .32))
 	_capture(key + "-reload", false)
-	await _frames(ceili(player.reload_left * 60.) + 8)
+	await _frames(ceili(player.reload_left * Engine.physics_ticks_per_second) + 8)
 	_check(player.magazine == player.magazine_capacity(), key + " seated")
 	player._set_stance(false, true)
 	await _frames(23)
@@ -120,12 +120,16 @@ func _frame(key: String, index: int) -> void:
 	var image := root.get_texture().get_image()
 	_check(image.get_size() == root.content_scale_size and image.save_jpg(folder.path_join("%04d.jpg" % index), .95) == OK, key)
 
-func _exchange(id: int, count: int) -> void:
+func _exchange(id: int) -> void:
 	await _ready_at(id, Mode.FIRST, TERRACE)
+	var shot := 6
+	var start := 13 if id == Kind.SHOTGUN else shot
+	# Capture every other physics tick, including the return to ready.
+	var count := start + ceili(Catalog.RELOAD[id] * Engine.physics_ticks_per_second / 2.) + 10
 	for i in count:
-		if i == 6:
+		if i == shot:
 			player.fire_rifle()
-		if i == 13 and id == Kind.SHOTGUN:
+		if i == start and id == Kind.SHOTGUN:
 			player.reload_rifle()
 		await _frames(2)
 		_frame(Catalog.IDS[id], i)

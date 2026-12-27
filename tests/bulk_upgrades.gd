@@ -87,17 +87,17 @@ func _armory() -> void:
 	_check(game.turret_tunings[Type.STINGER]._pending.is_empty(), "other families untouched")
 	t1.advance_upgrades(2.0)
 	panel.refresh()
-	_check(group.price == 1000 and group.available.size() == 4, "four next ranks")
+	_check(group.price == 4 * 200 and group.available.size() == 4, "four next ranks")
 	var prior: int = game.combat_points
 	panel.card_for(t1, Path.RATE).button.pressed.emit()
-	_check(group.price == 750 and game.combat_points == prior - 250 + 1,
+	_check(group.price == 3 * 200 and game.combat_points == prior - 200 + 1,
 		"single purchase immediately updates group quote and returns one combat point")
-	_check(not game.purchase_tuning(t1, Path.RATE) and game.combat_points == prior - 249,
+	_check(not game.purchase_tuning(t1, Path.RATE) and game.combat_points == prior - 200 + 1,
 		"an active branch cannot collect a second rebate")
 	t1.advance_upgrades(3.0)
 	var before: int = game.combat_points
 	group.button.pressed.emit()
-	_check(game.combat_points == before and group.price == 1250, "expired quote cannot silently add another rank")
+	_check(game.combat_points == before and group.price == 3 * 200 + 425, "expired quote cannot silently add another rank")
 	for family in range(1, Type.size()):
 		panel.select_armory(family)
 		await _layout(1)
@@ -129,12 +129,18 @@ func _armory() -> void:
 	_click(panel._ammo_tabs[AsterTuningPanel.AmmoTab.WEAPONS])
 	await _layout(0)
 	_check(panel._ammo_panel.buttons[0].disabled and not panel.accepts(t1, Path.SPECIAL_AMMO), "personal upgrade retained")
-	panel.select_armory(6)
+	panel.select_armory(AsterTuningPanel.REPAIR_TAB)
 	await _layout(1)
 	await _capture("02-equipment")
+	var repair: AsterRepairTuning = game.player.repair_tuning
+	var repair_cost := 0
+	for path in AsterRepairTuning.Path.values():
+		repair_cost += repair.upgrade_price(path)
+	prior = game.combat_points
+	_check(panel._groups[0].price == repair_cost and panel._groups[0].available.size() == 3, "repair-only bulk order quote")
 	_click(panel._groups[0].button)
-	_check(game.player.operator_tuning._pending.size() == 4 and game.player.repair_tuning._pending.size() == 3,
-		"equipment includes the operator and repair tool together")
+	_check(repair._pending.size() == 3 and game.combat_points == prior - repair_cost + 3 and game.player.max_hp == 100,
+		"bulk order charges only for the repair tool and leaves operator health fixed")
 
 func _base() -> void:
 	_check(panel._groups.is_empty(), "no upgrades in construction")

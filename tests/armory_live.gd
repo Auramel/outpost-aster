@@ -269,7 +269,7 @@ func _combat() -> void:
 			_check(round_.blast_radius == 5.25, "launcher splash")
 			_check(player.magazine == 0 and player.reload_left > 0., "automatic tube change after miss")
 			# The shot may have been triggered by frame_post_draw, after this tick.
-			await _wait(ceili(player.reload_left * 60.) + 3)
+			await _wait(ceili(player.reload_left * Engine.physics_ticks_per_second) + 3)
 			_check(player.magazine == 1 and player.reserve == total - 2, "one tube ready after miss")
 			await _launcher_hit()
 			total -= 1 # Extra live shot for the hit marker check.
@@ -278,14 +278,14 @@ func _combat() -> void:
 		await _press(&"reload")
 		_check(player.reload_left > 0.0, "reload started")
 		if id == Kind.LAUNCHER:
-			await _wait(118)
+			await _wait(ceili((player.reload_left - .36 * player._reload_duration) * Engine.physics_ticks_per_second))
 			_check(player.magazine == 0 and player.reload_left > 0., "no rounds granted until tube seats")
 			await _capture("launcher-reload")
 			await _press(&"knife")
 			_check(player.magazine == 0 and player.reload_left == 0., "cancelled tube change")
 			await _press(&"rifle")
 			await _press(&"reload")
-		player._advance_reload(5.)
+		player._advance_reload(player.reload_left)
 		_check(player.magazine == player.magazine_capacity() and player.magazine + player.reserve == total-1, "reload conservation")
 		await _press(&"repair")
 		await _press(&"rifle")

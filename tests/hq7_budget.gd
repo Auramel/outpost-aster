@@ -51,7 +51,7 @@ func _catalog() -> Dictionary:
 			name = "drone_station"
 		elif tune == game.engineering.station_tuning:
 			name = "engineer_station"
-		var armory: bool = tune is AsterTurretTuning or tune == game.player.operator_tuning or tune == game.player.repair_tuning
+		var armory: bool = tune is AsterTurretTuning or tune == game.player.repair_tuning
 		for path in tune.path_count():
 			var rank := tune.upgrade_level(path)
 			var steps := []

@@ -54,6 +54,10 @@ func _run() -> void:
 	await _interrupt()
 	await _knife()
 	_layer_budget()
+	_split_bolt()
+	_foley()
+	_final_contacts()
+	_variants()
 	print("AUDIO-05 OPERATOR ", checks, " checks, ", failed, " failures, ", audio.metrics.cues)
 	current_scene = null
 	game.free()
@@ -141,7 +145,7 @@ func _guns() -> void:
 		player.weapons.issue(kind)
 		audio.stop_all()
 		var id: StringName = Catalog.IDS[kind]
-		var family: StringName = audio.FAMILY[id]
+		var family: StringName = id
 		var spent := player.magazine
 		var shots := _count(&"shot")
 		var cases := ammo._cases.size()
@@ -152,7 +156,7 @@ func _guns() -> void:
 			and ammo._rounds.size() == rounds + (9 if kind == Kind.SHOTGUN else 1), id + " one hidden attack")
 		_check(ammo._cases.size() == cases + int(kind != Kind.SNIPER), id + " physical brass")
 		var index: int = audio._previous[family]
-		var clip: AudioStreamWAV = AsterAudio05Bank.PROFILES[family][&"near"][index]
+		var clip: AudioStreamWAV = audio.Personal.PROFILES[family][&"fire"][index]
 		var found := 0
 		for voice in audio._shots:
 			if voice.playing and voice.stream == clip and voice.bus == &"Weapon" and voice.pitch_scale == 1.:
@@ -182,17 +186,27 @@ func _reloads() -> void:
 		player.weapons.issue(kind)
 		player.magazine = maxi(player.magazine - 2, 0)
 		player.reload_rifle()
-		player._advance_reload(4.)
+		player._advance_reload(player.reload_left)
 		var expected := [&"reload_out", &"reload_in", &"reload_end"]
-		if kind == Kind.SNIPER:
-			expected[2] = &"bolt"
-		var family: StringName = &"Aster02" if kind == Kind.SHOTGUN else audio.FAMILY[Catalog.IDS[kind]]
+		if kind in [Kind.RIFLE, Kind.SNIPER, Kind.SHOTGUN]:
+			expected.pop_back() # chamber already loaded
+		var family: StringName = Catalog.IDS[kind]
 		var actual := []
 		for voice in audio._mechanics:
 			if voice.playing:
 				actual.append(voice.cue)
 				_check(voice.family == family, "family on reload")
 		_check(actual == expected, "%s full animation crossed once" % Catalog.IDS[kind])
+
+	audio.stop_all()
+	player.weapons.issue(Kind.SNIPER)
+	player.magazine = 0
+	player.reload_rifle()
+	var bolts := _count(&"bolt")
+	player._advance_reload(player._reload_duration*.75)
+	_check(_count(&"bolt") == bolts, "bolt waits for fresh box")
+	player._advance_reload(player.reload_left)
+	_check(_count(&"bolt") == bolts+1, "empty rifle closes bolt once after seating")
 
 func _interrupt() -> void:
 	audio.stop_all()
@@ -252,3 +266,125 @@ func _layer_budget() -> void:
 	_check(_count(&"shot") == before + audio.WET_VOICES + 1 and audio.metrics.totals.get(&"layers", 0) == layers + audio.WET_VOICES,
 		"full wet group never drops a dry attack")
 	audio.stop_all()
+
+func _mechanism(cue: StringName) -> AsterWeaponAudio.Voice:
+	for voice in audio._mechanics:
+		if voice.playing and voice.cue == cue:
+			return voice
+	return null
+
+func _split_bolt() -> void:
+	audio.stop_all()
+	player.weapons.issue(Kind.SNIPER)
+	player.magazine = 1
+	player.reserve = 5
+	var open := _count(&"bolt_open")
+	var close := _count(&"bolt")
+	_fire()
+	player._advance_reload(.119)
+	player._update_aim(.119, false)
+	_check(_count(&"bolt_open") == open and _count(&"bolt") == close, "no early bolt on the last shot")
+	player._advance_reload(.16)
+	player._update_aim(.16, false)
+	var lift := _mechanism(&"bolt_open")
+	_check(lift != null and lift.stream == audio.Personal.ACTIONS[&"sniper"][&"open"]
+		and _count(&"bolt_open") == open+1 and _count(&"bolt") == close, "last shot sounds only the opening")
+	var to_seat := player.reload_left - .20 * player._reload_duration
+	player._advance_reload(to_seat)
+	player._update_aim(to_seat, false)
+	_check(_count(&"bolt") == close, "no closing stroke with the bolt held back")
+	player._advance_reload(player.reload_left)
+	_check(_count(&"bolt") == close+1 and _count(&"bolt_open") == open+1, "one closing stroke after the magazine")
+
+func _foley() -> void:
+	for kind in 5:
+		var id: StringName = Catalog.IDS[kind]
+		var duration: float = player._balance.rifle_reload if kind == Kind.RIFLE else Catalog.RELOAD[kind]
+		var incoming: float = [.627,.066,.331,.114,.415][kind]
+		var contact := .636 if kind == Kind.LAUNCHER else .72
+		var onset := contact - incoming / duration
+		for retained in [false,true]:
+			if retained and kind == Kind.LAUNCHER:
+				continue
+			audio.stop_all()
+			var count := _count(&"pouch")
+			audio.reload_progress(.49,.56,id,retained,duration)
+			audio.reload_progress(.56,.60,id,retained,duration)
+			var fabric := _mechanism(&"pouch")
+			_check(fabric != null and fabric.stream in AsterMovementBank.GEAR[&"crouch" if retained else &"stand"]
+				and _count(&"pouch") == count+1, id + " one fabric cue at the draw")
+			audio.cancel_reload()
+			_check(fabric != null and fabric.fade != null, id + " interrupted fabric fades")
+			audio.stop_all()
+			count = _count(&"reload_in")
+			audio.reload_progress(onset-.02,onset-.0001,id,retained,duration)
+			_check(_count(&"reload_in") == count, id + " insertion not early")
+			audio.reload_progress(onset-.0001,onset+.0001,id,retained,duration)
+			var insert := _mechanism(&"reload_in")
+			_check(insert != null and _count(&"reload_in") == count+1
+				and insert.stream == audio.Personal.ACTIONS[id][&"in"], id + " aligned contact")
+			audio.reload_progress(onset+.0001,1.,id,retained,duration)
+			var finish := _mechanism(&"reload_end")
+			if kind == Kind.LMG:
+				_check(finish != null and finish.stream == audio.Personal.ACTIONS[id][&"end"]
+					and (_mechanism(&"charge") == null) == retained, "partial M75 closes only the cover")
+			elif kind == Kind.SNIPER:
+				_check((_mechanism(&"bolt") == null) == retained, "only an empty SV-12 closes")
+	audio.stop_all()
+	audio.reload_progress(.08,.2,&"lmg",false,Catalog.RELOAD[Kind.LMG])
+	_check(_mechanism(&"cover_lift") != null, "M75 opens cover")
+	audio.reload_progress(.56,.74,&"lmg",false,Catalog.RELOAD[Kind.LMG])
+	_check(_mechanism(&"belt") != null, "M75 lays the belt as the box approaches its seat")
+	audio.stop_all()
+	audio.shot(&"lmg",true)
+	_check(audio._shots.any(func(v): return v.playing and v.stream in AsterAudio05Bank.PROFILES[&"M75"][&"near"]),
+		"KP-12 independent shot family")
+	audio.mounted_reload(0.,.23)
+	_check(_mechanism(&"reload_out") == null, "KP-12 independent cassette timing")
+	audio.mounted_reload(.23,1.)
+	_check(_mechanism(&"reload_out") != null and _mechanism(&"reload_end") != null
+		and _mechanism(&"pouch") == null, "mounted weapon has no pouch")
+	audio.stop_all()
+
+func _final_contacts() -> void:
+	# Pulse around each expected start, independent of the runtime cue table.
+	# Let the complete tail play, even if audio is launched a physics tick late.
+	for kind in 5:
+		var id: StringName = Catalog.IDS[kind]
+		var duration: float = player._balance.rifle_reload if kind == Kind.RIFLE else Catalog.RELOAD[kind]
+		var contact: float = [.94,.925,.68,.95,.928][kind]
+		var lead: float = [.421,.248,.202,.242,.454][kind]
+		var part: StringName = [&"end",&"close",&"end",&"charge",&"end"][kind]
+		var cue: StringName = audio.CUES[part]
+		var onset := contact - lead / duration
+		audio.stop_all()
+		audio.reload_progress(onset-.02,onset-.0001,id,false,duration)
+		_check(_mechanism(cue) == null, id + " no premature final contact")
+		audio.reload_progress(onset-.0001,onset+.0001,id,false,duration)
+		var clip := _mechanism(cue)
+		_check(clip != null and clip.stream == audio.Personal.ACTIONS[id][part], id + " aligned final contact")
+		_check(clip != null and onset*duration + DT + clip.stream.get_length()/clip.pitch_scale <= duration,
+			id + " final contact finishes before the next shot")
+	audio.stop_all()
+
+func _variants() -> void:
+	audio._takes.clear()
+	for id in audio.Personal.PROFILES:
+		var family: StringName = id
+		var size: int = audio.Personal.PROFILES[family][&"fire"].size()
+		var last := -1
+		var unique := true
+		var aligned := true
+		for cycle in 3:
+			var heard := []
+			for take in size:
+				audio.shot(id)
+				var index: int = audio._previous[family]
+				unique = unique and index != last and index not in heard
+				heard.append(index)
+				last = index
+				var echo := audio._wet[0]
+				aligned = aligned and echo.playing and echo.stream == audio.Personal.PROFILES[family][echo.cue][index]
+				audio.stop_all()
+		_check(unique, id + " uses all takes before repeating, including across sets")
+		_check(aligned, id + " reflection matches the dry take")

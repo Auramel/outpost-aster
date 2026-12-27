@@ -9,6 +9,7 @@ enum Mode { FIRST, FOLLOW, FREE }
 
 var chase := Camera3D.new()
 var body := preload("res://scripts/operator_body.gd").new()
+var exchange := preload("res://scripts/magazine_exchange.gd").new()
 var third := false
 var mode := Mode.FIRST
 var requested: bool:
@@ -23,6 +24,8 @@ var remote := false
 var carry := Node3D.new()
 var _sweep := PhysicsShapeQueryParameters3D.new()
 var _reach := 0.
+var _ready_left := 0.
+var _jog := 0.
 var _player: CharacterBody3D
 
 
@@ -112,6 +115,8 @@ func _change(show: bool) -> void:
 
 
 func reset() -> void:
+	_ready_left = 0.
+	_jog = 0.
 	remote = false
 	body.reset()
 	if inspecting:
@@ -126,6 +131,15 @@ func tick(delta: float) -> void:
 	if not _player.alive or _player._game.lost:
 		reset()
 		return
+	# Use the foot cycle for a weighted low carry. A shot keeps the gun
+	# shouldered through the next steps, including gaps in an automatic burst.
+	_ready_left = maxf(0.,_ready_left-delta)
+	if _player._shot_timer > 0. or _player.aim_amount > .05:
+		_ready_left = .45
+	var jogging := 0.
+	if _player.tool == 1 and not remote and not _player.mounted and _ready_left == 0. and not _player.crouching and not _player.prone:
+		jogging = smoothstep(2.4,5.55,body._travel.length())
+	_jog = move_toward(_jog,jogging,delta*(5.6 if _ready_left > 0. else 3.9))
 	# A raised optic uses the original eye, as does a passage narrower
 	# than the camera. No extra shot or interaction ray starts at the boom.
 	var present: bool = requested and not remote and not _player.mounted and not _player.binoculars_raised()
@@ -183,6 +197,7 @@ func handling(blend: float, draw: float, inspection: float) -> Transform3D:
 	var step := body._step
 	var carry_weight := body._pace * low * (1. - body._airborne)
 	var run := body._sprint * low
+	var jog := smoothstep(0.,1.,_jog) * low * (1.-body._sprint) * (1.-body._airborne)
 	var crawl := body.prone_amount * carry_weight
 	var rise := 4.*blend*(1. - blend)
 	var reach := 4.*draw*(1. - draw)
@@ -194,8 +209,24 @@ func handling(blend: float, draw: float, inspection: float) -> Transform3D:
 	var tilt := Vector3(.019*sin(2.*step-.31), -.022*cos(step), -.035*sin(step)) * carry_weight
 	# Take the stock across the chest while running and lead the muzzle
 	# into the shoulder pocket on a curved draw instead of a linear lift.
-	offset += Vector3(-.052,-.109,.064)*run + Vector3(.038,-.023,.051)*reach
-	tilt += Vector3(-.15,.35,-.24)*run + Vector3(.11,.12,-.16)*reach
+	var support := body.brace()*low
+	offset += Vector3(.066,-.071,-.033)*support
+	tilt += Vector3(.029,-.094,-.23)*support
+	var weight := .36 if _player.weapons.primary == _player.Kind.LAUNCHER else 1.
+	var load := weight * (.52*jog + run)
+	var roll := sin(step-.77)
+	var sink := cos(2.*step-1.13)
+	offset += Vector3(-.10+.036*roll,-.156-.026*sink,-.066-.013*roll)*load + Vector3(.038,-.023,.051)*reach
+	tilt += Vector3(-.278-.043*sink,.475-.054*roll,-.278+.071*roll)*load + Vector3(.11,.12,-.16)*reach
+	# The external mount is scaled about the eye. A runner leaning
+	# forward would otherwise put the firing wrist inside the vest.
+	# Follow the sternum as the gun is carried across the armour. The
+	# same sweep still tests the complete pose before it is applied.
+	if third and _player.tool == 1 and _player.weapons.primary != _player.Kind.LAUNCHER:
+		var carry_out := run + .74*jog
+		var forward := -.392 if _player.weapons.primary == _player.Kind.RIFLE else -.292
+		offset += Vector3(.124, -.204, forward) * carry_out
+		tilt += Vector3(-.105, .078, -.044) * carry_out
 	offset += Vector3(-.013,.018,-.042)*rise + Vector3(.068,-.138,.011)*wipe
 	tilt += Vector3(.026,.017,-.097)*rise + Vector3(-.16,-.077,-.21)*wipe
 	offset += Vector3(.031*sin(step), .016*cos(step*2.), -.046*cos(step))*crawl
@@ -210,9 +241,37 @@ func handling(blend: float, draw: float, inspection: float) -> Transform3D:
 	return Transform3D(Basis.from_euler(tilt), offset)
 
 
-# The magazine and every installed extension pivot around the gripping
-# fingers. Keep the grip closed until seating and switch to the catch only
-# afterwards. Audio cues stay at .24, .72 and .86 of the controller clock.
+# Per-weapon motion at full presentation. Keep the sight line unchanged
+# outside the reload. The controller applies its single collision sweep.
+func presentation(kind: int, t: float, retained: bool) -> Transform3D:
+	var take := sin(PI*smoothstep(.20,.448,t))
+	var seat := sin(PI*smoothstep(.548,.763,t))
+	var lock := smoothstep(.692,.818,t)*(1.-smoothstep(.875,.993,t)) if not retained else 0.
+	var shift := Vector3.ZERO
+	var turn := Vector3.ZERO
+	match kind:
+		_player.Kind.RIFLE:
+			shift = Vector3(.016-.047*take, .106+.024*seat, -.105+.045*take)
+			turn = Vector3(.33+.061*take-.055*seat, .208+.048*take, -.82-.122*take+.79*lock)
+		_player.Kind.SHOTGUN:
+			shift = Vector3(-.003, .088+.031*seat, -.061+.032*take)
+			turn = Vector3(.175+.033*take-.026*seat,.221+.059*take,-.43-.13*take+.48*lock)
+		_player.Kind.SNIPER:
+			var cant := smoothstep(.091,.288,t)*(1.-smoothstep(.682,.832,t))
+			shift = Vector3(-.031, .096+.028*seat, -.049+.042*take)
+			turn = Vector3(.058+.144*cant,.135+.101*cant,-.13-.501*cant)
+		_player.Kind.LMG:
+			var box := smoothstep(.128,.311,t)*(1.-smoothstep(.653,.796,t))
+			shift = Vector3(-.093+.015*seat, .092+.069*box, .014+.041*box)
+			turn = Vector3(.045+.064*box-.022*seat, .259+.079*take, -.22-.21*box+.165*lock)
+			if third:
+				# Drop the comb below the cheek piece when rolling the box
+				# into view. The different eye offset otherwise clips the mask.
+				shift += Vector3(.081,-.135,-.013)
+	return Transform3D(Basis.from_euler(turn),shift)
+
+
+# The magazine and every extension follow the same hand-off at the pouch.
 func carbine_reload(progress: float) -> void:
 	var hand: MeshInstance3D = _player._support_hand
 	var magazine: Node3D = _player._rifle_magazine
@@ -222,17 +281,17 @@ func carbine_reload(progress: float) -> void:
 		hand.transform = Transform3D(Basis(Vector3.RIGHT, .40), _player.SUPPORT_GRIP)
 		return
 	var tactical: bool = _player.magazine > 0
-	var grip := smoothstep(.05,.225,progress) * (1. - smoothstep(.755,.98,progress))
+	var grip: float = _player.weapon_view.box_hold(progress,tactical,&"rifle")
 	_player.carbine_grasp = grip
 	var pivot: Vector3 = _player.RELOAD_GRIP
 	var extra: float = _player.rifle_tuning.magazine_draw_extension()
-	var transfer: Transform3D = _player.weapon_view.magazine_path(progress, tactical, false, extra)
+	var transfer: Transform3D = _player.weapon_view.magazine_path(progress, tactical, &"rifle", extra)
 	magazine.transform = Transform3D(transfer.basis, pivot + transfer.origin + transfer.basis*(_player.MAGAZINE_SEAT - pivot))
 	var reach := 4.*grip*(1. - grip)
 	hand.position = _player.SUPPORT_GRIP.lerp(pivot + transfer.origin, grip) + Vector3(-.059,-.046,0.)*reach
 	var turn := Vector3(.40,0.,0.).lerp(Vector3(-.20,-.42,.49), grip)
 	hand.basis = transfer.basis * Basis.from_euler(turn)
-	var rack := smoothstep(.72,.80,progress) * (1. - smoothstep(.914,.995,progress))
+	var rack: float = _player.weapon_view.handle_hold(progress,tactical,&"rifle")
 	var pull := smoothstep(.80,.86,progress) * (1. - smoothstep(.87,.94,progress))
 	var latch: Vector3 = _player.MAGAZINE_SEAT + Vector3(-.056,-.02,0.) if tactical else _player.BOLT_SEAT + Vector3(-.08,0.,.022*pull)
 	hand.position = hand.position.lerp(latch, rack) + Vector3.LEFT*.21*rack*(1. - rack)

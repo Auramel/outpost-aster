@@ -20,13 +20,7 @@ DESTINATION.mkdir(exist_ok=True, parents=True)
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SOURCE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from field_kit import fit_field_kit
 from gloves import articulate, fit_gloves
-UPGRADES = {
-    # part name, rank, material, offset, scale around center
-    'Pauldron | shell': ('Rank3', 'sand_light', (.023, -.004, .011), (1.13, 1.15, .95)),
-    'Gauntlet | long shield': ('Rank4', 'sand_dark', (.015, -.01, 0), (1.15, 1.12, .76)),
-}
 FEED = {'Ribbon cell', 'Bullet cap', 'Brass neck', 'Rim', 'Inset', 'Stud',
         'Obsidian band', 'Joint', 'Clip tongue', 'Band backing'}
 
@@ -81,20 +75,28 @@ def skeleton():
 
     # In Blender the prepared asset faces +Y, exported as Godot -Z.
     bone('Pelvis', '', (0, 0, 1), (0, 0, 1.105))
-    bone('Spine', 'Pelvis', (0, 0, 1.105), (0, 0, 1.598))
-    bone('Head', 'Spine', (0, 0, 1.598), (0, .007, 1.851))
+    bone('Spine', 'Pelvis', (0, 0, 1.105), (0, 0, 1.335))
+    bone('Chest', 'Spine', (0, 0, 1.335), (0, 0, 1.546))
+    bone('Neck', 'Chest', (0, 0, 1.546), (0, 0, 1.598))
+    bone('Head', 'Neck', (0, 0, 1.598), (0, .007, 1.851))
     for side, s in [('R', 1), ('L', -1)]:
         shoulder = ((.212+ARM_SHIFT)*s, 0, 1.512+SHOULDER_RISE)
         elbow = ((.267+ARM_SHIFT)*s, -.013, 1.263)
         wrist = ((.351+ARM_SHIFT)*s, .032, 1.01)
         hip, knee, ankle = (.107*s, 0, 1), (.146*s, .033, .578), (.1836*s, 0, .14)
-        bone('Upper'+side, 'Spine', shoulder, elbow)
-        bone('Lower'+side, 'Upper'+side, elbow, wrist)
-        bone('Hand'+side, 'Lower'+side, wrist, ((.363+ARM_SHIFT)*s, .044, .88))
+        # Keep the original shoulder, elbow and wrist anchors for full-body IK.
+        roll = Vector(elbow).lerp(Vector(wrist), .53)
+        bone('Clavicle'+side, 'Chest', (.038*s, .045, 1.497), shoulder)
+        bone('Upper'+side, 'Clavicle'+side, shoulder, elbow)
+        bone('Lower'+side, 'Upper'+side, elbow, roll)
+        bone('ForearmRoll'+side, 'Lower'+side, roll, wrist)
+        bone('Hand'+side, 'ForearmRoll'+side, wrist, ((.363+ARM_SHIFT)*s, .044, .88))
         articulate(bone, side, s, ARM_SHIFT)
         bone('Thigh'+side, 'Pelvis', hip, knee)
         bone('Shin'+side, 'Thigh'+side, knee, ankle)
+        # Ground pivot 130 mm along the turned-out sole. Keep Foot's bind axes.
         bone('Foot'+side, 'Shin'+side, ankle, (.1836*s, .17, .086))
+        bone('Toe'+side, 'Foot'+side, (.2067*s, .12766, 0), (.2219*s, .20622, 0))
     bpy.ops.object.mode_set(mode='OBJECT')
     return rig
 
@@ -130,7 +132,7 @@ def weight(obj, section, label, center):
             groups[-1].add([v.index], 1, 'REPLACE')
 
 
-def ambient(parts, sources):
+def ambient(parts, sources, floor=.31):
     # Short-range hemisphere sampling onto vertex colors, as in the original GLBs.
     vertices, faces = [], []
     for part in sources:
@@ -155,7 +157,7 @@ def ambient(parts, sources):
             rays = zip(starts.tolist(), directions.tolist())
             amount += np.fromiter((bvh.ray_cast(Vector(a),Vector(b),.055)[-1] or .055 for a,b in rays), dtype='f', count=count)
         color = np.ones((count,4), dtype='f')
-        color[:,:3] = np.minimum(.54+.46*amount[:,None]/.44, 1)
+        color[:,:3] = np.minimum(floor+(1.-floor)*amount[:,None]/.44, 1)
         att = mesh.color_attributes.new(name='Ambient', type='BYTE_COLOR', domain='POINT')
         att.data.foreach_set('color', color.ravel())
         mesh.update()
@@ -168,7 +170,7 @@ def build(path, output, operator):
     bpy.ops.object.convert(target='MESH')
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     if operator:
-        from tailor import assemble, check_rig, fabrics, replace, uniform
+        from tailor import assemble, check_rig, fabrics, flex_sole, replace, skin_limbs, uniform
         fabrics()
     parts = defaultdict(list)
     for obj in list(bpy.context.selected_objects):
@@ -179,35 +181,21 @@ def build(path, output, operator):
         if operator:
             # Retire the entire old glove including its unlabelled guard screws.
             retired = section == 'Arms' and ('glove' in label.lower() or center.z < .996)
-            shoulder = section == 'Arms' and ('Inset |' in label or 'Shoulder | trim' in label
-                       or (center.z > 1.402 and ('Ferrule' in label or 'Hex drive' in label)))
-            if retired or shoulder or replace(section, label, center):
+            hard_shell = section == 'Arms' and any(k in label for k in (
+                'Inset |', 'Shoulder | trim', 'Pauldron | shell', 'Gauntlet |',
+                'Vambrace |', 'Bicep |', 'Ferrule', 'Hex drive', 'Cinch', 'Webbing |'))
+            if retired or hard_shell or replace(section, label, center):
                 bpy.data.objects.remove(obj, do_unlink=True)
                 continue
             uniform(obj, label)
             weight(obj, section, label, center)
             physique(obj, section, 1 if center.x > 0 else -1)
+            if label in ('Toe cap', 'Boot sole', 'Midsole', 'Field boot'):
+                flex_sole(obj, 1 if center.x > 0 else -1)
             piece = section.replace(' ', '')
             if section == 'Arms' and center.x < 0:
                 piece = 'LeftSleeve'
             parts[piece].append(obj)
-            for pattern, (rank, material, offset, scale) in UPGRADES.items():
-                if pattern not in label:
-                    continue
-                # The bevel and the plate must share the fitted shell centre.
-                center = Vector((max(v.co[i] for v in obj.data.vertices) + min(v.co[i] for v in obj.data.vertices)) / 2 for i in range(3))
-                panel = obj.copy()
-                panel.data = obj.data.copy()
-                panel.data.materials[0] = bpy.data.materials[material]
-                shift = Vector((offset[0] * (1 if center.x > 0 else -1), -offset[1], offset[2]))
-                panel.data.transform(Matrix.Translation(center + shift) @ Matrix.Diagonal(Vector((*scale,1))) @ Matrix.Translation(-center))
-                bpy.context.collection.objects.link(panel)
-                parts[rank].append(panel)
-                if pattern == 'Pauldron | shell':
-                    # Use this shell for rank 3 only. Base sleeves have a fabric pocket.
-                    parts[piece].remove(obj)
-                    bpy.data.objects.remove(obj, do_unlink=True)
-                    break
         else:
             if section == 'Pedestal':
                 section = 'Fork' if center.z > .69 else 'Pedestal'
@@ -215,16 +203,8 @@ def build(path, output, operator):
                 section = 'Belt'
             parts[section].append(obj)
     if operator:
-        from arm_kit import fit_arms
-        fit_arms(parts)
         fit_gloves(parts, ARM_SHIFT)
         assemble(parts)
-        fit_field_kit(parts)
-        # Expose just this bracer with the left sleeve when wiping in F1.
-        for panel in tuple(parts['Rank4']):
-            if panel.vertex_groups[0].name == 'LowerL':
-                parts['Rank4'].remove(panel)
-                parts['LeftGuard'].append(panel)
     joined = []
     for name, group in parts.items():
         bpy.ops.object.select_all(action='DESELECT')
@@ -243,20 +223,16 @@ def build(path, output, operator):
                 if node.type == 'BUMP':
                     mat.node_tree.nodes.remove(node)
     if operator:
-        # Hidden upgrades cannot cast permanent shadows onto the base.
-        base = [p for p in joined if p.name in ('Cuirass', 'Helmet', 'Arms', 'LeftSleeve', 'Lowerbody')]
-        ambient(base, base)
-        cloth = next(p for p in joined if p.name == 'Balaclava')
-        ambient([cloth], base+[cloth])
-        ambient([p for p in joined if p not in base and p != cloth],
-                [p for p in joined if p != cloth])
+        # One permanent outfit. Include contact shadows between all layers.
+        ambient(joined, joined)
+        skin_limbs(joined)
         rig = skeleton()
         check_rig(joined, rig)
         for part in joined:
             part.parent = rig
             part.modifiers.new(name='Bind', type='ARMATURE').object = rig
     else:
-        ambient(joined, joined)
+        ambient(joined, joined, .54)
     bpy.ops.object.select_all(action='SELECT')
     if operator and '--save-source' in sys.argv:
         bpy.context.preferences.filepaths.save_version = 0

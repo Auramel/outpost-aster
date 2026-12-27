@@ -167,7 +167,7 @@ func _run() -> void:
 	await _fresh()
 	await _rifle_tuning_tab()
 	await _fresh()
-	await _operator_tuning()
+	await _operator_kit()
 	await _fresh()
 	await _repair_tuning()
 	await _fresh()
@@ -349,7 +349,7 @@ func _logistics() -> void:
 	_expect(is_equal_approx(player.move_speed(), normal_speed), "the ammunition supply no longer gives the operator cargo")
 	await _press(&"fire", 5)
 	_expect(player.magazine == magazine_before - 1, "rifle works at the supply rack")
-	await _press(&"reload", 85)
+	await _press(&"reload", ceili(game.balance.rifle_reload * Engine.physics_ticks_per_second) + 2)
 	_expect(player.magazine == game.balance.rifle_magazine, "rifle reload works")
 	var right: AsterTurret = game.turrets[1]
 	_expect(right.site.get_node_or_null("ServicePoint") == null and not right.direct_ramp,
@@ -598,13 +598,21 @@ func _aim_and_tags() -> void:
 	_expect(player.tool == 2 and player.aim_amount == 0.0 and is_equal_approx(player.eye.fov, game.balance.hip_fov), "repair tool never zooms while aim is held")
 	await _press(&"rifle", 2)
 	await _frames(14)
+	var magazine_mesh := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
+	var seated := player._rifle_visual.to_local(magazine_mesh.global_position)
 	await _press(&"reload", 2)
 	await _frames(14)
 	_expect(player.reload_left > 0.0 and player.aim_amount == 0.0, "reload lowers a raised optic")
 	Input.action_release(&"aim")
-	await _frames(19)
-	_expect(player._rifle_magazine.position.y < AsterPlayer.MAGAZINE_SEAT.y - 0.10 and player._support_hand.position.distance_to(AsterPlayer.SUPPORT_GRIP) > 0.18 and viewmodel.rotation.z > 0.20, "reload tilts the carbine while the off hand removes the magazine")
-	await _frames(41)
+	# At extraction the live node already represents the spare in the pouch.
+	# Measure the outgoing mesh against its seated position in rifle space.
+	await _frames(ceili((player.reload_left - .68 * player._reload_duration) * Engine.physics_ticks_per_second))
+	var exchange := player.view.exchange
+	_expect(exchange.active and exchange.outgoing != magazine_mesh and exchange.outgoing.visible
+		and player._rifle_visual.to_local(exchange.outgoing.global_position).y < seated.y - 0.10
+		and player._support_hand.position.distance_to(AsterPlayer.SUPPORT_GRIP) > 0.18 and viewmodel.rotation.z < -0.20,
+		"reload tilts the carbine while the off hand removes the magazine")
+	await _frames(ceili(player.reload_left * Engine.physics_ticks_per_second) + 2)
 	_expect(player.reload_left == 0.0 and player.magazine == game.balance.rifle_magazine and player._rifle_magazine.position.is_equal_approx(AsterPlayer.MAGAZINE_SEAT) and player._support_hand.position.is_equal_approx(AsterPlayer.SUPPORT_GRIP), "reload reseats the magazine and returns the off hand to the grip")
 
 	var wall: AsterStructure = game.walls[0]
@@ -756,7 +764,8 @@ func _movement() -> void:
 	Input.action_release(&"forward")
 	await _warp(game.SPAWN + Vector3(0.0, .04, -1.60))
 	Input.action_press(&"crouch")
-	await _frames(17)
+	# The capsule changes immediately while the eye follows the animated stance.
+	await _frames(ceili(player.view.body.SIT * Engine.physics_ticks_per_second) + 1)
 	var body: CollisionShape3D = player.get("_body_collision")
 	var shape: CapsuleShape3D = body.shape
 	_expect(player.crouching and is_equal_approx(player.eye.position.y, AsterPlayer.CROUCH_EYE) and is_equal_approx(shape.height, AsterPlayer.CROUCH_HEIGHT), "holding Ctrl lowers both camera and collision capsule")
@@ -768,10 +777,12 @@ func _movement() -> void:
 	await _frames(4)
 	Input.action_release(&"crouch")
 	await _frames(18)
-	_expect(player.crouching, "player cannot stand up inside a low ceiling")
+	_expect(player.crouching and is_equal_approx(player.eye.position.y, AsterPlayer.CROUCH_EYE)
+		and is_equal_approx(body.shape.height, AsterPlayer.CROUCH_HEIGHT), "player cannot stand up inside a low ceiling")
 	ceiling.queue_free()
-	await _frames(18)
-	_expect(not player.crouching and is_equal_approx(player.eye.position.y, AsterPlayer.STAND_EYE), "clearing the ceiling restores standing")
+	await _frames(ceili(player.view.body.RISE * Engine.physics_ticks_per_second) + 2)
+	_expect(not player.crouching and is_equal_approx(player.eye.position.y, AsterPlayer.STAND_EYE)
+		and is_equal_approx(body.shape.height, AsterPlayer.STAND_HEIGHT), "clearing the ceiling restores standing")
 
 func _expanded_base() -> void:
 	_hold_fire()
@@ -1980,7 +1991,7 @@ func _rifle_tuning_tab() -> void:
 	_expect(player.magazine_capacity() == 150 and player.magazine == before and player.reload_left == starting_duration
 		and player.reserve_capacity() == 750 and player.reserve == reserve_before and tuning.magazine_draw_extension() > 0.0,
 		"fixed magazine and reserve preserve ammunition and active reload")
-	await _frames(79)
+	await _frames(ceili(starting_duration * Engine.physics_ticks_per_second) + 4)
 	_expect(player.magazine == 150 and player.reserve == reserve_before - (150 - before) and is_zero_approx(player.reload_left)
 		and player._rifle_magazine.position.is_equal_approx(AsterPlayer.MAGAZINE_SEAT), "reload only draws missing rounds")
 	var start_reserve := player.reserve
@@ -2002,8 +2013,7 @@ func _rifle_tuning_tab() -> void:
 	_expect(is_equal_approx(projectile.penetration, 5.0 + game.balance.rifle_penetration),
 		"the rifle projectile carries the weapon's upgraded penetration")
 
-func _operator_tuning() -> void:
-	const Path = AsterPlayerTuning.Path
+func _operator_kit() -> void:
 	_hold_fire()
 	var gate: AsterStructure = game.gate
 	await _warp(AsterRedCanyon.authored(Vector3(-8.0, 1.18, 12.82)))
@@ -2016,42 +2026,32 @@ func _operator_tuning() -> void:
 	_expect(not gate.gate_open and player.interaction.access_left == 0.0, "walking out of reach cancels the pending gate command")
 	player.hp = 72.0
 	var stock_speed := player.move_speed()
-	var tuning := player.operator_tuning
 	game.combat_points = 20000
 	await _reach_tuning()
 	var panel: AsterTuningPanel = game.hud._tuning
 	panel.select_armory(6)
-	_expect(panel.armory_tab == 6 and panel._cards.size() == 7 and tuning.path_count() == 4,
-		"the equipment tab shows health, armor, three repair paths, thermal vision and sealing")
-	var fitted := true
-	for path in [Path.HEALTH, Path.ARMOR]:
-		for level in range(AsterTuning.MAX_LEVEL):
-			fitted = _buy_and_finish(tuning, path) and fitted
-		player.view.tick(0.)
-		var part := "Medical5" if path == Path.HEALTH else "Rank5"
-		var kit := player.view.body.model.find_child(part, true, false) as MeshInstance3D
-		fitted = fitted and tuning._repair_modules[path].visible and kit.visible
-	_expect(fitted and is_equal_approx(player.move_speed(), stock_speed),
-		"operator gear fits the rig and repair tool and keeps the existing movement speed")
-	_expect(player.max_hp == 165.0 and player.hp == 137.0, "max health increases while retaining prior injury")
+	_expect(panel.armory_tab == 6 and panel._cards.size() == 3, "only repair paths in the last tab")
+	for card: AsterUpgradeCard in panel._cards:
+		_expect(card.tuning == player.repair_tuning, "no operator upgrades")
+	_expect(is_equal_approx(player.move_speed(), stock_speed) and player.max_hp == 100. and player.hp == 72., "fixed kit respects current injury")
 	game.set_tuning(false)
-	player.damage(20.0)
-	_expect(player.hp == 127.0, "upgraded operator armor uses the normal damage calculation")
+	player.damage(20.)
+	_expect(game.balance.player_armor == 6. and player.hp == 58., "standard protection absorbs six damage")
 	await _warp(AsterRedCanyon.authored(Vector3(-8.0, 1.18, 12.82)))
 	await _aim(gate.global_position + Vector3.UP)
 	player.interaction.start()
-	_expect(is_equal_approx(player.interaction.access_left, stock_access), "equipment upgrades keep the existing command delay")
+	_expect(is_equal_approx(player.interaction.access_left, stock_access), "command delay stays consistent")
 	await _frames(9)
 	_expect(gate._gate_motion > 0.0, "the gate command starts the motor animation")
 	await _frames(68)
 	_expect(gate.gate_open, "the command opens the gate fully")
 	await _warp(game.field_hospital.global_position + Vector3.UP * 0.05)
-	await _frames(160)
-	_expect(player.hp == player.max_hp, "the hospital heals to the improved health maximum")
+	await _frames(186)
+	_expect(player.hp == player.max_hp, "the hospital restores 100 HP")
 	player.damage(10000.0, INF)
 	await _frames(310)
-	_expect(player.alive and player.hp == player.max_hp and player.max_hp == 165.0 and tuning.upgrade_level(Path.ARMOR) == 5,
-		"respawning keeps operator upgrades during the same session")
+	_expect(player.alive and player.hp == player.max_hp and player.max_hp == 100. and game.balance.player_armor == 6.,
+		"respawn restores the fixed 100 HP kit")
 
 func _repair_tuning() -> void:
 	const Path = AsterRepairTuning.Path

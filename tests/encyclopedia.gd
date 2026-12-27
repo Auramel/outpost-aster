@@ -31,6 +31,7 @@ const EXPECTED := {
 	"scout": ["БР-03", "Сыч", "1К133.03"],
 	"orbital_courier": ["ОТ-04", "Бурлак", "7К-ТГ.04"]
 }
+const RELOAD_SECONDS := {&"rifle": 2.10, &"sniper": 2.45, &"launcher": 2.90, &"lmg": 3.60, &"shotgun": 2.20}
 const ROLES := ["Оператор", "Пулемёт", "Мина", "КСМ", "Курьер", "Разведчик", "Доставщик"]
 const STAMPS = preload("res://scripts/stamp_layout.gd").STAMPS
 
@@ -187,7 +188,7 @@ func _transitions() -> void:
 		await _settle()
 		_check(book._entry.key == step[2], "expected model " + step[2])
 		_check_heading()
-		_check(book._purchase == (step[2] in ["operator", "repair"]), "purchase rights " + step[2])
+		_check(book._purchase == (step[2] == "repair"), "purchase rights " + step[2])
 		var first: Array = book._catalog.stats(book._entry, book._tuning)[0]
 		var labels := book._stats_body.find_children("*", "Label", true, false).map(func(l: Label): return l.text)
 		_check(first[0] in labels and first[1] in labels, "current specs " + step[2])
@@ -226,6 +227,17 @@ func _browse() -> void:
 				table_origin = book._info.global_position
 			_check(book._viewer.get_global_rect() == product_view and book._info.global_position == table_origin,
 				"fixed model and table position " + entry.title)
+			if entry.key == &"operator":
+				_check(entry.tab < 0 and not entry.has("tuning") and book._tuning == null
+					and not book._max_button.is_visible_in_tree() and not book._workshop.visible, "KZ-05 has no workshop")
+				_check(entry.stats.has(["Здоровье", "100 HP"]) and entry.stats.has(["Броня", "6"]), "KZ-05 fixed protection")
+				_check(entry.stats.has(["Урон бури в минуту", "25 HP"]) and "крышей" in entry.summary, "KZ-05 storm exposure")
+				_check(entry.details.has(["Тепловизор", AsterSettings.binding_name(&"thermal")])
+					and entry.details.has(["Фонарь на шлеме", AsterSettings.binding_name(&"flashlight")]), "KZ-05 standard controls")
+				_check("встроен в визор" in entry.summary and book._contact.text == "Штатная комплектация", "KZ-05 integrated thermal")
+				for part in ["Helmet", "Cuirass", "Lowerbody", "Arms", "LeftSleeve"]:
+					var node := book._viewer._specimen.find_child(part, true, false) as MeshInstance3D
+					_check(node != null and node.is_visible_in_tree(), "KZ-05 standard kit " + part)
 			if entry.key == &"scout":
 				_check("Радиус 96 м · 6 м/с" in str(entry.details), "scout patrol")
 			if entry.key == &"hmg":
@@ -239,6 +251,13 @@ func _browse() -> void:
 				var stats := str(entry.stats)
 				_check(entry.tab == -1 and not book._sheets[1].is_visible_in_tree() and not book._max_button.is_visible_in_tree(), "fixed primary " + entry.title)
 				_check("Штатные" in stats and Book.Catalog.Weapons.Ammo.NAMES[index] in str(entry.details), "personal ammo " + entry.title)
+				var duration: float = RELOAD_SECONDS[entry.key]
+				_check(entry.stats.has(["Перезарядка", "%s с" % AsterUI.amount(duration)]), "reload duration " + entry.title)
+				if entry.key == &"launcher":
+					_check("ракету в ту же трубу" in entry.summary, "RG-4 reloads a rocket in the same tube")
+					_check(entry.stats.has(["Заряжено / резерв", "1 / 20"]), "RG-4 load and reserve")
+					_check(entry.stats.has(["Урон/с с перезарядкой", "%s ед." % AsterUI.amount(145. / duration)])
+						and "после каждой перезарядки" in str(entry.details), "RG-4 damage accounts for reload")
 				for path in entry.tuning.path_count():
 					_check(entry.tuning.level_cap(path) == 0 and entry.tuning.upgrade_price(path) == 0, "no personal rank " + entry.title)
 				await _capture(entry.key)
@@ -424,7 +443,20 @@ func _match() -> void:
 	_click(book._back)
 	await _settle()
 	_check(game.tuning_open and hud._codex == null and terminal.codex_button.has_focus(), "back to terminal")
-	terminal.select_armory(5)
+	terminal.select_armory(AsterTuningPanel.REPAIR_TAB)
+	await _settle()
+	_click(terminal.codex_button)
+	await _settle()
+	book = hud._codex as Book
+	_check(book._entry.key == &"repair" and book._purchase and book._tuning == player.repair_tuning, "repair tab opens live repair tool")
+	book.select_group(Group.EQUIPMENT)
+	book._select_sheet(1)
+	await _settle()
+	_check(book._entry.key == &"operator" and not book._purchase and not book._workshop.visible
+		and terminal.armory_tab == AsterTuningPanel.REPAIR_TAB and game.combat_points == 500000 - cost, "KZ-05 read-only at terminal")
+	_click(book._back)
+	await _settle()
+	terminal.select_armory(AsterTuningPanel.AMMO_TAB)
 	terminal._ammo_panel.buttons[0].pressed.emit()
 	_click(terminal.codex_button)
 	await _settle()

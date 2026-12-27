@@ -34,17 +34,3 @@ def fit_field_kit(parts):
                 boot.tile([(-33,y-6), (0,y), (32,y-12), (31,y-5), (0,y+7), (-32,y+1)],
                           -2, 3.8, 'strap', .9)
             parts['Lowerbody'].append(boot.finish())
-        elif label == 'Side plate' and sign < 0:
-            # One injector pack with five separately installed ceramic ampoule guards.
-            for i in range(5):
-                pack = Facing(shell, (0, 20, 800), (-1, 0, 0), (0, 1, 0))
-                if i == 0:
-                    pack.panel(0, 0, 65, 155, 9, -5, 6, 'leather', 2)
-                    pack.panel(0, 0, 57, 148, 8, 3, 9, 'rubber')
-                    for z in (-68,68):
-                        pack.stud(0, z, 9)
-                z = 50-i*25
-                pack.panel(0, z, 51, 22, 6, 7, 19, 'sand_light', 2)
-                pack.panel(-9, z, 21, 14, 3, 17, 22, 'sand_dark')
-                pack.panel(13, z, 11, 15, 2, 17, 23, 'bronze')
-                parts[f'Medical{i+1}'].append(pack.finish())

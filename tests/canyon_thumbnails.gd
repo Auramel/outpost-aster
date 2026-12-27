@@ -37,5 +37,7 @@ func _run() -> void:
 			quit(1)
 			return
 		print("THUMB ", entry.key, " ", bounds)
-	booth.free()
+	booth.queue_free()
+	await process_frame
+	await RenderingServer.frame_post_draw
 	quit()

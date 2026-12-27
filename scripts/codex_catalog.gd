@@ -49,9 +49,7 @@ func _init(game: Node) -> void:
 func build(entry: Dictionary, maximum: bool) -> AsterTuning:
 	var source: AsterTuning = entry.tuning
 	var copy: AsterTuning
-	if source is AsterPlayerTuning:
-		copy = Equipment.outfit(balance)
-	elif source is AsterDroneTuning:
+	if source is AsterDroneTuning:
 		copy = AsterDroneTuning.new(balance)
 	elif source is AsterEngineeringTuning:
 		copy = AsterEngineeringTuning.new(balance)
@@ -130,8 +128,6 @@ static func _turret_fields(kind: int) -> Array:
 	return fields
 
 static func figure(t: AsterTuning, path: int, level: int, factor: float) -> String:
-	if t is AsterPlayerTuning and path in [AsterPlayerTuning.Path.THERMAL, AsterPlayerTuning.Path.STORM]:
-		return "Да" if level > 0 else "Нет"
 	if t is AsterTurretTuning:
 		if path == Path.SPECIAL_AMMO:
 			return "Да" if level > 0 else "Нет"

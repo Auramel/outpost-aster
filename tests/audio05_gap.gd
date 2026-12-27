@@ -72,7 +72,8 @@ func _run() -> void:
 			failed += 1
 		if k == "Master" and _write_wav(frames,frames.size(),folder.path_join("gap.wav")) != OK:
 			failed += 1
-	if data.weapon.get(&"shot",0) != 6 or data.weapon.get(&"reload_end",0) != 1:
+	# The partial reload seats the new magazine without cycling the action.
+	if data.weapon.get(&"shot",0) != 6 or data.weapon.get(&"reload_in",0) != 1 or data.weapon.get(&"reload_end",0) != 0:
 		failed += 1
 	var f := FileAccess.open(folder.path_join("gap.json"),FileAccess.WRITE)
 	f.store_string(JSON.stringify(data,"\t"))

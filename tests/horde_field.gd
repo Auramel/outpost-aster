@@ -158,8 +158,6 @@ func _run() -> void:
 	if mode == "storm" and defense != "heavy":
 		game.player.global_position = Vector3(1.13, 7.02, -9.56)
 	if defense == "heavy":
-		if game.player.operator_tuning.upgrade_level(AsterPlayerTuning.Path.STORM) == 0:
-			game.player.operator_tuning.apply_upgrade(AsterPlayerTuning.Path.STORM)
 		start = 355.
 		contact = 530.
 		game.tuning_open = true
@@ -193,7 +191,7 @@ func _run() -> void:
 	event.released.connect(_release)
 	event.schedule(contact, key)
 	meta = {"mode":mode, "defense":defense, "hold":hold, "limit":limit, "key":key, "seconds":seconds,
-		"operator":str(game.player.global_position), "sealed":game.player.operator_tuning.upgrade_level(AsterPlayerTuning.Path.STORM),
+		"operator":str(game.player.global_position), "operator_hp":game.player.hp, "operator_armor":game.balance.player_armor,
 		"warmup":warmup, "jump":start-warmup, "start":start, "contact":contact, "sample":interval / 60.,
 		"gates_z":lines, "cuts_x":CUTS, "exact":exact, "camera":str(eye.global_transform), "fov":eye.fov, "far":eye.far,
 		"viewport":str(root.get_visible_rect().size), "renderer":DisplayServer.get_name(), "version":Engine.get_version_info().string,
@@ -536,7 +534,7 @@ func _native_state() -> Dictionary:
 		payloads[str(gun.name)] = gun.tuning.payload()
 		groups[str(gun.name)] = gun.tuning.type
 	return {"clock":assault.elapsed, "daylight":game.daylight.elapsed, "night":game.daylight.dark,
-		"storm":game.daylight.storm_strength, "alive":game.player.alive, "base":_garrison(),
+		"storm":game.daylight.storm_strength, "alive":game.player.alive, "hp":game.player.hp, "base":_garrison(),
 		"service":_service.duplicate(), "engineers":game.engineering.robots.size(), "couriers":game.ammo_fleet.drones.size(),
 		"types":groups, "payloads":payloads, "issued":_pair(issued), "event_live":live.size(),
 		"active":assault.enemies.size(), "flyers":assault.flyer_count, "background":_population()}
@@ -745,7 +743,8 @@ func _native_window(until: float) -> void:
 		if not before.night or not after.night or before.storm < .99 or after.storm < .99 \
 				or not before.base.mounted or not after.base.mounted or counts.hmg == 0 \
 				or not observed_bg.has("SUPER_TANK") or meta.initial.mines == 0 \
-				or not events.has("jam_at") or not events.has("down_at") or not meta.sealed:
+				or not events.has("jam_at") or not events.has("down_at") \
+				or not before.alive or not after.alive or meta.operator_hp != game.balance.player_hp:
 			errors.append("heavy conditions not met")
 	if defense in ["full", "heavy"] and until >= contact:
 		if before.types.size() != game.turret_sites.size() or AsterTurretTuning.Payload.STANDARD in before.payloads.values():

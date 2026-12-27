@@ -1,0 +1,270 @@
+{
+  "rifle/fire_01.wav": {
+    "samples": 15744,
+    "sha256": "1d332a481c1f34b0499ba53a0f93cf23dadea6505838f6b67cc76d3f124e66be"
+  },
+  "rifle/fire_02.wav": {
+    "samples": 15984,
+    "sha256": "c1cef7c04bb6dcdb1bc4e26eb50b3ed7df78d3bfc7ab9c639ea6d711f8ae3741"
+  },
+  "rifle/fire_03.wav": {
+    "samples": 15792,
+    "sha256": "ca0e8c3efb7be8807f4f8459e3cd83032730cf91976fb32c8981dc4b11bc8bc8"
+  },
+  "rifle/canyon_01.wav": {
+    "samples": 60994,
+    "sha256": "da51adddb0ba1397e75f2a74a6f94d1cebcf77a503318c014cf852368f00adca"
+  },
+  "rifle/canyon_02.wav": {
+    "samples": 61352,
+    "sha256": "19804a2f81a060856c73fa6627f6207c2417e9a8c7a3fb33cc51cacca2f4739f"
+  },
+  "rifle/canyon_03.wav": {
+    "samples": 60939,
+    "sha256": "17d90a094c1ec87e58b41fddf23e502bf7bc275b676ab662a25d898e7e9177bd"
+  },
+  "rifle/deck_01.wav": {
+    "samples": 18119,
+    "sha256": "d52bc4cdf72e844f1e6dbda247d6a24b2791e0aaee1366f6ae49c54b17d131ec"
+  },
+  "rifle/deck_02.wav": {
+    "samples": 18265,
+    "sha256": "25150f05650c1f005dd4f560283eaad14a80f31ac566205545df0605e8425983"
+  },
+  "rifle/deck_03.wav": {
+    "samples": 18163,
+    "sha256": "a62d757a205765151e2a848ee8de11b73f2305978eafd07b8d1249a662c31bdb"
+  },
+  "rifle/hall_01.wav": {
+    "samples": 42814,
+    "sha256": "539cfd5265f166aa32c89576ba1034b465405146e18a9925e9e83eefc17aa9a3"
+  },
+  "rifle/hall_02.wav": {
+    "samples": 43089,
+    "sha256": "02c890f3bf8a806517b7f3cd83281b5335e48ec79dc71ca0140fb5bb30f5c879"
+  },
+  "rifle/hall_03.wav": {
+    "samples": 42816,
+    "sha256": "27757e247ab70cea08316477c5d975cbf433bd414f8bc52b5eaedfc870213266"
+  },
+  "lmg/fire_01.wav": {
+    "samples": 16704,
+    "sha256": "2210ae208c5cd34b2f11e006263b45ceff08227e2985e8e4bfc1926e67f4e880"
+  },
+  "lmg/fire_02.wav": {
+    "samples": 16368,
+    "sha256": "eac5b5fcad6ebd67c73c38a5143b10e603200b3e73fb750a2e15815b31facc85"
+  },
+  "lmg/fire_03.wav": {
+    "samples": 16176,
+    "sha256": "cc794c5fc0878cf2a6c3a26457e8ffccf75d268ee36fe95403ecef71268dc474"
+  },
+  "lmg/canyon_01.wav": {
+    "samples": 60448,
+    "sha256": "654814cad2ca116449d45626d338f9cd2556e8dbf3ca7551e0720dbe503d4ace"
+  },
+  "lmg/canyon_02.wav": {
+    "samples": 60451,
+    "sha256": "f6d93f9281f2549d92092053267c47df35432339e6a0b8ef9559757b72a88aac"
+  },
+  "lmg/canyon_03.wav": {
+    "samples": 60548,
+    "sha256": "b945837a32dff1b9f5609b99d6fe6fca73dd6f644c8406d80c84b7cde76a559a"
+  },
+  "lmg/deck_01.wav": {
+    "samples": 19062,
+    "sha256": "a9cf3982c3c2ceec6c87b8585e5deddceaa5d3a43fbf3eaa774c6a3040241af8"
+  },
+  "lmg/deck_02.wav": {
+    "samples": 19117,
+    "sha256": "1beb9e3aed5a3c9fdea7d03647b3ced22f07d3e513a78686300b535917716ea3"
+  },
+  "lmg/deck_03.wav": {
+    "samples": 19100,
+    "sha256": "b5703b12a7e62e9193692fa2e5000608e62def7543781bf69b7c2d3f20f2b5e2"
+  },
+  "lmg/hall_01.wav": {
+    "samples": 43646,
+    "sha256": "38a8039c6c5c376b6d7d8e5e210211ca9818d7f64e8ce039570ca55eeb546c35"
+  },
+  "lmg/hall_02.wav": {
+    "samples": 43645,
+    "sha256": "3d8689b1d2b59af7f1bcbbf91c765b72fabc2897835504256a02e1f33145a00b"
+  },
+  "lmg/hall_03.wav": {
+    "samples": 43619,
+    "sha256": "fcc7f60f90ffff593112d88540dbb5280f4320eee5b53118940cb9e46fa36b11"
+  },
+  "sniper/fire_01.wav": {
+    "samples": 31440,
+    "sha256": "fc74b3999c79919994e5d2e4a183c10475591c970cb1ee1a4e7dd4337b548ba8"
+  },
+  "sniper/fire_02.wav": {
+    "samples": 31968,
+    "sha256": "29c936b524e3032c6075cebaf5c853c743a08792896193a8a83e35b841f9292e"
+  },
+  "sniper/canyon_01.wav": {
+    "samples": 64301,
+    "sha256": "ba76db18eb41a14afe985ef4a080b309c3ca065be6c03330be4c556348bb1e33"
+  },
+  "sniper/canyon_02.wav": {
+    "samples": 64750,
+    "sha256": "04383efa563b63879fe46b74b80c463f18f4b253513be7b27c826142989d6cdc"
+  },
+  "sniper/deck_01.wav": {
+    "samples": 18906,
+    "sha256": "f938f2ac7218a99cf3530a3ab1c3171264cde9a882d15777bd270cb25b301948"
+  },
+  "sniper/deck_02.wav": {
+    "samples": 18948,
+    "sha256": "968c52ea4870ebd59d83e9dc796cab1864d8f31bafce291e2e18dbdfe1101b5b"
+  },
+  "sniper/hall_01.wav": {
+    "samples": 44439,
+    "sha256": "c1ae8a893879b1d4ebdc0cd7565b51337d05f7444dcf8f22cd02a0cc15ded0d4"
+  },
+  "sniper/hall_02.wav": {
+    "samples": 44067,
+    "sha256": "4dce0acec503be111ef21a088c71c6fd3353f8a4d9fa6e04e69d0edf40a03286"
+  },
+  "shotgun/fire_01.wav": {
+    "samples": 26352,
+    "sha256": "79590c1cf6070e2d78edab6511af82015bb7de82eafcfde7b3e9b58bcec95dbe"
+  },
+  "shotgun/fire_02.wav": {
+    "samples": 26208,
+    "sha256": "8341a7fd225d37addbf2caf711115e67101d49e5d5bc56502dadc90bd564d932"
+  },
+  "shotgun/canyon_01.wav": {
+    "samples": 62896,
+    "sha256": "a84925e561d772df6dc2721baf7f726b8b98e01daea2658d9bf681539d05bc52"
+  },
+  "shotgun/canyon_02.wav": {
+    "samples": 62869,
+    "sha256": "021828ab4a7f0857b2aba3b49424da2335e9ba3a5f9d0b1462c7a8aaed0c8c58"
+  },
+  "shotgun/deck_01.wav": {
+    "samples": 19124,
+    "sha256": "32dce286d0e265251d235c81c2c7d693be9ad6761afa659ac5b8aae6c17fa467"
+  },
+  "shotgun/deck_02.wav": {
+    "samples": 19147,
+    "sha256": "d7af627df71a7fa3e7236fd45a57173959436a54a5cf2834999fb022d7aea498"
+  },
+  "shotgun/hall_01.wav": {
+    "samples": 43390,
+    "sha256": "91dee21986ee29e3735ea2a7bcdcdce2eb1caa36af5e8c515fbadc74347ff980"
+  },
+  "shotgun/hall_02.wav": {
+    "samples": 43333,
+    "sha256": "be4f1f45bbc82f3e2b9572d2af8dd4f58fe80bc21e95a8ec848ca23d3f0a169d"
+  },
+  "launcher/fire_01.wav": {
+    "samples": 39648,
+    "sha256": "fd2264cbf8390a02abf91de53f66347982204250a4aa861ecb3ca99830be5bab"
+  },
+  "launcher/fire_02.wav": {
+    "samples": 39504,
+    "sha256": "5529f7987fdbf4992fe77fbec19aa9a66e538da7f9e93d65e1d78b8bf232a048"
+  },
+  "launcher/canyon_01.wav": {
+    "samples": 60259,
+    "sha256": "60ed742f3e24070f570fadf168d6b9a1be9c83bcce84116551241ee85f7d87ba"
+  },
+  "launcher/canyon_02.wav": {
+    "samples": 60756,
+    "sha256": "30e32bc5277adc00ef8e645f5889f42c6db10f6caec72282a0190bb079f99209"
+  },
+  "launcher/deck_01.wav": {
+    "samples": 19025,
+    "sha256": "f04c571aa2e5e7e4afb591167c0d88638fc6d205cf12ba85f92d1fe587eb92ef"
+  },
+  "launcher/deck_02.wav": {
+    "samples": 19246,
+    "sha256": "3521c82249d9be36f5fc2ea983a0c2a5dfc8c35029cdd006c27bdcd3cc1f7892"
+  },
+  "launcher/hall_01.wav": {
+    "samples": 43230,
+    "sha256": "90dae5e46582c4db2692f5e8909208aec46367290409553dee2c652e67d80746"
+  },
+  "launcher/hall_02.wav": {
+    "samples": 43407,
+    "sha256": "42b429a8b17285ecb5b1e0405549f1d00c3874acd86b0c07ac3b2f606e7af030"
+  },
+  "rifle/out.wav": {
+    "samples": 25968,
+    "sha256": "3099b3b1eed6b238b60c5c7fa4e6961940b656a4d18e71c4118fa2edbfefe674"
+  },
+  "rifle/in.wav": {
+    "samples": 33360,
+    "sha256": "178849f30f13985181ee7f94113beee30b753fd67d4fba6cbf98b8aa83bf167d"
+  },
+  "rifle/end.wav": {
+    "samples": 22896,
+    "sha256": "e324a731845fb9c4cc5dbc881b968c0922b4a4ad5aea5636b4df995447866dd6"
+  },
+  "lmg/lift.wav": {
+    "samples": 13200,
+    "sha256": "028bb59c134c797b2a5e3c9749b1488159102f69b5500313c1435a1a0059fbdc"
+  },
+  "lmg/out.wav": {
+    "samples": 17904,
+    "sha256": "faf15b805bd383c9411b250d943a3b36cfdc622bc450a450d0bb7174cdbf57e8"
+  },
+  "lmg/in.wav": {
+    "samples": 24624,
+    "sha256": "126d65a7ae651b81773cd56df47fb89fe0077e1b7e1bc3aff27a6a6372551174"
+  },
+  "lmg/feed.wav": {
+    "samples": 31056,
+    "sha256": "96652e271f5d3d2bb77778795cc930f7eb4ec19e561a64c38ea0f65362a85bc2"
+  },
+  "lmg/end.wav": {
+    "samples": 7296,
+    "sha256": "af039f21de63a1e8836b7de044647cb1a58d6447a4407a21446fcaba9d10f1f7"
+  },
+  "lmg/charge.wav": {
+    "samples": 14064,
+    "sha256": "b4e548c73f7851a33f8c2cbad71caaf7f213d7c387faa99b06d4a15733630e4e"
+  },
+  "sniper/open.wav": {
+    "samples": 25056,
+    "sha256": "df7e94add3d51a423eca0fa0698dd1909e3dce52b4833f4f28d9bcc019e36540"
+  },
+  "sniper/out.wav": {
+    "samples": 14928,
+    "sha256": "eb2b098563a8cf7377f6b1d0f91c082d0497346bf6f416a6917ab958cccf2cb6"
+  },
+  "sniper/in.wav": {
+    "samples": 11040,
+    "sha256": "3dfc57eb1ba8fdd09db882ea2c163cdb9aaf398077125cecbf05bfabc2d9cb29"
+  },
+  "sniper/close.wav": {
+    "samples": 13776,
+    "sha256": "2fa01c261a662f34bd0a4c7e50f296cba79f84bb1e131ae778995deefd22217a"
+  },
+  "shotgun/out.wav": {
+    "samples": 16656,
+    "sha256": "6309776b1315856dee224117541a7b96cc7cd2cf0cf1b68087a57e8ef6cd23b6"
+  },
+  "shotgun/in.wav": {
+    "samples": 30048,
+    "sha256": "e9fa7201606391bcb13a36baff9987aa6b447270195bde4953a1ef86275b406c"
+  },
+  "shotgun/end.wav": {
+    "samples": 28464,
+    "sha256": "d422035be3e3d0f0775820d5188705d62860c0c8a1aa235e76347dee6c64b870"
+  },
+  "launcher/out.wav": {
+    "samples": 12768,
+    "sha256": "02b866d5713ede622cc31a099e8fc2183aeb3307a12a0ada26e945ce464f20a9"
+  },
+  "launcher/in.wav": {
+    "samples": 23376,
+    "sha256": "20e403af0429b8ac52471f54f5a152ed06a4882f64757a48ec51ade64f69fc28"
+  },
+  "launcher/end.wav": {
+    "samples": 30048,
+    "sha256": "ee028f4e3de82b68e205d59aa76cd553810015b67afd10a60dd92d4c97932e90"
+  }
+}

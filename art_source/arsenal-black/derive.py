@@ -196,6 +196,36 @@ def patina(g):
         g.write(a["COLOR_0"], tint)
 
 
+def hinge_mount(g):
+    """Move the entire vented M-75 scope rail into the lid's local frame."""
+    nodes = {n["name"]: n for n in g.doc["nodes"]}
+    body, lid = (g.doc["meshes"][nodes[n]["mesh"]]["primitives"][0] for n in ("Body", "FeedCover"))
+    p = g.read(body["attributes"]["POSITION"]) * 1000
+    mount = (p[:, 1] >= 53) & (p[:, 0] > -212) & (p[:, 0] < 16) & (abs(p[:, 2]) < 25)
+    faces = g.read(body["indices"]).reshape(-1, 3)
+    selected = mount[faces].all(axis=1)
+    assert selected.sum() == 7156 and np.array_equal(selected, mount[faces].any(axis=1))
+    pivot = np.array(nodes["FeedCover"]["translation"], dtype="<f4")
+    base = len(g.read(lid["attributes"]["POSITION"]))
+    keep, fixed = np.unique(faces[~selected].ravel(), return_inverse=True)
+    moving, local = np.unique(faces[selected].ravel(), return_inverse=True)
+    assert base + len(moving) < 65536 and len(keep) + len(moving) == len(p)
+    assert not np.intersect1d(keep, moving).size
+    old = g.read(lid["indices"])
+    extra = (local + base).reshape(-1, 1).astype(old.dtype)
+    g.write(lid["indices"], np.concatenate([old, extra]))
+    g.write(body["indices"], fixed.reshape(-1, 1).astype(faces.dtype))
+    for name, index in body["attributes"].items():
+        target = lid["attributes"][name]
+        data = g.read(index)
+        attachment = data[moving]
+        if name == "POSITION":
+            attachment = attachment - pivot
+            assert np.max(np.abs(attachment + pivot - data[moving])) < 2e-8
+        g.write(index, data[keep])
+        g.write(target, np.concatenate([g.read(target), attachment]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="replace runtime GLBs and operator.json")
@@ -212,6 +242,8 @@ def main():
         g = GLB(original)
         record = split(g, key)
         patina(g)
+        if key == "lmg":
+            hinge_mount(g)
         images = {}
         for image in g.doc["images"]:
             name, i = image["name"], image["bufferView"]

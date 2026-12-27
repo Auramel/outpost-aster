@@ -1,10 +1,7 @@
 extends RefCounted
 
 # Weather effects are independent of ballistic protection and the remote camera.
-const STORM_PRICE := 1750
-const STORM_TIME := 45.0
-const STORM_TICK := 1.0
-const STORM_DAMAGE := 4.0
+const STORM_DPS := 25.0 / 60.0
 const SHELTER_PROBE := .09
 const SHELTER_CONFIRM := .16
 const SHELTER_RADIUS := .31

@@ -10,7 +10,7 @@ const Repair = AsterRepairTuning.Path
 const TACTICS := {
 	Kind.RIFLE: "Бейте короткими очередями по крыльям и суставам. Лягте, остановитесь и удерживайте ПКМ. Обе ножки должны встать на опору. На дистанции берите выше цели.",
 	Kind.SNIPER: "Через оптику удобно целиться в открытые органы и крылья. Для упора лягте на ровную площадку, остановитесь и удерживайте ПКМ.",
-	Kind.LAUNCHER: "После выстрела прицел поднимается. На дистанции учитывайте снижение гранаты. После каждого пуска замените трубу.",
+	Kind.LAUNCHER: "Учитывайте отдачу и снижение ракеты. Если есть резерв, после пуска боец сам заряжает следующую ракету в ту же трубу спереди.",
 	Kind.LMG: "Лягте, остановитесь и удерживайте ПКМ. Сошки убирают отдачу. Разброс и снижение пуль сохраняются. Отпустите ПКМ, чтобы сложить опоры.",
 	Kind.SHOTGUN: "Сблизьтесь с целью, чтобы в неё попало больше дробин. Ствол подбрасывает один раз за выстрел. Автоматика выбрасывает одну гильзу. При перезарядке меняется коробчатый магазин.",
 	Kind.KNIFE: "Режьте с размаха или колите остриём. На броне искры ярче. После удара отступайте из зоны атаки.",
@@ -30,7 +30,7 @@ static func entries(balance: AsterBalance, game: Node) -> Array:
 	result.append({
 		"key": &"repair", "kind": -1, "title": Products.title(&"repair"), "role": Products.category(&"repair"),
 		"summary": "Удерживайте бирюзовый луч на цели или оплаченной площадке. Синие лучи показывают, какие соседние объекты чинит модуль.",
-		"tuning": game.player.repair_tuning if game else make_tuning(&"repair", balance), "tab": 6,
+		"tuning": game.player.repair_tuning if game else make_tuning(&"repair", balance), "tab": AsterTuningPanel.REPAIR_TAB,
 		"fields": [["Ремонт, HP/с", 1.0], ["Дальность, м", 1.0], ["Площадной ремонт, м", 1.0]],
 		"details": [
 			["Сборка", "До %s БО за площадку" % AsterUI.count(balance.manual_construction_points)],
@@ -91,7 +91,7 @@ static func stats(entry: Dictionary, tuning: AsterTuning, balance: AsterBalance)
 	var shot_damage := damage * (Weapon.PELLETS if kind == Kind.SHOTGUN else 1)
 	if kind == Kind.LAUNCHER:
 		var cycle := maxf(1. / rate, Weapon.RELOAD[kind])
-		rows.append(["Урон/с со сменой трубы", "%s ед." % AsterUI.amount(damage / cycle)])
+		rows.append(["Урон/с с перезарядкой", "%s ед." % AsterUI.amount(damage / cycle)])
 	else:
 		rows.append(["Урон/с до брони", "%s ед." % AsterUI.amount(rate * shot_damage)])
 	if kind == Kind.KNIFE:
@@ -133,5 +133,5 @@ static func _details(kind: int, balance: AsterBalance) -> Array:
 		rows.append(["Эффект", Ammo.effect(kind)])
 		var caliber := Weapon.caliber(kind)
 		rows.append(["Ёмкость склада", "%s шт. без улучшений" % AsterUI.count(balance.supply_capacity[caliber])])
-		rows.append(["Расчёт урона/с", "Попадание в центр после каждой замены" if kind == Kind.LAUNCHER else "Все попадания подряд без перезарядки"])
+		rows.append(["Расчёт урона/с", "Попадание в центр после каждой перезарядки" if kind == Kind.LAUNCHER else "Все попадания подряд без перезарядки"])
 	return rows

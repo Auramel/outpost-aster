@@ -27,7 +27,7 @@ func _draw() -> void:
 	_text(Vector2(16, 35), AsterOutpost.TERMINAL_TITLES[_page].to_upper(), 30, AsterUI.INK, &"UIHeading")
 	match _page:
 		Page.ARMORY:
-			_tabs(AsterTurretTuning.Products.TURRETS.map(AsterTurretTuning.Products.code) + ["Оружие", "Экипировка"])
+			_tabs(AsterTurretTuning.Products.TURRETS.map(AsterTurretTuning.Products.code) + ["Боеприпасы", AsterTurretTuning.Products.code(&"repair")])
 			_armory()
 		Page.BASE:
 			_tabs(AsterTuningPanel.BASE_TABS)

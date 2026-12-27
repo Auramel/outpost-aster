@@ -21,7 +21,7 @@ const THROW_TIME := .55
 const RELEASE_TIME := .18
 const SCOPE_FOV := 22.0
 const PELLETS := 9
-const RELOAD := [0., 2.15, 3.2, 3.5, 1.95]
+const RELOAD := [0., 2.45, 2.90, 3.60, 2.20]
 const SPREAD := [Vector2.ZERO, Vector2(.022, .0007), Vector2(.009, .002), Vector2(.018, .006), Vector2(.084, .054)]
 const KICK := [1., 1.85, 1.55, .91, 1.45]
 # Radians before weapon-specific scaling. Higher rates return to centre faster.
@@ -31,14 +31,14 @@ const ADS_VIEW_RETURN := 7.5
 const ADS_WEAPON_RETURN := 12.0
 const PITCH := [1., .66, .52, .87, .71]
 # Values formerly controlled by the armory are fixed at the midpoint, with rounded ammo counts.
-const TUBES := 1
+const LAUNCHER_CAPACITY := 1
 const FIXED_STATS := {
 	Kind.SNIPER: {
 		P.DAMAGE: 125., P.RATE: 1.425, P.PENETRATION: 68., P.RANGE: 242.5,
 		P.MAGAZINE: 10, P.RESERVE: 50, P.ACCURACY: .35, P.RECOIL: .325},
 	Kind.LAUNCHER: {
 		P.DAMAGE: 145., P.RATE: 1.275, P.PENETRATION: 27., P.RANGE: 122.5,
-		P.MAGAZINE: TUBES, P.RESERVE: 20, RADIUS: 5.25},
+		P.MAGAZINE: LAUNCHER_CAPACITY, P.RESERVE: 20, RADIUS: 5.25},
 	Kind.LMG: {
 		P.DAMAGE: 19., P.RATE: 18., P.PENETRATION: 9.5, P.RANGE: 137.5,
 		P.MAGAZINE: 500, P.RESERVE: 2500, P.ACCURACY: .34, P.RECOIL: .35},

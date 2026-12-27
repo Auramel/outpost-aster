@@ -5,12 +5,13 @@ enum Page { ARMORY, BASE, COMMANDER, MAP, RACK }
 const Products := preload("res://scripts/products.gd")
 const AmmoPanel := preload("res://scripts/ammo_panel.gd")
 const AMMO_TAB := 5
+const REPAIR_TAB := 6
 enum AmmoTab { WEAPONS, TURRETS }
 enum BaseTab { BUILD, ECONOMY, DRONES, FORTIFICATIONS, STOCK }
 enum DroneTab { RELOAD, TECHNICAL, ORBITAL }
 
 const Station = AsterEngineeringTuning.Station
-static var ARMORY_TABS := Products.TURRETS.map(Products.title) + ["Боеприпасы", "Экипировка"]
+static var ARMORY_TABS := Products.TURRETS.map(Products.title) + ["Боеприпасы", Products.category(&"repair")]
 const BASE_TABS := ["Строительство", "Экономика", "Дроны", "Укрепления", "Склад"]
 const DRONE_TABS := ["Курьеры", "Технические", "Доставщик"]
 const ROLES := ["Сначала стрелки и наземные цели", "Приоритет · броня на земле", "ПВО · камикадзе и десант",
@@ -19,8 +20,7 @@ const AMMO_TITLES := ["Зажигательные патроны", "Бронеб
 const TURRET_FIELDS := ["Скорострельность", "Дальность обнаружения", "Боезапас", "Стабилизация"]
 const TURRET_UNITS := ["выстр./с", "м", "шт.", "%"]
 
-# The grid defines the scope, including groups that span more than one tuning
-# resource (equipment) or use only part of one resource (fortifications).
+# A bulk order covers the visible grid, including a subset of a resource.
 class UpgradeGroup:
 	var grid: GridContainer
 	var button: Button
@@ -147,7 +147,7 @@ func select_armory(tab: int, ammo := AmmoTab.WEAPONS) -> void:
 	_start_page(false)
 	match tab:
 		0, 1, 2, 3, 4: _add_turret(_game.turret_tunings[tab])
-		6: _add_equipment()
+		REPAIR_TAB: _add_repair()
 	refresh()
 
 func select_ammo(tab: int) -> void:
@@ -367,17 +367,12 @@ static func payload_effect(kind: int, balance: AsterBalance) -> String:
 			return "Радиус взрыва ×%s." % AsterUI.amount(balance.cluster_radius_factor)
 	return "Урон ×%s, радиус взрыва ×%s." % [AsterUI.amount(balance.high_explosive_damage_factor), AsterUI.amount(balance.high_explosive_radius_factor)]
 
-func _add_equipment() -> void:
-	_new_grid("Снаряжение оператора")
+func _add_repair() -> void:
+	_new_grid()
 	_grid.columns = 3
-	_add_stat(_game.player.operator_tuning, AsterPlayerTuning.Path.HEALTH, "Максимальное здоровье", "HP")
-	_add_stat(_game.player.operator_tuning, AsterPlayerTuning.Path.ARMOR, "Броня", "ед.")
 	_add_stat(_game.player.repair_tuning, AsterRepairTuning.Path.RATE, "Скорость ремонта", "HP/с")
 	_add_stat(_game.player.repair_tuning, AsterRepairTuning.Path.RANGE, "Дальность ремонта", "м")
 	_add(_game.player.repair_tuning, AsterRepairTuning.Path.AREA, "Площадной ремонт", "Удерживайте %s для ремонта выбранного объекта и соседних видимых сооружений." % AsterSettings.binding_name(&"fire"))
-	_add(_game.player.operator_tuning, AsterPlayerTuning.Path.THERMAL, "Тепловизор", "Выделяет живых жуков в темноте. Переключение — %s." % AsterSettings.binding_name(&"thermal"))
-
-	_add(_game.player.operator_tuning, AsterPlayerTuning.Path.STORM, "Герметизация", "Герметичный шлем и фильтр защищают от песчаной бури.")
 
 func _add_fleet(reloading: bool) -> void:
 	var heading := HBoxContainer.new()
@@ -452,7 +447,7 @@ func refresh() -> void:
 			_status.text = "Улучшение действует до конца матча и сохраняется при смене оружия. Запас патронов остаётся прежним."
 			_ammo_panel.refresh()
 		else:
-			_status.text = "%s   ·   Ремкомплект %s" % [Products.service(&"operator"), Products.title(&"repair")]
+			_status.text = Products.service(&"repair")
 	else:
 		_status.text = ["Оборонительные установки", "Доходы крепости", "Парки и станции", "Независимые ветки укреплений", "Модернизация склада"][base_tab]
 		if base_tab == BaseTab.DRONES and drone_tab == DroneTab.ORBITAL:

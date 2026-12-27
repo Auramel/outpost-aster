@@ -8,13 +8,11 @@ var residual := Vector3.ZERO
 var condensation := 0.0
 var wipe := 0.0
 var stroke := preload("res://scripts/visor_stroke.gd").new()
-var _lens_probe := 0.0
 var _exposed := false
 var label := ""
 var sheltered := false
 var _sample := 0.
 var _confirm := 0.
-var _elapsed := 0.
 var _active := false
 
 
@@ -24,7 +22,7 @@ func reset_lens() -> void:
 	residual = Vector3.ZERO
 	condensation = 0.0
 	wipe = 0.0
-	_lens_probe = 0.0
+	_sample = 0.
 	_exposed = false
 
 
@@ -52,12 +50,20 @@ func _exposure(player: CharacterBody3D, delta: float, storm: bool) -> void:
 	var breath: float = player.effort.breath
 	condensation = move_toward(condensation, breath, delta * (.20 if breath > condensation else .13))
 	if not storm:
-		_lens_probe = 0.0
 		return
-	_lens_probe -= delta
-	if _lens_probe <= 0.0:
-		_exposed = not roof(player)
-		_lens_probe = Config.SHELTER_PROBE
+	_sample -= delta
+	if _sample <= 0.:
+		# One probe feeds the lens immediately. Confirm a change of cover
+		# before switching the HUD and damage together at the roof edge.
+		var inside := roof(player)
+		_exposed = not inside
+		_confirm = _confirm + Config.SHELTER_PROBE if inside != sheltered else 0.
+		if not _active or _confirm >= Config.SHELTER_CONFIRM:
+			sheltered = inside
+			label = "БУРЯ · УКРЫТИЕ" if sheltered else "БУРЯ · −%d ОЗ/МИН" % roundi(Config.STORM_DPS * 60.)
+			_confirm = 0.
+		_sample = Config.SHELTER_PROBE
+		_active = true
 	if _exposed:
 		var facing: float = maxf(0.0, player.eye.global_basis.z.dot(AsterBattleDust.STORM_WIND.normalized()))
 		soil(Vector3(delta * player._game.daylight.storm_strength * (.035 + .07 * facing),0.,0.))
@@ -69,7 +75,7 @@ func reset() -> void:
 	sheltered = false
 	_sample = 0.
 	_confirm = 0.
-	_elapsed = 0.
+	_exposed = false
 
 
 func roof(player: CharacterBody3D) -> bool:
@@ -94,26 +100,13 @@ func tick(player: CharacterBody3D, delta: float, storm: bool) -> void:
 		if _active:
 			reset()
 		return
-	if player.operator_tuning.upgrade_level(AsterPlayerTuning.Path.STORM) > 0:
-		_active = true
-		_elapsed = 0.
-		label = "БУРЯ · ГЕРМОКОМПЛЕКТ"
-		return
-	_sample -= delta
-	if _sample <= 0.:
-		var inside := not _exposed
-		_confirm = _confirm + Config.SHELTER_PROBE if inside != sheltered else 0.
-		if not _active or _confirm >= Config.SHELTER_CONFIRM:
-			sheltered = inside
-			_confirm = 0.
-		_sample = Config.SHELTER_PROBE
-		_active = true
 	if sheltered:
-		label = "БУРЯ · УКРЫТИЕ"
-		_elapsed = 0.
 		return
-	label = "БУРЯ · −%d ОЗ/С" % roundi(Config.STORM_DAMAGE / Config.STORM_TICK)
-	_elapsed += delta
-	if _elapsed >= Config.STORM_TICK:
-		_elapsed -= Config.STORM_TICK
-		player.damage(Config.STORM_DAMAGE, INF)
+	# Keep fractions across short exposures. Remove numerical dust at whole
+	# HP boundaries so ceil(HP) and death agree at 30, 60 and 120 Hz.
+	var loss := Config.STORM_DPS * delta
+	var remaining: float = player.hp - loss
+	var whole := roundf(remaining)
+	if absf(remaining - whole) < 1.e-9:
+		loss = player.hp - whole
+	player.damage(loss, INF, false)

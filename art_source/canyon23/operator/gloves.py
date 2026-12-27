@@ -220,7 +220,7 @@ def hand():
     glove = Pattern()
     # Sleeve overlap and knitted cuff. Allow the hand to pivot inside the cinch.
     def wrist(p):
-        return weights(Vector((p.x,p.y,-p.z)), [('Lower',3,49)])
+        return weights(Vector((p.x,p.y,-p.z)), [('ForearmRoll',3,49)])
     glove.bind = wrist
     glove.loft([ring(0,0,z,a,b) for z,a,b in [
         (-47,30,29),(-40,37,35),(-28,39,35),(-20,37,32),(-14,38,33),
@@ -246,10 +246,18 @@ def hand():
                           (side*(28+j*3),-20,49),(side*(33+j*3),-17,67),
                           (side*(34+j*3),-14,84)], .85 if j else 1.15,
                          TWILL if j else HIDE)
-    glove.patch(0, 51, 26, 24, -23, -5, HIDE, .06, .105)
-    glove.patch(0, 51, 24, 21, -27, -3, TWILL, .06, .105)
-    for i in range(-2, 3):
-        glove.patch(i*8, 54-i*i*1.6, 2.45, 12, -30, -2.2, RUBBER, .07, .105)
+    # Tapered seams for the flexible back panel. Follow the actual
+    # superellipse of each leather ring from the cuff to the knuckles.
+    for side in (-1, 1):
+        for inset, fabric in [(0, HIDE), (2.5, TWILL)]:
+            run = []
+            for z,a,b,x in [(18,36,29,21),(23,39,28,21),(29,40,28,20),
+                            (41,43,27,17),(53,44,25,14),(65,46,24,10),
+                            (76,46,22,6)]:
+                u = x+inset
+                y = -b*(1-(u/a)**(2/.82))**(.82/2)
+                run.append((side*u,y-.18,z))
+            glove.piping(run, 1.38 if not inset else .87, fabric)
     # Opposed thumb. A broad saddle convex on the inside, oblique nail bed
     # and grippy fingertip. Cross sections follow its oblique centreline.
     glove.bind = lambda p: weights(p, [('Thumb',36,32),('TipThumb',63,24)])
@@ -301,9 +309,3 @@ def fit_gloves(parts, offset):
     for sign, part in ((-1, 'LeftSleeve'), (1, 'Arms')):
         glove = hand()
         parts[part].append(glove.finish('KZ-05 glove', sign, offset, mat))
-        seal = Pattern()
-        seal.bind = lambda p: weights(Vector((p.x,p.y,-p.z)), [('Lower',3,49)])
-        seal.loft([ring(0,0,z,a,b) for z,a,b in [(-14,37,32),(-11,44,37),
-                   (-8,45,39),(-4,45,39),(-2,43,37),(0,43,36)]], TWILL)
-        seal.patch(21,-7,11,5,-36,-4,HIDE)
-        parts['WristSeal'].append(seal.finish('KZ-05 seal', sign, offset, mat))
