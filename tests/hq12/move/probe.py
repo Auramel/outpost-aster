@@ -165,7 +165,7 @@ def sources(read, field):
         parts[name] = slides(parts[name], sites)
     parts['special_bug'] = timed(parts['special_bug'], 'other.move_and_collide(side * Roles.PUSH_SPEED * Roles.PUSH_PERIOD)', 'push', 'other')
     parts['special_flyer'] = timed(parts['special_flyer'], '_passenger.global_position = global_position + Vector3.DOWN * 1.43 + global_basis.z * 0.05', 'carry', '_passenger')
-    parts['anubis_ground'] = timed(parts['anubis_ground'], 'global_position = next', 'burrow')
+    parts['special_bug'] = timed(parts['special_bug'], 'global_position = next', 'burrow')
     parts['anubis_ground'] = timed(parts['anubis_ground'], 'global_position = global_position.move_toward(hull.to_global(seat), delta * 11.)', 'ride', author='host', author_gen='host.generation')
     parts['assault'] = timed(parts['assault'], 'bug.global_position = point', 'spawn', 'bug', author_gen='0')
     for name, code in parts.items():

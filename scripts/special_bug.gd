@@ -24,6 +24,8 @@ var _throw_left := 0.
 var _throw_target := Vector3.INF
 var _throw_disabled := false
 var _target: Node3D
+var _burrow_spent := false
+var _last_plume := Vector3.INF
 var _action_left := 0.0
 var _cooldown := 0.0
 var _quills_disabled := false
@@ -233,6 +235,8 @@ func _move(delta: float) -> void:
 		_scan_left = .45
 		if _battery() != null:
 			state = &"front"
+	if kind == Kind.RAM and not _burrow_spent and _burrow(delta):
+		return
 	if is_tank() or (state == &"incoming" and (kind != Kind.SHOOTER or global_position.z > 119.0)) or (kind == Kind.CATAPULT and _tail_disabled) or _quills_disabled:
 		super._move(delta)
 		return
@@ -366,6 +370,49 @@ func _battery() -> AsterTurret:
 
 func _throw_range() -> float:
 	return Roles.DUEL_RANGE if _target is AsterTurret and _target.tuning.type == AsterTurretTuning.Type.BULBA else _balance.catapult_range
+
+func _burrow(delta: float) -> bool:
+	var at := global_position
+	var exit_z := AsterTerrain.FLANK_PASS_Z + 1.
+	if state != &"dig" and state != &"burrowing":
+		if state not in [&"incoming", &"front", &"ram_approach"]:
+			return false
+		if at.z <= exit_z:
+			_burrow_spent = true
+			return false
+		if at.z > AsterTerrain.FLANK_PASS_Z + _balance.ram_burrow_length:
+			return false
+		_target = null
+		state = &"dig"
+		_action_left = _balance.ram_dig_time
+		_game.dust.artillery(at, 1.4)
+	if state == &"dig":
+		_stop(delta)
+		_action_left = maxf(0., _action_left - delta)
+		if _action_left > 0.:
+			return true
+		state = &"burrowing"
+		_forget_spacing()
+		collision_layer = 0
+		_direct_area.collision_layer = 0
+		_look.hide()
+		velocity = Vector3.ZERO
+	var goal := Vector3(clampf(at.x, -25., 25.), at.y, exit_z)
+	var next := at.move_toward(goal, _speed * _balance.ram_burrow_factor * delta)
+	next.y = AsterTerrain.surface_height(next.x, next.z) + .04
+	global_position = next
+	if _last_plume.distance_squared_to(next) > .72:
+		_game.dust.impact(next)
+		_game.dust.history.mark(next, .72)
+		_last_plume = next
+	if next.z <= exit_z + .05:
+		_burrow_spent = true
+		_look.show()
+		collision_layer = AsterArt.ENEMY
+		_direct_area.collision_layer = AsterArt.BUG_ORGAN
+		state = &"front"
+		_game.dust.artillery(next, 2.3)
+	return true
 
 func _move_ram(delta: float) -> void:
 	if not _valid_target(_target):
@@ -758,6 +805,11 @@ func _update_pose(delta: float) -> void:
 					_hammers[i].rotation = Vector3(.27 * windup + .097 * strike + step * swing * .47,
 						side * (-.13 + .24 * windup), 0)
 		Kind.RAM:
+			if state == &"dig":
+				var progress := 1. - _action_left / _balance.ram_dig_time
+				_look.rotation.x -= .38 * sin(progress * PI)
+				_look.position.y -= .94 * smoothstep(.3, 1., progress)
+				return
 			var bracing := state == &"ram_windup"
 			var charge := state == &"ram_charge"
 			var lower := -.116 if charge else (-.09 if bracing else .026)

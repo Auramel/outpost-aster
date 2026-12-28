@@ -181,7 +181,7 @@ static func step_group(kind: int) -> StringName:
 	match kind:
 		Kind.GROUND, Kind.SHOOTER, Kind.SCAVENGER: return &"scuttle"
 		Kind.RAM, Kind.CATAPULT, Kind.REAPER, Kind.STORMCALLER: return &"carapace"
-		Kind.TANK, Kind.BURROWER, Kind.STARBREAKER: return &"tank"
+		Kind.TANK, Kind.STARBREAKER: return &"tank"
 		Kind.SUPER_TANK, Kind.LEVIATHAN: return &"titan"
 	return &""
 

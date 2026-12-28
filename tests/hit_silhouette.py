@@ -18,7 +18,6 @@ SAMPLES = {
     "kamikaze":("Смертник","dive","wall","пике, со стены"),
     "transporter":("Хватун","carry","front","перенос, спереди"),
     "reaper":("Жнец","phase1","wall","движение, со стены"),
-    "burrower":("Землерой","phase1","wall","движение, со стены"),
     "starbreaker":("Звездобой","phase1","wall","движение, со стены"),
     "thunderwing":("Громокрыл","phase1","wall","движение, со стены"),
     "leviathan":("Левиафан","phase1","wall","движение, со стены"),
@@ -176,7 +175,7 @@ def sheet(path,samples):
     title,heading,body,small = font(36,True),font(25,True),font(22),font(19)
     white,gray = "#eef3fa","#acbfd1"
     draw.text((36,21),"ФОРПОСТ АСТЕР     /     Прямые попадания",font=title,fill=white)
-    draw.text((2315,34),"16 видов    /    Показан один из пяти ракурсов каждой выбранной позы    /    120 × 120 лучей",font=body,anchor="ra",fill=gray)
+    draw.text((2315,34),f"{len(SAMPLES)} видов    /    Показан один из пяти ракурсов каждой выбранной позы    /    120 × 120 лучей",font=body,anchor="ra",fill=gray)
     x = 36
     for key,(color,label) in {**ZONES,**ERRORS}.items():
         if key=="miss":
@@ -204,8 +203,8 @@ def table(path,rows):
 def summarize(source,candidate,output):
     output.mkdir(parents=True,exist_ok=True)
     names = {path.name for path in source.glob("*.bin")}
-    if len(names)!=260 or (candidate and names!={path.name for path in candidate.glob("*.bin")}):
-        raise ValueError("Expected 260 matching views")
+    if len(names)!=250 or (candidate and names!={path.name for path in candidate.glob("*.bin")}):
+        raise ValueError("Expected 250 matching views")
     poses,parts = defaultdict(set),defaultdict(Counter)
     details,groups,samples,examples,residuals = [],defaultdict(Counter),{},{},[]
     for name in sorted(names):
@@ -225,7 +224,7 @@ def summarize(source,candidate,output):
             groups[kind,side].update(c)
             groups["all",side].update(c)
         report_parts(views,parts,examples,residuals)
-    if len(poses)!=52 or any(angles!=VIEWS for angles in poses.values()) or set(samples)!=set(SAMPLES):
+    if len(poses)!=50 or any(angles!=VIEWS for angles in poses.values()) or set(samples)!=set(SAMPLES):
         raise ValueError("Incomplete pose or view selection")
     summary = [dict(kind=kind,version=side,**groups[kind,side]) for kind in [*SAMPLES,"all"] for side in views]
     rows = [dict(kind=k,slot=s,part=p,zone=z,id=i,**data) for (k,s,p,z,i),data in sorted(parts.items())]

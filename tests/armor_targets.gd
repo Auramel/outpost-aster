@@ -53,12 +53,15 @@ func _fixed(kind: AsterBug.Kind, x: float, z: float, height := 0.06) -> AsterBug
 func _priorities() -> void:
 	game.set_physics_process(false)
 	var tuning := stinger.tuning
-	var levels := [48.0, 51.2, 56.0, 62.4, 70.4, 80.0]
-	var damage := [83., 85., 88., 92., 97., 103.]
-	for rank in levels.size():
+	var penetration := [48.0, 51.2, 56.0, 62.4, 70.4, 80.0]
+	var damage := [83., 86.6, 92., 99.2, 108.2, 119.]
+	for rank in penetration.size():
 		if rank > 0:
 			tuning.apply_upgrade(AsterTurretTuning.StingerPath.PENETRATION)
-		_check(tuning.damage() == damage[rank] and is_equal_approx(tuning.penetration(), levels[rank]), "Stinger penetration rank %d" % rank)
+		_check(is_equal_approx(tuning.penetration(), penetration[rank]),
+			"Stinger penetration rank %d: expected %s, got %s" % [rank, penetration[rank], tuning.penetration()])
+		_check(is_equal_approx(tuning.damage(), damage[rank]),
+			"Stinger damage rank %d: expected %s, got %s" % [rank, damage[rank], tuning.damage()])
 	tuning.apply_upgrade(AsterTurretTuning.Path.SPECIAL_AMMO)
 	_check(is_equal_approx(tuning.penetration(), 120.0), "piercing ammunition stacks with all five ranks")
 

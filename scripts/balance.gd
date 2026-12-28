@@ -136,8 +136,8 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var front_lull_lead := 138.
 # Ground walkers fill remaining slots. Passengers are deducted before distribution.
 var front_weights := {
-	AsterBug.Kind.SHOOTER: .175, AsterBug.Kind.RAM: .045, AsterBug.Kind.TANK: .021,
-	AsterBug.Kind.CATAPULT: .023, AsterBug.Kind.BURROWER: .035, AsterBug.Kind.LEVIATHAN: .008,
+	AsterBug.Kind.SHOOTER: .175, AsterBug.Kind.RAM: .08, AsterBug.Kind.TANK: .021,
+	AsterBug.Kind.CATAPULT: .023, AsterBug.Kind.LEVIATHAN: .008,
 	AsterBug.Kind.STORMCALLER: .012, AsterBug.Kind.SCAVENGER: .025,
 }
 @export var horde_composition := Vector3i(308, 92, 100)
@@ -192,6 +192,9 @@ var front_weights := {
 @export var transporter_speed: float = 8.5
 @export var ram_hp: float = 315.0
 @export var ram_speed: float = 3.2
+@export var ram_burrow_length := 64.
+@export var ram_dig_time := 1.4
+@export var ram_burrow_factor := 1.75
 @export var ram_charge_speed: float = 10.2
 @export var ram_damage: float = 54.0
 @export var shooter_hp: float = 162.0
@@ -210,11 +213,11 @@ var front_weights := {
 @export var thunderwing_share := .08
 # Health, travel speed, contact / egg damage. Ordered by Kind.REAPER onward.
 @export var anubis_stats := PackedVector3Array([
-	Vector3(410, 6.4, 33), Vector3(248, 4.65, 20), Vector3(540, 2.2, 14),
+	Vector3(410, 6.4, 33), Vector3(540, 2.2, 14),
 	Vector3(390, 8.3, 21), Vector3(860, 3.1, 24), Vector3(360, 3.85, 16), Vector3(39, 5.2, 4)
 ])
 @export var anubis_rewards: Array[Vector2i] = [
-	Vector2i(68, 14), Vector2i(36, 8), Vector2i(94, 21), Vector2i(78, 13),
+	Vector2i(68, 14), Vector2i(94, 21), Vector2i(78, 13),
 	Vector2i(126, 28), Vector2i(63, 12), Vector2i(12, 3)
 ]
 @export var hive_notice := 130.
@@ -222,7 +225,6 @@ var front_weights := {
 @export var jammer_charge := 5.
 @export var jammer_duration := 7.
 @export var jammer_pause := 24.
-@export var burrow_length := 64.
 @export var thunderwing_altitude := 32.
 @export var egg_delay := .56
 @export var egg_radius := 3.3

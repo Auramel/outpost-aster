@@ -2,7 +2,7 @@ extends RefCounted
 
 # Whole GLBs, indexed from AsterBug.Kind.REAPER. The exporter already maps
 # Blender forward to -Z and preserves the ground datum and Creature scale.
-const FAMILIES := ["reaper", "burrower", "starbreaker", "thunderwing",
+const FAMILIES := ["reaper", "starbreaker", "thunderwing",
 	"leviathan", "stormcaller", "scavenger"]
 const DIRECTORY := "res://assets/art/models/anubis"
 const Zone = AsterDamage.Zone
@@ -11,7 +11,7 @@ const Zone = AsterDamage.Zone
 # Union of transformed part bounds at all 96 authored frames, rounded out
 # with room for interpolation. Egg travel after release belongs to the bomb.
 const REACH := [
-	Vector3(2.6, 3.7, 3.8), Vector3(3.1, 2.8, 3.3), Vector3(2.6, 5.0, 2.6),
+	Vector3(2.6, 3.7, 3.8), Vector3(2.6, 5.0, 2.6),
 	Vector3(6.0, 4.7, 3.0), Vector3(3.3, 5.5, 10.4), Vector3(3.4, 4.0, 3.4),
 	Vector3(.18, .21, .52),
 ]
@@ -20,7 +20,7 @@ const REACH := [
 const ZONES := {
 	"Creature": "body", "JawL": "body", "JawR": "body", "FeelerL": "body", "FeelerR": "body",
 	"ElbowL": "armL", "SickleL": "armL", "ElbowR": "armR", "SickleR": "armR",
-	"SpadeL": "digL", "SpadeR": "digR", "SacL": "chargeL", "SacR": "chargeR",
+	"SacL": "chargeL", "SacR": "chargeR",
 	"ValveL": "coverL", "ValveR": "coverR", "Howitzer": "weapon", "Core": "charge",
 	"WingPrimaryL": "wingL", "WingTrailingL": "wingL", "SparPrimaryL": "wingL", "SparTrailingL": "wingL",
 	"WingPrimaryR": "wingR", "WingTrailingR": "wingR", "SparPrimaryR": "wingR", "SparTrailingR": "wingR",
@@ -40,7 +40,7 @@ var _eggs: Dictionary[int, AsterBug.Organ] = {}
 var _shells: Array[MeshInstance3D] = []
 
 func build(bug: AsterBug) -> void:
-	_slot = int(bug.kind) - 9
+	_slot = int(bug.kind) - AsterBug.Kind.REAPER
 	var family: String = FAMILIES[_slot]
 	if not _scenes.has(_slot):
 		_scenes[_slot] = load(DIRECTORY.path_join(family + ".glb")) as PackedScene
@@ -107,7 +107,7 @@ static func _region(zone: String) -> int:
 		"weapon": return Zone.QUILL
 		"mouth": return Zone.HEAD
 		"coverL", "coverR": return Zone.BACK
-		"armL", "armR", "digL", "digR", "repair": return Zone.GRIP
+		"armL", "armR", "repair": return Zone.GRIP
 		_: return Zone.LEG
 
 static func _initial_hp(region: int, balance: AsterBalance) -> float:

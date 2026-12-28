@@ -1,6 +1,6 @@
 extends SceneTree
 
-const PLATES := ["reaper", "burrower", "starbreaker", "thunderwing", "leviathan", "stormcaller", "scavenger"]
+const PLATES := ["reaper", "starbreaker", "thunderwing", "leviathan", "stormcaller", "scavenger"]
 var folder: String
 var failed := 0
 var saved := 0
@@ -70,7 +70,7 @@ func _run() -> void:
 		if family == "thunderwing":
 			actor.position.y += 6.0
 		var center := actor.position + bounds.get_center()
-		if family in ["burrower", "leviathan"]:
+		if family == "leviathan":
 			center.y = floor_point.y + (1.85 if family == "leviathan" else .62)
 		var reach := maxf(bounds.size.y * 1.94, bounds.size.length() * .93)
 		camera.position = center + Vector3(.65, -.27 if family == "thunderwing" else .25, -1.0).normalized() * reach
@@ -85,7 +85,7 @@ func _run() -> void:
 			actor.free()
 			continue
 		for index in 2:
-			animator.seek([1.13 if family == "burrower" else .26, 1.78][index], true)
+			animator.seek([.26, 1.78][index], true)
 			await _capture(family + str(index))
 		actor.free()
 	camera.position = floor_point + Vector3(1.0, 5.0, -6.0)

@@ -83,19 +83,39 @@ func _guards() -> void:
 	_clear()
 	player.respawn(start, true)
 
-func _diggers() -> void:
-	var bug := _spawn(K.BURROWER, _sand(-6., 44.))
-	_step(bug, 10)
-	_check(bug.state == &"dig" and bug.turret_visible(), "digging telegraph")
-	_break_part(bug, "digL")
-	_step(bug, 2)
-	_check(bug.state != &"dig" and bug.is_ground_target(), "broken spade stops burrow")
-	_clear()
-	bug = _spawn(K.BURROWER, _sand(-6., 44.))
-	_step(bug, 110)
-	_check(bug.state == &"burrowing" and not bug.turret_visible() and bug.collision_layer == 0 and not bug._look.visible, "below sand")
-	_step(bug, 130)
-	_check(bug.turret_visible() and bug._look.visible and bug.global_position.z > AsterTerrain.OUTWORK_Z and bug.global_position.z < 28., "emerges outside")
+func _ram_burrow() -> void:
+	var start: float = AsterTerrain.FLANK_PASS_Z + game.balance.ram_burrow_length
+	var bug := _spawn(K.RAM, _sand(0., start + 1.))
+	_step(bug, 1)
+	_check(bug.state == &"ram_approach" and bug.is_ground_target(), "surface approach")
+	_step(bug, 50)
+	_check(bug.state == &"dig" and bug.turret_visible() and bug._look.visible, "digging telegraph")
+	_step(bug, 80)
+	_check(bug.state == &"burrowing" and not bug.turret_visible() and not bug.is_ground_target(), "below sand")
+	_check(bug.collision_layer == 0 and bug._direct_area.collision_layer == 0 and not bug._look.visible, "no direct hits")
+	var depth := bug.global_position.z
+	_step(bug, 60)
+	_check(depth - bug.global_position.z > game.balance.ram_speed, "faster underground")
+	for i in 720:
+		if bug.state != &"burrowing":
+			break
+		_step(bug, 1)
+	_check(bug.is_ground_target() and bug.turret_visible() and bug._look.visible and absf(bug.global_position.z - AsterTerrain.FLANK_PASS_Z - 1.) < .1, "emerges outside")
+	_check(bug.collision_layer == AsterArt.ENEMY and bug._direct_area.collision_layer == AsterArt.BUG_ORGAN, "direct hits restored")
+	var gate_hp: float = game.outer_gate.hp
+	var strikes := 0
+	for i in 720:
+		_step(bug, 1)
+		if game.outer_gate.hp < gate_hp:
+			strikes += 1
+			gate_hp = game.outer_gate.hp
+			if strikes == 2:
+				break
+	_check(strikes == 2 and bug.state == &"ram_retreat", "repeated gate strikes")
+	bug.global_position = _sand(0., start - 1.)
+	bug.state = &"front"
+	_step(bug, 5)
+	_check(bug.is_ground_target() and bug.state != &"dig" and bug.global_position.z < start - 1., "no second dig")
 	_clear()
 
 func _tunnel() -> void:
@@ -168,7 +188,7 @@ func _composition() -> void:
 	for i in 2000:
 		seen[assault._reinforcement_kind(false)] = true
 		seen[assault._reinforcement_kind(true)] = true
-	for kind in [K.BURROWER, K.LEVIATHAN, K.STORMCALLER, K.SCAVENGER, K.THUNDERWING]:
+	for kind in [K.RAM, K.LEVIATHAN, K.STORMCALLER, K.SCAVENGER, K.THUNDERWING]:
 		_check(seen.has(kind), "regular role %d" % kind)
 	_check(not seen.has(K.REAPER) and not seen.has(K.STARBREAKER), "guards remain at hive")
 	game.balance.anubis_enabled = false
@@ -198,7 +218,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_guards()
-	_diggers()
+	_ram_burrow()
 	_tunnel()
 	_veil()
 	_symbiont()

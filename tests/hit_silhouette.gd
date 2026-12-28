@@ -46,7 +46,7 @@ func _run() -> void:
 			Kind.TRANSPORTER:
 				poses = ["cruise","carry","launch","damaged_wing"]
 			Kind.RAM:
-				poses = ["walk","ram_windup","ram_charge"]
+				poses = ["walk","dig","ram_windup","ram_charge"]
 			Kind.TANK:
 				poses = ["cave","walk","strike"]
 			Kind.CATAPULT:
@@ -106,6 +106,10 @@ func _place(kind: int, pose: String) -> Array[AsterBug]:
 		"strike":
 			actor.velocity = Vector3.ZERO
 			actor._strike_left = .23
+		"dig":
+			actor.state = &"dig"
+			actor.velocity = Vector3.ZERO
+			(actor as AsterSpecialBug)._action_left = game.balance.ram_dig_time * .5
 		"ram_charge","ram_windup":
 			actor.state = StringName(pose)
 			actor.velocity = Vector3.FORWARD * 6.0 if pose == "ram_charge" else Vector3.ZERO

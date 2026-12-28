@@ -100,6 +100,7 @@ def movement(read):
         t = re.sub(r'^(\t+)move_and_slide\(\)$', r'\1var hq_collision := move_and_slide()', t, flags=re.M)
         t = timed(t, 'var hq_collision := move_and_slide()', 'slide', 'kind', 'hq_collision', n)
         if module == 'special_bug':
+            t = timed(t, 'global_position = next', 'burrow', 'kind')
             t = wrap(t, '_push_swarm', 'tank_push', 'kind')
             line = 'other.move_and_collide(side * Roles.PUSH_SPEED * Roles.PUSH_PERIOD)'
             t = timed(once(t, line, 'var hq_push := ' + line), 'var hq_push := ' + line,
@@ -109,7 +110,6 @@ def movement(read):
     line = '_passenger.global_position = global_position + Vector3.DOWN * 1.43 + global_basis.z * 0.05'
     yield 'special_flyer', timed(s, line, 'carry', '_passenger.kind')
     s = read('anubis_ground')
-    s = timed(s, 'global_position = next', 'burrow', 'kind')
     yield 'anubis_ground', timed(s, 'global_position = global_position.move_toward(hull.to_global(seat), delta * 11.)', 'ride', 'kind')
     s = once(read('red_canyon'), 'motion: Vector3, up: Vector3) -> bool:', 'motion: Vector3, up: Vector3, hq_kind: int) -> bool:')
     s = once(s, 'body.get_world_3d().direct_space_state.intersect_shape(_clearance, 1).is_empty()',

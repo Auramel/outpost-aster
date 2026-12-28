@@ -1,4 +1,4 @@
-"""Section drawings for plates 10–16. Local +Y towards the face and +Z up."""
+"""Section drawings for plates 10–15. Local +Y towards the face and +Z up."""
 from math import cos, sin, tau, pi
 from mathutils import Vector
 from anatomy import profile
@@ -168,43 +168,6 @@ def reaper(b):
     for s in "LR":
         b.node("Sickle"+s,"Sickle",(1.029,.41,.741),"Elbow"+s,zone="arm"+s)
         b.event(36 if s=="L" else 60,"slash","Sickle"+s)
-
-
-def burrower(b):
-    m=b.m
-    m.shield("Body","Dorsal muscle wedge",[
-        (-1.92,0,.49,.204,.174,.143),(-1.396,0,.583,.829,.426,.268),
-        (-.539,0,.646,1.027,.647,.42),(.38,0,.601,.98,.569,.377),
-        (1.13,0,.518,.647,.367,.291),(1.609,0,.384,.243,.168,.132)],"sinew")
-    for i in range(7):
-        _plate(m,"Body","Interlocking soil shield",.978-.416*i,1.49-.072*(i-2)**2,
-               1.083-.049*(i-3)**2,.687,.742,.018)
-    m.shield("Body","Low prow",[(.622,0,1.102,.481,.335,.182),
-        (1.044,0,.847,.738,.322,.205),(1.382,0,.69,.539,.256,.157),
-        (1.736,0,.471,.273,.164,.119),(1.794,0,.328,.04,.021,.032)],keel=.633)
-    b.eyes(.326,1.409,.424,1.715)
-    b.legs([("Mid",(.824,-.433,.67),(.701,.029,.127),(1.024,.114),1.397),
-            ("Hind",(.722,-1.21,.586),(.591,-.319,.2),(.976,-.674),1.268)])
-    b.pair("Spade",(.79,.552,.649),zone="dig")
-    m.tendon("Spade","Thick digging arm",[(-.24,-.146,.035,.284,.267),(.16,.047,.04,.316,.291),
-        (.577,.34,.123,.396,.324),(.799,.708,-.018,.303,.28),(.808,1.117,-.194,.45,.21)],
-        "sinew",rib=.085,density=(15,3))
-    for i in range(3):
-        x=.468+.16*i
-        y=.353+.334*i
-        z=.328-.159*i
-        m.shield("Spade","Shovel knuckle",[(y-.57,x-.24,z-.134,.231,.096,.131),
-            (y-.185,x-.093,z,.409+.084*i,.264,.245),(y+.156,x,z-.029,.426+.087*i,.241,.167),
-            (y+.34,x,z-.152,.341+.105*i,.157,.15)],"old_shell" if i==1 else "shell",keel=.45)
-    for i in range(-2,3):
-        x=.80+i*.246
-        y=1.944-.082*i*i
-        m.tendon("Spade","Polished digging tine",[(x-.068*i,.743,-.163,.126,.112),
-            (x-.046*i,1.051,-.037,.148,.176),(x,1.339,-.179,.136,.166),
-            (x+i*.021,y*.888,-.396,.109,.106),(x+i*.026,y,-.645,.015,.013)],
-            "horn",keel=.66,density=(11,3))
-    b.event(31,"surface","Creature")
-    b.event(52,"dig","SpadeL")
 
 
 def starbreaker(b):

@@ -3,7 +3,7 @@ extends RefCounted
 
 # Slots follow AsterBug.Kind.
 const FAMILIES := ["ground", "flyer", "tank", "catapult", "kamikaze",
-	"transporter", "ram", "shooter", "super_tank", "reaper", "burrower",
+	"transporter", "ram", "shooter", "super_tank", "reaper",
 	"starbreaker", "thunderwing", "leviathan", "stormcaller", "scavenger"]
 const DIRECTORY := "res://assets/art/models/fauna"
 const JAWS := [

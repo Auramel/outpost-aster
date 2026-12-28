@@ -31,7 +31,7 @@
 | thunderwing.gd 111 | thunder_fall |
 | special_bug.gd 353 | push, с ID танка и получателя |
 | special_flyer.gd 246 | carry |
-| anubis_ground.gd 182, 288 | burrow, ride |
+| special_bug.gd, anubis_ground.gd | burrow, ride |
 | bug.gd 978, 988, 1057, 1237 | ledge, drop, platform, sand_apply |
 | assault.gd 400 | spawn с поколением предстоящего setup |
 

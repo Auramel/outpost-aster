@@ -18,7 +18,7 @@ def install():
     if ROOT.resolve() != ROOT or ROOT.samefile(PROJECT):
         raise SystemExit("Require the isolated HQ-11 source copy")
     names = ("scripts/bug.gd", "scripts/assault.gd", "scripts/special_bug.gd",
-             "scripts/anubis_ground.gd", "scripts/structure.gd", "tests/horde_field.gd")
+             "scripts/structure.gd", "tests/horde_field.gd")
     sources = {}
     for name in names:
         original, dest = PROJECT / name, ROOT / name
@@ -30,7 +30,7 @@ def install():
     for name in ("project.godot", "scripts/red_canyon.gd", "native/src/ground_spacing.cpp"):
         if (PROJECT / name).read_bytes() != (ROOT / name).read_bytes():
             raise SystemExit("A mismatch " + name)
-    bug, assault, tank, burrow, structure, field = names
+    bug, assault, special, structure, field = names
     src = inject(sources[bug], "var _look := Node3D.new()", """# The hooks are dormant outside a short recording. No result feeds movement.
 static var hq_world
 class ObservedLook extends Node3D:
@@ -65,10 +65,10 @@ func _hq_live_step(delta: float) -> void:
     for name, anchor, extra in (
         (assault, "bug.setup(_game, kind, formation_offset)",
          "\n\tif AsterBug.hq_world != null:\n\t\tAsterBug.hq_world._hq_join(bug, true)"),
-        (tank, "_tank_body.position = Vector3(0.0, collider.radius + 0.02, 0.04)",
+        (special, "_tank_body.position = Vector3(0.0, collider.radius + 0.02, 0.04)",
          "\n\tif hq_world != null:\n\t\thq_world._hq_metadata(self)"),
-        (burrow, "_direct_area.collision_layer = 0", "\n\t\tif hq_world != null:\n\t\t\thq_world._hq_metadata(self)"),
-        (burrow, "_direct_area.collision_layer = AsterArt.BUG_ORGAN", "\n\t\tif hq_world != null:\n\t\t\thq_world._hq_metadata(self)"),
+        (special, "_direct_area.collision_layer = 0", "\n\t\tif hq_world != null:\n\t\t\thq_world._hq_metadata(self)"),
+        (special, "_direct_area.collision_layer = AsterArt.BUG_ORGAN", "\n\t\tif hq_world != null:\n\t\t\thq_world._hq_metadata(self)"),
         (structure, "_solid.collision_layer = layer",
          "\n\t\tif AsterBug.hq_world != null:\n\t\t\tAsterBug.hq_world._hq_geometry(_solid)"),
         (field, "\t\tstep += 1\n\t\tvar now := Time.get_ticks_usec()",

@@ -9,7 +9,6 @@ var _wait := 0.
 var _spent := false
 var _missing := 0
 var _blocked := false
-var _last_plume := Vector3.INF
 var _lamp: MeshInstance3D
 var _dust: Array[Sprite3D] = []
 var _veil_left := .9
@@ -65,9 +64,6 @@ func _organ_hit(organ: Organ) -> void:
 			if key.begins_with("charge") or key == "weapon":
 				_blocked = true
 				_jam(false)
-		Kind.BURROWER:
-			if key.begins_with("dig"):
-				_blocked = true
 		Kind.LEVIATHAN:
 			if key == "mouth":
 				tunnel_open = false
@@ -94,9 +90,6 @@ func _move(delta: float) -> void:
 		Kind.REAPER, Kind.STARBREAKER:
 			_guard(delta)
 			return
-		Kind.BURROWER:
-			if _dig(delta):
-				return
 		Kind.LEVIATHAN:
 			if _tunnel(delta):
 				return
@@ -153,45 +146,6 @@ func _jam(enabled: bool) -> void:
 		_lamp.hide()
 		if _blocked:
 			state = &"watch"
-
-func _dig(delta: float) -> bool:
-	var at := global_position
-	if _spent or at.z > AsterTerrain.FLANK_PASS_Z + _balance.burrow_length or at.z < AsterTerrain.FLANK_PASS_Z:
-		return false
-	if _blocked and state != &"burrowing":
-		_spent = true
-		if state == &"dig":
-			state = &"front"
-		return false
-	if state != &"dig" and state != &"burrowing":
-		state = &"dig"
-		_wait = 1.4
-		_game.dust.artillery(at, 1.4)
-	if state == &"dig":
-		_stop(delta)
-		if _wait > 0.:
-			return true
-		state = &"burrowing"
-		collision_layer = 0
-		_direct_area.collision_layer = 0
-		_look.hide()
-		velocity = Vector3.ZERO
-	var goal := Vector3(clampf(at.x, -25., 25.), at.y, AsterTerrain.FLANK_PASS_Z + 1.)
-	var next := at.move_toward(goal, _speed * 1.75 * delta)
-	next.y = AsterTerrain.surface_height(next.x, next.z) + .04
-	global_position = next
-	if _last_plume.distance_squared_to(next) > .72:
-		_game.dust.impact(next)
-		_game.dust.history.mark(next, .72)
-		_last_plume = next
-	if next.z <= goal.z + .05 or _blocked:
-		_spent = true
-		_look.show()
-		collision_layer = AsterArt.ENEMY
-		_direct_area.collision_layer = AsterArt.BUG_ORGAN
-		state = &"front"
-		_game.dust.artillery(next, 2.3)
-	return true
 
 func _tunnel(delta: float) -> bool:
 	if _spent:
@@ -304,12 +258,7 @@ func _detach() -> void:
 		_wait = 1.
 
 func _update_pose(delta: float) -> void:
-	if state == &"burrowing":
-		return
-	var time := _clock
-	if kind == Kind.BURROWER:
-		time = 1.6 - _wait if state == &"dig" else 3.
-	rig.pose(time)
+	rig.pose(_clock)
 	if kind != Kind.LEVIATHAN:
 		_look.rotation.x = .16 * _windup_left / WINDUP_TIME - .19 * _strike_left / STRIKE_TIME
 	_look.rotation.z = .045 * sin(_clock * 65.) * _flash / .16

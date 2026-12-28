@@ -353,7 +353,7 @@ func _reinforcement_kind(flying: bool) -> AsterBug.Kind:
 				0: return AsterBug.Kind.LEVIATHAN
 				1, 2: return AsterBug.Kind.STORMCALLER
 				3, 4: return AsterBug.Kind.SCAVENGER
-				_: return AsterBug.Kind.BURROWER
+				_: return AsterBug.Kind.RAM
 	return _wave_kind(flying)
 
 func _watch_hive() -> void:
@@ -398,7 +398,7 @@ static func make_bug(kind: AsterBug.Kind) -> AsterBug:
 			bug = AsterSpecialFlyer.new()
 		AsterBug.Kind.THUNDERWING:
 			bug = preload("res://scripts/thunderwing.gd").new()
-		AsterBug.Kind.REAPER, AsterBug.Kind.BURROWER, AsterBug.Kind.STARBREAKER, AsterBug.Kind.LEVIATHAN, AsterBug.Kind.STORMCALLER, AsterBug.Kind.SCAVENGER:
+		AsterBug.Kind.REAPER, AsterBug.Kind.STARBREAKER, AsterBug.Kind.LEVIATHAN, AsterBug.Kind.STORMCALLER, AsterBug.Kind.SCAVENGER:
 			bug = preload("res://scripts/anubis_ground.gd").new()
 		_:
 			bug = AsterSpecialBug.new()

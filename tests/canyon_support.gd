@@ -244,14 +244,14 @@ func _perimeter(panel: AsterCommandPanel) -> void:
 	passenger.awards_kill = false
 	game.assault._remove_enemy(passenger)
 	passenger.free()
-	var digger: AsterBug = game.assault.spawn_enemy(position, AsterBug.Kind.BURROWER)
-	digger.set_physics_process(false)
-	digger.state = &"burrowing"
+	var ram: AsterBug = game.assault.spawn_enemy(position, AsterBug.Kind.RAM)
+	ram.set_physics_process(false)
+	ram.state = &"burrowing"
 	await _frames(12)
 	check(support.mine_count() == 1, "underground movement is not surface contact")
-	digger.awards_kill = false
-	game.assault._remove_enemy(digger)
-	digger.free()
+	ram.awards_kill = false
+	game.assault._remove_enemy(ram)
+	ram.free()
 	var kills: int = game.kills
 	for offset in [-.3,.3]:
 		_contact(position + Vector3.RIGHT * offset)

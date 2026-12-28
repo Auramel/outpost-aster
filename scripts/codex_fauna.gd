@@ -106,10 +106,11 @@ static func _entry(b: AsterBalance, kind: AsterBug.Kind) -> Dictionary:
 				_organ("Крылья с одной стороны", b.transporter_wing_hp, armor[Zone.WING], "Носитель погибает, пассажир падает.")]
 		Kind.RAM:
 			role = "Прорыв ворот"
-			summary = "Атакует даже открытые ворота. Когда таран отступает для разбега, зайдите сбоку и стреляйте по ногам, чтобы замедлить рывок."
+			summary = "Один раз уходит под песок, избегая огня и мин. Следите за выбросами песка. После выхода бейте по ногам. Атакует даже открытые ворота."
 			hp = b.ram_hp
 			speed = b.ram_speed
 			attacks = [
+				["До рубежа при подкопе", _value(b.ram_burrow_length, "м")],
 				["Урон при таране", _value(b.ram_damage)],
 				["Пробитие при таране", _value(b.ram_penetration)],
 				["Скорость в рывке", _value(b.ram_charge_speed, "м/с")],
@@ -146,11 +147,6 @@ static func _entry(b: AsterBalance, kind: AsterBug.Kind) -> Dictionary:
 					summary = "Охраняет участок у улья. Повреждение серповидных лап ослабляет ближнюю атаку."
 					attacks = [["Урон вблизи", _value(values.z)], ["Дальность удара", _value(2.45, "м")]]
 					organs = [_organ("Серповидная лапа", organ_hp, armor[Zone.GRIP], "Повреждение ослабляет атаку.")]
-				Kind.BURROWER:
-					role = "Подземный обход"
-					summary = "Проходит под грунтом на фланге. Повреждённые копательные органы прерывают подкоп."
-					attacks = [["Дальность подкопа", _value(b.burrow_length, "м")], ["Урон вблизи", _value(values.z)]]
-					organs = [_organ("Копательный орган", organ_hp, armor[Zone.GRIP], "Повреждение блокирует подкоп.")]
 				Kind.STARBREAKER:
 					role = "Помехи"
 					summary = "Занимает позицию у улья и периодически создаёт помехи. Повреждение накопителя прерывает работу."

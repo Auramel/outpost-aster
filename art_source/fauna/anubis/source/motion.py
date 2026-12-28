@@ -33,21 +33,14 @@ def animate(family,drawing,pivots):
                     scale=1 if i<11 else .0001)
             key(name,96,offset=(0,-.18,-3),scale=.0001)
 
-    if family in ("burrower","reaper"):
+    if family=="reaper":
         for frame in range(1,97,3):
             t=(frame-1)/24
-            if family=="burrower":
-                rise=max(0,min(1,(frame-12)/32))
-                key("Creature",frame,(-.29*sin(rise*pi),0,0),(0,0,-1.71*(1-rise)))
-            else:
-                key("Creature",frame,(-.107*sin(pi*t)**4,0,0),(0,.097*sin(pi*t)**4,.038*sin(2*pi*t)))
+            key("Creature",frame,(-.107*sin(pi*t)**4,0,0),(0,.097*sin(pi*t)**4,.038*sin(2*pi*t)))
             for sign,side in zip((-1,1),"LR"):
-                if family=="burrower":
-                    key("Spade"+side,frame,(.38+.456*sin(6*t+sign),.16*sign,.253*cos(6*t+sign)))
-                else:
-                    peak=max(0,1-abs(frame-(36 if side=="L" else 60))/14)
-                    key("Elbow"+side,frame,(-.5*peak,sign*.514*peak,sign*.762*peak))
-                    key("Sickle"+side,frame,(.356*peak,sign*.37*peak,0))
+                peak=max(0,1-abs(frame-(36 if side=="L" else 60))/14)
+                key("Elbow"+side,frame,(-.5*peak,sign*.514*peak,sign*.762*peak))
+                key("Sickle"+side,frame,(.356*peak,sign*.37*peak,0))
                 for part,k in [("Mid",1),("Hind",-1)]:
                     key(part+side,frame,(0,-sign*.096*max(0,k*sign*sin(2*pi*t)),.104*k*cos(2*pi*t)))
 
