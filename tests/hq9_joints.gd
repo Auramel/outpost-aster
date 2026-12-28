@@ -14,11 +14,16 @@ func _run() -> void:
 		bug._phase = 2.
 		bug._stride_phase = .2
 		bug._sand_normal = Vector3.UP
+	if batch:
+		deferred._detach_shell()
 	var contacts := 0
 	var pending := 0
 	for tick in 240:
 		deferred.set_physics_process(true)
 		for bug in [eager,deferred]:
+			if batch:
+				bug.global_position += Vector3(.001,0,-.05)
+				bug.rotation.y += .017
 			bug.velocity = Vector3(0.,0.,-3.)
 			bug._sand_stride = .05
 			bug._strike_left = .09 if tick % 13 < 4 else 0.

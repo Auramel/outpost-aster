@@ -79,9 +79,13 @@ var horde_number := 0
 var lethal_area := false
 var _march_exit_z := 0.0
 var _rock_block_time := 0.0
+var _ground_director: AsterAssault
 var _sand: AsterRedCanyon.SandStep
 var _sand_normal := Vector3.ZERO
 var _sand_stride := 0.0
+var _detached_shell := false
+var _walk_end := Vector3.INF
+var _walk_state: StringName
 var _detour := PackedVector3Array()
 var _detour_index := 0
 var _detour_goal := Vector3.INF
@@ -535,6 +539,10 @@ func set_thermal(material: ShaderMaterial) -> void:
 
 func _finish_death() -> void:
 	sync_joints()
+	if _detached_shell:
+		_shell.top_level = false
+		_shell.transform = Transform3D.IDENTITY
+		_detached_shell = false
 	if _thermal:
 		set_thermal(null)
 	_direct_area.set_deferred(&"collision_layer", 0)
@@ -646,6 +654,16 @@ func _apply_shell_finish() -> void:
 	for part in _shell_parts:
 		part.material_override = finish
 
+# The shell mesh is at the rig origin. Leave the live broad-phase proxy,
+# wounds and other physics consumers on _look. Only the rendered body and
+# its joints wait for a frame, a damage event or a precise ray query.
+func _detach_shell() -> void:
+	for child in _look.get_children():
+		if child == _tail or child in _jaws or child in _legs:
+			child.reparent(_shell, false)
+	_shell.top_level = true
+	_detached_shell = true
+
 func _physics_process(delta: float) -> void:
 	if hp <= 0.0:
 		_death_left -= delta
@@ -667,6 +685,10 @@ func _physics_process(delta: float) -> void:
 	_flash = maxf(0.0, _flash - delta)
 	_bleed(delta)
 	_update_player_sight(delta)
+	if _ground_director != null:
+		if not _detached_shell and _ground_director._dense_march:
+			_detach_shell()
+		_ground_director.ground_ticks += 1
 	_move(delta)
 	if not _attack_contact:
 		_attack_target = null
@@ -1144,6 +1166,8 @@ func _stop(delta: float) -> void:
 	_walk(global_position, delta)
 
 func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -> bool:
+	if _ground_director != null:
+		_ground_director.ground_walks += 1
 	motion_goal = point
 	var at := global_position
 	var confined := state == &"incoming" and _entry_index < _confined_entry_points
@@ -1151,7 +1175,7 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 	var gait: Vector3
 	var distance: float
 	var can_detour: bool
-	if kind == Kind.GROUND and not confined and _detour_index >= _detour.size() and (
+	if (kind == Kind.GROUND or kind == Kind.SHOOTER) and not confined and _detour_index >= _detour.size() and (
 			state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
 		var director: AsterAssault = _game.assault
 		var plan := director._spacing.walk(director._spacing_points, director._spacing_epoch,
@@ -1188,13 +1212,17 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 	if not is_on_floor():
 		vertical -= 18.0 * delta
 	velocity = Vector3(gait.x * speed_now, vertical, gait.z * speed_now)
-	_turn(gait, delta)
-	if _sand != null and not confined and _detour_index >= _detour.size() and _step_on_sand(at, delta, direction, speed_now * delta * .38):
+	if _sand != null and not confined and _detour_index >= _detour.size() and _step_on_sand(at, delta, direction, speed_now, gait):
 		_rock_block_time = 0.0
 		return false
+	_turn(gait, delta)
 	_sand_normal = Vector3.ZERO
+	if _ground_director != null:
+		_ground_director.ground_slides += 1
 	move_and_slide()
-	if can_detour and (global_position - at).dot(direction) < speed_now * delta * 0.38:
+	_walk_end = global_position
+	_walk_state = state
+	if can_detour and (_walk_end - at).dot(direction) < speed_now * delta * 0.38:
 		_rock_block_time += delta
 		if _rock_block_time >= 0.40:
 			_rock_block_time = -0.72
@@ -1203,8 +1231,11 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 		_rock_block_time = 0.0
 	return false
 
-func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, progress := 0.0) -> bool:
+func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, speed_now := 0.0, gait := Vector3.ZERO) -> bool:
 	if at.z <= AsterTerrain.FLANK_PASS_Z or delta > .017 or velocity.y != 0.0:
+		return false
+	# A transport, a tank push or a state change invalidates the previous support.
+	if at != _walk_end or state != _walk_state:
 		return false
 	var marching := at.z > AsterRedCanyon.SandStep.WADI_WALK_END
 	if marching:
@@ -1212,8 +1243,8 @@ func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, progress 
 		# to use the native slide at accelerated march speed.
 		if state != &"incoming" or at.z > 590.0:
 			return false
-		var director: AsterAssault = _game.assault
-		if not director._dense_march:
+		var assault: AsterAssault = _game.assault
+		if not assault._dense_march:
 			return false
 	if state != &"incoming" and state != &"front" and state != &"approach":
 		return false
@@ -1229,14 +1260,51 @@ func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, progress 
 		if AsterArt.horizontal(get_real_velocity()).length_squared() < .25:
 			return false
 		up = get_floor_normal()
-	if not _sand.support(self, at, velocity * delta, up):
-		return false
+	var motion := velocity * delta
+	var point: Vector3
+	var normal: Vector3
+	var director := _ground_director
+	# Repeated yaw + position writes accumulate scale roundoff (~1e-4
+	# after 10k ticks). Bound the radius error to .13 mm on this capsule.
+	if director != null and director._sand_ready and _spacing_slot >= 0 and _spacing_points.size() >= 96 \
+			and hp > 0. and is_equal_approx(safe_margin, .001) and global_basis.y.is_equal_approx(Vector3.UP) \
+			and global_basis.get_scale().distance_squared_to(Vector3.ONE) <= .00025 * .00025:
+		director.sand_attempts += 1
+		var step := director._spacing.sand_step(_spacing_slot, get_instance_id(), at, motion, up, generation, speed_now, delta)
+		if step.z.y == 1.:
+			return false
+		if step.z.x == 1.:
+			if not _sand.clear_step(self, at, step.x):
+				director.sand_blocked += 1
+				return false
+			point = step.x
+			normal = step.y
+	var native_step := normal != Vector3.ZERO
+	if not native_step:
+		if director != null:
+			director.sand_legacy += 1
+		if not _sand.support(self, at, motion, up):
+			return false
+		point = _sand.point
+		normal = _sand.normal
 	# A stalled march must still trigger the normal rock / detour logic.
-	if marching and (_sand.point - at).dot(heading) < progress:
+	if marching and (point - at).dot(heading) < speed_now * delta * .38:
 		return false
-	global_position = _sand.point
-	_sand_stride = AsterArt.horizontal(global_position - at).length()
-	_sand_normal = _sand.normal
+	if native_step:
+		director.sand_applied += 1
+	elif director != null:
+		director.sand_legacy_applied += 1
+	# Yaw does not change this upright capsule. Commit the new facing
+	# and position together so the live grid sees a single notification.
+	if native_step and gait.length_squared() > .0001:
+		var yaw := rotate_toward(rotation.y, atan2(-gait.x, -gait.z), 10.0 * delta)
+		global_transform = Transform3D(Basis(Vector3.UP, yaw), point)
+	else:
+		_turn(gait, delta)
+		global_position = point
+	_walk_end = global_position
+	_sand_stride = AsterArt.horizontal(_walk_end - at).length()
+	_sand_normal = normal
 	return true
 
 func _replan_around_rock(goal: Vector3, direction: Vector3) -> void:
@@ -1343,7 +1411,7 @@ func _update_pose(delta: float) -> void:
 		tilt.z += phase_sine * flinch * .065
 	_look.position = offset
 	_look.rotation = tilt
-	if kind == Kind.GROUND and is_physics_processing() and Engine.is_in_physics_frame():
+	if (kind == Kind.GROUND or kind == Kind.SHOOTER) and is_physics_processing() and Engine.is_in_physics_frame():
 		_pending_joints = true
 		_joint_moving = moving
 		_joint_carried = state == &"carried"
@@ -1354,6 +1422,8 @@ func _update_pose(delta: float) -> void:
 	_write_joints(moving, windup, strike, phase_sine, state == &"carried")
 
 func sync_joints() -> void:
+	if _detached_shell:
+		_shell.global_transform = _look.global_transform
 	if _pending_joints:
 		_pending_joints = false
 		_write_joints(_joint_moving, _joint_windup, _joint_strike, sin(_phase), _joint_carried)

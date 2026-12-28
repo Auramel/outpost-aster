@@ -62,6 +62,7 @@ class SandStep:
 	const WADI_WALK_END := 220.0
 	const MARCH_STEP := .18
 
+	var faces := PackedVector3Array()
 	var _clearance := PhysicsShapeQueryParameters3D.new()
 	var _sand: Dictionary[RID, bool] = {}
 	var _contact := KinematicCollision3D.new()
@@ -79,6 +80,12 @@ class SandStep:
 		_clearance.shape = box
 		_clearance.collision_mask = MASK
 		_clearance.exclude = terrain
+
+	# The batch checks the entire capsule against the two sand meshes.
+	# Everything else (including rebuilt walls and moving tanks) stays live.
+	func clear_step(body: CharacterBody3D, at: Vector3, point_after: Vector3) -> bool:
+		_clearance.transform = Transform3D(Basis.IDENTITY, (at + point_after) * .5 + Vector3.UP * .58)
+		return body.get_world_3d().direct_space_state.intersect_shape(_clearance, 1).is_empty()
 
 	func support(body: CharacterBody3D, at: Vector3, motion: Vector3, up: Vector3) -> bool:
 		var marching := at.z > WADI_WALK_END
@@ -117,15 +124,18 @@ static func build(world: Node3D) -> PackedVector3Array:
 	canyon.name = "RedCanyon"
 	world.add_child(canyon)
 	var sand: Array[RID] = []
-	_chunk(canyon, GROUND, "Ground", sand)
+	var faces := PackedVector3Array()
+	_chunk(canyon, GROUND, "Ground", sand, faces)
 	if not sand.is_empty():
-		world.set_meta(SAND_STEP, SandStep.new(sand))
+		var step := SandStep.new(sand)
+		step.faces = faces
+		world.set_meta(SAND_STEP, step)
 	_chunk(canyon, CLIFFS, "Cliffs")
 	_chunk(canyon, SCREE, "Scree")
 	_chunk(canyon, HIVE, "MotherHive")
 	return GUIDES.get_meta(&"nests")
 
-static func _chunk(parent: Node3D, scene: PackedScene, title: String, sand: Array[RID] = []) -> void:
+static func _chunk(parent: Node3D, scene: PackedScene, title: String, sand: Array[RID] = [], faces := PackedVector3Array()) -> void:
 	var chunk := scene.instantiate() as Node3D
 	chunk.name = title
 	parent.add_child(chunk)
@@ -143,6 +153,9 @@ static func _chunk(parent: Node3D, scene: PackedScene, title: String, sand: Arra
 			var surface := String(mesh.name)
 			if surface.begins_with("Sand • Wadi") or surface.begins_with("Sand • Salt pan and distant ridge"):
 				sand.append(ground.get_rid())
+				var collision := ground.get_child(0) as CollisionShape3D
+				var shape := collision.shape as ConcavePolygonShape3D
+				faces.append_array(collision.global_transform * shape.get_faces())
 		elif title == "Cliffs":
 			_contact(mesh, true, &"stone")
 		elif title == "MotherHive":

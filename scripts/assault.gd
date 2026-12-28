@@ -68,6 +68,15 @@ var _spacing_members: Array[AsterBug] = []
 var _spacing_proof := "--spacing-proof" in OS.get_cmdline_user_args()
 var _airborne: Array[AsterFlyingBug] = []
 var _dense_march := false
+var _sand_ready := false
+var ground_ticks := 0
+var ground_walks := 0
+var ground_slides := 0
+var sand_attempts := 0
+var sand_blocked := 0
+var sand_applied := 0
+var sand_legacy := 0
+var sand_legacy_applied := 0
 var _intrusion := false
 var _cluster_frame := -1
 var _cluster_radius_squared := 0.0
@@ -165,8 +174,11 @@ func _physics_process(delta: float) -> void:
 	if _grid_timer <= 0.0:
 		_grid_timer = 0.085
 		_rebuild_grid()
-	# Only independent geometry, never a frozen neighbour snapshot.
+	# Workers see a snapshot. Each walker checks the result against its live inputs.
 	if _spacing_epoch > 0 and _spacing_points.size() >= 96:
+		if not _sand_ready and _game.has_meta(AsterRedCanyon.SAND_STEP):
+			var sand: AsterRedCanyon.SandStep = _game.get_meta(AsterRedCanyon.SAND_STEP)
+			_sand_ready = _spacing.set_sand(sand.faces)
 		_spacing.prepare_walks(_spacing_points, _spacing_epoch)
 	horde.tick()
 	if not regular_enabled:
@@ -188,6 +200,13 @@ func _physics_process(delta: float) -> void:
 			_ground_timer = 0.23
 		else:
 			_ground_timer = _ground_interval()
+
+func ground_counters() -> Dictionary:
+	return {
+		"ground_ticks":ground_ticks, "ground_walks":ground_walks, "ground_slides":ground_slides,
+		"sand_attempts":sand_attempts, "sand_blocked":sand_blocked, "sand_applied":sand_applied,
+		"sand_legacy":sand_legacy, "sand_legacy_applied":sand_legacy_applied,
+	}
 
 func _ground_interval() -> float:
 	var peak := _balance.assault_ground_peak
@@ -399,6 +418,8 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 	point.y = maxf(point.y, AsterTerrain.surface_height(point.x, point.z) + (0.67 if flying else 0.025))
 	bug.global_position = point
 	bug.setup(_game, kind, formation_offset)
+	if kind == AsterBug.Kind.GROUND or kind == AsterBug.Kind.SHOOTER:
+		bug._ground_director = self
 	if _thermal_material != null:
 		bug.set_thermal(_thermal_material)
 	bug.died.connect(_remove_enemy)
