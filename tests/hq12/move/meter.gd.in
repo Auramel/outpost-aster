@@ -1,0 +1,289 @@
+extends RefCounted
+
+# A single main-thread motion is in flight at a time. Nested starts or a change
+# of tick, object or generation invalidate the measurement. No replay.
+const EVENT := 148
+const CONTACT := 36
+const INPUT := 84
+const ACTIVE := 20
+const SITES := @sites
+const WHY := @reasons
+static var events := PackedByteArray()
+static var contacts := PackedByteArray()
+static var inputs := PackedByteArray()
+static var actors := PackedByteArray()
+static var states: Dictionary[StringName, int] = {}
+static var objects := {}
+static var shapes := {}
+static var obstacles: Array = []
+static var calibration := []
+static var running := false
+static var first := 0
+static var n := 0
+static var c := 0
+static var q := 0
+static var a := 0
+static var active_us := 0
+static var error := 0
+static var current := -1
+static var offset := 0
+static var t0 := 0
+static var location := Vector3.ZERO
+static var reason := 0
+static var flags := 0
+static var sand := 0
+static var clearance := 0
+static var vertical := 0
+static var apply := 0
+static var up := Vector3.ZERO
+static var origin := Transform3D.IDENTITY
+static var heading := Vector3.ZERO
+static var threshold := 0.0
+static var check_us := 0
+static var first_contact := 0
+static var query_started := false
+static var cap_failed := false
+
+static func start() -> void:
+	events.resize(EVENT * 1750000)
+	contacts.resize(CONTACT * 2300000)
+	inputs.resize(INPUT * 1600000)
+	actors.resize(ACTIVE * 1700000)
+	for batch in 5:
+		var dt := 0
+		var clock := Time.get_ticks_usec()
+		for i in 20000:
+			var before := Time.get_ticks_usec()
+			dt += Time.get_ticks_usec() - before
+		calibration.append([Time.get_ticks_usec() - clock, dt])
+	first = Engine.get_physics_frames()
+	running = true
+
+static func abort_capture() -> void:
+	cap_failed = true
+	running = false
+
+static func identity(buf: PackedByteArray, pos: int, body: Object, kind: int, state: StringName, gen: int) -> void:
+	if not states.has(state):
+		states[state] = states.size()
+	if states.size() > 255:
+		error += 1
+	buf.encode_u16(pos, Engine.get_physics_frames() - first)
+	buf.encode_u8(pos + 2, kind)
+	buf.encode_u8(pos + 3, states[state])
+	buf.encode_u64(pos + 4, body.get_instance_id())
+	buf.encode_u32(pos + 12, gen)
+
+static func active(body: CharacterBody3D, kind: int, state: StringName, gen: int, alive: bool) -> void:
+	var start_us := Time.get_ticks_usec()
+	var pos := a * ACTIVE
+	if pos + ACTIVE > actors.size():
+		abort_capture()
+		return
+	identity(actors, pos, body, kind, state, gen)
+	var id := body.get_instance_id()
+	if not shapes.has(id) or shapes[id].generation != gen:
+		# Snapshot once per actor generation. Do not retain a shape reference.
+		var local_shapes := []
+		for owner in body.get_shape_owners():
+			for slot in body.shape_owner_get_shape_count(owner):
+				var shape := body.shape_owner_get_shape(owner, slot)
+				var item := {"index":body.shape_owner_get_shape_index(owner, slot),
+					"type":shape.get_class(), "rid":str(shape.get_rid().get_id())}
+				if shape is CapsuleShape3D:
+					item.radius = (shape as CapsuleShape3D).radius
+					item.height = (shape as CapsuleShape3D).height
+				local_shapes.append(item)
+		shapes[id] = {"generation":gen, "rid":str(body.get_rid().get_id()), "shapes":local_shapes}
+	actors.encode_u32(pos + 16, int(alive))
+	a += 1
+	active_us += Time.get_ticks_usec() - start_us
+
+static func vector(buf: PackedByteArray, pos: int, v: Vector3) -> void:
+	buf.encode_float(pos, v.x)
+	buf.encode_float(pos + 4, v.y)
+	buf.encode_float(pos + 8, v.z)
+
+static func begin(body: CharacterBody3D, kind: int, state: StringName, gen: int, site: int,
+		author: Object, author_gen: int, crowd := false, remembered := false,
+		direction := Vector3.ZERO, progress := 0.0) -> void:
+	t0 = Time.get_ticks_usec()
+	if current != -1:
+		error += 1
+	offset = n * EVENT
+	if offset + EVENT > events.size():
+		abort_capture()
+		return
+	current = n
+	first_contact = c
+	identity(events, offset, body, kind, state, gen)
+	events.encode_u64(offset + 16, author.get_instance_id())
+	events.encode_u32(offset + 24, author_gen)
+	events.encode_u8(offset + 28, site)
+	location = body.global_position
+	flags = int(body.is_on_floor()) | (int(crowd) << 2) | (int(remembered) << 4)
+	flags |= int(body.is_on_wall()) << 6 | int(body.is_on_ceiling()) << 8
+	vector(events, offset + 68, body.velocity)
+	vector(events, offset + 92, body.get_floor_normal() if flags & 1 else Vector3.ZERO)
+	vector(events, offset + 116, location)
+	reason = @none
+	query_started = false
+	sand = 0
+	vertical = 0
+	clearance = 0
+	apply = 0
+	check_us = 0
+	up = Vector3.ZERO
+	heading = direction
+	threshold = progress
+
+# Called after SandStep's own uphill correction and BEFORE intersect_shape.
+# Progress along a horizontal heading, plus a conservative 1 mm guard
+# for lateral travel (< 10 µm per axis) and binary32 addition in the map.
+static func predict(motion: Vector3, normal: Vector3, march: bool) -> void:
+	var ts := Time.get_ticks_usec()
+	up = normal
+	var stalled := march and ((location + motion) - location).dot(heading) + .001 < threshold
+	flags |= int(march) << 3 | int(stalled) << 12
+	check_us = Time.get_ticks_usec() - ts
+
+# Cache only the small directory of obstacle descriptions. Layer is read for
+# every contact. A layer/ID change creates a new entry even if the RID repeats.
+static func obstacle(rid: RID, collider: Object, shape: int) -> int:
+	var body := collider as CollisionObject3D
+	var layer := body.collision_layer if body != null else -1
+	var id := collider.get_instance_id() if collider != null else 0
+	if not objects.has(rid):
+		objects[rid] = {}
+	var by_shape: Dictionary = objects[rid]
+	if by_shape.has(shape):
+		var idx: int = by_shape[shape]
+		if obstacles[idx].layer == layer and obstacles[idx].id == id:
+			return idx
+	var desc := {"rid":str(rid.get_id()), "id":id, "layer":layer, "shape":shape,
+		"node":"?", "path":"?", "class":"?", "type":"?", "static":false}
+	if body != null:
+		desc.node = str(body.name)
+		desc.path = str(body.get_path()) if body.is_inside_tree() else ""
+		desc["class"] = body.get_class()
+		desc["static"] = body is StaticBody3D
+		if shape >= 0:
+			var owner := body.shape_find_owner(shape)
+			for local in body.shape_owner_get_shape_count(owner):
+				if body.shape_owner_get_shape_index(owner, local) == shape:
+					var item := body.shape_owner_get_shape(owner, local)
+					desc.type = item.get_class()
+					desc.shape_rid = str(item.get_rid().get_id())
+					break
+	var index := obstacles.size()
+	by_shape[shape] = index
+	obstacles.append(desc)
+	return index
+
+# Group -2 is a clearance box, -1 a vertical hit, >=0 a returned slide
+# (or push) collision. Within each group preserve all contact indices.
+static func contact(group: int, index: int, obj: int, normal: Vector3, point: Vector3) -> void:
+	var pos := c * CONTACT
+	if pos + CONTACT > contacts.size():
+		abort_capture()
+		return
+	contacts.encode_u32(pos, n)
+	contacts.encode_u32(pos + 4, obj)
+	contacts.encode_s16(pos + 8, group)
+	contacts.encode_u16(pos + 10, index)
+	vector(contacts, pos + 12, normal)
+	vector(contacts, pos + 24, point)
+	c += 1
+
+static func inspect(hit: KinematicCollision3D, group: int) -> void:
+	for i in hit.get_collision_count():
+		var obj := obstacle(hit.get_collider_rid(i), hit.get_collider(i), hit.get_collider_shape_index(i))
+		contact(group, i, obj, hit.get_normal(i), hit.get_position(i))
+
+static func record_input(body: CharacterBody3D, travel: Vector3) -> void:
+	var pos := q * INPUT
+	if pos + INPUT > inputs.size():
+		abort_capture()
+		return
+	inputs.encode_u32(pos, n)
+	vector(inputs, pos + 4, origin.origin)
+	vector(inputs, pos + 16, origin.basis.x)
+	vector(inputs, pos + 28, origin.basis.y)
+	vector(inputs, pos + 40, origin.basis.z)
+	inputs.encode_double(pos + 52, body.safe_margin)
+	inputs.encode_u32(pos + 60, body.collision_mask)
+	inputs.encode_u64(pos + 64, body.get_rid().get_id())
+	vector(inputs, pos + 72, travel)
+	q += 1
+
+static func verify(body: CharacterBody3D, gen: int) -> void:
+	if current != n or events.decode_u16(offset) != Engine.get_physics_frames() - first \
+			or events.decode_u64(offset + 4) != body.get_instance_id() or events.decode_u32(offset + 12) != gen:
+		error += 1
+
+static func after_sand(body: CharacterBody3D, gen: int, elapsed: int, hit: KinematicCollision3D,
+		blocker: Dictionary) -> void:
+	sand = elapsed
+	verify(body, gen)
+	if reason == @clearance:
+		contact(-2, 0, obstacle(blocker.rid, blocker.collider, blocker.shape), Vector3.ZERO, Vector3.ZERO)
+	if query_started:
+		if reason != @missing:
+			inspect(hit, -1)
+		record_input(body, Vector3.ZERO if reason == @missing else hit.get_travel())
+
+static func end(body: CharacterBody3D, gen: int, elapsed: int, collided := false,
+		push: KinematicCollision3D = null) -> void:
+	verify(body, gen)
+	var site := events.decode_u8(offset + 28)
+	var groups := 0
+	if site <= @thunder_fall and reason != @applied:
+		groups = body.get_slide_collision_count()
+		for i in groups:
+			inspect(body.get_slide_collision(i), i)
+	elif push != null:
+		groups = 1
+		inspect(push, 0)
+	flags |= int(body.is_on_floor()) << 1 | int(collided) << 5
+	flags |= int(body.is_on_wall()) << 7 | int(body.is_on_ceiling()) << 9
+	events.encode_u8(offset + 29, reason)
+	events.encode_u16(offset + 30, flags)
+	events.encode_u32(offset + 32, elapsed)
+	events.encode_u32(offset + 36, sand)
+	events.encode_u32(offset + 40, clearance)
+	events.encode_u32(offset + 44, vertical)
+	events.encode_u32(offset + 48, apply)
+	events.encode_u16(offset + 52, groups)
+	events.encode_u16(offset + 54, c - first_contact)
+	vector(events, offset + 56, body.global_position - location)
+	vector(events, offset + 80, body.velocity)
+	vector(events, offset + 104, body.get_floor_normal() if flags & 2 else Vector3.ZERO)
+	vector(events, offset + 128, up)
+	events.encode_u32(offset + 140, check_us)
+	events.encode_u32(offset + 144, Time.get_ticks_usec() - t0 - elapsed - sand)
+	current = -1
+	n += 1
+
+static func save(path: String, data: PackedByteArray, length: int) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if not file:
+		error += 1
+		return
+	file.store_buffer(data.slice(0, length))
+	file.close()
+
+static func finish(out: String, window: Dictionary, kinds: Array) -> void:
+	running = false
+	save(out + ".events", events, n * EVENT)
+	save(out + ".contacts", contacts, c * CONTACT)
+	save(out + ".inputs", inputs, q * INPUT)
+	save(out + ".actors", actors, a * ACTIVE)
+	var file := FileAccess.open(out + ".move", FileAccess.WRITE)
+	file.store_string(JSON.stringify({"version":1, "n":n, "c":c, "a":a, "q":q,
+		"begin_us":window.begin_us, "end_us":window.end_us, "ticks":window.ticks,
+		"first_frame":first, "last_frame":Engine.get_physics_frames(), "error":error,
+		"pending":current, "overflow":cap_failed, "active_us":active_us,
+		"states":states.keys(), "kinds":kinds, "sites":SITES, "reasons":WHY,
+		"objects":obstacles, "first_shape_by_id":shapes, "calibration":calibration}))
+	file.close()
+	print("HQ12_MOVE ", n, " ", c, " ", q, " ", a)
