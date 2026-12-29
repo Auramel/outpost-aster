@@ -3,7 +3,7 @@ extends CharacterBody3D
 
 signal died(bug: AsterBug)
 
-enum Kind { GROUND, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER, SUPER_TANK, REAPER, STARBREAKER, THUNDERWING, LEVIATHAN, STORMCALLER, SCAVENGER }
+enum Kind { GROUND, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER, SUPER_TANK, REAPER, STARBREAKER, THUNDERWING, STORMCALLER }
 
 const Zone = AsterDamage.Zone
 
@@ -35,8 +35,6 @@ var rig: RefCounted
 var veil_source: AsterBug
 var veil_radius := 0.
 var jamming := false
-var tunnel_open := false
-var tunnel_sent := 0
 var _spacing_slot := -1
 var _spacing_points := PackedVector3Array()
 var hp: float:
@@ -699,7 +697,7 @@ func is_ground_target() -> bool:
 	return hp > 0.0 and state != &"burrowing" and not is_airborne() and state != &"carried" and state != &"transport_fall"
 
 func is_heavy() -> bool:
-	return is_tank() or kind == Kind.RAM or kind == Kind.CATAPULT or kind == Kind.LEVIATHAN or kind == Kind.STARBREAKER
+	return is_tank() or kind == Kind.RAM or kind == Kind.CATAPULT or kind == Kind.STARBREAKER
 
 func is_rocket_target() -> bool:
 	return is_ground_target() and global_position.z >= AsterTerrain.FRONT_APPROACH_Z \

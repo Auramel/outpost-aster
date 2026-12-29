@@ -109,8 +109,6 @@ def movement(read):
     s = read('special_flyer')
     line = '_passenger.global_position = global_position + Vector3.DOWN * 1.43 + global_basis.z * 0.05'
     yield 'special_flyer', timed(s, line, 'carry', '_passenger.kind')
-    s = read('anubis_ground')
-    yield 'anubis_ground', timed(s, 'global_position = global_position.move_toward(hull.to_global(seat), delta * 11.)', 'ride', 'kind')
     s = once(read('red_canyon'), 'motion: Vector3, up: Vector3) -> bool:', 'motion: Vector3, up: Vector3, hq_kind: int) -> bool:')
     s = once(s, 'body.get_world_3d().direct_space_state.intersect_shape(_clearance, 1).is_empty()',
              'Q.shape(body.get_world_3d().direct_space_state, _clearance, @clearance, hq_kind)')

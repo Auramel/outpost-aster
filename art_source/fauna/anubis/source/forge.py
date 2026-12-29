@@ -89,7 +89,7 @@ def run():
         bpy.context.preferences.filepaths.save_version=0
         bpy.ops.wm.save_as_mainfile(filepath=str(directory/(family+".blend")),compress=True)
     if not args.clay:
-        scene.frame_set({"stormcaller":37,"scavenger":67,"starbreaker":40,"leviathan":42}.get(family,1))
+        scene.frame_set({"stormcaller":37,"starbreaker":40}.get(family,1))
     studio.render(directory,cams,args.views)
 
 

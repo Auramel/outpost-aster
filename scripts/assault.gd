@@ -41,8 +41,6 @@ var guard_count := 0
 var _guard_posts: Dictionary[int, AsterBug] = {}
 var _guard_due: Dictionary[int, float] = {}
 var _watch_check := 0.
-var _tunnels: Array[AsterBug] = []
-var _next_tunnel := 0.
 var _callers: Array[AsterBug] = []
 var supply_jammed: bool:
 	get:
@@ -183,13 +181,6 @@ func _physics_process(delta: float) -> void:
 	horde.tick()
 	if not regular_enabled:
 		return
-	# A live Leviathan may use free regular slots during the departure lull.
-	# Its recruits never consume event tickets or replace dead participants.
-	if horde.active and _balance.horde_limit == AsterBalance.MAX_HORDE_CAP and elapsed >= _next_tunnel \
-			and not _tunnels.is_empty() and horde.reinforcement_factor(false) <= 0.:
-		_next_tunnel = elapsed + _balance.assault_follow_interval
-		if ground_count() - horde.living.x < target_population(_regular_ground_cap()):
-			_from_tunnel(AsterBug.Kind.GROUND)
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = spawn_interval() if _spawn_wave(true) else 0.23
@@ -247,8 +238,6 @@ func _spawn_wave(flying: bool) -> bool:
 func _spawn_ground(count: int) -> bool:
 	var previous := _special_rng.state
 	var kind := _reinforcement_kind(false)
-	if count == 1 and kind in [AsterBug.Kind.GROUND, AsterBug.Kind.SHOOTER] and _from_tunnel(kind):
-		return true
 	var speed := _balance.ground_speed
 	match kind:
 		AsterBug.Kind.RAM:
@@ -350,9 +339,8 @@ func _reinforcement_kind(flying: bool) -> AsterBug.Kind:
 				return AsterBug.Kind.THUNDERWING
 		elif _special_rng.randf() < _balance.anubis_ground_share * lerpf(.55, 1.25, pressure()):
 			match _special_rng.randi_range(0, 7):
-				0: return AsterBug.Kind.LEVIATHAN
+				0, 3, 4: return AsterBug.Kind.GROUND
 				1, 2: return AsterBug.Kind.STORMCALLER
-				3, 4: return AsterBug.Kind.SCAVENGER
 				_: return AsterBug.Kind.RAM
 	return _wave_kind(flying)
 
@@ -371,22 +359,6 @@ func _watch_hive() -> void:
 		if guard != null:
 			guard.set_entry_path(path.slice(1, post + 1), post)
 
-func _from_tunnel(kind: AsterBug.Kind) -> bool:
-	for mouth in _tunnels:
-		if mouth.hp <= 0. or not mouth.tunnel_open:
-			continue
-		var point: Vector3 = mouth.rig.socket("Maw") - mouth.global_basis.z * 1.8
-		point.y = AsterTerrain.surface_height(point.x, point.z) + .06
-		if not _clear_of_swarm(point, [], mouth) or not _entry_is_clear(_game.get_world_3d(), PackedVector3Array([point]), .55, .57, AsterArt.SPAWN_SCREEN):
-			continue
-		if spawn_enemy(point, kind) != null:
-			mouth.tunnel_sent += 1
-			if horde.active:
-				horde.tunnel_recruits += 1
-			_game.dust.artillery(point, 1.1)
-			return true
-	return false
-
 static func make_bug(kind: AsterBug.Kind) -> AsterBug:
 	var bug: AsterBug
 	match kind:
@@ -398,7 +370,7 @@ static func make_bug(kind: AsterBug.Kind) -> AsterBug:
 			bug = AsterSpecialFlyer.new()
 		AsterBug.Kind.THUNDERWING:
 			bug = preload("res://scripts/thunderwing.gd").new()
-		AsterBug.Kind.REAPER, AsterBug.Kind.STARBREAKER, AsterBug.Kind.LEVIATHAN, AsterBug.Kind.STORMCALLER, AsterBug.Kind.SCAVENGER:
+		AsterBug.Kind.REAPER, AsterBug.Kind.STARBREAKER, AsterBug.Kind.STORMCALLER:
 			bug = preload("res://scripts/anubis_ground.gd").new()
 		_:
 			bug = AsterSpecialBug.new()
@@ -430,8 +402,6 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 	elif guard:
 		_guard_posts[kind] = bug
 		guard_count += 1
-	elif kind == AsterBug.Kind.LEVIATHAN:
-		_tunnels.append(bug)
 	elif kind == AsterBug.Kind.STORMCALLER:
 		_callers.append(bug)
 	return bug
@@ -473,8 +443,6 @@ func _remove_enemy(bug: AsterBug) -> void:
 			if bug.awards_kill:
 				bug_defeated.emit(bug.global_position, bug.kind, bug.killed_by)
 			return
-		elif bug.kind == AsterBug.Kind.LEVIATHAN:
-			_tunnels.erase(bug)
 		elif bug.kind == AsterBug.Kind.STORMCALLER:
 			_callers.erase(bug)
 		if enemies.size() == guard_count:
@@ -927,11 +895,11 @@ func screened_from_camera(world: World3D, eye: Vector3, point: Vector3, offsets:
 			return false
 	return true
 
-func _clear_of_swarm(point: Vector3, routes: Array[PackedVector3Array], origin: AsterBug = null) -> bool:
+func _clear_of_swarm(point: Vector3, routes: Array[PackedVector3Array]) -> bool:
 	for route in routes:
 		if route[0].distance_squared_to(point) < 5.0:
 			return false
 	for bug in enemies:
-		if bug != origin and bug.global_position.distance_squared_to(point) < 4.4:
+		if bug.global_position.distance_squared_to(point) < 4.4:
 			return false
 	return true

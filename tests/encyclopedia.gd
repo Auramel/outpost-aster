@@ -219,7 +219,7 @@ func _browse() -> void:
 			_check(book._stats_body.size.y <= book._info.size.y, "all figures fit " + entry.title)
 			if group == Group.BUGS:
 				_inspect_bug()
-				if index in [AsterBug.Kind.GROUND, AsterBug.Kind.RAM, AsterBug.Kind.SHOOTER]:
+				if index in [AsterBug.Kind.GROUND, AsterBug.Kind.RAM, AsterBug.Kind.SHOOTER, AsterBug.Kind.STORMCALLER]:
 					await _capture(entry.key)
 				continue
 			if not product_view.has_area():
@@ -294,7 +294,7 @@ func _browse() -> void:
 			_click(book._reset)
 			_check(Book.Catalog.levels(book._tuning) == start, "reset " + entry.title)
 			await _settle()
-	_check(unique.size() == 36, "all exhibits")
+	_check(unique.size() == 34, "all exhibits")
 	_click(book._spin)
 	var yaw := book._viewer._orbit.x
 	await _settle()

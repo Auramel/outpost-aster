@@ -22,7 +22,7 @@ from hq11.queries.profile_a import once
 from hq12.move.audit import audit, hq11
 from hq12.move.tables import tables
 
-SITES = 'walk stop bug_fall transport ram formation flight flyer_fall thunder_fall push carry burrow ride ledge drop platform spawn'.split()
+SITES = 'walk stop bug_fall transport ram formation flight flyer_fall thunder_fall push carry burrow ledge drop platform spawn'.split()
 REASONS = ('none no_sand confined detour bounds vertical entry density state contact mask_speed starting '
            'slope motion clearance missing foreign steep normal lateral height plane progress applied').split()
 CODES = {name: str(i) for labels in (SITES, REASONS) for i, name in enumerate(labels)}
@@ -165,8 +165,9 @@ def sources(read, field):
         parts[name] = slides(parts[name], sites)
     parts['special_bug'] = timed(parts['special_bug'], 'other.move_and_collide(side * Roles.PUSH_SPEED * Roles.PUSH_PERIOD)', 'push', 'other')
     parts['special_flyer'] = timed(parts['special_flyer'], '_passenger.global_position = global_position + Vector3.DOWN * 1.43 + global_basis.z * 0.05', 'carry', '_passenger')
-    parts['special_bug'] = timed(parts['special_bug'], 'global_position = next', 'burrow')
-    parts['anubis_ground'] = timed(parts['anubis_ground'], 'global_position = global_position.move_toward(hull.to_global(seat), delta * 11.)', 'ride', author='host', author_gen='host.generation')
+    # The frozen HQ12 source predates the transfer of burrowing to the ram.
+    burrow = 'special_bug' if 'global_position = next' in parts['special_bug'] else 'anubis_ground'
+    parts[burrow] = timed(parts[burrow], 'global_position = next', 'burrow')
     parts['assault'] = timed(parts['assault'], 'bug.global_position = point', 'spawn', 'bug', author_gen='0')
     for name, code in parts.items():
         for call in ('move_and_slide()', 'move_and_collide(', 'body.test_move(', 'intersect_shape(', '_step_on_sand('):

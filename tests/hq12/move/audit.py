@@ -241,7 +241,7 @@ def analyse(row, raw, events, actors, contacts, inputs):
         require((flags & 1 != 0 or floor0 == ZERO) and (flags & 2 != 0 or floor1 == ZERO), 'stale floor')
         if site not in ('spawn', 'push', 'carry'):
             require(key in active_now and addresses[key] == ki, 'missing callback')
-        if site not in ('spawn', 'push', 'carry', 'ride'):
+        if site not in ('spawn', 'push', 'carry'):
             require((source, source_gen) == key, 'unexpected external motion')
         prior = last_motion.get(key)
         if prior and prior[0] == tick:

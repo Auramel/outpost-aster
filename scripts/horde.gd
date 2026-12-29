@@ -318,7 +318,6 @@ func _release_air(now: float) -> void:
 var plan := Vector2i.ZERO
 var background := Vector2i.ZERO
 var guards_at_start := 0
-var tunnel_recruits := 0
 var issued := Vector2i.ZERO
 var living := Vector2i.ZERO
 var losses := Vector2i.ZERO
@@ -371,7 +370,6 @@ func _freeze(now: float) -> void:
 	last_release = -INF
 	background = Vector2i(_assault.ground_count(), _assault.flyer_count)
 	guards_at_start = _assault.guard_count
-	tunnel_recruits = 0
 	var can_fly := false
 	last_eta = INF
 	if not _assault._game.daylight.storm_active():

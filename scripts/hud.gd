@@ -18,7 +18,7 @@ const KILL_FEED_LIMIT := 5
 const WOUND_THRESHOLD := 0.40
 const BUG_NAMES := ["Потрошитель", "Шершень", "Бастион", "Катапульта", "Смертник",
 	"Хватун", "Таран", "Игломёт", "Крушитель", "Жнец", "Звездобой",
-	"Громокрыл", "Левиафан", "Буревестник", "Падальщик"]
+	"Громокрыл", "Буревестник"]
 
 class Visor extends Control:
 	var lens := ShaderMaterial.new()
@@ -755,7 +755,7 @@ func _update_render_stats() -> void:
 	var wave: RefCounted = game.assault.horde
 	if wave.number > 0 and wave.plan != Vector2i.ZERO:
 		_fps.text += "\nОрда №%d · земля / воздух · %s" % [wave.number, "выпуск завершён" if wave.finished else "идёт штурм"]
-		_fps.text += "\nФон %d / %d · охрана %d · из нор +%d" % [wave.background.x, wave.background.y, wave.guards_at_start, wave.tunnel_recruits]
+		_fps.text += "\nФон %d / %d · охрана %d" % [wave.background.x, wave.background.y, wave.guards_at_start]
 		_fps.text += "\nПлан %d / %d · вышло %d / %d" % [wave.plan.x, wave.plan.y, wave.issued.x, wave.issued.y]
 		_fps.text += "\nЖивы %d / %d · потери %d / %d" % [wave.living.x, wave.living.y, wave.losses.x, wave.losses.y]
 

@@ -137,8 +137,8 @@ const MARCH_COMBAT_RADIUS := 65.0
 # Ground walkers fill remaining slots. Passengers are deducted before distribution.
 var front_weights := {
 	AsterBug.Kind.SHOOTER: .175, AsterBug.Kind.RAM: .08, AsterBug.Kind.TANK: .021,
-	AsterBug.Kind.CATAPULT: .023, AsterBug.Kind.LEVIATHAN: .008,
-	AsterBug.Kind.STORMCALLER: .012, AsterBug.Kind.SCAVENGER: .025,
+	AsterBug.Kind.CATAPULT: .023,
+	AsterBug.Kind.STORMCALLER: .012,
 }
 @export var horde_composition := Vector3i(308, 92, 100)
 @export var horde_interval := Vector2(600.0, 900.0)
@@ -214,11 +214,11 @@ var front_weights := {
 # Health, travel speed, contact / egg damage. Ordered by Kind.REAPER onward.
 @export var anubis_stats := PackedVector3Array([
 	Vector3(410, 6.4, 33), Vector3(540, 2.2, 14),
-	Vector3(390, 8.3, 21), Vector3(860, 3.1, 24), Vector3(360, 3.85, 16), Vector3(39, 5.2, 4)
+	Vector3(390, 8.3, 21), Vector3(360, 3.85, 16)
 ])
 @export var anubis_rewards: Array[Vector2i] = [
 	Vector2i(68, 14), Vector2i(94, 21), Vector2i(78, 13),
-	Vector2i(126, 28), Vector2i(63, 12), Vector2i(12, 3)
+	Vector2i(63, 12)
 ]
 @export var hive_notice := 130.
 @export var guard_restore := 65.
@@ -228,11 +228,8 @@ var front_weights := {
 @export var thunderwing_altitude := 32.
 @export var egg_delay := .56
 @export var egg_radius := 3.3
-@export var tunnel_duration := 22.
-@export var tunnel_capacity := 5
 @export var veil_radius := 7.
 @export_range(.1, 1.) var veil_core_fraction := .70
-@export var symbiont_healing := 8.
 @export var anubis_leg_fraction := .12
 @export var anubis_organ_fraction := .24
 
@@ -427,9 +424,7 @@ func bug_armor(kind: AsterBug.Kind) -> PackedFloat32Array:
 	match kind:
 		AsterBug.Kind.REAPER, AsterBug.Kind.STARBREAKER: return ram_zone_armor
 		AsterBug.Kind.THUNDERWING: return transporter_zone_armor
-		AsterBug.Kind.LEVIATHAN: return catapult_zone_armor
 		AsterBug.Kind.STORMCALLER: return shooter_zone_armor
-		AsterBug.Kind.SCAVENGER: return kamikaze_zone_armor
 		AsterBug.Kind.FLYER: return flyer_zone_armor
 		AsterBug.Kind.TANK: return tank_zone_armor
 		AsterBug.Kind.SUPER_TANK: return super_tank_zone_armor

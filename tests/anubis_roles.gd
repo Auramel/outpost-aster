@@ -118,17 +118,6 @@ func _ram_burrow() -> void:
 	_check(bug.is_ground_target() and bug.state != &"dig" and bug.global_position.z < start - 1., "no second dig")
 	_clear()
 
-func _tunnel() -> void:
-	var worm := _spawn(K.LEVIATHAN, _sand(0., 54.))
-	_step(worm, 15)
-	_check(worm.state == &"tunnel" and not worm.tunnel_open, "mouth telegraph")
-	_step(worm, 120)
-	_check(worm.tunnel_open and assault._from_tunnel(K.GROUND), "real reinforcement")
-	_check(assault.ground_count() == 2 and worm.tunnel_sent == 1 and assault.enemies.back().global_position.distance_to(worm.global_position) < 4., "one slot at mouth")
-	_break_part(worm, "mouth")
-	_check(not worm.tunnel_open and not assault._from_tunnel(K.GROUND), "mouth disabled")
-	_clear()
-
 func _veil() -> void:
 	var caller := _spawn(K.STORMCALLER, _sand(0., 52.))
 	var inside := _spawn(K.GROUND, _sand(1., 52.))
@@ -142,21 +131,6 @@ func _veil() -> void:
 	for key in ["Fan-1", "Fan0", "Fan1"]:
 		_break_part(caller, key)
 	_check(inside.turret_visible() and caller.hp > 0., "fans disable veil immediately")
-	_clear()
-
-func _symbiont() -> void:
-	var tank := _spawn(K.TANK, _sand(0., 55.))
-	var medic := _spawn(K.SCAVENGER, tank.global_position + Vector3.BACK * 1.5)
-	tank.hp -= 50.
-	var before := tank.hp
-	_step(medic, 10)
-	_check(medic.state == &"shelter" and tank.hp == before, "hides behind shell")
-	_step(medic, 150)
-	_check(medic.state == &"attached" and tank.hp > before and tank.hp <= tank.max_hp, "heals on carapace")
-	_break_part(medic, "repair")
-	before = tank.hp
-	_step(medic, 30)
-	_check(medic.state != &"attached" and tank.hp == before, "palp disabled")
 	_clear()
 
 func _bomber() -> void:
@@ -188,7 +162,7 @@ func _composition() -> void:
 	for i in 2000:
 		seen[assault._reinforcement_kind(false)] = true
 		seen[assault._reinforcement_kind(true)] = true
-	for kind in [K.RAM, K.LEVIATHAN, K.STORMCALLER, K.SCAVENGER, K.THUNDERWING]:
+	for kind in [K.RAM, K.GROUND, K.STORMCALLER, K.THUNDERWING]:
 		_check(seen.has(kind), "regular role %d" % kind)
 	_check(not seen.has(K.REAPER) and not seen.has(K.STARBREAKER), "guards remain at hive")
 	game.balance.anubis_enabled = false
@@ -219,9 +193,7 @@ func _run() -> void:
 	await physics_frame
 	_guards()
 	_ram_burrow()
-	_tunnel()
 	_veil()
-	_symbiont()
 	await _bomber()
 	_composition()
 	current_scene = null

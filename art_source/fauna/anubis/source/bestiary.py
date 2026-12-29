@@ -1,4 +1,4 @@
-"""Section drawings for plates 10–15. Local +Y towards the face and +Z up."""
+"""Section drawings for plates 10–13. Local +Y towards the face and +Z up."""
 from math import cos, sin, tau, pi
 from mathutils import Vector
 from anatomy import profile
@@ -220,73 +220,6 @@ def starbreaker(b):
     b.event(62,"discharge","Core")
 
 
-def leviathan(b):
-    """Hollow worm. Each annulus closes only across its own wall, never across the lumen."""
-    m=b.m
-    def annulus(part,title,rows,mat,amp):
-        def surface(n,steps,detail):
-            points=[]
-            stations=list(profile(rows,steps))
-            for y,r,flare in stations:
-                for i in range(n):
-                    a=tau*i/n
-                    radius=r*(1+amp*(.58*cos(9*a+y*.63)+.25*sin(5*a)+.17*sin(21*a)))
-                    points.append((cos(a)*radius,y+flare*(.32*sin(7*a)+.67*max(0,sin(a))**4),sin(a)*radius*.929))
-            faces=[]
-            for j in range(len(stations)):
-                p,q=j*n,((j+1)%len(stations))*n
-                for i in range(n):
-                    k=(i+1)%n
-                    faces.append((p+i,p+k,q+k,q+i))
-            return points,faces,None
-        m.add(part,title,mat,surface,(54,2))
-    b.rig["Creature"]["position"]=(0,0,2.186)
-    annulus("Body","Crown of the tunnel",[
-        (-1.81,2.218,.08),(-.981,2.58,.613),(-.188,2.721,.51),(.431,2.639,.7),
-        (.838,2.352,.508),(.739,2.227,.38),(.323,2.103,.167),(-1.495,2.02,.024)],"shell",.053)
-    annulus("Ring","Interlocking plated body segment",[
-        (-1.624,2.039,.327),(-1.478,2.451,.373),(-.844,2.575,.21),(-.337,2.502,.08),
-        (.073,2.227,.11),(.018,1.967,.14),(-1.57,1.947,.03)],"old_shell",.048)
-    annulus("Ring","Raised annular edge",[
-        (-.853,2.443,.139),(-.71,2.632,.141),(-.543,2.611,.092),(-.437,2.481,.091)],"shell",.051)
-    annulus("Maw","Sensitive interior",[
-        (-1.774,2.104,.1),(.223,2.202,.11),(.758,2.282,.3),(.77,2.043,.356),
-        (.335,1.898,.138),(-.327,1.968,.168),(-.832,1.824,.036),(-1.605,1.918,.084)],"tissue",.064)
-    # Thick interleaved dorsal leaves meet along the flanks, leaving the inner throat clear.
-    for a in (-1.35,-.84,-.35,.15,.65,1.15):
-        for part,y0 in (("Body",.378),("Ring",-.275)):
-            def blade(rings,steps,detail):
-                pts=[]
-                rows=[(-1.26,.066,2.634),(-.855,.29,2.762),(-.331,.366,2.763),
-                      (.012,.343,2.657),(.23,.227,2.501),(.299,.085,2.369)]
-                for y,w,r in profile(rows,steps):
-                    for i in range(rings):
-                        turn=tau*i/rings
-                        u=cos(turn)
-                        angle=a+w*u
-                        radius=r+.127*sin(turn)-.054*u*u
-                        pts.append((radius*sin(angle),y0+y-.192*abs(u)**3+.118*cos(angle),
-                                    radius*.929*cos(angle)))
-                return pts,m._skin_faces(len(pts)//rings,rings),None
-            m.add(part,"Ridged crown plate","shell" if a<1 else "old_shell",blade,(11,2))
-    b.node("Maw","Maw",(0,0,0),zone="mouth")
-    for i in range(5):
-        b.node("Band"+str(i),"Ring",(0,-1.226-i*1.448,-.048*i**2),rotation=(.068*i,0,0))
-    m.tendon("Tooth","Recurved cusp",[(0,-.083,.177,.179,.168),(0,.036,.014,.235,.213),
-        (0,.113,-.217,.174,.164),(0,.097,-.498,.061,.084),(0,-.066,-.763,.006,.003)],
-        "edge",keel=.41,up=(1,0,0),density=(13,3))
-    m.tendon("Tooth","Gingival fold",[(0,-.22,.13,.115,.143),(0,.002,.112,.247,.192),
-        (0,.169,.069,.203,.172),(0,.266,.003,.106,.066)],"sac_vein",density=(10,2))
-    for j in range(2):
-        for i in range(21):
-            a=tau*(i+.467*j)/21
-            r=2.156-.234*j
-            pos=(r*sin(a),.734-.931*j+.255*max(0,cos(a))**4,r*.929*cos(a))
-            b.node(f"Tooth{j}_{i}","Tooth",pos,"Maw",rotation=(0,a,0),zone="mouth",
-                   scale=(1-.316*j)*(.91+.14*sin(i*31.12)))
-    b.event(39,"open_tunnel","Maw")
-
-
 def stormcaller(b):
     m=b.m
     b.eyes(.177,.982,.459,1.18)
@@ -335,39 +268,3 @@ def stormcaller(b):
         b.node("Rib"+str(k),"Rib",(0,0,0),parent=name,zone=name)
     b.event(31,"veil_on","Fan0")
     b.event(81,"veil_off","Fan0")
-
-
-def scavenger(b):
-    m=b.m
-    # Drawn large to retain the spacing of the pore pattern, then scaled at the root.
-    b.rig["Creature"]["scale"]=(.174,)*3
-    b.eyes(.212,.861,.259,.94)
-    m.shield("Body","Flexible ventral pad",[
-        (-1.138,0,.428,.14,.091,.143),(-.673,0,.438,.453,.372,.204),
-        (-.066,0,.437,.546,.423,.216),(.527,0,.422,.45,.309,.187),(.924,0,.343,.193,.165,.132)],"old_shell")
-    for i in range(7):
-        y=.601-.253*i
-        z=.976-.047*(i-2.8)**2
-        w=.579-.022*(i-2.8)**2
-        m.shield("Body","Overlapping ivory scute",[
-            (y-.273,0,z-.243,w*.818,.147,.147),(y-.182,0,z-.311,w,.327,.258),
-            (y+.083,0,z-.254,w*.94,.294,.215),(y+.203,0,z-.308,w*.783,.254,.146)],
-            "pearl",keel=.066,scallop=.024,density=(19,2))
-    m.shield("Body","Low hood",[(.491,0,.656,.287,.184,.076),(.708,0,.551,.391,.196,.137),
-        (.93,0,.411,.28,.118,.074),(1.064,0,.331,.026,.057,.032)],"pearl",keel=.188)
-    b.legs([("Fore",(.316,.513,.343),(.264,.204,.059),(.483,.417),.442),
-            ("Mid",(.42,-.036,.357),(.226,-.016,.031),(.42,-.061),.41),
-            ("Hind",(.372,-.56,.337),(.193,-.142,.052),(.381,-.417),.416)])
-    b.pair("Feeler",(.195,.86,.367))
-    m.tendon("Feeler","Jointed tactile filament",[(0,0,0,.037,.041),(.163,.127,.188,.036,.032),
-        (.288,.342,.262,.023,.022),(.374,.632,.207,.019,.017),(.412,.889,-.063,.008,.009),
-        (.423,.931,-.126,.013,.017)],"edge",rib=.14,density=(8,4))
-    b.node("Palp","Palp",(0,.826,.271),zone="repair")
-    for s in SIDES:
-        m.tendon("Palp","Resin-bearing palps",[(.069*s,-.073,.017,.05,.058),(.083*s,.098,-.021,.067,.042),
-            (.036*s,.234,-.113,.043,.039),(.047*s,.292,-.246,.027,.014)],
-            "horn",up=(1,0,0),rib=.084)
-    m.tendon("Palp","Amber exudate",[(0,.163,-.066,.018,.022),(0,.252,-.167,.044,.032),
-        (0,.298,-.247,.064,.029),(0,.401,-.267,.034,.007)],"eye",up=(1,0,0))
-    b.event(51,"attach","Palp")
-    b.event(67,"repair","Palp")

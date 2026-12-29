@@ -3,7 +3,7 @@ extends RefCounted
 # Whole GLBs, indexed from AsterBug.Kind.REAPER. The exporter already maps
 # Blender forward to -Z and preserves the ground datum and Creature scale.
 const FAMILIES := ["reaper", "starbreaker", "thunderwing",
-	"leviathan", "stormcaller", "scavenger"]
+	"stormcaller"]
 const DIRECTORY := "res://assets/art/models/anubis"
 const Zone = AsterDamage.Zone
 
@@ -12,19 +12,17 @@ const Zone = AsterDamage.Zone
 # with room for interpolation. Egg travel after release belongs to the bomb.
 const REACH := [
 	Vector3(2.6, 3.7, 3.8), Vector3(2.6, 5.0, 2.6),
-	Vector3(6.0, 4.7, 3.0), Vector3(3.3, 5.5, 10.4), Vector3(3.4, 4.0, 3.4),
-	Vector3(.18, .21, .52),
+	Vector3(6.0, 4.7, 3.0), Vector3(3.4, 4.0, 3.4),
 ]
 # art_source/fauna/anubis/models/*.json, pivots[].zone. Mesh names get
 # numeric suffixes on import. The pivot names are stable across instances.
 const ZONES := {
-	"Creature": "body", "JawL": "body", "JawR": "body", "FeelerL": "body", "FeelerR": "body",
+	"Creature": "body", "JawL": "body", "JawR": "body",
 	"ElbowL": "armL", "SickleL": "armL", "ElbowR": "armR", "SickleR": "armR",
 	"SacL": "chargeL", "SacR": "chargeR",
 	"ValveL": "coverL", "ValveR": "coverR", "Howitzer": "weapon", "Core": "charge",
 	"WingPrimaryL": "wingL", "WingTrailingL": "wingL", "SparPrimaryL": "wingL", "SparTrailingL": "wingL",
 	"WingPrimaryR": "wingR", "WingTrailingR": "wingR", "SparPrimaryR": "wingR", "SparTrailingR": "wingR",
-	"Maw": "mouth", "Palp": "repair",
 }
 
 static var _scenes: Dictionary[int, PackedScene] = {}
@@ -61,7 +59,6 @@ func build(bug: AsterBug) -> void:
 		bug._parts.append(piece)
 		if key == "Creature":
 			bug._shell = visual
-		if key == "Creature" or key.begins_with("Band"):
 			_attach_shell(bug, visual)
 		var zone := _zone_name(key)
 		if zone == "body":
@@ -90,10 +87,6 @@ func build(bug: AsterBug) -> void:
 static func _zone_name(key: String) -> String:
 	if key.begins_with("Egg"):
 		return key.to_lower()
-	if key.begins_with("Tooth"):
-		return "mouth"
-	if key.begins_with("Band"):
-		return "body"
 	if key.begins_with("Rib"):
 		return "Fan" + key.substr(3)
 	return ZONES.get(key, key) # Fore/Mid/Hind and Fan pivots are their own zones.
@@ -105,9 +98,8 @@ static func _region(zone: String) -> int:
 		return Zone.SAC
 	match zone:
 		"weapon": return Zone.QUILL
-		"mouth": return Zone.HEAD
 		"coverL", "coverR": return Zone.BACK
-		"armL", "armR", "repair": return Zone.GRIP
+		"armL", "armR": return Zone.GRIP
 		_: return Zone.LEG
 
 static func _initial_hp(region: int, balance: AsterBalance) -> float:

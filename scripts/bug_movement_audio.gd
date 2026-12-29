@@ -14,7 +14,7 @@ const FADE_IN := 0.14
 const FADE_OUT := 0.085
 const MIN_STEP_SPEED := 0.18
 const FLOOR_ROUTE := [&"ramp", &"ledge"]
-const SILENT_STATES := [&"carried", &"transport_fall", &"transport_stun", &"drop", &"burrowing", &"shelter", &"attached"]
+const SILENT_STATES := [&"carried", &"transport_fall", &"transport_stun", &"drop", &"burrowing"]
 # Ground profiles give level in dB, reference distance and audible radius.
 const STEP_PROFILE := {
 	&"scuttle": Vector3(-13.5, 7.0, 44.0),
@@ -179,10 +179,10 @@ static func _can_fly(bug: AsterBug) -> bool:
 
 static func step_group(kind: int) -> StringName:
 	match kind:
-		Kind.GROUND, Kind.SHOOTER, Kind.SCAVENGER: return &"scuttle"
+		Kind.GROUND, Kind.SHOOTER: return &"scuttle"
 		Kind.RAM, Kind.CATAPULT, Kind.REAPER, Kind.STORMCALLER: return &"carapace"
 		Kind.TANK, Kind.STARBREAKER: return &"tank"
-		Kind.SUPER_TANK, Kind.LEVIATHAN: return &"titan"
+		Kind.SUPER_TANK: return &"titan"
 	return &""
 
 

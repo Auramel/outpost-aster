@@ -1,6 +1,6 @@
 extends SceneTree
 
-const PLATES := ["reaper", "starbreaker", "thunderwing", "leviathan", "stormcaller", "scavenger"]
+const PLATES := ["reaper", "starbreaker", "thunderwing", "stormcaller"]
 var folder: String
 var failed := 0
 var saved := 0
@@ -60,18 +60,11 @@ func _run() -> void:
 			actor.free()
 			continue
 		actor.position = floor_point - Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
-		# Skinned bounds include root travel. Use the authored ground datum
-		# for the emergence clip and bury the lower lip of the tunnel.
 		if family != "thunderwing":
 			actor.position.y = floor_point.y
-		if family == "leviathan":
-			actor.rotation.x = .27
-			actor.position.y -= .61
 		if family == "thunderwing":
 			actor.position.y += 6.0
 		var center := actor.position + bounds.get_center()
-		if family == "leviathan":
-			center.y = floor_point.y + (1.85 if family == "leviathan" else .62)
 		var reach := maxf(bounds.size.y * 1.94, bounds.size.length() * .93)
 		camera.position = center + Vector3(.65, -.27 if family == "thunderwing" else .25, -1.0).normalized() * reach
 		camera.look_at(center)
