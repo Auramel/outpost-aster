@@ -133,6 +133,40 @@ func _rendered(label: String) -> void:
 				expected.remove_at(match_at)
 	_check(expected.is_empty(), label + " no pieces lost")
 
+func _lods() -> void:
+	var all: Array[Plane] = []
+	var eye := Transform3D(Basis.IDENTITY, Vector3(0, 20, 120))
+	# Pixel size grows at wider FOV. No parts may vanish at a boundary.
+	for pixel in [.00001, .0014, .005, 0.]:
+		_check(pool.render_parts(eye, all, true, pixel), "split LOD pages")
+		var total := 0
+		var changed := 0
+		for batch in view._batches:
+			if not batch.visible_instance_count:
+				continue
+			total += batch.visible_instance_count
+			if not view.meshes.has(batch.mesh):
+				changed += batch.visible_instance_count
+		_check(total == 3 * view.meshes.size(), "one copy per posed part")
+		_check((changed > 0) == (pixel > .001), "zoom and fallback restore source meshes")
+	var verts := PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP])
+	var pair := PackedByteArray([0,0,1,0,2,0,0,0,2,0,1,0])
+	var slices := pool.facing_indices(verts, pair)
+	_check(slices.size() == 17, "view directions")
+	var body := view.meshes[0] as ArrayMesh
+	var levels := view._levels(body, 1., true, true)
+	var shadows: Array = body.shadow_mesh.get("_surfaces")[0].lods
+	var width := slices.size() + 1
+	_check(levels.size() == 2 and levels[0].size() == 1 + width * shadows.size() / 2, "one shadow LOD per view")
+	if levels.size() == 2:
+		for i in range(1, levels[0].size()):
+			var mesh: ArrayMesh = levels[0][i]
+			var source: PackedByteArray = shadows[2 * ((i - 1) / width) + 1]
+			_check(mesh.shadow_mesh != null and mesh.shadow_mesh.get("_surfaces")[0].index_data == source, "unchanged shadow indices")
+	_check(slices[3] == pair.slice(0, 6) and slices[4] == pair.slice(6), "clockwise winding on opposite axes")
+	_check(pool.facing_indices(verts, pair.slice(0, 4)).is_empty(), "incomplete triangle")
+	_check(pool.facing_indices(verts, PackedByteArray([0,0,1,0,3,0])).is_empty(), "bad index")
+
 func _geometry() -> Dictionary:
 	_rendered("intact")
 	var hidden: Array[Plane] = [Plane(Vector3.BACK, 50.)]
@@ -141,8 +175,20 @@ func _geometry() -> Dictionary:
 	for batch in view._batches:
 		_check(batch.visible_instance_count == 0, "no off-screen upload on Low")
 	_check(pool.render_parts(Transform3D.IDENTITY, hidden, true), "off-screen shadow pass")
+	var casters := 0
 	for batch in view._batches:
-		_check(batch.visible_instance_count == (3 if batch.mesh == view.meshes[0] else 0), "off-screen casters retained")
+		if batch.visible_instance_count:
+			_check(batch.mesh == view.meshes[0], "only shells cast")
+			casters += batch.visible_instance_count
+	_check(casters == 3, "off-screen casters retained once")
+	_check(pool.render_parts(Transform3D.IDENTITY, hidden, true, .0014), "distant shadow pass")
+	casters = 0
+	for batch in view._batches:
+		if batch.visible_instance_count:
+			_check(batch.mesh is ArrayMesh and batch.mesh.shadow_mesh != null, "full shadow proxy")
+			casters += batch.visible_instance_count
+	_check(casters == 3, "distant shells retained once")
+	_lods()
 	_check(pool.instances() == state, "culling preserves simulation")
 	var origin := pool.positions()[FRONT]
 	var poses := view.placements(pool.instances(), FRONT)

@@ -158,6 +158,51 @@ func _finish(material: ShaderMaterial, source: StandardMaterial3D) -> void:
 	material.set_shader_parameter("gloss", source.metallic_specular)
 	material.set_shader_parameter("rough", source.roughness)
 
+# Reuse the imported vertex/attribute buffers verbatim. Each variant
+# selects an existing 16-bit index buffer, with no second LOD selection.
+func _indexed(surface: Dictionary, indices: PackedByteArray) -> ArrayMesh:
+	var copy := ArrayMesh.new()
+	var desc := surface.duplicate()
+	desc.erase("lods")
+	desc.index_data = indices
+	desc.index_count = indices.size() / 2
+	copy.set("_surfaces", [desc])
+	return copy
+
+func _levels(mesh: ArrayMesh, bias: float, casts: bool, directional: bool) -> Array:
+	var surface: Dictionary = mesh.get("_surfaces")[0]
+	var levels: Array = surface.get("lods", [])
+	if levels.is_empty() or surface.vertex_count >= 65536:
+		return []
+	var shadow := {}
+	if casts:
+		if not mesh.shadow_mesh:
+			return []
+		shadow = mesh.shadow_mesh.get("_surfaces")[0]
+		if shadow.get("lods", []).size() != levels.size() or shadow.vertex_count >= 65536:
+			return []
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var models := [mesh]
+	var edges := PackedFloat32Array()
+	for j in range(0, levels.size(), 2):
+		var indices: PackedByteArray = levels[j + 1]
+		var copy := _indexed(surface, indices)
+		if casts:
+			# Shared shadow passes use the full imported silhouette, never
+			# the subset facing the player.
+			copy.shadow_mesh = _indexed(shadow, shadow.lods[j + 1])
+		models.append(copy)
+		edges.append(levels[j] * bias)
+		if directional:
+			for subset in _pool.facing_indices(vertices, indices):
+				if subset.is_empty() or subset.size() == indices.size():
+					models.append(copy)
+				else:
+					var reduced := _indexed(surface, subset)
+					reduced.shadow_mesh = copy.shadow_mesh
+					models.append(reduced)
+	return [models, edges]
+
 func _pages(model: AsterBug, count: int) -> bool:
 	var streams := {}
 	var finishes := {}
@@ -184,14 +229,26 @@ func _pages(model: AsterBug, count: int) -> bool:
 		pieces.append(streams[key])
 	# Both sides of a mirrored pair share the mesh and the stream. The
 	# winding of each pose is encoded alongside the instance transform.
+	var variants := []
 	for key in streams:
 		var stream: int = streams[key]
-		for first in range(0, count * pieces.count(stream), PAGE):
+		var levels := _levels(key[0], key[3], casts[stream] != 0, key[1].shader == SHELL)
+		variants.append(levels)
+		# Each nonempty bucket may end with one partial page.
+		var spare := 0
+		if not levels.is_empty():
+			spare = levels[0].size() - 1
+			if casts[stream]:
+				spare += levels[1].size() + 1
+		for first in range(0, count * pieces.count(stream) + PAGE * spare, PAGE):
 			var batch := MultiMesh.new()
 			batch.transform_format = MultiMesh.TRANSFORM_3D
 			batch.use_colors = true
 			batch.mesh = key[0]
 			batch.instance_count = PAGE
+			# Keep the CPU mirror from the start. In Godot 4.7 a change
+			# of mesh otherwise reads the instance buffer back from Metal.
+			batch.set_instance_transform(0, Transform3D.IDENTITY)
 			batch.visible_instance_count = 0
 			var view := MultiMeshInstance3D.new()
 			view.multimesh = batch
@@ -202,7 +259,13 @@ func _pages(model: AsterBug, count: int) -> bool:
 			pages[stream].append(batch)
 			_batches.append(batch)
 	_parts = pieces.size()
-	return _pool.view_setup(pages, pieces, casts, PAGE)
+	if not _pool.view_setup(pages, pieces, casts, PAGE):
+		return false
+	for i in variants.size():
+		var lods: Array = variants[i]
+		if not lods.is_empty() and not _pool.view_lods(i, lods[0], lods[1]):
+			return false
+	return true
 
 func render_parts(camera: Camera3D) -> void:
 	var planes: Array[Plane] = []
@@ -211,7 +274,13 @@ func render_parts(camera: Camera3D) -> void:
 		transform = camera.get_camera_transform()
 		planes = camera.get_frustum()
 	var casts: bool = _daylight._quality != AsterGraphics.Quality.LOW
-	if not _pool.render_parts(transform, planes, casts):
+	var pixel := 0.
+	if camera and camera.projection == Camera3D.PROJECTION_PERSPECTIVE:
+		var viewport := camera.get_viewport()
+		var width := viewport.get_visible_rect().size.x
+		if width > 0. and viewport.debug_draw != Viewport.DEBUG_DRAW_DISABLE_LOD:
+			pixel = 2. * viewport.mesh_lod_threshold / (camera.get_camera_projection().x.x * width)
+	if not _pool.render_parts(transform, planes, casts, pixel):
 		push_error("Invalid swarm render batch")
 	_update_wounds()
 

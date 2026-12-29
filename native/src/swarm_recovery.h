@@ -1,6 +1,6 @@
 	struct RockSlide {
 		Vector3 heading;
-		int last = -2, stopped = 0, retry = 0, until = 0, attempts = 0;
+		int last = -2, stopped = 0, retry = 0, until = 0, attempts = 0, rejected = 0;
 	};
 	std::vector<RockSlide> slides;
 
@@ -141,7 +141,7 @@
 		slide.until = tick;
 		if (slide.last != tick - 1) {
 			slide.stopped = tick;
-			slide.attempts = 0;
+			slide.attempts = slide.rejected = 0;
 		}
 		slide.last = tick;
 		// Nine stopped steps at 60 Hz. Do not retry a failed probe for .4 s.
@@ -157,7 +157,15 @@
 			Object *collider = hit["collider"];
 			if (!collider || !collider->has_meta("assault_rock")) return;
 		}
-		const int attempt = slide.attempts++ % 4;
+		// A successful slide can still leave the next step obstructed.
+		// Only after a whole cycle of rejected pairs probe the gaps
+		// between them, starting perpendicular to the current bypass.
+		static constexpr int cycle = 4;
+		static constexpr real_t angles[] = {
+			15 * Math_PI / 16, 3 * Math_PI / 8, 3 * Math_PI / 4,
+			Math_PI / 2, Math_PI / 4, 5 * Math_PI / 8, Math_PI / 8, 7 * Math_PI / 8
+		};
+		const int attempt = slide.rejected < cycle ? slide.attempts++ % cycle : slide.rejected;
 		Vector3 tangent, away;
 		if (attempt == 0) {
 			// Probe the lower rim, where a ray at chest height misses rocks.
@@ -172,7 +180,7 @@
 		} else {
 			// In corners the nearest contact can be the floor, hiding a
 			// second face. Try another pair of headings on each retry.
-			const real_t angle = attempt == 1 ? 15 * Math_PI / 16 : attempt == 2 ? 3 * Math_PI / 8 : 3 * Math_PI / 4;
+			const real_t angle = angles[attempt - 1];
 			tangent = vertical.cross(motion) * Math::sin(angle);
 			away = motion * Math::cos(angle);
 		}
@@ -183,8 +191,10 @@
 			// ordinary gait immediately after clearing the edge.
 			const real_t length = motion.length() * (attempt >= 2 ? .5f : 1.f);
 			if (!rock_step(space, i, at, heading * length, result)) continue;
+			slide.rejected = 0;
 			slide.heading = heading;
 			slide.until = tick + 12;
 			return;
 		}
+		slide.rejected = (slide.rejected + 1) % (1 + std::size(angles));
 	}

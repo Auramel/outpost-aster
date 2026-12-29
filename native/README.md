@@ -1,6 +1,8 @@
 # Нативные расчёты Астера
 
-## Бой 2.2 · 29 декабря 2026 года · от 823a900
+## Бой 2.3 · 29 декабря 2026 года · от 6840f2f
+
+После изменения интерфейса view_lods, facing_indices и render_parts нужны обновлённые библиотеки debug и release. Сетки и пороги передаются при создании, проекция и плоскости камеры на каждом кадре. Нулевой размер пикселя возвращает автоматический выбор LOD. Группы, варианты индексов и теней относятся к представлению. Локальный обход у скалы проверяет [swarm_routes.gd](../tests/swarm_routes.gd), индексы теней и направление граней проверяет [swarm_damage.gd](../tests/swarm_damage.gd).
 
 [Ядро](src/swarm_march.h) включает модули swarm_combat, swarm_routes, swarm_damage, swarm_contacts, swarm_reserve, [swarm_recovery](src/swarm_recovery.h) и [swarm_view](src/swarm_view.h). Сборочный профиль дополнен запросами к миру, TriangleMesh и MultiMesh. После сборки [скрипт macOS](build_macos.sh) заменяет библиотеку через временный файл. Порядок обновления и границы расчётов см. в [архитектуре](../docs/ai/ARCHITECTURE.md).
 

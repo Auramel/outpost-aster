@@ -4,11 +4,14 @@
 		Ref<MultiMesh> mesh;
 		PackedFloat32Array data;
 		AABB bounds;
-		int visible = 0;
+		int visible = 0, count = 0, model = 0;
 	};
 	struct Stream {
 		std::vector<Page> pages;
-		int used = 0;
+		std::vector<Ref<Resource>> models;
+		std::vector<real_t> edges;
+		std::vector<int> active;
+		int stride = 1, used = 0;
 		bool casts = false;
 	};
 	std::vector<Stream> streams;
@@ -17,8 +20,60 @@
 	int page_size = 0;
 
 	static void bind_view() {
+		ClassDB::bind_method(D_METHOD("facing_indices", "vertices", "triangles"), &AsterSwarmMarch::facing_indices);
+		ClassDB::bind_method(D_METHOD("view_lods", "stream", "meshes", "edges"), &AsterSwarmMarch::view_lods);
 		ClassDB::bind_method(D_METHOD("view_setup", "pages", "parts", "casts", "capacity"), &AsterSwarmMarch::view_setup);
-		ClassDB::bind_method(D_METHOD("render_parts", "camera", "frustum", "shadows"), &AsterSwarmMarch::render_parts);
+		ClassDB::bind_method(D_METHOD("render_parts", "camera", "frustum", "shadows", "pixel"), &AsterSwarmMarch::render_parts, DEFVAL(0.));
+	}
+
+	// Only single-sided R2 surfaces use these index subsets. The original
+	// shadow mesh is independent of the viewing direction.
+	std::vector<Vector3> views;
+	Array facing_indices(const PackedVector3Array &vertices, const PackedByteArray &indices) {
+		if (indices.is_empty() || indices.size() % 6 || vertices.size() >= 65536) return Array();
+		if (views.empty()) {
+			for (int y = 0; y <= 1; ++y)
+				for (int x = -1; x <= 1; ++x)
+					for (int z = -1; z <= 1; ++z)
+						if (x || y || z) views.push_back(Vector3(x, y, z).normalized());
+		}
+		Array result;
+		for (Vector3 axis : views) {
+			PackedByteArray kept;
+			kept.resize(indices.size());
+			int count = 0;
+			for (int i = 0; i < indices.size(); i += 6) {
+				const int a = indices.decode_u16(i), b = indices.decode_u16(i + 2), c = indices.decode_u16(i + 4);
+				if (MAX(a, MAX(b, c)) >= vertices.size()) return Array();
+				const Vector3 v = vertices[a];
+				const Vector3 n = (vertices[c] - v).cross(vertices[b] - v).normalized();
+				// For an eye at least 10 units away within acos(.92) of the
+				// axis, n.eye < -1 for this cone. Thus n.(eye-v) < 0.
+				if (n.dot(axis) < -.5f && n.dot(v) >= -1.f) continue;
+				for (int k = 0; k < 6; ++k) kept[count++] = indices[i + k];
+			}
+			kept.resize(count);
+			result.append(kept);
+		}
+		return result;
+	}
+
+	bool view_lods(int stream, const Array &meshes, const PackedFloat32Array &edges) {
+		if (stream < 0 || stream >= int(streams.size()) || edges.is_empty() || meshes.size() < 2) return false;
+		Stream &s = streams[stream];
+		const int stride = (meshes.size() - 1) / edges.size();
+		if (meshes.size() != 1 + stride * edges.size() || (stride != 1 && stride != 1 + int(views.size()))) return false;
+		std::vector<Ref<Resource>> models;
+		for (int i = 0; i < meshes.size(); ++i) {
+			Ref<Resource> model = meshes[i];
+			if (model.is_null()) return false;
+			models.push_back(model);
+		}
+		s.models.swap(models);
+		s.stride = stride;
+		s.edges.assign(edges.ptr(), edges.ptr() + edges.size());
+		s.active.resize(s.models.size() + (s.casts ? s.edges.size() + 1 : 0));
+		return true;
 	}
 
 	bool view_setup(const Array &pages, const PackedInt32Array &parts, const PackedByteArray &casts, int capacity) {
@@ -34,6 +89,7 @@
 		for (int j = 0; j < pages.size(); ++j) {
 			Stream &stream = streams[j];
 			stream.casts = casts[j];
+			stream.active.resize(1);
 			const Array groups = pages[j];
 			stream.pages.resize(groups.size());
 			for (int k = 0; k < groups.size(); ++k) {
@@ -46,7 +102,39 @@
 		return true;
 	}
 
-	bool render_parts(Transform3D camera, const TypedArray<Plane> &frustum, bool shadows) {
+	// Match Forward+ in Godot 4.7.2. The distance is to the nearest
+	// point of this posed AABB, before merging unrelated instances.
+	int select_model(const Stream &s, const Transform3D &pose, const AABB &bounds,
+			const Vector3 &camera, real_t pixel, bool outside, int &bucket) const {
+		bucket = 0;
+		if (pixel <= 0 || s.edges.empty()) return 0;
+		const Vector3 delta = (bounds.get_center() - camera).abs() - bounds.size * .5f;
+		const real_t distance = delta.max(Vector3()).length() * pixel;
+		int lod = 0;
+		while (lod < int(s.edges.size()) && s.edges[lod] <= distance) ++lod;
+		int model = lod ? 1 + (lod - 1) * s.stride : 0;
+		// Isolate off-camera casters. Their complete geometry still
+		// reaches the engine for light and cascade culling.
+		if (outside) {
+			bucket = int(s.models.size()) + lod;
+			return model;
+		}
+		if (lod && s.stride > 1 && pose.basis.determinant() > 0) {
+			const Vector3 eye = pose.affine_inverse().xform(camera);
+			if (eye.length_squared() >= 100.f) {
+				const Vector3 ray = eye.normalized();
+				for (int k = 0; k < int(views.size()); ++k) {
+					if (views[k].dot(ray) < .92f) continue;
+					model += k + 1;
+					break;
+				}
+			}
+		}
+		bucket = model;
+		return model;
+	}
+
+	bool render_parts(Transform3D camera, const TypedArray<Plane> &frustum, bool shadows, double pixel = 0.) {
 		if (streams.empty() || !samples || part_stream.size() != surfaces.size()) return false;
 		Vector3 normals[6], axes[6];
 		real_t depths[6];
@@ -69,7 +157,10 @@
 			draw_order.emplace_back(band * 8192 + (band % 2 ? lateral : -lateral), i);
 		}
 		std::sort(draw_order.begin(), draw_order.end());
-		for (Stream &s : streams) s.used = 0;
+		for (Stream &s : streams) {
+			s.used = 0;
+			std::fill(s.active.begin(), s.active.end(), -1);
+		}
 		for (const auto &entry : draw_order) {
 			const int i = entry.second;
 			const Walker &w = walkers[i];
@@ -81,20 +172,29 @@
 				const Transform3D pose = root * local_pose(animation, j);
 				const AABB bounds = pose.xform(surfaces[j].box);
 				Stream &s = streams[part_stream[j]];
-				// Off-screen casters can still affect an illuminated receiver.
-				if (!s.casts || !shadows) {
-					const Vector3 center = bounds.get_center();
-					bool outside = false;
-					for (int k = 0; k < planes; ++k) {
-						if (normals[k].dot(center) <= depths[k] + axes[k].dot(bounds.size)) continue;
-						outside = true;
-						break;
-					}
-					if (outside) continue;
+				const Vector3 center = bounds.get_center();
+				bool outside = false;
+				for (int k = 0; k < planes; ++k) {
+					if (normals[k].dot(center) <= depths[k] + axes[k].dot(bounds.size)) continue;
+					outside = true;
+					break;
 				}
-				const int page = s.used / page_size, index = s.used % page_size;
-				if (page >= int(s.pages.size())) return false;
-				Page &p = s.pages[page];
+				if (outside && (!s.casts || !shadows)) continue;
+				int bucket;
+				const int model = select_model(s, pose, bounds, camera.origin, pixel, outside, bucket);
+				int &cursor = s.active[bucket];
+				if (cursor < 0 || s.pages[cursor].count == page_size) {
+					if (s.used >= int(s.pages.size())) return false;
+					cursor = s.used++;
+					Page &p = s.pages[cursor];
+					p.count = 0;
+					if (p.model != model) {
+						p.mesh->set("mesh", s.models[model]);
+						p.model = model;
+					}
+				}
+				Page &p = s.pages[cursor];
+				const int index = p.count++;
 				if (index) p.bounds.merge_with(bounds);
 				else p.bounds = bounds;
 				float *row = p.data.ptrw() + 16 * index;
@@ -107,17 +207,15 @@
 				*row++ = w.fall_left > 0 ? 0.f : 1.f;
 				*row++ = 0.f;
 				*row = 1.f;
-				++s.used;
 			}
 		}
 		for (Stream &s : streams) {
-			int left = s.used;
+			int page = 0;
 			for (Page &p : s.pages) {
-				const int n = MIN(left, page_size);
+				const int n = page++ < s.used ? p.count : 0;
 				if (n > 0) {
 					p.mesh->set_custom_aabb(p.bounds);
 					p.mesh->set_buffer(p.data);
-					left -= n;
 				}
 				if (p.visible != n) {
 					p.mesh->set_visible_instance_count(n);

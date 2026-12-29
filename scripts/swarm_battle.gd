@@ -52,6 +52,8 @@ var query_cost := 0
 var measured := false
 var step := 0
 var began := 0
+var contact_us := 0
+var contact_frames := 0
 var frames := 0
 var frame_times := PackedInt64Array()
 var previous_frame := 0
@@ -77,7 +79,7 @@ func _setup() -> void:
 		return
 	AsterSettings.load_from_disk()
 	AsterSettings.config_path = "user://swarm_trial.cfg"
-	AsterSettings.graphics_quality = AsterGraphics.Quality.LOW if OS.get_processor_name().contains("Apple M1") else AsterGraphics.Quality.HIGH
+	AsterSettings.graphics_quality = AsterGraphics.Quality.LOW if OS.get_processor_name().contains("Apple M1") or "--battle-low" in args else AsterGraphics.Quality.HIGH
 	AsterSettings.graphics_overrides.clear()
 	var root := get_window()
 	if not headless:
@@ -595,6 +597,12 @@ func _pressure(sample: Dictionary) -> void:
 	sample["wall_loss"] = damage_done
 	sample["hp_loss"] = lost + sources.size() * game.balance.ground_hp
 	sample["reserves"] = reserves
+	if not headless:
+		var viewport := get_viewport()
+		sample["visible_draws"] = viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+		sample["visible_primitives"] = viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+		sample["shadow_draws"] = viewport.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+		sample["shadow_primitives"] = viewport.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
 	sample["static_bytes"] = OS.get_static_memory_usage()
 	sample["physics_monitor_ms"] = Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.
 	sample["triangles"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
@@ -609,6 +617,12 @@ func _process(_dt: float) -> void:
 	if pending > 0 or dirty:
 		var camera := get_viewport().get_camera_3d()
 		if full_native:
+			# A station preview draws the same world from another angle.
+			# Leave frustum and LOD selection to each viewport on that frame.
+			for preview in game.recon.station.previews:
+				if preview.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+					camera = null
+					break
 			view.render_parts(camera)
 		else:
 			view.update_instances(pool.instances())
@@ -634,6 +648,10 @@ func _drawn() -> void:
 		Engine.max_physics_steps_per_frame = 8
 		return
 	var now := Time.get_ticks_usec()
+	# Last quarter of the same window, when the crowd reaches the wall.
+	if step > WARM + WINDOW * 3 / 4:
+		contact_us += now - previous_frame
+		contact_frames += 1
 	frame_times.append(now - previous_frame)
 	previous_frame = now
 	frames += 1
@@ -652,6 +670,7 @@ func _drawn() -> void:
 	active = false
 	print("BATTLE RESULT ", JSON.stringify({"native":native, "full_native":full_native, "count":count,
 		"physics_ms":physics_us * .001 / WINDOW, "physics_p99":physics_times[ceili(.99 * physics_times.size()) - 1] * .001,
+		"max_ms":frame_times[-1] * .001, "contact_fps":1e6 * contact_frames / maxi(1, contact_us),
 		"p95":frame_times[ceili(.95 * frames) - 1] * .001, "p99":frame_times[ceili(.99 * frames) - 1] * .001, "cpu":OS.get_processor_name(), "release":OS.has_feature("release"),
 		"display":game.daylight.render_sample.last if game.daylight.render_sample else {}, "lost_focus":focus_losses,
 		"steps":step - WARM, "seconds":elapsed, "fps":frames / elapsed if not headless else null, "frames":frames,

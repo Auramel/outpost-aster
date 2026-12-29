@@ -13,12 +13,14 @@ BINARY = "Contents/MacOS/Форпост Астер"
 APP = ROOT / "dist/Outpost Aster.app" / BINARY
 
 
-def run(folder, mode, trace=False, executable=APP, pair=None):
+def run(folder, mode, trace=False, executable=APP, pair=None, low=False):
     folder.mkdir(parents=True)
     tag = {"new": "--swarm-battle", "load": "--swarm-battle", "hybrid": "--hybrid-battle", "old": "--hq14-battle"}[mode]
     args = [executable, "--", "--automated", tag, "--battle-measure"]
     if mode == "load":
         args.append("--battle-1500")
+    if low:
+        args.append("--battle-low")
     if trace:
         args.append("--battle-trace")
     print(folder.name, flush=True)
@@ -41,14 +43,23 @@ def run(folder, mode, trace=False, executable=APP, pair=None):
                 if rss.stdout.strip():
                     peak = max(peak, int(rss.stdout))
                 time.sleep(.25)
-            if app.returncode or trace and (not recorder or recorder.wait(timeout=100)):
-                raise RuntimeError(log)
+            if app.returncode:
+                raise RuntimeError(f"Игра завершилась с кодом {app.returncode}, журнал {log}")
+            if trace and (not recorder or recorder.wait(timeout=100)):
+                raise RuntimeError(f"Не удалось записать Metal System Trace, журнал {log}")
         finally:
-            if app.poll() is None:
-                app.terminate()
-                app.wait(timeout=10)
+            for process in (recorder, app):
+                if process and process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
     text = log.read_text()
-    if "BATTLE RESULT " not in text or any(tag in text for tag in ("SCRIPT ERROR", "ERROR:", "WARNING:", "BATTLE FAILED", "Leaked instance:", "still in use at exit")):
+    problems = ("SCRIPT ERROR", "ERROR:", "WARNING:", "BATTLE FAILED", "Leaked instance:",
+                "ObjectDB instances leaked", "still in use at exit", "CrashHandlerException")
+    if text.count("BATTLE RESULT ") != 1 or any(problem in text for problem in problems):
         raise RuntimeError(log)
     row = json.loads(text.split("BATTLE RESULT ")[1].splitlines()[0])
     row["peak_rss_mib"] = peak / 1024
@@ -62,12 +73,15 @@ def run(folder, mode, trace=False, executable=APP, pair=None):
         print("Окно игры потеряло фокус. Этот запуск исключён.", flush=True)
         return None
     display = row["display"]
-    low = row["cpu"].startswith("Apple M1")
+    low = low or row["cpu"].startswith("Apple M1")
+    if low and display["internal"] != "(1892, 792)":
+        raise RuntimeError(f"Ожидался Low. Проверьте поддержку --battle-low в {executable}, журнал {log}")
     samples = row["samples"]
     if not (row["native"] == (mode != "old") and row["full_native"] == (mode in ("new", "load")) and row["release"] and row["steps"] == 960
             and not row["vsync"] and row["frames"] > 0
             and display["viewport"] == "(3440, 1440)" and display["aa"] == (0 if low else 6)
             and display["internal"] == ("(1892, 792)" if low else "(3440, 1440)")
+            and display["upscale"] == (1 if low else 0)
             and [s["step"] for s in samples] == [0, 240, 480, 720, 960]
             and all(s["pool"] + s["detailed"] + s["killed"] == row["count"] + s["reserves"] and s["awards"] == s["killed"] for s in samples)
             and bool(samples[0]["pool"]) == row["native"] and samples[-1]["mines"] > 0
@@ -120,20 +134,21 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--modes", nargs="+", choices=["new", "old", "load", "hybrid"])
     parser.add_argument("--trace", action="store_true")
-    parser.add_argument("--baseline", type=Path, help="Сборка 2.1 (.app) для трёх пар с 2.2, с --trace одна пара")
+    parser.add_argument("--low", action="store_true", help="Профиль Low на M4. В паре обе сборки должны поддерживать --battle-low.")
+    parser.add_argument("--baseline", type=Path, help="Сборка 2.2 (.app) для трёх пар с 2.3, с --trace одна пара")
     options = parser.parse_args()
     jobs = schedule(parser, options)
-    root = ROOT / ".tools/tmp/swarm22" / time.strftime("%Y%m%d-%H%M%S")
+    root = ROOT / ".tools/tmp/swarm23" / time.strftime("%Y%m%d-%H%M%S")
     print(root, flush=True)
     rows = []
     for i, (mode, executable, pair) in enumerate(jobs, 1):
-        version = "2.2" if executable == APP else "2.1"
+        version = "2.3" if executable == APP else "2.2"
         label = "%d-%s" % (i, mode)
         if pair:
             label += "-%s-pair%d" % (version, pair)
         for attempt in range(3):
             suffix = "-retry%d" % attempt if attempt else ""
-            row = run(root / (label + suffix), mode, options.trace, executable, pair)
+            row = run(root / (label + suffix), mode, options.trace, executable, pair, low=options.low)
             if row:
                 break
         if row is None:
@@ -143,10 +158,17 @@ def main():
         rows.append(row)
     summary = {"cpu": rows[0]["cpu"], "display": rows[0]["display"]}
     for mode, build in dict.fromkeys((r["mode"], r["build"]) for r in rows):
-        version = "2.2" if build == str(APP) else "2.1"
+        version = "2.3" if build == str(APP) else "2.2"
         name = {"old": "HQ-14", "hybrid": "2", "new": version, "load": version + " / 1500"}[mode]
         runs = [r for r in rows if r["mode"] == mode and r["build"] == build]
         stats = {k: statistics.median(r[k] for r in runs) for k in ("cpu_ms", "tick_ms", "fps", "low_fps", "seconds", "p95", "p99", "physics_ms", "physics_p99", "peak_rss_mib", "approach_mps")}
+        # Older builds may omit new counters. Keep their medians separate by build.
+        extra = {}
+        for key in runs[0]:
+            if key not in stats and key not in ("pair", "count", "lost_focus", "vsync", "steps", "frames"):
+                if all(type(r.get(key)) in (int, float) for r in runs):
+                    extra[key] = statistics.median(r[key] for r in runs)
+        stats.update(extra)
         stats["runs"] = len(runs)
         stats["samples"] = [{k: statistics.median(s[k] for s in group) for k in group[0]}
                             for group in zip(*(r["samples"] for r in runs))]
@@ -157,6 +179,8 @@ def main():
         stats["clock_ok"] = all(abs(r["seconds"] - 16.) <= .2 for r in runs)
         summary[name] = stats
         print("%s   %.2f мс/шаг   %.2f FPS   %.2f с" % (name, stats["cpu_ms"], stats["fps"], stats["seconds"]))
+        if extra:
+            print("   ".join(f"{key}={value:.3f}" for key, value in extra.items()))
         if not stats["clock_ok"]:
             print("Игровые часы вышли за допуск 16 ± 0,2 с.")
     (root / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2))

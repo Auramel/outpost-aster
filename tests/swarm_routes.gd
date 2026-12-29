@@ -121,6 +121,18 @@ func _run() -> void:
 	_start(Vector3(20.99413, 0, 57.041), Vector3(20.99413, 0, AsterTerrain.FLANK_PASS_Z))
 	_move(240)
 	_check(pool.positions()[0].z < 54., "clear eastern ridge")
+	# Seed 71. A bypass can turn across a notch between two steep
+	# rock faces, leaving a narrow exit between the first slide angles.
+	_start(Vector3(14.75151, 0, 85.77125), Vector3(20, 0, 80))
+	var last := pool.positions()[0]
+	var longest := 0.
+	for i in 480:
+		_move(1)
+		var point := pool.positions()[0]
+		longest = maxf(longest, AsterArt.horizontal(point - last).length())
+		last = point
+	_check(pool.handle(0) == id and longest <= game.balance.ground_speed * DT + .00001, "continuous rock bypass")
+	_check(last.z < 80., "leave rock notch and pass waypoint")
 	_start(Vector3(0, 0, 45), Vector3(0, 0, 25.5))
 	var player: AsterPlayer = game.player
 	player.global_position = pool.positions()[0] + Vector3.RIGHT * .85
