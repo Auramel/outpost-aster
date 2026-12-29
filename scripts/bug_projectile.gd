@@ -48,7 +48,8 @@ func launch_quill(game: Node, source: AsterBug, origin: Vector3, target: Vector3
 	_velocity = (target - origin).normalized() * QUILL_SPEED
 	look_at(origin + _velocity, Vector3.RIGHT if absf(_velocity.normalized().y) > 0.95 else Vector3.UP)
 	AsterModels.attach(self, &"bug_quill", Vector3.ZERO, Vector3.ONE * 1.30, false)
-	AsterArt.box(self, Vector3(0.028, 0.028, 0.74), Vector3.BACK * 0.45, Color("#cfff8e"), true)
+	# The model supplies the point. Keep its tail muted against sunlit sand.
+	AsterArt.box(self, Vector3(0.012, 0.012, 0.46), Vector3.BACK * .32, Color("#a7774d"))
 
 func _physics_process(delta: float) -> void:
 	if _game.lost:

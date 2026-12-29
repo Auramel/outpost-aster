@@ -77,7 +77,7 @@ static func _entry(b: AsterBalance, kind: AsterBug.Kind) -> Dictionary:
 				_leg(armor, b.leg_hp)]
 		Kind.KAMIKAZE:
 			role = "Воздушный подрыв"
-			summary = "Взрывается при контакте и при гибели. Стреляйте по раздутому брюшку, пока жук далеко от стены и ваших дронов."
+			summary = "Взрывается при контакте и при гибели. Бейте по вытянутому брюшку за крыльями, пока жук далеко от стены и дронов."
 			hp = b.kamikaze_hp
 			speed = b.kamikaze_speed
 			sight = b.air_sight_range
@@ -149,12 +149,12 @@ static func _entry(b: AsterBalance, kind: AsterBug.Kind) -> Dictionary:
 					organs = [_organ("Серповидная лапа", organ_hp, armor[Zone.GRIP], "Повреждение ослабляет атаку.")]
 				Kind.STARBREAKER:
 					role = "Помехи"
-					summary = "Занимает позицию у улья и периодически создаёт помехи. Повреждение накопителя прерывает работу."
+					summary = "Складки на конце орудия светятся перед включением помех. Уничтожьте ядро или один из двух боковых накопителей."
 					attacks = [["Зарядка", _value(b.jammer_charge, "с")], ["Помехи", _value(b.jammer_duration, "с")], ["Пауза", _value(b.jammer_pause, "с")]]
 					organs = [_organ("Накопитель", organ_hp, armor[Zone.QUILL], "Повреждение отключает помехи.")]
 				Kind.THUNDERWING:
 					role = "Высотный бомбардировщик"
-					summary = "Несёт яйца и сбрасывает их над выбранной целью."
+					summary = "Перед сбросом на яйце вспыхивают прожилки. Разбейте его под брюхом Громокрыла до отрыва."
 					sight = b.air_sight_range
 					attacks = [["Высота", _value(b.thunderwing_altitude, "м")], ["Яиц", "12"], ["Урон яйца", _value(values.z)], ["Радиус", _value(b.egg_radius, "м")], ["Интервал", _value(b.egg_delay, "с")]]
 					organs = [_organ("Яйцо", hp * .045, armor[Zone.SAC], "Отдельный подвес."), _organ("Крыло", organ_hp, armor[Zone.WING], "Потеря крыла смертельна.")]

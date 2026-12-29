@@ -130,11 +130,13 @@
 			const Role &a = roles[i];
 			if (lamp) {
 				if (!ids[i] || walkers[i].kind != K_STAR || (a.state != LOAD && a.state != JAM)) continue;
-				const Vector3 socket = role_socket(i);
-				if (!socket.is_finite()) continue;
-				const real_t size = a.state == JAM ? 1.25 + .16 * std::sin(a.clock * 14.) :
-						.12 + .8 * (1. - a.left / role_types[K_STAR].charge);
-				write(socket + Vector3(0,.35f,0), size);
+				const int core = rig_for(i).socket;
+				if (core < 0 || !part_visible(i, core) || role_disabled(i)) continue;
+				const Transform3D skin = part_pose(i, core);
+				for (int n = 0; n < 3; ++n) {
+					for (int j = 0; j < 3; ++j) *row++ = skin.basis[n][j];
+					*row++ = skin.origin[n];
+				}
 			} else if (veil_active(i)) {
 				const real_t size = MAX(a.radius, 1.6f);
 				for (int k = 0; k < 12; ++k) {

@@ -155,6 +155,32 @@ func disable(organ: AsterBug.Organ) -> void:
 	for visual in organ.visuals:
 		visual.hide()
 
+# Keep the warning on the actual skin. It is not a second damage surface.
+func pulse(key: String) -> MeshInstance3D:
+	var organ := _pivots[key].get_child(0) as MeshInstance3D
+	var layer := MeshInstance3D.new()
+	layer.name = &"TissuePulse"
+	layer.mesh = organ.mesh
+	layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://scripts/fauna_pulse.gdshader")
+	material.set_shader_parameter("egg", key.begins_with("Egg"))
+	layer.material_override = material
+	layer.hide()
+	organ.add_child(layer)
+	return layer
+
+func warn_egg(layer: MeshInstance3D, first: int) -> void:
+	layer.hide()
+	for index in range(first, _eggs.size()):
+		var egg := _eggs[index]
+		if egg.hp <= 0. or not egg.visuals[0].visible:
+			continue
+		if layer.get_parent() != egg.visuals[0]:
+			layer.reparent(egg.visuals[0], false)
+		layer.show()
+		break
+
 func egg_mesh(index: int) -> Mesh:
 	if not _eggs.has(index):
 		return null

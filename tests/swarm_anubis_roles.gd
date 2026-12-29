@@ -126,11 +126,18 @@ func _guards() -> void:
 	var active := info(K.STARBREAKER)
 	check(active.jamming and game.assault.supply_jammed and absf(active.phase - 62. / 24.) < .001, "discharge frame and supply lock")
 	_pose(K.STARBREAKER, "Core", 62. / 24.)
-	check(pool.role_effects(true).size() == 12, "single charging lamp")
+	var layer := pool.role_effects(true)
+	check(layer.size() == 12, "single charge on the core")
 	game._tick_supply(DT)
 	check(not game.warehouse.fleet_ready and game.warehouse.interdicted and "Звездобой" in game.warehouse.link_status(), "supply hold distinct from weather")
 	var core: int = ground.stats[K.STARBREAKER].organs.find(_organ(K.STARBREAKER, "charge"))
-	check(pool.part_transform(star, core).origin.is_finite(), "mounted core visible")
+	var skin := pool.part_transform(star, core)
+	check(skin.origin.is_finite(), "mounted core visible")
+	if layer.size() == 12:
+		for n in 3:
+			check(is_equal_approx(layer[n * 4 + 3], skin.origin[n]), "charge stays on the core")
+			for j in 3:
+				check(is_equal_approx(layer[n * 4 + j], skin.basis[j][n]), "charge follows core scale and tilt")
 	_cut_key(K.STARBREAKER, "weapon", 1)
 	check(not pool.part_transform(star, core).origin.is_finite(), "core hidden with weapon")
 	check(not game.assault.supply_jammed and pool.role_effects(true).is_empty(), "immediate AA shutdown")

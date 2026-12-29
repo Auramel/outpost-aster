@@ -14,6 +14,8 @@
 		real_t period = 0, reach = 0;
 		int rock = -1, socket = -1;
 		bool articulated = false;
+		std::vector<Vector3> toes;
+		std::vector<real_t> step_offset;
 	};
 	Rig rigs[KIND_COUNT];
 	const Rig &rig_for(int i) const { return rigs[walkers[i].kind]; }
@@ -80,6 +82,14 @@
 				cadence *= MAX(1.f, speed / w.base_speed);
 			}
 			w.phase += cadence / 60.;
+			if (mixed && !rig_for(i).articulated && rig_for(i).period > 0) {
+				const Vector2 next = clip(i);
+				if (w.last_clip.y >= 0 && w.last_clip.y != next.y) {
+					w.blend_from = w.last_clip;
+					w.blend_tick = tick;
+				}
+				w.last_clip = next;
+			}
 			int &head = buckets[key_at(cell_at(p.x), cell_at(p.z))];
 			links[i] = head;
 			head = i + 1;
@@ -122,6 +132,10 @@
 		w.hp = 0;
 		w.corpse = points[i];
 		if (rig_for(i).articulated) w.phase = w.action_phase;
+		else if (mixed && rig_for(i).period > 0 && !w.airborne) {
+			w.blend_from = clip(i);
+			w.blend_tick = tick;
+		}
 		w.action = 0;
 		w.kick = 0;
 		w.fall_left = w.airborne ? 1.2 : fall_time;
@@ -250,6 +264,35 @@
 		samples = count;
 		fall_time = .42;
 		measure_rig(r);
+		if (glb) {
+			// A leg is one rigid blade. Find its actual tip on the imported contact
+			// surface once, before the mirrored joint scale is applied.
+			const PackedStringArray keys = species_data[kind].get("keys", PackedStringArray());
+			r.toes.resize(n);
+			r.step_offset.resize(n);
+			for (int j = 0; j < n; ++j) {
+				if (organs[j] < 0 || organs[j] >= keys.size()) continue;
+				const String key = keys[organs[j]];
+				const bool mid = key.begins_with("Mid");
+				if (!mid && !key.begins_with("Fore") && !key.begins_with("Hind")) continue;
+				const PackedVector3Array vertices = r.surfaces[j].triangles->get_faces();
+				Vector3 tip;
+				for (int v = 0; v < vertices.size(); ++v)
+					if (vertices[v].y < tip.y) tip = vertices[v];
+				r.toes[j] = tip / 1024.f;
+				r.step_offset[j] = (mid != key.ends_with("R") ? .5f : 0.f) + (mid ? .02f : 0.f);
+				const auto &box = r.surfaces[j].box;
+				const real_t length = box.position.abs().max(box.get_end().abs()).length();
+				// Full swept radius of the blade, including the moving hip.
+				const float *base = r.poses.ptr() + j * (count + 1) * 12;
+				for (int f = 0; f <= count; ++f) {
+					const float *row = base + 4*f + 3;
+					const Vector3 hip(row[0], row[4*(count+1)], row[8*(count+1)]);
+					r.reach = MAX(r.reach, hip.length() + length + .1f);
+				}
+			}
+		}
+		trace_radius = MAX(trace_radius, r.reach);
 		// Inherited visibility of a mounted core or rock. Damage still goes
 		// to the actual organ intersected by the projectile.
 		for (int j = 0; j < 2; ++j)
@@ -281,6 +324,9 @@
 		const bool melee = w.windup > 0 || w.strike_left > 0;
 		const double strike = CLAMP((w.windup > 0 ? .21 - w.windup : .46 - w.strike_left) / .46, 0., 1.);
 		const double progress = CLAMP(w.action_phase, 0., 1.);
+		// Use distance for the planted stride, including charges and rage.
+		const double cycle = loop_phase(w.kind == K_RIPPER ? (w.stride - .27) / 10. :
+				w.stride * 1.36 / (w.base_speed * r.period));
 		const double idle = w.moving ? 0. : loop_phase(w.phase / (Math_TAU * 13.));
 		if (w.kind == K_CRUSHER && w.kick > 0 && w.action != LIFT_ROCK)
 			return Vector2(1.f - w.kick / .25f, w.action == RAGE ? 10 : 7);
@@ -288,15 +334,14 @@
 			case LIFT_ROCK: return Vector2(progress, roles[i].enraged ? 9 : 4);
 			case AIM_NEEDLE: case DIG_RAM: case DIG_ROCK: return Vector2(progress, 4);
 			case BRACE_RAM: case THROW_ROCK: return Vector2(progress, 5);
-			case CHARGE_RAM: return Vector2(loop_phase(w.phase / Math_TAU), 6);
+			case CHARGE_RAM: return Vector2(cycle, 6);
 			case SHIELD: case RAGE:
 				if (melee) return Vector2(strike, 6);
-				return w.moving ? Vector2(loop_phase(w.phase / Math_TAU), w.action == RAGE ? 8 : 4) : Vector2(idle, 5);
+				return w.moving ? Vector2(cycle, w.action == RAGE ? 8 : 4) : Vector2(idle, 5);
 		}
 		if (melee) return Vector2(strike, 2);
 		if (!w.moving) return Vector2(idle, 3);
-		const double cycle = w.kind == K_RIPPER ? (w.stride - .27) / 10. : (w.phase - 1.) / (15.2 * r.period);
-		return Vector2(loop_phase(cycle), 0);
+		return Vector2(cycle, 0);
 	}
 
 	Transform3D root_pose(int i) const {
@@ -305,11 +350,18 @@
 		Vector3 angles(w.tilt.x, w.yaw, w.tilt.y);
 		if (rig_for(i).articulated) {
 			if (w.detailed) {
-				const double elapsed = MAX(0., fall_time - w.fall_left);
-				angles.z += 3. * elapsed;
-				at.y -= .74 * elapsed;
+				const real_t fall = Math::smoothstep(0.f, .36f, real_t(fall_time - w.fall_left));
+				const real_t side = w.recoil.x < 0.f ? -1.f : 1.f;
+				angles.z += side * fall * (w.kind == K_REAPER ? .84f : .52f);
+				angles.x -= .17f * fall;
+				at.y -= fall * (w.kind == K_REAPER ? .38f : .20f);
 			} else {
-				angles.x += .16 * w.windup / .21 - .19 * w.strike_left / .25;
+				// The Reaper GLB already transfers the weight into its sickle.
+				if (w.kind != K_REAPER) {
+					const real_t t = w.windup > 0 ? .21f - w.windup : .46f - w.strike_left;
+					angles.x += .09f * Math::smoothstep(0.f,.10f,t) - .21f * Math::smoothstep(.10f,.21f,t)
+							+ .12f * Math::smoothstep(.21f,.46f,t);
+				}
 				angles.z += .045 * std::sin(tick * (65. / 60.)) * w.flinch / .16;
 			}
 		} else if (w.flinch > 0 && (!w.detailed || !w.kind)) {
@@ -321,9 +373,7 @@
 		return Transform3D(Basis::from_euler(angles), at);
 	}
 
-	// Contact, release sockets and rendering interpolate the same two R2 samples.
-	Transform3D local_pose(int i, Vector2 sample, int part) const {
-		const Rig &r = rig_for(i);
+	Transform3D sample_pose(const Rig &r, Vector2 sample, int part) const {
 		const real_t frame = CLAMP(sample.x, 0.f, 1.f) * samples;
 		const int f = MIN(int(frame), samples - 1);
 		const float *base = r.poses.ptr() + ((int(sample.y) * r.surfaces.size() + part) * 3 * (samples + 1) + f) * 4;
@@ -332,6 +382,44 @@
 			const float *v = base + row * (samples + 1) * 4;
 			for (int c = 0; c < 3; ++c) local.basis[row][c] = Math::lerp(v[c], v[c+4], frame - f);
 			local.origin[row] = Math::lerp(v[3], v[7], frame - f);
+		}
+		return local;
+	}
+
+	// Grounded Anubis rigs play a combat clip independently of their travel.
+	// Keep alternating feet in stance while the fan, barrel or sickles animate.
+	void plant_blade(const Walker &w, const Rig &r, int part, Transform3D &local) const {
+		const real_t period = 2.f * step_profiles[w.kind].spacing;
+		if (period <= 0.f) return;
+		const real_t t = loop_phase(w.stride * 1.36 / period + r.step_offset[part]);
+		const real_t stance = w.kind == K_STAR ? .63f : .55f;
+		const real_t u = MAX(0.f, (t - stance) / (1.f - stance));
+		const real_t arc = 4.f * u * (1.f - u);
+		const real_t swing = u * u * (3.f - 2.f * u);
+		const Vector3 tip = local.basis.xform(r.toes[part]);
+		const real_t lift = (w.kind == K_REAPER ? .23f : .16f) * arc * arc;
+		const real_t y = Math::lerp(tip.y, lift - local.origin.y, w.walk_weight);
+		const real_t radius = std::sqrt(MAX(.0001f, tip.length_squared() - y*y));
+		const real_t travel = period * (t - .5f * stance - swing);
+		const real_t z = CLAMP(tip.z + travel * w.walk_weight, -.94f*radius, .94f*radius);
+		const real_t x = std::copysign(std::sqrt(radius*radius - z*z), tip.x);
+		const Quaternion rotation(tip.normalized(), Vector3(x,y,z).normalized());
+		local.basis = Basis(rotation) * local.basis;
+	}
+
+	// A single pose serves rendering, release sockets, wound decals and traces.
+	Transform3D local_pose(int i, Vector2 sample, int part) const {
+		const Rig &r = rig_for(i);
+		const Walker &w = walkers[i];
+		Transform3D local = sample_pose(r, sample, part);
+		if (!r.toes.empty() && r.toes[part].y < 0 && w.walk_weight > 0)
+			plant_blade(w, r, part, local);
+		// The scoop and its stone follow the same transition as the tail.
+		if (tick - w.blend_tick < 6 && (w.kind == K_CATAPULT || (part != r.rock && part != r.socket))) {
+			const real_t elapsed = w.detailed ? (fall_time - w.fall_left) * 60. : tick - w.blend_tick;
+			const real_t blend = Math::smoothstep(0.f, 6.f, elapsed);
+			const Transform3D from = sample_pose(r, w.blend_from, part);
+			local = from.interpolate_with(local, blend);
 		}
 		if (part == r.socket && walkers[i].kind == K_SHOOTER && walkers[i].kick > 0 && !walkers[i].detailed)
 			local.basis *= Basis(Vector3(1,0,0), walkers[i].kick * .72f);

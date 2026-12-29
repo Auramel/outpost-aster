@@ -13,9 +13,15 @@ var _snapshot := PackedVector3Array()
 var _static := PackedVector3Array()
 var _clouds: MultiMeshInstance3D
 var _lights: MultiMeshInstance3D
+var _core_mesh: Mesh
+var _core_material: Material
 
 func describe(game: Node, model: AsterBug) -> Dictionary:
 	var b: AsterBalance = game.balance
+	if model.kind == K.STARBREAKER:
+		var pulse: MeshInstance3D = model._lamp
+		_core_mesh = pulse.mesh
+		_core_material = pulse.material_override
 	var shape := Vector4.ZERO
 	for child in model.get_children():
 		if child is CollisionShape3D and child.shape is CapsuleShape3D:
@@ -161,11 +167,8 @@ func _batch(lamp: bool) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	if lamp:
-		var sphere := SphereMesh.new()
-		sphere.radial_segments = 8
-		sphere.rings = 4
-		mm.mesh = sphere
-		batch.material_override = AsterArt.material(Color("#ff8b38"), true)
+		mm.mesh = _core_mesh
+		batch.material_override = _core_material
 	else:
 		var quad := QuadMesh.new()
 		quad.size = Vector2.ONE
@@ -198,5 +201,7 @@ func close() -> void:
 			batch.queue_free()
 	_clouds = null
 	_lights = null
+	_core_mesh = null
+	_core_material = null
 	_game = null
 	_pool = null

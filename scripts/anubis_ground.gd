@@ -21,9 +21,7 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	_setup_anubis()
 	home = global_position if is_inside_tree() else position
 	if kind == Kind.STARBREAKER:
-		_lamp = AsterArt.primitive(_look, "orb", Vector3.ONE, Vector3.ZERO,
-			Color("#ff8b38"), true)
-		_lamp.hide()
+		_lamp = rig.pulse("Core")
 
 func _build_shell() -> void:
 	_look.add_child(_tail)
@@ -119,8 +117,6 @@ func _guard(delta: float) -> void:
 				_game.notify("Звездобой заряжает орудие · поразите накопитель")
 		if state == &"charging" or jamming:
 			_lamp.show()
-			_lamp.global_position = rig.socket("Core") + Vector3.UP * .35
-			_lamp.scale = Vector3.ONE * (1.25 + .16 * sin(_clock * 14.) if jamming else .12 + .8 * (1. - _wait / _balance.jammer_charge))
 	if engaged and home.distance_to(global_position) < 34. and _engage_player(delta):
 		return
 	if AsterArt.horizontal(global_position - home).length_squared() > .4:

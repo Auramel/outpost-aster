@@ -21,6 +21,9 @@ class AsterSwarmMarch : public RefCounted {
 		Vector2 tilt;
 		real_t yaw = 0;
 		double stride = 0;
+		real_t walk_weight = 0;
+		Vector2 last_clip = Vector2(0, -1), blend_from;
+		int blend_tick = -10;
 		int next = 0;
 		bool detailed = false;
 		Vector3 corpse;

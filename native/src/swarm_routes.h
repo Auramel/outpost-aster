@@ -842,7 +842,13 @@
 			const Vector3 up = Basis(vertical, w.yaw).xform_inv(w.up);
 			const Vector2 slope(Math::atan2(up.z, up.y), -Math::atan2(up.x, up.y));
 			w.tilt = w.tilt.lerp(slope.limit_length(.59f), real_t(delta * 8.5));
-			w.stride += flat(live[i] - at).length() / 1.36;
+			// During the backing step the ram still faces its victim.
+			const bool backing = w.kind == K_RAM && plan.fixed_heading && !plan.charge;
+			w.stride += flat(live[i] - at).length() / (backing ? -1.36 : 1.36);
+			if (rig_for(i).articulated) {
+				const real_t load = w.airborne ? 0.f : Math::smoothstep(.02f, .85f, flat(w.velocity).length());
+				w.walk_weight = Math::move_toward(w.walk_weight, load, real_t(9. * delta));
+			}
 			if (target < 0 || r.target != targets[target]) {
 				r.target = 0;
 				w.windup = 0;

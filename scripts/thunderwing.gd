@@ -27,8 +27,7 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	super.setup(game, enemy_kind, formation_offset)
 	_setup_anubis()
 	_fall_time = 2.4
-	_signal = AsterArt.primitive(_look, "orb", Vector3.ONE, Vector3.ZERO, Color("#ffb73b"), true)
-	_signal.hide()
+	_signal = rig.pulse("Egg00")
 
 func _build_hitbox() -> void:
 	_build_flight_body(.62, 2.8, .25)
@@ -74,10 +73,8 @@ func _move(delta: float) -> void:
 		state = &"bombing"
 		_wait = 2.
 	_wait -= delta
-	_signal.show()
-	_signal.global_position = rig.socket("Egg%02d" % _next_egg) + Vector3.DOWN * .28
-	_signal.scale = Vector3.ONE * (.18 + .09 * cos(_clock * 14.))
 	if _wait > 0.:
+		rig.warn_egg(_signal, _next_egg)
 		return
 	_signal.hide()
 	while _next_egg < EGGS:

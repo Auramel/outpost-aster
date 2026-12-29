@@ -1,0 +1,333 @@
+diff --git a/native/src/swarm_combat.h b/native/src/swarm_combat.h
+index 6060c83537a97548fc44cbe299d5ccac40e1263d..ea7e6bc2c48a0ea8ca44e3667293882abda8cc0d 100644
+--- a/native/src/swarm_combat.h
++++ b/native/src/swarm_combat.h
+@@ -96 +96,4 @@
+-					if (w.last_clip.y >= 0 && w.last_clip.y != next.y) {
++					if (rig_for(i).passenger && next.y >= 4) {
++						// No walking offset on a passenger. Its pose is relative to the carrier.
++						w.blend_tick = -10;
++					} else if (w.last_clip.y >= 0 && w.last_clip.y != next.y) {
+diff --git a/native/src/swarm_view.h b/native/src/swarm_view.h
+index 9fb07e42b0954e540a958ade6491a4b34f66fe63..5c80f046ea243c5f344d61b17842a9cbff4f7d80 100644
+--- a/native/src/swarm_view.h
++++ b/native/src/swarm_view.h
+@@ -260,3 +260 @@
+-					const real_t size = .18 + .09 * std::cos(wing_poses[i].seconds * 14.);
+-					const Vector3 at = egg_socket(i, egg) - Vector3(0,.28f,0);
+-					warnings.emplace_back(root.basis * size, at);
++					warnings.push_back(root * local_pose(i, animation, rig.eggs[egg]));
+diff --git a/native/src/swarm_wings.h b/native/src/swarm_wings.h
+index 9bceae2234b6769f7c68ba2d2a9a75beb282d011..17bc7077bb37c11357226dbaddbad9bc89316a8c 100644
+--- a/native/src/swarm_wings.h
++++ b/native/src/swarm_wings.h
+@@ -5 +5 @@
+-		CLAW = 9, FINGER = 13, JOINT_COUNT = 17
++		CLAW = 9, FINGER = 13, HIND_L = 17, HIND_R, JOINT_COUNT
+@@ -9,2 +9,3 @@
+-		double seconds = 0;
+-		real_t heading = 0, bank = 0, tuck = 0, grip = 0, curl = 0;
++		double seconds = 0, stroke = 0;
++		real_t heading = 0, bank = 0, tuck = 0, aim = 0, spread = 1, tempo = 0, lag = 0;
++		Vector2 grip, curl;
+@@ -18,0 +20,3 @@
++			const PackedStringArray keys = species_data[kind].get("keys", PackedStringArray());
++			const int right = keys.find("wingR");
++			if (right >= 0 && right < 63) r.right_wing = uint64_t(1) << right;
+@@ -32,0 +37 @@
++		const int authored = r.mounts.size();
+@@ -34 +39,2 @@
+-				r.mounts.size() != (kind == K_TRANSPORTER ? JOINT_COUNT : CLAW)) return false;
++				authored != (kind == K_TRANSPORTER ? HIND_L : CLAW)) return false;
++		r.mounts.resize(JOINT_COUNT);
+@@ -37,3 +43,2 @@
+-			if (joint < 0 || joint >= r.mounts.size() || meshes[j].get_type() != Variant::TRANSFORM3D) return false;
+-			const Transform3D mesh = meshes[j];
+-			r.meshes.push_back(mesh);
++			if (joint < 0 || joint >= authored || meshes[j].get_type() != Variant::TRANSFORM3D) return false;
++			Transform3D mesh = meshes[j];
+@@ -40,0 +46,11 @@
++			// Give the trailing panel its own rotation about its R2 attachment.
++			// The wing pair still shares one damage mask and both signed scales.
++			real_t offset = 0;
++			if ((joint == MEMBRANE_L || joint == MEMBRANE_R) && r.part_names[j] == "hindwing") {
++				const int rear = HIND_L + joint - MEMBRANE_L;
++				r.mounts.set(rear, r.mounts[joint] + mesh.origin);
++				r.hinges.set(j, rear);
++				offset = mesh.origin.length();
++				mesh.origin = Vector3();
++			}
++			r.meshes.push_back(mesh);
+@@ -48 +64 @@
+-			r.reach = MAX(r.reach, radius + r.mounts[joint].length() + .10f);
++			r.reach = MAX(r.reach, radius + offset + r.mounts[joint].length() + .10f);
+@@ -52,0 +69,3 @@
++	// Lag the hull behind steering. A rate target avoids accumulating the
++	// same turn or aim every tick. Beat speed is integrated separately so
++	// changing lift or dropping cargo cannot restart a stroke.
+@@ -58,0 +78,5 @@
++		const Flight &f = flights[i];
++		const bool hornet = w.kind == K_FLYER;
++		const bool carrier = w.kind == K_TRANSPORTER;
++		const bool bomber = w.kind == K_THUNDERWING;
++		const bool holding = carrier && has_load(i);
+@@ -62,0 +87,2 @@
++			p.stroke = w.phase * 7.5;
++			p.tempo = (hornet ? 39.f : carrier ? 29.f : 44.f) * (1.f + .035f * std::sin(f.angle));
+@@ -64 +89,0 @@
+-		const auto &f = flights[i];
+@@ -68,7 +92,0 @@
+-		if (w.kind == K_THUNDERWING) {
+-			p.body.z = .04 * std::sin(p.seconds * 2.2);
+-			p.body.x = f.mode == BOMBING ? .15 * std::sin(p.seconds * 4.) : 0.;
+-			return;
+-		}
+-		const bool diving = f.mode == DIVE;
+-		const bool hornet = w.kind == K_FLYER;
+@@ -76,5 +94,4 @@
+-		const real_t swing = f.mode == LAUNCH && f.launch_wait > 0 ? -.65f : std::sin(phase * 7.5) * f.wing_factor;
+-		const real_t strike = Math::smoothstep(0.f, layout[1].y, w.strike_left);
+-		const real_t impact = w.recoil.x * (w.flinch / .16f);
+-		p.offset = Vector3(hornet ? impact * .065f : 0.f, std::sin(phase) * .064, 0);
+-		p.body.x = Math::lerp(p.body.x, CLAMP(w.velocity.y * .054f, -.35f, .29f) - strike * .16f, MIN(dt * 10.f, 1.f));
++		const real_t turn = std::remainder(w.yaw - p.heading, Math_TAU);
++		p.heading = w.yaw;
++		const real_t follow = 1.f - std::exp(-dt * (bomber ? 4.5f : carrier ? 7.f : 10.f));
++		if (dt > 0) p.bank = Math::lerp(p.bank, CLAMP(turn / dt * .095f, -.35f, .35f), follow);
+@@ -82,6 +99,28 @@
+-		real_t bank = CLAMP(lateral.dot(w.velocity) * .042f, -.26f, .26f);
+-		// Hull lags by a frame. The wing pair follows the new turn immediately.
+-		if (hornet) bank += p.bank + impact * .14f;
+-		p.body.z = Math::lerp(p.body.z, bank, MIN(dt * 8.f, 1.f));
+-		p.tail = Vector3(std::sin(phase - .8) * .12 + strike * .48, std::sin(phase * .68) * .08, 0);
+-		Vector3 needle;
++		const real_t impact = w.recoil.x * (w.flinch / .16f);
++		const real_t bank = p.bank + CLAMP(lateral.dot(w.velocity) * .035f, -.2f, .2f) + impact * .14f;
++		const real_t climb = CLAMP(w.velocity.y * .05f, -.35f, .29f);
++		const real_t strike = Math::smoothstep(0.f, layout[1].y, w.strike_left);
++		if (bomber) {
++			// Keep the authored phase difference of the four membranes.
++			// The keel dips towards the next cradle just before release.
++			const real_t load = f.mode == BOMBING ? 1.f - Math::smoothstep(0.f, .23f, real_t(f.left)) : 0.f;
++			const real_t roll = .55f * bank + .026f * std::sin(p.seconds * 2.2) + (f.egg % 2 ? -.06f : .06f) * load;
++			p.body.z = Math::lerp(p.body.z, roll, follow);
++			p.body.x = Math::lerp(p.body.x, .66f * climb + .12f * load - .14f * strike, follow);
++			return;
++		}
++
++		const bool waiting = f.mode == LAUNCH && f.launch_wait > 0;
++		p.spread = Math::move_toward(p.spread, waiting ? 0.f : 1.f, dt * 8.f);
++		p.tuck = Math::move_toward(p.tuck, f.mode == DIVE ? 1.f : 0.f, dt * 5.f);
++		const real_t tuck = Math::smoothstep(0.f, 1.f, p.tuck);
++		const real_t lift = MAX(0.f, climb) + (holding ? .26f : 0.f);
++		p.stroke += delta * p.tempo * (1.f + lift * .3f) * p.spread;
++		// Blend out of the R2 starting pose. A quicker power stroke traces
++		// a loop in side view. The leading edge rolls as the stroke reverses.
++		const real_t flight = Math::smoothstep(0.f, .15f, real_t(f.clock));
++		const real_t height = std::sin(p.stroke);
++		const real_t rate = std::cos(p.stroke) * flight * p.spread;
++		const real_t swing = Math::lerp(-.65f, height * (1.f - .18f * rate) * f.wing_factor, p.spread);
++		const real_t bob = std::sin(phase);
++		p.offset = Vector3(hornet ? impact * .065f : 0.f, bob * .038f - swing * .017f, 0);
+@@ -89,16 +128,3 @@
+-			const real_t turn = std::remainder(w.yaw - p.heading, Math_TAU);
+-			p.heading = w.yaw;
+-			if (dt > 0) p.bank = Math::lerp(p.bank, CLAMP(turn / dt * .095f, -.35f, .35f), MIN(1.f, dt * 6.f));
+-			p.tuck = Math::move_toward(p.tuck, diving ? 1.f : 0.f, dt * 5.f);
+-			p.tail.y -= p.bank * .69f;
+-			p.tail.x += p.tuck * .39f;
+-			needle = Vector3(.12 * std::sin(phase - 1.04) + .21 * p.tuck, -.37 * p.bank, 0);
+-			if (f.mode == NEEDLE) {
+-				const real_t aim = Math::smoothstep(0.f, .72f, real_t(1. - f.left / air_specs[w.kind].needle_aim));
+-				p.tail.x += .68f * aim;
+-				p.tail.y *= 1.f - aim;
+-				needle = needle.lerp(Vector3(-.96f, 0, 0), aim);
+-				p.body.x += .13f * aim;
+-			}
+-		} else if (w.kind == K_KAMIKAZE) {
+-			p.tuck = Math::move_toward(p.tuck, diving ? 1.f : 0.f, dt * 4.7f);
++			if (f.mode == NEEDLE)
++				p.aim = Math::smoothstep(0.f, .72f, real_t(1. - f.left / air_specs[w.kind].needle_aim));
++			else p.aim *= std::exp(-dt * 14.f);
+@@ -105,0 +132,4 @@
++		p.body.x = Math::lerp(p.body.x, climb + .13f * p.aim - .16f * strike - .09f * tuck, follow);
++		p.body.z = Math::lerp(p.body.z, carrier ? .6f * bank : bank, follow);
++		p.tail = Vector3(.10 * std::sin(phase - .8) - .30f * p.body.x + strike * .48f,
++				.06 * std::sin(phase * .68) - .6f * p.bank, 0);
+@@ -107,0 +138,4 @@
++		if (hornet) {
++			p.tail.x += .39f * tuck;
++			p.tail = p.tail.lerp(Vector3(.68f, 0, 0), p.aim);
++		}
+@@ -109,3 +143,11 @@
+-		if (hornet) j[STYLET] = j[ABDOMEN] * Transform3D(Basis::from_euler(needle), mount[STYLET]);
+-		if (w.kind == K_KAMIKAZE) j[ABDOMEN].basis *= real_t(1. + std::sin(phase * 2.8) * .055 + (diving ? .07 : 0.));
+-		const real_t open = .10f + .14f * swing;
++		if (hornet) {
++			const Vector3 rest(.12 * std::sin(phase - 1.04) + .21f * tuck, -.37f * p.bank, 0);
++			const Vector3 needle = rest.lerp(Vector3(-.96f, 0, 0), p.aim * p.aim);
++			j[STYLET] = j[ABDOMEN] * Transform3D(Basis::from_euler(needle), mount[STYLET]);
++		} else if (!carrier) {
++			// Inflate across the sac while keeping its neck close to the hull.
++			const real_t pulse = .045 * std::sin(phase * 2.8) + .07f * tuck;
++			j[ABDOMEN].basis = j[ABDOMEN].basis.scaled_local(Vector3(1 + pulse, 1 + pulse, 1 + .32f * pulse));
++		}
++		const real_t brace = w.windup > 0 ? 1.f - Math::smoothstep(0.f, layout[1].x, w.windup) : 0.f;
++		const real_t open = Math::lerp(.10f + .14f * swing, .12f + .06f * bob + .45f * brace, flight);
+@@ -113,0 +156,3 @@
++		p.lag = rate * (1.f - tuck * .8f);
++		const real_t sweep = (carrier ? .18f : .13f) * rate;
++		const real_t span = (hornet ? .56f : .58f) + lift * .14f - tuck * (hornet ? .25f : .08f);
+@@ -117,2 +162,4 @@
+-			if (w.kind != K_TRANSPORTER) {
+-				const real_t angle = -side * std::sin(phase) * .16 + .035 * swing;
++			if (!carrier) {
++				const real_t rest = -side * bob * .16f + .035f * swing;
++				const real_t trail = -.12f - .17f * tuck - .24f * p.body.x + .21f * brace - side * .14f * p.bank;
++				const real_t angle = Math::lerp(rest, trail, flight * .85f);
+@@ -122 +169,2 @@
+-			wing = Vector3(.055 * swing, side * .08 * swing, side * (.20 + swing * .58));
++			wing = Vector3(.055f * swing - .18f * rate, side * (.08f * swing - sweep),
++					side * (.20f + swing * span) - p.bank * .30f);
+@@ -124,6 +172,5 @@
+-				wing.x += .11 * p.tuck + .035 * std::sin(phase * 15. - side * .7);
+-				wing.y -= side * p.tuck * .24f;
+-				wing.z = side * (.20f + swing * Math::lerp(.56f, .31f, p.tuck)) - p.bank * .30f;
+-			} else if (w.kind == K_KAMIKAZE) {
+-				wing.y -= side * p.tuck * .84f;
+-				wing.z *= 1.f - .78f * p.tuck;
++				wing.x += .11f * tuck + .035 * std::sin(p.stroke * 2. - side * .7);
++				wing.y -= side * tuck * .24f;
++			} else if (!carrier) {
++				wing.y -= side * tuck * .84f;
++				wing.z *= 1.f - .78f * tuck;
+@@ -131 +178 @@
+-			j[MEMBRANE_L+k] = Transform3D(Basis::from_euler(wing), mount[MEMBRANE_L+k]);
++			position_membranes(p, mount, k);
+@@ -133,5 +180,23 @@
+-		if (w.kind == K_TRANSPORTER) {
+-			const bool holding = has_load(i);
+-			p.grip = Math::lerp(p.grip, holding ? -.12f : .28f, MIN(dt * 8.f, 1.f));
+-			p.curl = Math::move_toward(p.curl, holding ? -.36f : (f.mode == PICKUP ? .25f : .08f), dt * 3.4f);
+-			for (int k = 0; k < 4; ++k) {
++		if (carrier) {
++			const real_t curl = holding ? -.36f : f.mode == PICKUP ? .25f : .08f;
++			position_claws(p, mount, holding ? -.12f : .28f, curl, dt);
++		}
++	}
++
++	static void position_membranes(WingPose &p, const Vector3 *mount, int k) {
++		const real_t side = k ? 1.f : -1.f;
++		const Vector3 lag(.045f * p.lag, .05f * side * p.lag, -.16f * side * p.lag);
++		auto &front = p.joints[MEMBRANE_L+k];
++		front = Transform3D(Basis::from_euler(p.wing[k]), mount[MEMBRANE_L+k]);
++		const Vector3 origin = front.xform(mount[HIND_L+k] - mount[MEMBRANE_L+k]);
++		p.joints[HIND_L+k] = Transform3D(Basis::from_euler(p.wing[k] + lag), origin);
++	}
++
++	// The forelegs take the weight first. Keep both pairs firmly closed on
++	// the authored seat once the hindlegs have caught up.
++	static void position_claws(WingPose &p, const Vector3 *mount, real_t grip, real_t curl, real_t dt) {
++		for (int pair = 0; pair < 2; ++pair) {
++			const real_t follow = 1.f - std::exp(-dt * (pair ? 9.f : 15.f));
++			p.grip[pair] = Math::lerp(p.grip[pair], grip, follow);
++			p.curl[pair] = Math::lerp(p.curl[pair], curl, follow);
++			for (int k = pair; k < 4; k += 2) {
+@@ -139,2 +204,2 @@
+-				j[CLAW+k] = Transform3D(Basis(Vector3(0,0,1), side * p.grip), mount[CLAW+k]);
+-				j[FINGER+k] = j[CLAW+k] * Transform3D(Basis(Vector3(0,0,1), side * p.curl), mount[FINGER+k]);
++				p.joints[CLAW+k] = Transform3D(Basis(Vector3(0,0,1), side * p.grip[pair]), mount[CLAW+k]);
++				p.joints[FINGER+k] = p.joints[CLAW+k] * Transform3D(Basis(Vector3(0,0,1), side * p.curl[pair]), mount[FINGER+k]);
+@@ -149,0 +215,2 @@
++		if (w.kind == K_KAMIKAZE) return;
++		const real_t side = w.missing & r.right_wing ? -1.f : 1.f;
+@@ -150,0 +218,2 @@
++		const real_t settle = 1.f - std::exp(-dt * (w.airborne ? 5.f : 14.f));
++		p.body.z = Math::lerp(p.body.z, side * 1.4f, settle);
+@@ -152 +221,4 @@
+-			p.body.z = Math::move_toward(p.body.z, 1.4f, dt * 2.6f);
++			p.body.x = Math::lerp(p.body.x, w.airborne ? -.32f : 0.f, settle);
++			// Coast through the last partial stroke, then stop completely.
++			if (w.airborne) p.seconds += .2 * p.spread * settle;
++			p.spread *= 1.f - settle;
+@@ -155,4 +227 @@
+-		if (w.kind == K_KAMIKAZE) return;
+-		const real_t side = w.missing & r.right_wing ? -1.f : 1.f;
+-		p.body.z = Math::move_toward(p.body.z, side * 1.4f, dt * 2.8f);
+-		p.body.x = Math::move_toward(p.body.x, w.airborne ? -.66f : 0.f, dt * 4.8f);
++		p.body.x = Math::lerp(p.body.x, w.airborne ? -.66f : 0.f, settle);
+@@ -162 +231,2 @@
+-		p.tail.x = Math::move_toward(p.tail.x, .48f, dt * 2.8f);
++		p.tail.x = Math::lerp(p.tail.x, .48f, settle);
++		p.tail.y = Math::lerp(p.tail.y, 0.f, settle);
+@@ -164,0 +235 @@
++		else position_claws(p, r.mounts.ptr(), -.19f, -.48f, dt);
+@@ -165,0 +237 @@
++		p.lag *= 1.f - settle;
+@@ -168,2 +240,2 @@
+-			p.wing[k].z = Math::move_toward(p.wing[k].z, end, dt * 4.2f);
+-			p.joints[MEMBRANE_L+k].basis = Basis::from_euler(p.wing[k]);
++			p.wing[k] = p.wing[k].lerp(Vector3(0, k ? -.32f : .32f, end), settle);
++			position_membranes(p, r.mounts.ptr(), k);
+@@ -175,0 +248,2 @@
++		// The sac ruptures at the contact point. There is no falling hull.
++		if (w.detailed && w.kind == K_KAMIKAZE) return root;
+diff --git a/scripts/swarm_wings.gd b/scripts/swarm_wings.gd
+index b74db8d1bfe623c75e4575dcaf66861e3d07f0bf..eab58fee739f2ff7a91b793527f202a233ea5894 100644
+--- a/scripts/swarm_wings.gd
++++ b/scripts/swarm_wings.gd
+@@ -41,0 +42 @@ static func warning(parent: Node3D, source: MeshInstance3D, count: int) -> Multi
++	view.name = &"EggPulse"
+diff --git a/tests/swarm_wings.gd b/tests/swarm_wings.gd
+index 3c02da930f4c394b6510f9d409c6d23146c1280a..36578e4e78eb9c5ae727e96885bcd2163a0140e0 100644
+--- a/tests/swarm_wings.gd
++++ b/tests/swarm_wings.gd
+@@ -91,0 +92,25 @@ func _batches() -> void:
++# Track a full loop of elevation and incidence in the shell frame.
++# Rolling the whole flyer or simply reversing one hinge won't pass.
++func _strokes() -> void:
++	var kinds := [K.FLYER, K.KAMIKAZE, K.TRANSPORTER]
++	var previous: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
++	var area := [0., 0., 0.]
++	var beats := [0, 0, 0]
++	for step in 61:
++		for i in kinds.size():
++			var handle := id(kinds[i])
++			var part := _parts(handle, AsterDamage.Zone.WING)[0]
++			var shell := pool.part_transform(handle, ground.stats[kinds[i]].dmg_shell)
++			var wing := shell.affine_inverse() * pool.part_transform(handle, part)
++			var sample := Vector2(wing.basis.x.normalized().y, wing.basis.z.normalized().y)
++			if step > 0:
++				area[i] += previous[i].cross(sample)
++				if previous[i].x <= 0. and sample.x > 0.:
++					beats[i] += 1
++			previous[i] = sample
++		if step < 60:
++			tick()
++	for i in kinds.size():
++		check(absf(area[i]) > 1., "wing pitch changes between upstroke and downstroke %d" % kinds[i])
++	check(beats[2] < beats[1] and beats[0] >= 5 and beats[2] >= 4, "wingbeats by species " + str(beats))
++
+@@ -127,0 +153 @@ func _flight() -> void:
++	_strokes()
+@@ -152,0 +179 @@ func _needle() -> void:
++	var lift := 0.
+@@ -155,0 +183,3 @@ func _needle() -> void:
++		if pool.flight_info(handle).mode == "needle_aim":
++			var hull := pool.part_transform(handle, ground.stats[K.FLYER].dmg_shell)
++			lift = maxf(lift, -hull.basis.z.normalized().y)
+@@ -161,0 +192 @@ func _needle() -> void:
++	check(lift > .04 and lift < .14, "aim raises the nose without accumulating pitch")
+@@ -188 +219 @@ func _bomber() -> void:
+-		if child is MultiMeshInstance3D and child.multimesh.mesh is SphereMesh:
++		if child is MultiMeshInstance3D and child.name == &"EggPulse":
+@@ -214 +244,0 @@ func _bomber() -> void:
+-	model.free()
+@@ -219,0 +250,7 @@ func _bomber() -> void:
++	if signal_mesh != null and signal_mesh.visible_instance_count == 1:
++		check(signal_mesh.mesh is ArrayMesh and signal_mesh.mesh == (meshes[index] as MeshInstance3D).mesh,
++			"only the skin of the next surviving egg pulses")
++		if DisplayServer.get_name() != "headless":
++			check(_same(signal_mesh.get_instance_transform(0), pool.part_transform(handle, index)),
++				"warning conforms to the suspended egg")
++	model.free()

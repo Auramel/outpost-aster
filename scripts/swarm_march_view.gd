@@ -83,7 +83,23 @@ func _action(model: AsterSpecialBug, track: int, t: float) -> void:
 	model._action_left = (1. - t) * duration
 	model.velocity = Vector3.FORWARD if walking else Vector3.ZERO
 	model._phase = t * TAU if walking else (t * TAU * 13. if heavy and track == 5 else t * duration * 4.2)
-	model._chassis_lift = .038 if walking else .009
+	# Keep the six planted limbs during a charge, guarding or rage.
+	# Pose the prow and jaw hinges on top of the same travel/contact clip.
+	if walking or melee:
+		model._pose_clip = model._run_clip if walking else model._melee_clip
+		model._pose_time = t * model._run_clip.length if walking else .39 - AsterBug.WINDUP_TIME + elapsed
+		model._apply_support()
+		model._write_support()
+		model._pose_clip = null
+		match model.kind:
+			Kind.RAM:
+				model._prow.rotation.x -= .136
+			Kind.TANK:
+				model._look.rotation.x -= .028
+			Kind.SUPER_TANK:
+				model._pose_jaws(1., strike)
+		return
+	model._chassis_lift = .009
 	model._pose_body(windup, strike, sin(model._phase))
 	model._write_joints(walking, windup, strike, sin(model._phase), false)
 	model._role_pose(duration / SAMPLES, model.kind == Kind.TANK)

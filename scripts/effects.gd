@@ -477,8 +477,8 @@ static func _flash_quad(surface: SurfaceTool, corners: Array[Vector3], start_v :
 		surface.add_vertex(corners[corner])
 
 func artillery_impact(point: Vector3, normal: Vector3) -> void:
-	var slot := _claim(0.12)
-	_spark(slot, point + normal * 0.35, Color("#ffc07c"), 2.45)
+	# Rocks and eggs kick dust and chipped stone away from the contact plane.
+	payload_fx.spray(point + normal * .08, normal, 14, 8.6, .18, Color("#d2a471"), 1.65, .34)
 	for index in range(5):
 		var bearing := index * TAU / 5.0
 		var drift := Vector3(cos(bearing), 0.85, sin(bearing))
@@ -618,7 +618,8 @@ func _update_blast(blast: Blast, camera: Camera3D) -> void:
 			blast.wave.set_instance_shader_parameter(&"progress", age / 0.68)
 
 func kamikaze_impact(point: Vector3, radius: float) -> void:
-	_spark(_claim(0.085), point, Color("#ffd275"), 1.50)
+	_blast_at(point, Vector3.UP, radius * .44, false)
+	payload_fx.spray(point, Vector3.UP, 13, 9.4, .14, Color("#dc713a"), 2.4, .28)
 	for index in range(6):
 		var angle := index * TAU / 6.0
 		var direction := Vector3(cos(angle), 0.24, sin(angle))
