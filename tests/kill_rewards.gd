@@ -75,9 +75,48 @@ func _verify_table(gun: AsterTurret) -> void:
 		for i in int(row[2]):
 			game.assault.bug_defeated.emit(Vector3.ZERO, kind, source)
 		_check(_total() == int(row[8]) and game._reward_remainder == int(row[9]), "QA row %d" % count)
+	_verify_anubis(gun,cards,checked)
 	_check(checked.size() == Kind.size(), "all codex bounties verified")
 	_check(count == 378, "all income fixtures")
 	print("CANYON wallet rows=", count)
+
+func _verify_anubis(gun: AsterTurret, cards: Array, checked: Dictionary) -> void:
+	# The original CSV predates these four species. Expected BO per turret kill
+	# from PROGRESSION.md at ranks 0, 1 and 5, before any ten-kill bonuses.
+	const PAYOUTS := {
+		Kind.REAPER: [123.,133.35,195.],
+		Kind.STARBREAKER: [172.5,187.425,274.5],
+		Kind.THUNDERWING: [136.5,147.225,214.5],
+		Kind.STORMCALLER: [112.5,121.725,177.75],
+	}
+	const RANKS := [0,1,5]
+	var cases := 0
+	for kind in PAYOUTS:
+		var income: Array = PAYOUTS[kind]
+		var species: String = Kind.keys()[kind]
+		_check(["Базовая награда", "%s БО" % AsterUI.amount(income[0])] in cards[kind].stats, "codex bounty " + species)
+		checked[kind] = true
+		for tier in RANKS.size():
+			game.economy_tuning = AsterEconomyTuning.new(game.balance)
+			for path in AsterEconomyTuning.Path.values():
+				for rank in RANKS[tier]:
+					_check(game.economy_tuning.apply_upgrade(path), "income upgrade " + species)
+			for source in [gun,game.player]:
+				game.combat_points = 0
+				game.kills = 0
+				game._reward_remainder = 0
+				# Convert once to integer 1/400 BO units, then compare cumulative payouts.
+				var units := roundi(income[tier] * (600. if source == game.player else 400.))
+				for n in range(1,21):
+					game.assault.bug_defeated.emit(Vector3.ZERO,kind,source)
+					if n in [1,2,9,10,11,17,20]:
+						var total: int = n * units + floori(n / 10.) * 200 * 400
+						_check(_total() * 400 + game._reward_remainder == total
+							and game._reward_remainder >= 0 and game._reward_remainder < 400,
+							"%s rank %d player=%s kills=%d" % [species,RANKS[tier],source == game.player,n])
+						cases += 1
+	_check(cases == 168, "all additional income fixtures")
+	print("ANUBIS wallet checks=", cases)
 
 func _total() -> int:
 	return game.combat_points

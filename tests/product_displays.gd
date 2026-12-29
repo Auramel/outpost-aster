@@ -64,6 +64,16 @@ func _capture(id: String, panel: Control, expected: String) -> void:
 		# Saving the previous frame can batch several physics ticks before
 		# the next _process. Allow two real 60 ms HUD refreshes to elapse.
 		await create_timer(.13).timeout
+		var hud: AsterHUD = game.hud
+		var hint := hud._hint_box.get_global_rect()
+		_check(hud._hint_box.is_visible_in_tree() and hud.get_global_rect().encloses(hint)
+			and absf(hint.get_center().x - hud.size.x * .5) <= 1. and hint.size.x <= hud.size.x * .42 + 2.
+			and not hint.intersects(hud._vitals_panel.get_global_rect()) and not hint.intersects(hud._ammo_panel.get_global_rect()), "context fits " + id)
+		if player.mounted:
+			var bounds := hud._ammo_panel.get_global_rect()
+			for label in [hud._weapon, hud._rifle, hud._reserve, hud._pouches]:
+				_check(label.is_visible_in_tree() and bounds.encloses(label.get_global_rect()),id + " fits " + label.text)
+			_check(hud._reload_bar.is_visible_in_tree() == (id == "reload"), "belt progress " + id)
 	var found := false
 	for label: Label in panel.find_children("*", "Label", true, false):
 		if not label.is_visible_in_tree() or label.text.is_empty():
@@ -101,7 +111,7 @@ func _hmg() -> void:
 	if not player.mounted:
 		return
 	await _capture("loaded", game.hud, "КП-12 ЗАСЛОН")
-	_check(game.hud._rifle.text == "1000  /  %s" % AsterUI.count(10000), "belt and local reserve")
+	_check(game.hud._rifle.text == "1000" and game.hud._reserve.text == AsterUI.count(10000), "belt and local reserve")
 	_check(gun.trigger(true), "first shot with the issued belt")
 	gun.trigger(false)
 	_check(gun.load_from_stock() == 1 and gun.reserve == 9999, "one round from reserve")
@@ -113,7 +123,7 @@ func _hmg() -> void:
 		await physics_frame
 	_check(gun.reload_left <= 0. and gun.rounds == 1000 and gun.reserve == 9999, "belt change complete")
 	await _capture("optic", game.hud, "КП-12 ЗАСЛОН")
-	_check(game.hud._rifle.text == "1000  /  %s" % AsterUI.count(9999), "reloaded belt and reserve")
+	_check(game.hud._rifle.text == "1000" and game.hud._reserve.text == AsterUI.count(9999), "reloaded belt and reserve")
 	_check(game.hud._weapon.text.ends_with("×3"), "HUD restores 3x magnification after reload")
 	gun.leave()
 

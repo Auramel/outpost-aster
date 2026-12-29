@@ -19,7 +19,7 @@ func show_state(next: StringName, fatigue: bool) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0., size / 80.)
-	var ink := Color("#ffc368") if spent else Color("#99e4db")
+	var ink := AsterUI.WARNING if spent else Color("#d0e0e6")
 	var p := PackedVector2Array()
 	var coords: Array = POSES[pose]
 	for i in range(0,14,2):

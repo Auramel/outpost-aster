@@ -36,6 +36,13 @@ func _run() -> void:
 	for i in 12:
 		await physics_frame
 	await _capture("day")
+	hud.report_kill(0,0,AsterBug.Kind.SHOOTER,game.support)
+	hud.report_kill(0,0,AsterBug.Kind.FLYER,game.turrets[0])
+	hud.report_kill(0,0,AsterBug.Kind.REAPER,null)
+	hud.report_kill(0,0,AsterBug.Kind.STORMCALLER,game.turrets[0])
+	hud.report_kill(42,0,AsterBug.Kind.GROUND,player)
+	await _capture("feed")
+	hud._update_feed(AsterHUD.NOTICE_TIME)
 	game.daylight.set_clock(370., true)
 	await _capture("night")
 	await _exercise()
@@ -79,7 +86,8 @@ func _exercise() -> void:
 	player.set_tool(1)
 	player.hp = 22.
 	player.magazine = 3
-	player.reload_left = 2.
+	player.reload_rifle()
+	player.reload_left *= .65
 	game.daylight._storm_duration = 100.
 	game.daylight._storm_left = 60.
 	game.daylight.storm_strength = 1.
@@ -87,6 +95,7 @@ func _exercise() -> void:
 	await physics_frame
 	await _capture("low")
 	_check(hud._health.text == "22" and hud._health_fill.bg_color == AsterHUD.DANGER, "low health")
+	_check(hud._reload_bar.is_visible_in_tree() and hud._reload_bar.ratio > 0. and hud._reload_bar.ratio < 1., "partial reload progress")
 	_check(hud._weather.visible and "ПЕРЕЗАРЯДКА" in hud._weapon.text, "weather and reload together")
 
 func _armour() -> void:
@@ -131,9 +140,9 @@ func _capture(label: String) -> void:
 	for i in 8:
 		await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	var box := hud._rifle.get_parent() as Control
+	var box := hud._ammo_panel
 	var score := hud._score.get_parent() as Control
 	print("HUD ", label, " ", image.get_size(), " ", hud.size, " ammo=", box.get_global_rect(), " score=", score.get_global_rect())
-	_check(hud.get_global_rect().encloses(box.get_global_rect()) and hud.get_global_rect().encloses(score.get_global_rect()), "in bounds " + label)
+	_check(hud.get_global_rect().encloses(hud._vitals_panel.get_global_rect()) and hud.get_global_rect().encloses(box.get_global_rect()) and hud.get_global_rect().encloses(score.get_global_rect()), "in bounds " + label)
 	if image.get_size() != root.content_scale_size or image.save_jpg(folder.path_join(label + ".jpg"), .94) != OK:
 		failed += 1

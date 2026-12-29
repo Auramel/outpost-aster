@@ -3,7 +3,6 @@ extends Control
 
 const INK := AsterUI.INK
 const MUTED := AsterUI.MUTED
-const DIM := Color("#171717d9")
 const FRAME := AsterUI.FRAME
 const ACTIVE := AsterUI.INK
 const AMBER := AsterUI.WARNING
@@ -12,6 +11,11 @@ const Catalog = preload("res://scripts/weapon_tuning.gd")
 const Kind = Catalog.Kind
 const Products := Catalog.Products
 const Operator := preload("res://scripts/operator_config.gd")
+const Corners := preload("res://scripts/visor_corners.gd")
+const KillRow := Corners.KillRow
+const Instrument := preload("res://scripts/visor_instrument.gd")
+const SECONDARY := Color("#cbd3da")
+const BREATH := Color("#9bd6e1")
 const NOTICE_TIME := 3.8
 const NOTICE_FADE := 0.45
 const KILL_FEED_LIMIT := 5
@@ -93,15 +97,13 @@ class Notice:
 	func _init(content: String) -> void:
 		text = content
 
-class KillRow extends Label:
-	var left := 0.0
-
 var game: Node
 var _visor := Visor.new()
 var _readings: Dictionary[Label, int] = {}
 var _damage_vignette: TextureRect
 var _wound_phase := 0.0
 var _wound_strength := 0.0
+var _exposure := PanelContainer.new()
 var _weather: Label
 var _thermal_view := ColorRect.new()
 var _thermal_target := ShaderMaterial.new()
@@ -112,6 +114,20 @@ var _score: Label
 var _tuning: AsterTuningPanel
 var _command_panel: AsterCommandPanel
 var _rack := preload("res://scripts/rack_panel.gd").new()
+var _points := Corners.Balance.new()
+var _layout: Dictionary[Control, Rect2] = {}
+var _vitals_panel := Instrument.new(false)
+var _ammo_panel := Instrument.new(true)
+var _heart: TextureRect
+var _condition: Label
+var _numbers: HBoxContainer
+var _reserve: Label
+var _rest: Label
+var _ammo_bar: ProgressBar
+var _reload_bar: ProgressBar
+var _ammo_fill: StyleBoxFlat
+var _breath_fill: StyleBoxFlat
+var _hint_box := PanelContainer.new()
 var _pouches: Label
 var _figure := preload("res://scripts/visor_pose.gd").new()
 var _health: Label
@@ -181,28 +197,18 @@ func _ready() -> void:
 	add_child(_visor)
 	_build_damage_vignette()
 	_fps = _label(self, "", 17, ACTIVE)
-	_fps.position = Vector2(42, 94)
 	_fps.z_index = 1
 	_fps.add_theme_color_override(&"font_shadow_color", Color("#101010"))
 	_fps.add_theme_constant_override(&"shadow_offset_x", 1)
 	_fps.add_theme_constant_override(&"shadow_offset_y", 2)
 	_fps.hide()
-	var points := HBoxContainer.new()
-	points.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(points)
-	points.position = Vector2(42, 34)
-	points.add_theme_constant_override(&"separation", 10)
-	_reading(points, "БО", 20, AMBER)
-	_score = _reading(points, "", 28)
-	_score.theme_type_variation = &"UIValue"
+	add_child(_points)
+	_score = _points.amount
 	_build_kill_feed()
 	_build_operator_status()
+	_build_hint()
 	resized.connect(_size_readings)
 	_size_readings()
-	var hints := _card(Vector2(0.5, 1), Vector2(-300, -146), 600)
-	_context = _label(hints, "", 20, INK)
-	_context.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_context.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_build_feed()
 	_make_overlay()
 	_tuning = AsterTuningPanel.new()
@@ -221,112 +227,138 @@ func _build_kill_feed() -> void:
 	_kill_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_kill_feed)
 	_kill_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_kill_feed.offset_left = -502
-	_kill_feed.offset_right = -36
-	_kill_feed.offset_top = 30
-	_kill_feed.offset_bottom = 30
-	_kill_feed.add_theme_constant_override(&"separation", 5)
 	for index in range(KILL_FEED_LIMIT):
 		var row := KillRow.new()
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_theme_font_size_override(&"font_size", 18)
-		row.add_theme_color_override(&"font_color", INK)
-		_outline(row)
 		_kill_feed.add_child(row)
 		row.hide()
 		_kill_rows.append(row)
 	_kill_feed.hide()
 
 func _size_readings() -> void:
-	# Set the actual font size so the counters stay sharp on a tall display.
+	# Use the logical canvas, including expand/HiDPI. Pull the corners in on 21:9.
 	var factor := clampf(size.y / 1080., 1., 4. / 3.)
+	var margin := roundf(40 * factor + maxf(0.,size.x - size.y * 16. / 9.) * .16)
+	var bottom := roundf(34 * factor)
 	for label: Label in _readings:
 		label.add_theme_font_size_override(&"font_size", roundi(_readings[label] * factor))
-	_health_bar.custom_minimum_size.y = roundf(7 * factor)
-	_figure.custom_minimum_size = Vector2.ONE * roundf(70 * factor)
-	_health_bar.custom_minimum_size.x = roundf(108 * factor)
-	_stamina.custom_minimum_size.y = roundf(5 * factor)
+	_points.position = Vector2(margin,bottom)
+	_points.fit(factor)
+	_fps.position = Vector2(margin, bottom + roundf(64 * factor))
+	_kill_feed.add_theme_constant_override(&"separation",roundi(3 * factor))
+	# Keep the arrows aligned regardless of source, target or order of recent kills.
+	var width := 0.
+	var font := AsterUI.font(&"UIHeading")
+	for species: String in BUG_NAMES:
+		width = maxf(width,font.get_string_size(species,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(17 * factor)).x)
+	for row in _kill_rows:
+		row.fit(factor,ceilf(width))
+	_kill_feed.offset_right = -margin
+	_kill_feed.offset_left = -margin - roundf(480 * factor)
+	_kill_feed.offset_top = bottom
+	_kill_feed.offset_bottom = bottom
+	var area := (Instrument.EXTENT * factor).round()
+	_vitals_panel.size = area
+	_ammo_panel.size = area
+	_vitals_panel.position = Vector2(margin, size.y - bottom - area.y)
+	_ammo_panel.position = Vector2(size.x - margin, size.y - bottom) - area
+	# A container can still report the previous, larger font metrics on a downsize.
+	_fit_instruments(factor)
+	_fit_instruments.call_deferred(factor)
+
+func _fit_instruments(factor: float) -> void:
+	for part: Control in _layout:
+		var bounds := _layout[part]
+		part.position = (bounds.position * factor).round()
+		part.size = (bounds.size * factor).round()
+	_update_weapon_label()
+	_size_hint()
 
 func _reading(parent: Control, content: String, points: int, color := INK) -> Label:
 	var label := _label(parent, content, points, color)
 	_readings[label] = points
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_constant_override(&"outline_size", 4)
-	label.add_theme_color_override(&"font_outline_color", Color("#090c10c4"))
+	label.theme_type_variation = &"UIValue" if points >= 25 else &"UIHeading"
 	label.add_theme_color_override(&"font_shadow_color", Color("#07090b99"))
 	label.add_theme_constant_override(&"shadow_offset_y", 1)
 	return label
 
+func _place(part: Control, bounds: Rect2) -> void:
+	_layout[part] = bounds
+	part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _gauge(parent: Control, bounds: Rect2, tint: Color) -> ProgressBar:
+	var gauge := ProgressBar.new()
+	gauge.show_percentage = false
+	gauge.step = 0.
+	gauge.add_theme_stylebox_override(&"background", _style(Color("#65727d88"), Color.TRANSPARENT, 0, 0))
+	gauge.add_theme_stylebox_override(&"fill", _style(tint, Color.TRANSPARENT, 0, 0))
+	parent.add_child(gauge)
+	_place(gauge,bounds)
+	return gauge
+
 func _build_operator_status() -> void:
-	_respawns = _reading(self, "", 20)
-	_respawns.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_respawns.offset_left = 42
-	_respawns.offset_top = -70
-	_respawns.offset_bottom = -40
-	var panel := VBoxContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	panel.offset_right = -42
-	panel.offset_left = -280
-	panel.offset_top = -40
-	panel.offset_bottom = -40
-	panel.add_theme_constant_override(&"separation", 2)
-	_weather = _reading(panel, "", 20, AMBER)
-	_weather.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_weather.hide()
-	_weapon = _reading(panel, "", 20, AMBER)
+	add_child(_vitals_panel)
+	add_child(_ammo_panel)
+	_vitals_panel.add_child(_figure)
+	_place(_figure,Rect2(7,9,66,66))
+	_heart = AsterUI.picture(_vitals_panel,Vector2.ZERO,preload("res://assets/ui/icons/heart.svg"))
+	_place(_heart,Rect2(95,18,24,24))
+	_health = _reading(_vitals_panel,"",36)
+	_place(_health,Rect2(128,5,84,45))
+	_health_bar = _gauge(_vitals_panel,Rect2(95,53,196,8),INK)
+	_health_fill = _health_bar.get_theme_stylebox(&"fill")
+	_stamina = _gauge(_vitals_panel,Rect2(95,68,196,4),BREATH)
+	_breath_fill = _stamina.get_theme_stylebox(&"fill")
+	_condition = _reading(_vitals_panel,"",15)
+	_condition.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(_condition,Rect2(196,16,95,28))
+	_respawns = _reading(_vitals_panel,"",17,SECONDARY)
+	_place(_respawns,Rect2(17,87,274,29))
+	_vitals_panel.add_child(_exposure)
+	_exposure.add_theme_stylebox_override(&"panel", _style(Color("#0c1116dc"),Color.TRANSPARENT,0,0,8))
+	_place(_exposure,Rect2(0,-44,0,38))
+	_weather = _reading(_exposure,"",19)
+	_exposure.hide()
+
+	_weapon = _reading(_ammo_panel,"",18)
 	_weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_rifle = _reading(panel, "", 36)
-	_rifle.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_pouches = _reading(panel, "", 20)
+	_weapon.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_numbers = HBoxContainer.new()
+	_numbers.alignment = BoxContainer.ALIGNMENT_END
+	_numbers.add_theme_constant_override(&"separation",10)
+	_ammo_panel.add_child(_numbers)
+	_place(_numbers,Rect2(70,23,221,46))
+	_rifle = _reading(_numbers,"",36)
+	_reading(_numbers,"/",23,Color("#9da9b3"))
+	_reserve = _reading(_numbers,"",24,SECONDARY)
+	_ammo_bar = _gauge(_ammo_panel,Rect2(17,71,274,5),INK)
+	_ammo_bar.fill_mode = ProgressBar.FILL_END_TO_BEGIN
+	_ammo_fill = _ammo_bar.get_theme_stylebox(&"fill")
+	_reload_bar = _gauge(_ammo_panel,Rect2(17,71,274,5),AMBER)
+	_reload_bar.max_value = 1.
+	_pouches = _reading(_ammo_panel,"",17,SECONDARY)
 	_pouches.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var instrument := PanelContainer.new()
-	instrument.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(instrument)
-	instrument.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	instrument.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	instrument.offset_left = 40
-	instrument.offset_bottom = -78
-	instrument.add_theme_stylebox_override(&"panel", _style(Color("#0c181fd4"), Color("#81bab779"), 1, 6, 9))
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	instrument.add_child(row)
-	_figure.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(_figure)
-	var vitals := VBoxContainer.new()
-	vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vitals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(vitals)
-	var health_row := HBoxContainer.new()
-	health_row.add_theme_constant_override(&"separation", 7)
-	vitals.add_child(health_row)
-	_health_bar = ProgressBar.new()
-	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_health_bar.show_percentage = false
-	_health_bar.custom_minimum_size.y = 6
-	_health_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_health_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_health_bar.add_theme_stylebox_override(&"background", _style(Color("#181b1ebd"), Color("#101319a3"), 1, 0))
-	_health_fill = _style(ACTIVE, Color("#101319b0"), 1, 0)
-	_health_bar.add_theme_stylebox_override(&"fill", _health_fill)
-	AsterUI.picture(health_row, Vector2(21, 21), preload("res://assets/ui/icons/heart.svg"))
-	health_row.add_child(_health_bar)
-	_health = _reading(health_row, "", 23)
-	_health.custom_minimum_size.x = 48
-	_health.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_stamina = ProgressBar.new()
-	_stamina.show_percentage = false
-	_stamina.custom_minimum_size.y = 4
-	_stamina.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stamina.add_theme_stylebox_override(&"background", _style(Color("#181b1ebd"), Color.TRANSPARENT, 0, 0))
-	_stamina.add_theme_stylebox_override(&"fill", _style(Color("#8bc9d9"), Color.TRANSPARENT, 0, 0))
-	_stamina.step = .1
-	_stamina.max_value = 100.
-	vitals.add_child(_stamina)
+	_place(_pouches,Rect2(17,87,274,29))
+	_rest = _reading(_ammo_panel,"",18)
+	_rest.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(_rest,Rect2(0,-37,308,30))
+	_outline(_rest)
+	_rest.hide()
+
+func _update_weapon_label() -> void:
+	var factor := clampf(size.y / 1080., 1., 4. / 3.)
+	var armed := _numbers.visible
+	var points := roundi((18 if armed else 25) * factor)
+	var width := roundf(274 * factor)
+	var font := _weapon.get_theme_font(&"font")
+	# Allow long, rebound key names without pushing the counter or the panel.
+	var measured := font.get_string_size(_weapon.text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
+	if measured > width:
+		points = maxi(14, floori(points * width / measured))
+	if points != _weapon.get_theme_font_size(&"font_size"):
+		_weapon.add_theme_font_size_override(&"font_size",points)
+	_weapon.size = Vector2(width,roundf((24 if armed else 79) * factor))
+	_weapon.position = (Vector2(17,5 if armed else 3) * factor).round()
 
 func _build_feed() -> void:
 	_feed = VBoxContainer.new()
@@ -374,9 +406,7 @@ func report_kill(reward: int, bonus: int, kind: AsterBug.Kind, source: Node3D) -
 	elif source is AsterOrbitalStrike:
 		killer = "Флотилия"
 	var row: KillRow = _kill_rows.pop_back()
-	row.text = "%s → %s" % [killer, BUG_NAMES[kind]]
-	row.left = NOTICE_TIME
-	row.show()
+	row.show_kill(killer,BUG_NAMES[kind],source is AsterPlayer,NOTICE_TIME)
 	_kill_rows.push_front(row)
 	_kill_feed.move_child(row, 0)
 	_kill_feed.show()
@@ -416,7 +446,7 @@ func _update_feed(delta: float) -> void:
 		row.visible = row.left > 0.0
 		if row.visible:
 			has_kill = true
-			row.modulate.a = minf(row.left / NOTICE_FADE, 1.0)
+			row.modulate.a = minf(row.left / NOTICE_FADE, 1.0) * (1. - .065 * row.get_index())
 	_kill_feed.visible = has_kill
 	_kill_group_left -= delta
 	_kill_left -= delta
@@ -491,24 +521,28 @@ func _update_damage(delta: float) -> void:
 	_damage_vignette.z_index = 1 if game.tuning_open and player.damage_flash > 0.0 else 0
 	_damage_vignette.modulate.a = strength
 
-func _card(anchor: Vector2, offset: Vector2, min_width: float) -> VBoxContainer:
-	var box := PanelContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(box)
-	box.anchor_left = anchor.x
-	box.anchor_top = anchor.y
-	box.anchor_right = anchor.x
-	box.anchor_bottom = anchor.y
-	box.offset_left = offset.x
-	box.offset_top = offset.y
-	box.offset_right = offset.x + min_width
-	box.offset_bottom = offset.y
-	box.add_theme_stylebox_override(&"panel", _style(DIM, FRAME, 1, 0, 15))
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override(&"separation", 4)
-	box.add_child(column)
-	return column
+func _build_hint() -> void:
+	_hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hint_box)
+	_hint_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var style := _style(Color("#0c1116dc"),AMBER,0,0,15)
+	style.border_width_left = 3
+	_hint_box.add_theme_stylebox_override(&"panel", style)
+	_context = _reading(_hint_box, "", 19)
+	_context.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_context.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_box.hide()
+
+func _size_hint() -> void:
+	var font := _context.get_theme_font(&"font")
+	var width := font.get_string_size(_context.text,HORIZONTAL_ALIGNMENT_LEFT,-1,_context.get_theme_font_size(&"font_size")).x
+	var half := ceilf(minf(width + 36.,size.x * .42) * .5)
+	_hint_box.offset_left = -half
+	_hint_box.offset_right = half
+	_hint_box.offset_top = -roundf(size.y * .085)
+	_hint_box.offset_bottom = _hint_box.offset_top
 
 func _style(background: Color, border: Color, width: int, radius: int, padding: int = 0) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -759,6 +793,10 @@ func _update_render_stats() -> void:
 		_fps.text += "\nПлан %d / %d · вышло %d / %d" % [wave.plan.x, wave.plan.y, wave.issued.x, wave.issued.y]
 		_fps.text += "\nЖивы %d / %d · потери %d / %d" % [wave.living.x, wave.living.y, wave.losses.x, wave.losses.y]
 
+func _tint(label: Label, color: Color) -> void:
+	if label.get_theme_color(&"font_color") != color:
+		label.add_theme_color_override(&"font_color", color)
+
 func _update() -> void:
 	var player: AsterPlayer = game.player
 	if _fps.visible:
@@ -768,62 +806,115 @@ func _update() -> void:
 	_health_bar.max_value = player.max_hp
 	_health_bar.value = player.hp
 	_stamina.value = player.effort.stamina
-	_figure.show_state(player.gait, player.effort.exhausted)
+	var spent: bool = player.effort.exhausted
+	_figure.show_state(player.gait, spent)
 	_figure.modulate.a = 1. if player.alive else .34
-	_stamina.modulate = AMBER if player.effort.exhausted else Color.WHITE
+	var energy := AMBER if spent else BREATH
+	if _breath_fill.bg_color != energy:
+		_breath_fill.bg_color = energy
 	var low_health := player.hp <= player.max_hp * 0.30
-	_health.add_theme_color_override(&"font_color", DANGER if low_health else INK)
-	_health_fill.bg_color = DANGER if low_health else ACTIVE
+	var health_color := DANGER if low_health else INK
+	_heart.modulate = DANGER if low_health else Color.WHITE
+	_tint(_health, health_color)
+	if _health_fill.bg_color != health_color:
+		_health_fill.bg_color = health_color
+	_vitals_panel.set_state(health_color)
+	_condition.text = "РАНЕНИЕ" if low_health else ("ОДЫШКА" if spent else "")
+	_condition.visible = player.alive and (low_health or spent)
+	_tint(_condition, DANGER if low_health else AMBER)
 	_respawns.text = "ВОЗРОЖДЕНИЯ  ×%d" % game.points
+	_tint(_respawns, SECONDARY if game.points > 0 else DANGER)
+	_weather.text = player.weather.label
+	_exposure.visible = not _weather.text.is_empty()
+	_weather.visible = _exposure.visible
+	_tint(_weather, AsterUI.READY if player.weather.sheltered else DANGER)
+	_update_loadout(player)
+	var hint := _local_context(player)
+	if hint != _context.text:
+		_context.text = hint
+		_size_hint()
+	_hint_box.visible = not hint.is_empty()
+
+func _update_loadout(player: AsterPlayer) -> void:
+	var gun := player.mounted
+	var armed := gun != null or player.tool == 1
+	var changed := armed != _numbers.visible
+	_numbers.visible = armed
+	var working := false
+	var rest := ""
+	var title := ""
 	var item := player.weapons.item(player.tool)
 	var grenades := player.weapons.grenades
-	_pouches.text = "%s ×%d   ·   %s ×%d" % [Catalog.CODES[Kind.FRAG], grenades[0], Catalog.CODES[Kind.PULSE], grenades[1]]
-	match player.tool:
-		1, AsterPlayer.KNIFE_SLOT: _weapon.text = Catalog.COMPACT[item]
-		3, 4:
-			if player.weapons.throw_left > 0.:
-				_weapon.text = "БРОСОК  /  %s" % Catalog.CODES[item]
-			else:
-				var pouch := item - Kind.FRAG
-				var other := 1 - pouch
-				_weapon.text = "%s ×%d" % [Catalog.CODES[item], grenades[pouch]]
-				_pouches.text = "%s ×%d" % [Catalog.CODES[Kind.FRAG + other], grenades[other]]
-		2: _weapon.text = Products.compact(&"repair")
-		AsterPlayer.BINOCULAR_SLOT:
-			_weapon.text = "БИНОКЛЬ"
-			if player.binoculars_raised():
-				_weapon.text += "  ×%d" % player.binocular_magnification()
-	_rifle.visible = player.tool == 1
-	_rifle.text = "%02d  /  %03d" % [player.magazine, player.reserve]
-	if player.tool == 1 and player.fault.severity:
-		_weapon.text = player.fault.label()
-	elif player.reload_left > 0.0:
-		_weapon.text = "ПЕРЕЗАРЯДКА   ·   %.1f С" % player.reload_left
+	var pouches := "%s ×%d   ·   %s ×%d" % [Catalog.CODES[Kind.FRAG], grenades[0], Catalog.CODES[Kind.PULSE], grenades[1]]
+	var title_color := INK
+	var accent := INK
+	if armed:
+		var loaded: int = gun.rounds if gun else player.magazine
+		var stock: int = gun.reserve if gun else player.reserve
+		var capacity: int = gun.capacity() if gun else player.magazine_capacity()
+		var warning := 15 if gun else mini(6,ceili(capacity * .2))
+		if loaded == 0:
+			accent = DANGER
+		elif loaded < capacity and loaded <= warning:
+			accent = AMBER
+		_rifle.text = ("%03d" if gun else "%02d") % loaded
+		_reserve.text = AsterUI.count(stock) if gun else "%03d" % stock
+		_tint(_rifle, accent)
+		_tint(_reserve, DANGER if stock == 0 else SECONDARY)
+		if _ammo_fill.bg_color != accent:
+			_ammo_fill.bg_color = accent
+		_ammo_bar.max_value = capacity
+		_ammo_bar.value = loaded
+		if gun:
+			title = Products.compact(&"hmg") + "   /   " + Operator.HMG_OPTIC
+			pouches = "СКЛАД   ·   %s  ×%s" % [Products.code(Products.TURRETS[gun.tuning.type]), AsterUI.count(game.warehouse.stock(gun.tuning.type))]
+		else:
+			title = Catalog.COMPACT[item]
+			if player.bipod.active:
+				rest = "СОШКИ"
+			elif player.alive and not game.tuning_open and not player.view.remote:
+				rest = player.bipod.hint
+		var fault: AsterPlayer.Fault = gun.fault if gun else player.fault
+		var remaining: float = gun.reload_left if gun else player.reload_left
+		if fault.severity:
+			title = fault.label()
+			title_color = AMBER if fault.remaining > 0. else DANGER
+			if fault.remaining > 0.:
+				_reload_bar.value = fault.progress()
+				working = true
+		elif remaining > 0.:
+			title = "ПЕРЕЗАРЯДКА   ·   %.1f С" % remaining
+			title_color = AMBER
+			_reload_bar.value = 1. - remaining / (Operator.HMG_RELOAD if gun else player._reload_duration)
+			working = true
+	else:
+		match player.tool:
+			AsterPlayer.KNIFE_SLOT: title = Catalog.COMPACT[item]
+			3, 4:
+				if player.weapons.throw_left > 0.:
+					title = "БРОСОК  /  %s" % Catalog.CODES[item]
+				else:
+					var pouch := item - Kind.FRAG
+					var other := 1 - pouch
+					title = "%s ×%d" % [Catalog.CODES[item], grenades[pouch]]
+					pouches = "%s ×%d" % [Catalog.CODES[Kind.FRAG + other], grenades[other]]
+			2: title = Products.compact(&"repair")
+			AsterPlayer.BINOCULAR_SLOT:
+				title = "БИНОКЛЬ"
+				if player.binoculars_raised():
+					title += "  ×%d" % player.binocular_magnification()
 	if _thermal_view.visible:
-		_weapon.text += "  ·  ИК"
-	_rifle.add_theme_color_override(&"font_color", AMBER if player.magazine <= mini(6, ceili(player.magazine_capacity() * .2)) else INK)
-	if player.mounted:
-		var gun := player.mounted
-		_weapon.text = Products.compact(&"hmg") + "   /   " + Operator.HMG_OPTIC
-		if gun.fault.severity:
-			_weapon.text = gun.fault.label()
-		elif gun.reload_left > 0.:
-			_weapon.text = "ПЕРЕЗАРЯДКА   ·   %.1f С" % gun.reload_left
-		elif _thermal_view.visible:
-			_weapon.text += "  ·  ИК"
-		_rifle.visible = true
-		_rifle.text = "%03d  /  %s" % [gun.rounds, AsterUI.count(gun.reserve)]
-		_rifle.add_theme_color_override(&"font_color", AMBER if gun.rounds <= 15 else INK)
-		_pouches.text = "СКЛАД   ·   %s  ×%d" % [Products.code(Products.TURRETS[gun.tuning.type]), game.warehouse.stock(gun.tuning.type)]
-	elif player.bipod.active:
-		_weapon.text += "  ·  СОШКИ"
-	elif player.alive and not game.tuning_open and not player.view.remote and not player.bipod.hint.is_empty():
-		_weapon.text += "  ·  " + player.bipod.hint
-	_weather.text = player.weather.label
-	_weather.visible = not _weather.text.is_empty()
-	_weather.add_theme_color_override(&"font_color", DANGER if _weather.text.contains("−") else ACTIVE)
-	_context.text = _local_context(player)
-	_context.get_parent().get_parent().visible = not _context.text.is_empty()
+		title += "  ·  ИК"
+	_tint(_weapon, title_color)
+	_ammo_panel.set_state(title_color if title_color != INK else accent,armed)
+	_rest.text = rest
+	_rest.visible = not rest.is_empty()
+	_pouches.text = pouches
+	_reload_bar.visible = working
+	_ammo_bar.visible = armed and not working
+	if changed or _weapon.text != title:
+		_weapon.text = title
+		_update_weapon_label()
 
 func _local_context(player: AsterPlayer) -> String:
 	if game.lost or game.tuning_open or player.view.inspecting:
