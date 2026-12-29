@@ -339,6 +339,26 @@ public:
 				(offsets.capacity() + indices.capacity()) * sizeof(uint32_t));
 	}
 
+	// The march fixture has only open sand. Evaluate the same lower sphere
+	// as step(), including support across an edge, without a Jolt actor.
+	bool march_floor(Point &at, Point &normal) const {
+		if (!at.is_finite() || std::abs(at.x) > 1e5f || std::abs(at.z) > 1e5f) return false;
+		const int x = tile(at.x) - x0, z = tile(at.z) - z0;
+		if (x < 0 || x >= nx || z < 0 || z >= nz) return false;
+		const size_t cell = size_t(z) * nx + x;
+		Contact support;
+		const real_t r = STANDARD.x + MARGIN;
+		for (uint32_t j = offsets[cell]; j < offsets[cell + 1]; ++j) {
+			const Triangle &t = triangles[indices[j]];
+			if (t.x0 > at.x + r || t.x1 < at.x - r || t.z0 > at.z + r || t.z1 < at.z - r) continue;
+			if (t.normal.y > .25f) support.triangle(t, at, r);
+		}
+		if (support.y < -1.e9f || !support.normal.is_finite()) return false;
+		at.y = support.y - (STANDARD.z - (STANDARD.y * .5f - STANDARD.x));
+		normal = support.normal;
+		return true;
+	}
+
 	Hit step(const Point &at, Point motion, const Point &up, const Vector4 &shape, real_t yaw) const {
 		if (indices.empty() || !at.is_finite() || !motion.is_finite() || !up.is_finite() ||
 				std::abs(at.x) > 1e5f || std::abs(at.z) > 1e5f || std::abs(at.y) > 1e5f ||
@@ -1048,11 +1068,14 @@ public:
 	}
 };
 
+#include "swarm_march.h"
+
 void register_aster_order();
 
 static void initialize_aster(ModuleInitializationLevel level) {
 	if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		GDREGISTER_CLASS(AsterGroundSpacing);
+		GDREGISTER_CLASS(AsterSwarmMarch);
 		register_aster_order();
 	}
 }
