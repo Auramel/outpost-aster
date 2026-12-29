@@ -181,9 +181,8 @@
 		return Transform3D(Basis::from_euler(angles), at);
 	}
 
-	// Bilinear texture lookup along a single RGBAF track, identical to the vertex shader.
-	Transform3D part_pose(int slot, int part) const {
-		Vector2 sample = clip(slot);
+	// Contact and rendering interpolate the same two R2 samples.
+	Transform3D local_pose(Vector2 sample, int part) const {
 		real_t frame = sample.x * samples;
 		int f = MIN(int(frame), samples - 1);
 		const float *base = poses.ptr() + ((int(sample.y) * surfaces.size() + part) * 3 * (samples + 1) + f) * 4;
@@ -193,7 +192,11 @@
 			for (int c = 0; c < 3; ++c) local.basis[r][c] = Math::lerp(v[c], v[c+4], frame - f);
 			local.origin[r] = Math::lerp(v[3], v[7], frame - f);
 		}
-		return root_pose(slot) * local;
+		return local;
+	}
+
+	Transform3D part_pose(int slot, int part) const {
+		return root_pose(slot) * local_pose(clip(slot), part);
 	}
 
 	Dictionary trace(Vector3 from, Vector3 to) const {

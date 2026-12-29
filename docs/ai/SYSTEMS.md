@@ -1,8 +1,8 @@
 # Карта систем
 
-## Рой 2.1 · 29 декабря 2026 года · от 6e6c26c
+## Рой 2.2 · 29 декабря 2026 года · от 823a900
 
-[Запуск](../../scripts/Проверка%20роя.command) · [бой и счётчики](../../scripts/swarm_battle.gd) · [ядро](../../native/src/swarm_march.h) · [маршруты](../../native/src/swarm_routes.h) · [попадания](../../native/src/swarm_combat.h) · [раны](../../native/src/swarm_damage.h) · [разведка](../../native/src/swarm_contacts.h) · [отрисовка](../../scripts/swarm_march_view.gd) · [измерения](../PERFORMANCE.md). Граница сцены и ядра описана в [архитектуре](ARCHITECTURE.md).
+[Запуск](../../scripts/Проверка%20роя.command) · [бой и счётчики](../../scripts/swarm_battle.gd) · [ядро](../../native/src/swarm_march.h) · [маршруты](../../native/src/swarm_routes.h) · [опора на скалах](../../native/src/swarm_recovery.h) · [попадания](../../native/src/swarm_combat.h) · [раны](../../native/src/swarm_damage.h) · [разведка](../../native/src/swarm_contacts.h) · [отрисовка](../../scripts/swarm_march_view.gd) · [матрицы MultiMesh](../../native/src/swarm_view.h) · [контроль потерь](../../tests/swarm_casualties.gd) · [измерения](../PERFORMANCE.md). Граница сцены и ядра описана в [архитектуре](ARCHITECTURE.md).
 
 ## HQ-9
 

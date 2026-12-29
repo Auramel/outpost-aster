@@ -109,6 +109,9 @@ func _setup() -> void:
 	game.player.global_position = Vector3(0, 9.64, 13.18)
 	game.player.rotation.y = PI
 	game.player.eye.rotation.x = -.26
+	if not bench and "--battle-close" in args:
+		game.player.global_position = Vector3(0, AsterTerrain.surface_height(0, 27.) + .04, 27.)
+		game.player.eye.rotation.x = -.15
 	game.hud._fps.visible = true
 	assault = game.assault
 	assault.regular_enabled = false
@@ -207,7 +210,7 @@ func _populate() -> bool:
 		damage.setup(game, pool)
 		damage.died.connect(_award)
 		pool.reindex()
-		view.update_instances(pool.instances())
+		view.render_parts(null)
 		return pool.population()[0] == count
 	view.setup(game, count, true)
 	var front := _front()
@@ -605,8 +608,8 @@ func _process(_dt: float) -> void:
 	frame_clock = Time.get_ticks_usec()
 	if pending > 0 or dirty:
 		var camera := get_viewport().get_camera_3d()
-		if full_native and camera:
-			view.update_instances(pool.draw_instances(camera.global_position))
+		if full_native:
+			view.render_parts(camera)
 		else:
 			view.update_instances(pool.instances())
 		dirty = false

@@ -9,13 +9,14 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = ROOT / "dist/Outpost Aster.app/Contents/MacOS/Форпост Астер"
+BINARY = "Contents/MacOS/Форпост Астер"
+APP = ROOT / "dist/Outpost Aster.app" / BINARY
 
 
-def run(folder, mode, trace=False):
+def run(folder, mode, trace=False, executable=APP, pair=None):
     folder.mkdir(parents=True)
     tag = {"new": "--swarm-battle", "load": "--swarm-battle", "hybrid": "--hybrid-battle", "old": "--hq14-battle"}[mode]
-    args = [APP, "--", "--automated", tag, "--battle-measure"]
+    args = [executable, "--", "--automated", tag, "--battle-measure"]
     if mode == "load":
         args.append("--battle-1500")
     if trace:
@@ -52,6 +53,8 @@ def run(folder, mode, trace=False):
     row = json.loads(text.split("BATTLE RESULT ")[1].splitlines()[0])
     row["peak_rss_mib"] = peak / 1024
     row["mode"] = mode
+    row["build"] = str(executable)
+    row["pair"] = pair
     if trace:
         row["metal"] = metal_time(folder, app.pid)
         print(row["metal"])
@@ -82,24 +85,55 @@ def run(folder, mode, trace=False):
                                or samples[-1]["mean_z"] >= samples[0]["mean_z"] or not samples[-1]["wall_loss"]
                                or mode == "load" and any(s["pool"] != 1500 for s in samples)):
         raise RuntimeError(log)
-    (folder / "result.json").write_text(json.dumps(row, indent=2))
+    # Change of the live population's mean depth per simulated second.
+    # Deaths and reinforcements affect this too, unlike individual speed.
+    row["approach_mps"] = (samples[0]["mean_z"] - samples[-1]["mean_z"]) * 60 / row["steps"]
+    (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False, indent=2))
     print("%.2f мс/шаг   %.2f FPS   %.2f с" % (row["cpu_ms"], row["fps"], row["seconds"]), flush=True)
     return row
 
 
+def schedule(parser, options):
+    if not options.baseline:
+        modes = options.modes or ["old", "new", "new", "old", "old", "new"]
+        return [(mode, APP, None) for mode in modes]
+    baseline = options.baseline.expanduser().resolve() / BINARY
+    for executable in (baseline, APP):
+        if not executable.is_file() or not os.access(executable, os.X_OK):
+            parser.error("Не найден исполняемый файл сборки " + str(executable))
+    if baseline.samefile(APP):
+        parser.error("Для сравнения нужны две разные сборки.")
+    modes = options.modes or ["new", "load"]
+    if not set(modes) <= {"new", "load"}:
+        parser.error("С --baseline доступны только new и load.")
+    jobs = []
+    order = [baseline, APP]
+    pairs = 1 if options.trace else 3
+    for mode in dict.fromkeys(modes):
+        for pair in range(1, pairs + 1):
+            jobs.extend((mode, executable, pair) for executable in order)
+            order.reverse()
+    return jobs
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--modes", nargs="+", choices=["new", "old", "load", "hybrid"],
-                        default=["old", "new", "new", "old", "old", "new"])
+    parser.add_argument("--modes", nargs="+", choices=["new", "old", "load", "hybrid"])
     parser.add_argument("--trace", action="store_true")
+    parser.add_argument("--baseline", type=Path, help="Сборка 2.1 (.app) для трёх пар с 2.2, с --trace одна пара")
     options = parser.parse_args()
-    root = ROOT / ".tools/tmp/swarm21" / time.strftime("%Y%m%d-%H%M%S")
+    jobs = schedule(parser, options)
+    root = ROOT / ".tools/tmp/swarm22" / time.strftime("%Y%m%d-%H%M%S")
     print(root, flush=True)
     rows = []
-    for i, mode in enumerate(options.modes, 1):
+    for i, (mode, executable, pair) in enumerate(jobs, 1):
+        version = "2.2" if executable == APP else "2.1"
+        label = "%d-%s" % (i, mode)
+        if pair:
+            label += "-%s-pair%d" % (version, pair)
         for attempt in range(3):
             suffix = "-retry%d" % attempt if attempt else ""
-            row = run(root / ("%d-%s%s" % (i, mode, suffix)), mode, options.trace)
+            row = run(root / (label + suffix), mode, options.trace, executable, pair)
             if row:
                 break
         if row is None:
@@ -108,10 +142,18 @@ def main():
             raise RuntimeError("Разные компьютеры или настройки графики")
         rows.append(row)
     summary = {"cpu": rows[0]["cpu"], "display": rows[0]["display"]}
-    for mode in dict.fromkeys(options.modes):
-        name = {"old": "HQ-14", "hybrid": "2", "new": "2.1", "load": "2.1 / 1500"}[mode]
-        runs = [r for r in rows if r["mode"] == mode]
-        stats = {k: statistics.median(r[k] for r in runs) for k in ("cpu_ms", "tick_ms", "fps", "low_fps", "seconds", "p95", "p99", "physics_ms", "peak_rss_mib")}
+    for mode, build in dict.fromkeys((r["mode"], r["build"]) for r in rows):
+        version = "2.2" if build == str(APP) else "2.1"
+        name = {"old": "HQ-14", "hybrid": "2", "new": version, "load": version + " / 1500"}[mode]
+        runs = [r for r in rows if r["mode"] == mode and r["build"] == build]
+        stats = {k: statistics.median(r[k] for r in runs) for k in ("cpu_ms", "tick_ms", "fps", "low_fps", "seconds", "p95", "p99", "physics_ms", "physics_p99", "peak_rss_mib", "approach_mps")}
+        stats["runs"] = len(runs)
+        stats["samples"] = [{k: statistics.median(s[k] for s in group) for k in group[0]}
+                            for group in zip(*(r["samples"] for r in runs))]
+        for key in ("draws", "triangles"):
+            stats[key] = statistics.median(s[key] for r in runs for s in r["samples"])
+        if options.trace:
+            stats["gpu_ms"] = statistics.median(r["metal"]["gpu_ms"] for r in runs)
         stats["clock_ok"] = all(abs(r["seconds"] - 16.) <= .2 for r in runs)
         summary[name] = stats
         print("%s   %.2f мс/шаг   %.2f FPS   %.2f с" % (name, stats["cpu_ms"], stats["fps"], stats["seconds"]))

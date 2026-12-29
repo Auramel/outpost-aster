@@ -4,15 +4,19 @@ const Damage := preload("res://scripts/swarm_damage.gd")
 const DT := 1. / 60.
 const FRONT := 1
 
-# Read the exact image uploaded to the shader without GPU readback in headless.
+# Independent reconstruction from the original rig before native interpolation.
 class View extends "res://scripts/swarm_march_view.gd":
 	var atlas: Image
 	var surfaces: Array[TriangleMesh] = []
+	var meshes: Array[Mesh] = []
+	var organs: Array[int] = []
 
 	func _rig(model: AsterBug, image: Image, pool: Object) -> bool:
 		atlas = image
 		for piece in model._parts:
 			surfaces.append(piece.surface)
+			meshes.append(piece.visual.mesh)
+			organs.append(piece.organ)
 		return super._rig(model, image, pool)
 
 	func placements(data: PackedFloat32Array, slot: int) -> Array[Transform3D]:
@@ -95,7 +99,51 @@ func _setup() -> bool:
 	view.update_instances(pool.instances())
 	return true
 
+func _rendered(label: String) -> void:
+	var data := pool.instances()
+	view.render_parts(null)
+	var expected := []
+	for slot in data.size() / 16:
+		var poses := view.placements(data, slot)
+		var mask := int(data[slot * 16 + 14])
+		for i in poses.size():
+			var organ := view.organs[i]
+			if organ < 0 or not mask & (1 << organ):
+				expected.append([view.meshes[i], poses[i], data[slot * 16 + 13] != 1.])
+	var count := 0
+	for batch in view._batches:
+		count += batch.visible_instance_count
+	_check(count == expected.size(), label + " visible pieces")
+	# The dummy renderer has no backing instance buffer.
+	if DisplayServer.get_name() == "headless":
+		return
+	for batch in view._batches:
+		for i in batch.visible_instance_count:
+			var pose := batch.get_instance_transform(i)
+			var flags := batch.get_instance_color(i)
+			var match_at := -1
+			for j in expected.size():
+				var item: Array = expected[j]
+				if item[0] == batch.mesh and pose.is_equal_approx(item[1]) and (flags.g > .5) == item[2]:
+					match_at = j
+					break
+			_check(match_at >= 0 and (flags.r > .5) == (pose.basis.determinant() < 0.), label + " pose and winding")
+			_check(batch.custom_aabb.grow(.001).encloses(pose * batch.mesh.get_aabb()), label + " posed bounds")
+			if match_at >= 0:
+				expected.remove_at(match_at)
+	_check(expected.is_empty(), label + " no pieces lost")
+
 func _geometry() -> Dictionary:
+	_rendered("intact")
+	var hidden: Array[Plane] = [Plane(Vector3.BACK, 50.)]
+	var state := pool.instances()
+	_check(pool.render_parts(Transform3D.IDENTITY, hidden, false), "outside the camera")
+	for batch in view._batches:
+		_check(batch.visible_instance_count == 0, "no off-screen upload on Low")
+	_check(pool.render_parts(Transform3D.IDENTITY, hidden, true), "off-screen shadow pass")
+	for batch in view._batches:
+		_check(batch.visible_instance_count == (3 if batch.mesh == view.meshes[0] else 0), "off-screen casters retained")
+	_check(pool.instances() == state, "culling preserves simulation")
 	var origin := pool.positions()[FRONT]
 	var poses := view.placements(pool.instances(), FRONT)
 	var hits := {}
@@ -168,6 +216,7 @@ func _injuries(hits: Dictionary) -> void:
 		_check(int(data[FRONT * 16 + 14]) == mask and is_equal_approx(data[FRONT * 16 + 15], 1. - hp / balance.ground_hp), key + " loss")
 		var after := pool.trace(hit.start, hit.end)
 		_check(after.is_empty() or after.organ != hit.organ, key + " removed from trace")
+		_rendered(key + " detached")
 		_shoot(hit, 20., INF)
 		_check(is_equal_approx(pool.health(id), hp), key + " stale part rejected")
 	damage.hit(id, -1, 12., pool.aim(FRONT)[0], Vector3.UP, 2., game.player, true)
@@ -194,10 +243,12 @@ func _occlusion() -> void:
 	_shoot(hit, 1e5, INF)
 	_check(deaths == [[id, game.player, false, pos]], "one synchronous death")
 	_check(pool.falling_count() == 1 and pool.instances()[FRONT * 16 + 13] == 1., "death clip")
+	_rendered("falling")
 	_check(pool.trace(from, to).get("swarm_id") == rear, "same-step bullet reaches rear")
 	for i in 30:
 		pool.decay(DT)
 	_check(pool.falling_count() == 0 and pool.instances().size() == 32 and pool.wounds().is_empty(), "removed corpse and wound")
+	_rendered("expired")
 
 func _burn() -> void:
 	var id := pool.handle(2)

@@ -9,6 +9,7 @@
     "PhysicsShapeQueryParameters3D",
     "PhysicsDirectSpaceState3D",
     "TriangleMesh",
+    "MultiMesh",
     "PhysicsRayQueryParameters3D",
     "CapsuleShape3D",
     "World3D"

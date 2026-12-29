@@ -1,5 +1,6 @@
 // Included in AsterSwarmMarch. World queries stay on the physics thread.
 	static void bind_routes() {
+		ClassDB::bind_method(D_METHOD("_rock_changed"), &AsterSwarmMarch::rock_changed);
 		ClassDB::bind_method(D_METHOD("route_clear", "pose", "extents", "center", "outward", "plane", "hulls"), &AsterSwarmMarch::route_clear);
 		ClassDB::bind_method(D_METHOD("route_setup", "layout", "walls", "perimeter"), &AsterSwarmMarch::route_setup);
 		ClassDB::bind_method(D_METHOD("route_step", "delta", "state", "targets", "robots"), &AsterSwarmMarch::route_step);
@@ -14,7 +15,8 @@
 		int wall = -1, breach = -1, waypoint = 0;
 		bool past = false, visible = false;
 		double update = 0, delay = 0, sight = 0, search = 0, blocked = 0;
-		Vector3 last, exit, detour_goal;
+		Vector3 last, exit, detour_goal, refused, from;
+		int rock = -1;
 		Vector3 detour[3];
 		int current = 0, count = 0;
 		double stuck = 0;
@@ -37,8 +39,81 @@
 	};
 	std::vector<Sector> sectors;
 
+	// A repeated vertical cast at a rock can reject the exact same
+	// motion for many frames. Remember only that failure, never an
+	// accepted step or a ray. Always recheck other bodies on the sweep.
+	struct Rock {
+		uint64_t id;
+		Transform3D pose, local;
+		RID body, shape;
+		uint32_t layer;
+		Ref<PhysicsShapeQueryParameters3D> others;
+		int checked = -1;
+		bool valid = true;
+	};
+	std::vector<Rock> rocks;
+	Ref<CapsuleShape3D> rock_sweep;
+	static constexpr real_t STEP_LIFT = .14f, STEP_DOWN = .36f, SEAT_DEPTH = .003f;
+
+	void rock_changed() {
+		for (Rock &rock : rocks) rock.valid = false;
+	}
+
+	int register_rock(const Dictionary &hit) {
+		const uint64_t id = hit["collider_id"];
+		for (int i = 0; i < int(rocks.size()); ++i)
+			if (rocks[i].id == id) return rocks[i].valid ? i : -1;
+		auto *body = Object::cast_to<PhysicsBody3D>(ObjectDB::get_instance(id));
+		if (!body || body->get_class() != String("StaticBody3D") || !body->has_meta("assault_rock")) return -1;
+		auto owners = body->get_shape_owners();
+		if (owners.size() != 1 || body->shape_owner_get_shape_count(owners[0]) != 1) return -1;
+		const auto shape = body->shape_owner_get_shape(owners[0], 0);
+		if (shape.is_null() || !shape->is_class("ConcavePolygonShape3D")) return -1;
+		const Callable changed(this, "_rock_changed");
+		if (!shape->is_connected("changed", changed) && shape->connect("changed", changed) != OK) return -1;
+		Ref<PhysicsShapeQueryParameters3D> others;
+		others.instantiate();
+		others->set_shape(rock_sweep);
+		others->set_collision_mask(clearance->get_collision_mask());
+		TypedArray<RID> skip = clearance->get_exclude().duplicate();
+		skip.push_back(body->get_rid());
+		others->set_exclude(skip);
+		rocks.push_back({id, body->get_global_transform(), body->shape_owner_get_transform(owners[0]),
+				body->get_rid(), shape->get_rid(), body->get_collision_layer(), others});
+		return int(rocks.size()) - 1;
+	}
+
+	bool isolated(PhysicsDirectSpaceState3D *space, int index, Vector3 end) {
+		Rock &rock = rocks[index];
+		if (!rock.valid) return false;
+		if (rock.checked != tick) {
+			auto *body = Object::cast_to<PhysicsBody3D>(ObjectDB::get_instance(rock.id));
+			rock.valid = false;
+			if (!body || !body->is_inside_tree() || !body->can_process() || body->get_world_3d() != world ||
+					body->get_collision_layer() != rock.layer || body->get_rid() != rock.body ||
+					body->get_global_transform() != rock.pose) return false;
+			const auto owners = body->get_shape_owners();
+			if (owners.size() != 1 || body->is_shape_owner_disabled(owners[0]) || body->shape_owner_get_shape_count(owners[0]) != 1 ||
+					body->shape_owner_get_transform(owners[0]) != rock.local) return false;
+			const auto shape = body->shape_owner_get_shape(owners[0], 0);
+			if (shape.is_null() || shape->get_rid() != rock.shape) return false;
+			rock.checked = tick;
+			rock.valid = true;
+		}
+		rock.others->set_transform(Transform3D(Basis(), end + Vector3(0, STANDARD.z + STEP_LIFT - STEP_DOWN * .5f, 0)));
+		return space->intersect_shape(rock.others, 1).is_empty();
+	}
+
 	void route_setup(const PackedVector3Array &data, int count, const PackedVector3Array &perimeter) {
 		routes.clear();
+		rocks.clear();
+		// Lengthen the capsule axis by the full stroke, plus room at
+		// both ends for the final contact probe. Inflate the radius
+		// independently, without shortening the axis.
+		const real_t margin = .005f;
+		rock_sweep.instantiate();
+		rock_sweep->set_height(STANDARD.y + STEP_DOWN + 2 * (SEAT_DEPTH + margin));
+		rock_sweep->set_radius(STANDARD.x + margin);
 		sections.clear();
 		inner_gate = outer_gate = -1;
 		if (count < 2 || perimeter.is_empty() || data.size() != int64_t(11 + walkers.size()) + 3LL * count || clearance.is_null()) return;
@@ -261,7 +336,7 @@
 		return space->intersect_shape(sweep, 1).is_empty();
 	}
 
-	bool supported_step(PhysicsDirectSpaceState3D *space, Vector3 at, Vector3 &end, Vector3 &up) {
+	bool supported_step(PhysicsDirectSpaceState3D *space, Vector3 at, Vector3 &end, Vector3 &up, Route *route = nullptr) {
 		const Vector3 vertical(0, 1, 0);
 		Vector3 ground = end, normal;
 		const bool on_sand = floor.march_floor(ground, normal);
@@ -278,22 +353,38 @@
 				return true;
 			}
 		}
+		// Keep the full corridor check above, including the edges of
+		// the step. Only the vertical probe below can be reused.
+		if (route && route->rock >= 0) {
+			if (route->from == at && route->refused == end && isolated(space, route->rock, end)) return false;
+			route->rock = -1;
+		}
 		// Bridges and the transit ramp are separate colliders. Seat the
 		// actual combat capsule on the first support below the step.
-		const Vector3 start = end + vertical * (STANDARD.z + .14f);
+		const Vector3 start = end + vertical * (STANDARD.z + STEP_LIFT);
 		capsule->set_transform(Transform3D(Basis(), start));
 		capsule->set_motion(Vector3());
 		if (!space->intersect_shape(capsule, 1).is_empty()) return false;
-		capsule->set_motion(-vertical * .36f);
+		capsule->set_motion(-vertical * STEP_DOWN);
 		const auto sweep = space->cast_motion(capsule);
 		if (sweep.size() < 2 || sweep[0] >= 1) return false;
 		capsule->set_motion(Vector3());
-		capsule->set_transform(Transform3D(Basis(), start - vertical * (.36f * sweep[1] + .003f)));
+		capsule->set_transform(Transform3D(Basis(), start - vertical * (STEP_DOWN * sweep[1] + SEAT_DEPTH)));
 		const Dictionary rest = space->get_rest_info(capsule);
 		if (rest.is_empty()) return false;
 		normal = rest["normal"];
-		if (normal.y < .707107f) return false;
-		end.y += .14f - .36f * sweep[0];
+		if (normal.y < .707107f) {
+			if (route) {
+				const int index = register_rock(rest);
+				if (index >= 0 && isolated(space, index, end)) {
+					route->from = at;
+					route->refused = end;
+					route->rock = index;
+				}
+			}
+			return false;
+		}
+		end.y += STEP_LIFT - STEP_DOWN * sweep[0];
 		up = normal;
 		return true;
 	}
@@ -327,6 +418,7 @@
 				r.sight = (i % 37 % 7) * .018;
 				r.delay = .25;
 				w.next = tick;
+				recover_start(space, i, live[i]);
 			}
 			const Vector3 at = live[i], head = at + vertical * .64f;
 			const Vector3 offset = layout[11 + 3*sections.size() + i];
@@ -564,9 +656,10 @@
 				}
 				facing = w.gait;
 				Vector3 motion = w.gait * MIN(real_t(rate * delta), remaining);
+				if (detour && r.stage == INCOMING) motion = rock_motion(int(i), motion);
 				if (motion.dot(w.up) < 0) motion = flat(vertical.cross(motion).cross(w.up).normalized() * motion.slide(w.up).length());
 				Vector3 end = at + motion;
-				if (supported_step(space, at, end, w.up)) live[i] = end;
+				if (supported_step(space, at, end, w.up, &r)) live[i] = end;
 				else {
 					w.next = tick;
 					const Vector3 center = at + vertical * STANDARD.z;
@@ -584,6 +677,7 @@
 						end = at + flat(w.up).normalized() * real_t(rate * delta);
 						if (supported_step(space, at, end, w.up)) live[i] = end;
 					}
+					if (live[i] == at && detour && r.stage == INCOMING) slide_rock(space, int(i), at, motion, live[i]);
 					if (detour && (live[i] - at).dot(direction) < rate * delta * .38 && (r.stuck += delta) >= .40) {
 						r.stuck = -.72;
 						// Permanent wall contacts are handled by the breach

@@ -13,14 +13,16 @@ echo "3  Новый марш вблизи"
 echo "4  Марш HQ-14 вблизи"
 echo "5  Замер процессора и FPS за три пары запусков"
 echo "6  Замер видеокарты через Xcode"
-echo "7  Бой 2.1 с новым роем, играешь сам"
+echo "7  Бой 2.2 с новым роем, играешь сам"
 echo "8  Бой HQ-14, играешь сам"
 echo "9  Сравнение боя за три пары запусков"
-echo "10  Бой 2.1 с 1 500 Потрошителями, играешь сам"
-echo "11  Нагрузка 2.1, постоянно 1 500 живых, три запуска"
+echo "10  Бой 2.2 с 1 500 Потрошителями, играешь сам"
+echo "11  Нагрузка 2.2, постоянно 1 500 живых, три запуска"
 echo "12  Metal System Trace, бой на 1 000 и на 1 500"
 echo "13  Гибридный этап 2, играешь сам"
-echo "14  Один замер каждого режима, HQ-14, этап 2, этап 2.1 и нагрузка"
+echo "14  Один замер каждого режима, HQ-14, этап 2, этап 2.2 и нагрузка"
+echo "15  Сравнение сборок 2.1 и 2.2, по три пары на 1 000 и 1 500"
+echo "16  Бой 2.2 вблизи с 1 500 Потрошителями, играешь сам"
 read -r -p "Выбери номер и нажми Enter. По умолчанию 1. " choice
 case "${choice:-1}" in
     1) set -- --swarm-march ;;
@@ -37,6 +39,13 @@ case "${choice:-1}" in
     12) exec python3 -B tests/swarm_battle.py --trace --modes new load ;;
     13) exec "$app" -- --hybrid-battle ;;
     14) exec python3 -B tests/swarm_battle.py --modes old hybrid new load ;;
+    15)
+        baseline="$PWD/.tools/tmp/swarm22/baseline/Outpost Aster.app"
+        echo "Нужна исходная сборка 2.1 от 823a900. Перетащи её .app в окно или введи путь."
+        read -p "Enter для $baseline " path
+        exec python3 -B tests/swarm_battle.py --baseline "${path:-$baseline}" --modes new load
+        ;;
+    16) exec "$app" -- --swarm-battle --battle-1500 --battle-close ;;
     *) exit 0 ;;
 esac
 "$app" -- --automated "$@" | python3 -c '

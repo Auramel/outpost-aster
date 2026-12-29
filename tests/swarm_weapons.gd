@@ -2,6 +2,7 @@ extends SceneTree
 
 const DT := 1. / 60.
 const Payload = AsterTurretTuning.Payload
+const View := preload("res://scripts/swarm_march_view.gd")
 var trial := preload("res://scripts/swarm_battle.gd").new()
 var pool := trial.pool
 var game: Node
@@ -70,12 +71,21 @@ func _exercise() -> void:
 	await physics_frame
 	hit = AsterBallistics.trace(trial.space, origin, end, mask)
 	_check(hit.get("swarm_id") == first, "first exposed surface")
+	var day := []
+	for surface in trial.view._surfaces:
+		day.append([surface.shader, surface.get_shader_parameter("paint"), surface.get_shader_parameter("detail")])
 	game.player.thermal_enabled = true
 	game.hud.sync_thermal()
-	_check(trial.view._surfaces[0].get_shader_parameter("thermal") and pool.resolve(first) == 0, "thermal on")
+	_check(day.size() == 2 and pool.resolve(first) == 0, "shell and joints keep their target")
+	for i in day.size():
+		var thermal := View.HOT_SHELL if day[i][0] == View.SHELL else View.HOT_JOINT
+		_check(trial.view._surfaces[i].shader == thermal, "thermal on")
 	game.player.thermal_enabled = false
 	game.hud.sync_thermal()
-	_check(not trial.view._surfaces[0].get_shader_parameter("thermal"), "thermal off")
+	for i in day.size():
+		var surface: ShaderMaterial = trial.view._surfaces[i]
+		_check(surface.shader == day[i][0] and surface.get_shader_parameter("paint") == day[i][1] and
+			surface.get_shader_parameter("detail") == day[i][2], "thermal off, textures retained")
 	var gun: AsterTurret = game.turrets[0]
 	var rounds: AsterBallistics = game.ballistics
 	rounds.fire(origin, Vector3.DOWN, 9., 10., true, Vector3.ZERO, Vector3.ZERO, 0., false, INF, Payload.INCENDIARY, gun, false)

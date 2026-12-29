@@ -1,10 +1,10 @@
 # Нативные расчёты Астера
 
-## Бой 2.1 · 29 декабря 2026 года · от 6e6c26c
+## Бой 2.2 · 29 декабря 2026 года · от 823a900
 
-[Ядро](src/swarm_march.h) включает модули swarm_combat, swarm_routes, swarm_damage, swarm_contacts и swarm_reserve. Сборочный профиль дополнен запросами к миру и TriangleMesh. После сборки [скрипт macOS](build_macos.sh) заменяет библиотеку через временный файл. Порядок обновления и границы расчётов см. в [архитектуре](../docs/ai/ARCHITECTURE.md).
+[Ядро](src/swarm_march.h) включает модули swarm_combat, swarm_routes, swarm_damage, swarm_contacts, swarm_reserve, [swarm_recovery](src/swarm_recovery.h) и [swarm_view](src/swarm_view.h). Сборочный профиль дополнен запросами к миру, TriangleMesh и MultiMesh. После сборки [скрипт macOS](build_macos.sh) заменяет библиотеку через временный файл. Порядок обновления и границы расчётов см. в [архитектуре](../docs/ai/ARCHITECTURE.md).
 
-Из корня проекта запустите .tools/Godot.app/Contents/MacOS/Godot --headless --path . --fixed-fps 60 --script tests/swarm_routes.gd -- --automated --batch. Тем же способом проверяются swarm_damage, swarm_weapons, swarm_contacts и swarm_artillery. Старый swarm_battle.gd остаётся проверкой гибрида. Измерение Release выполняет [swarm_battle.py](../tests/swarm_battle.py).
+Из корня проекта запустите .tools/Godot.app/Contents/MacOS/Godot --headless --path . --fixed-fps 60 --script tests/swarm_routes.gd -- --automated --batch. Тем же способом проверяются swarm_damage, swarm_weapons, swarm_contacts, swarm_artillery и swarm_casualties. Для контроля потерь в HQ-14 добавьте к последнему --hq14-battle после разделителя --. Проверка swarm_damage без --headless сверяет также матрицы, границы, разворот и тепловые метки реальных буферов Metal. Старый swarm_battle.gd остаётся проверкой гибрида. Измерение Release выполняет [swarm_battle.py](../tests/swarm_battle.py).
 
 ## [HQ-14 · объединённый шаг](../docs/HQ14.md) · 29 декабря 2026 года · от 9ea02ef
 

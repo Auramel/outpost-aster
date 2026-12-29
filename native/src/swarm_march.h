@@ -46,6 +46,7 @@ class AsterSwarmMarch : public RefCounted {
 protected:
 	static void _bind_methods() {
 		bind_combat();
+		bind_view();
 		bind_contacts();
 		ClassDB::bind_method(D_METHOD("reinforce", "starts", "destinations", "attributes", "offsets", "throat"), &AsterSwarmMarch::reinforce);
 		bind_routes();
@@ -68,7 +69,9 @@ protected:
 
 public:
 #include "swarm_combat.h"
+#include "swarm_view.h"
 #include "swarm_routes.h"
+#include "swarm_recovery.h"
 #include "swarm_damage.h"
 #include "swarm_reserve.h"
 #include "swarm_contacts.h"
@@ -81,6 +84,7 @@ public:
 		indexed = false;
 		buckets.clear();
 		surfaces.clear();
+		streams.clear();
 		injuries.clear();
 		samples = 0;
 		if (++generation >= 0x80000000u) return false;

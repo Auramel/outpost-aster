@@ -3,10 +3,16 @@ extends Node3D
 const RUN := preload("res://scripts/swarm_march.gdshader")
 const SAMPLES := 340
 const GROUP := 40
+const PAGE := 48
+const SHELL := preload("res://scripts/swarm_shell.gdshader")
+const JOINT := preload("res://scripts/swarm_joint.gdshader")
+const HOT_SHELL := preload("res://scripts/swarm_hot_shell.gdshader")
+const HOT_JOINT := preload("res://scripts/swarm_hot_joint.gdshader")
 var _batches: Array[MultiMesh] = []
 var _parts := 0
 var _surfaces: Array[ShaderMaterial] = []
 var _pool: Object
+var _daylight: Node
 var _wounds: MultiMesh
 
 # Sample the original R2 rig once outside the scene tree. Include socket
@@ -105,6 +111,10 @@ func setup(game: Node, count: int, battle := false, pool: Object = null) -> bool
 			return false
 		_pool = pool
 		_wound_view(model)
+		_daylight = game.daylight
+		var ready := _pages(model, count)
+		model.free()
+		return ready
 	var poses := ImageTexture.create_from_image(image)
 	for i in model._parts.size():
 		var mesh := model._parts[i].visual.mesh
@@ -117,17 +127,11 @@ func setup(game: Node, count: int, battle := false, pool: Object = null) -> bool
 		var organ := model._parts[i].organ
 		material.set_shader_parameter("mask", 1 << organ if organ >= 0 else 0)
 		material.set_shader_parameter("mirrored", model._parts[i].visual.transform.basis.determinant() < 0.)
-		material.set_shader_parameter("paint", source.albedo_texture)
-		material.set_shader_parameter("detail", source.normal_texture)
-		material.set_shader_parameter("finish", source.roughness_texture)
-		material.set_shader_parameter("occlusion", source.ao_texture)
-		material.set_shader_parameter("metal", source.metallic)
-		material.set_shader_parameter("gloss", source.metallic_specular)
-		material.set_shader_parameter("rough", source.roughness)
+		_finish(material, source)
 		_surfaces.append(material)
 	for first in range(0, count, GROUP):
 		for i in model._parts.size():
-			var visual := model._parts[i].visual
+			var visual: MeshInstance3D = model._parts[i].visual
 			var batch := MultiMesh.new()
 			batch.transform_format = MultiMesh.TRANSFORM_3D
 			batch.use_custom_data = true
@@ -144,6 +148,72 @@ func setup(game: Node, count: int, battle := false, pool: Object = null) -> bool
 	_parts = _surfaces.size()
 	model.free()
 	return true
+
+func _finish(material: ShaderMaterial, source: StandardMaterial3D) -> void:
+	material.set_shader_parameter("paint", source.albedo_texture)
+	material.set_shader_parameter("detail", source.normal_texture)
+	material.set_shader_parameter("finish", source.roughness_texture)
+	material.set_shader_parameter("occlusion", source.ao_texture)
+	material.set_shader_parameter("metal", source.metallic)
+	material.set_shader_parameter("gloss", source.metallic_specular)
+	material.set_shader_parameter("rough", source.roughness)
+
+func _pages(model: AsterBug, count: int) -> bool:
+	var streams := {}
+	var finishes := {}
+	var pieces := PackedInt32Array()
+	var casts := PackedByteArray()
+	var pages := []
+	for piece in model._parts:
+		var visual: MeshInstance3D = piece.visual
+		var mesh := visual.mesh
+		var source := mesh.surface_get_material(0) as StandardMaterial3D
+		var one_side := source.cull_mode == BaseMaterial3D.CULL_BACK and visual.transform.basis.determinant() > 0.
+		var finish := [source, one_side]
+		if not finishes.has(finish):
+			var mat := ShaderMaterial.new()
+			mat.shader = SHELL if one_side else JOINT
+			_finish(mat, source)
+			finishes[finish] = mat
+			_surfaces.append(mat)
+		var key := [mesh, finishes[finish], visual.cast_shadow, visual.lod_bias]
+		if not streams.has(key):
+			streams[key] = pages.size()
+			pages.append([])
+			casts.append(int(visual.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+		pieces.append(streams[key])
+	# Both sides of a mirrored pair share the mesh and the stream. The
+	# winding of each pose is encoded alongside the instance transform.
+	for key in streams:
+		var stream: int = streams[key]
+		for first in range(0, count * pieces.count(stream), PAGE):
+			var batch := MultiMesh.new()
+			batch.transform_format = MultiMesh.TRANSFORM_3D
+			batch.use_colors = true
+			batch.mesh = key[0]
+			batch.instance_count = PAGE
+			batch.visible_instance_count = 0
+			var view := MultiMeshInstance3D.new()
+			view.multimesh = batch
+			view.material_override = key[1]
+			view.cast_shadow = key[2]
+			view.lod_bias = key[3]
+			add_child(view)
+			pages[stream].append(batch)
+			_batches.append(batch)
+	_parts = pieces.size()
+	return _pool.view_setup(pages, pieces, casts, PAGE)
+
+func render_parts(camera: Camera3D) -> void:
+	var planes: Array[Plane] = []
+	var transform := Transform3D.IDENTITY
+	if camera:
+		transform = camera.get_camera_transform()
+		planes = camera.get_frustum()
+	var casts: bool = _daylight._quality != AsterGraphics.Quality.LOW
+	if not _pool.render_parts(transform, planes, casts):
+		push_error("Invalid swarm render batch")
+	_update_wounds()
 
 func _wound_view(model: AsterBug) -> void:
 	var patch := AsterBugFX.wound(model)
@@ -170,11 +240,17 @@ func _update_wounds() -> void:
 
 func thermal(material: ShaderMaterial) -> void:
 	for surface in _surfaces:
-		surface.set_shader_parameter("thermal", material != null)
+		if _pool == null:
+			surface.set_shader_parameter("thermal", material != null)
+		elif surface.shader == SHELL or surface.shader == HOT_SHELL:
+			surface.shader = HOT_SHELL if material else SHELL
+		else:
+			surface.shader = HOT_JOINT if material else JOINT
 
 func update_instances(data: PackedFloat32Array) -> void:
 	if _pool != null:
-		_update_wounds()
+		render_parts(null)
+		return
 	for first in range(0, _batches.size(), _parts):
 		var offset := first / _parts * GROUP * 16
 		var capacity := _batches[first].instance_count

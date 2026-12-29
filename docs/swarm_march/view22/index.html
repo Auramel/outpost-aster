@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Потрошитель · 2.1 и 2.2</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0 auto; padding: 3vw; max-width: 2200px; background: #101518; color: #eef0ea; font: 16px/1.5 system-ui, sans-serif }
+header, nav, footer { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center }
+header, footer { justify-content: space-between }
+h1 { margin: 0; font-size: clamp(24px, 2.6vw, 46px); letter-spacing: -.03em }
+p { color: #b7c1c6; margin: .4rem 0 1.2rem }
+button { color: inherit; background: #212a2e; border: 1px solid #485257; font: inherit; cursor: pointer; border-radius: 6px; padding: .45rem .8rem }
+button[aria-pressed=true] { color: #16191b; background: #f5bb71; border-color: #f5bb71 }
+figure { margin: 0; position: relative; aspect-ratio: 3440 / 1440; --x: 50%; overflow: hidden; background: #060808 }
+figure img { position: absolute; width: 100%; inset: 0 }
+#old { clip-path: inset(0 calc(100% - var(--x)) 0 0) }
+figure::after { content: ''; position: absolute; top: 0; left: var(--x); bottom: 0; width: 2px; background: #ffce90; pointer-events: none }
+input { position: absolute; width: 100%; height: 100%; margin: 0; inset: 0; cursor: ew-resize; opacity: 0 }
+figure:focus-within { outline: 2px solid #ffce90 }
+footer { margin: .6rem 0 1.5rem }
+a { color: #ffce90 }
+small { color: #b7c1c6 }
+</style>
+<header>
+<h1>Потрошитель · 2.1 и 2.2</h1>
+<nav aria-label="Ракурс и режим">
+<button data-view="crowd" aria-pressed="true">У стены</button>
+<button data-view="close" aria-pressed="false">Вблизи</button>
+<button id="heat" aria-pressed="false">Тепловизор</button>
+</nav>
+</header>
+<p>1 500 бойцов · Apple M1 · Metal · 3440 × 1440 · Low 55%</p>
+<figure>
+<img id="current" src="crowd_22.jpg" alt="Рой в представлении 2.2">
+<img id="old" src="crowd_21.jpg" alt="Те же бойцы в представлении 2.1">
+<input type="range" min="0" max="100" value="50" aria-label="Доля исходного кадра слева">
+</figure>
+<footer>
+<a id="before" href="crowd_21.jpg">2.1 · открыть кадр</a>
+<small>Перетащи границу или используй стрелки</small>
+<a id="after" href="crowd_22.jpg">2.2 · открыть кадр</a>
+</footer>
+<p>На каждом ракурсе бой остановлен. У обеих версий одна камера, одни позы и освещение. Слева отрисовка из 823a900, справа матрицы деталей из нативного ядра. При смене групп могут различаться переходы между исходными уровнями детализации R2.</p>
+<small>Счётчик поверх сцены относится к остановленному кадру. Для сравнения производительности используй <a href="../m1_battle_22.csv">замеры Release</a>.</small>
+<script>
+const find = id => document.getElementById(id)
+const heat = find("heat")
+const views = document.querySelectorAll("[data-view]")
+let view = "crowd"
+function update() {
+	const file = view + (heat.getAttribute("aria-pressed") == "true" ? "_hot" : "")
+	find("before").href = find("old").src = file + "_21.jpg"
+	find("after").href = find("current").src = file + "_22.jpg"
+}
+for (const button of views) {
+	button.onclick = () => {
+		for (const item of views) item.setAttribute("aria-pressed", item == button)
+		view = button.dataset.view
+		update()
+	}
+}
+heat.onclick = () => {
+	heat.setAttribute("aria-pressed", heat.getAttribute("aria-pressed") != "true")
+	update()
+}
+document.querySelector("input").oninput = event => {
+	document.querySelector("figure").style.setProperty("--x", event.target.value + "%")
+}
+</script>
+</html>
