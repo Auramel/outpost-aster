@@ -90,8 +90,17 @@ func _place(kind: int, pose: String) -> Array[AsterBug]:
 	actor.rotation.y = .37
 	actor.velocity = Vector3(0,0,-2.8)
 	if actor.rig != null:
-		actor.rig.pose([.08, .39, .74][int(pose.right(1))])
+		var times := [.08, .39, .74]
+		match kind:
+			Kind.REAPER: times = [.08, 1.5, 2.5]
+			Kind.STARBREAKER: times = [.08, 62. / 24., 3.15]
+			Kind.STORMCALLER: times = [.08, 43. / 24., 3.7]
+		actor.rig.pose(times[int(pose.right(1))])
 		return actors
+	# This stand has no collision floor. Supply the same flat support as a sand step.
+	if actor._run_clip != null:
+		actor._sand_normal = Vector3.UP
+		actor._sand_stride = .05
 	var ticks := 1
 	match pose:
 		"walk":
@@ -106,6 +115,7 @@ func _place(kind: int, pose: String) -> Array[AsterBug]:
 		"strike":
 			actor.velocity = Vector3.ZERO
 			actor._strike_left = .23
+			actor._melee_strike = true
 		"dig":
 			actor.state = &"dig"
 			actor.velocity = Vector3.ZERO

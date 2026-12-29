@@ -4,6 +4,11 @@ const Rig := preload("res://scripts/anubis_rig.gd")
 var home := Vector3.ZERO
 var _post_set := false
 var _clock := 0.
+var _slash_right := true
+var _windup_active := false
+var _lost_left := false
+var _lost_right := false
+var _fan_time := 0.
 var _wait := 0.
 var _missing := 0
 var _blocked := false
@@ -52,6 +57,10 @@ func _organ_hit(organ: Organ) -> void:
 		Kind.REAPER:
 			if key.begins_with("arm"):
 				_power *= .62
+				if key == "armL":
+					_lost_left = true
+				else:
+					_lost_right = true
 		Kind.STARBREAKER:
 			if key.begins_with("charge") or key == "weapon":
 				_blocked = true
@@ -157,8 +166,41 @@ func _disperse() -> void:
 		puff.queue_free()
 	_dust.clear()
 
+# Seek the existing GLB, keeping game events authoritative even on cancellation.
 func _update_pose(delta: float) -> void:
-	rig.pose(_clock)
+	match kind:
+		Kind.REAPER:
+			var winding := _attack_target != null
+			if winding and not _windup_active:
+				_slash_right = not _slash_right
+			_windup_active = winding
+			if _lost_left or _lost_right:
+				_slash_right = _lost_left
+			if (winding or _strike_left > 0.) and not (_lost_left and _lost_right):
+				var contact := 2.5 if _slash_right else 1.5
+				var progress := -_windup_left / WINDUP_TIME if winding else 1. - _strike_left / STRIKE_TIME
+				rig.pose(contact + .5 * progress)
+			else:
+				rig.pose(fmod(_clock, .84))
+		Kind.STARBREAKER:
+			const DISCHARGE := 62. / 24.
+			if state == &"charging":
+				rig.pose(DISCHARGE * (1. - _wait / _balance.jammer_charge))
+			elif jamming:
+				rig.pose(minf(3.9, DISCHARGE + _balance.jammer_duration - _wait))
+			else:
+				rig.pose(0.)
+		Kind.STORMCALLER:
+			if not _dust.is_empty():
+				_fan_time += delta
+				# Loop the open fans at matching keys, preserving fractional time.
+				if _fan_time >= 66. / 24.:
+					_fan_time = (43. + fmod(_fan_time * 24. - 66., 23.)) / 24.
+			elif _fan_time > 0.:
+				_fan_time = maxf(_fan_time, 81. / 24.) + delta
+				if _fan_time >= 3.95:
+					_fan_time = 0.
+			rig.pose(_fan_time)
 	_look.rotation.x = .16 * _windup_left / WINDUP_TIME - .19 * _strike_left / STRIKE_TIME
 	_look.rotation.z = .045 * sin(_clock * 65.) * _flash / .16
 

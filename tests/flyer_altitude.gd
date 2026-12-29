@@ -3,6 +3,7 @@ extends SceneTree
 # --headless --fixed-fps 60 --script tests/flyer_altitude.gd -- --automated
 const GAME := preload("res://scenes/outpost.tscn")
 const Kind := AsterBug.Kind
+const Roles := preload("res://scripts/legacy_roles.gd")
 var game: Node
 var assault: AsterAssault
 var dragonfly: AsterTurret
@@ -61,15 +62,17 @@ func _cruise_and_storm() -> void:
 		group.append(assault.spawn_enemy(start, kind) as AsterFlyingBug)
 	var level := dragonfly._head.global_position.y
 	var spread := 0.0
-	for tick in 240:
+	# The low attacker needs longer to descend from the same spawn height.
+	for tick in 360:
 		await physics_frame
-		if tick >= 150:
+		if tick >= 270:
 			for bug in group:
-				spread = maxf(spread, absf(bug.hit_point().y - level))
+				var expected := Roles.LOW_FLIGHT if bug.kind == Kind.KAMIKAZE else level
+				spread = maxf(spread, absf(bug.hit_point().y - expected))
 	if "--capture-dir" in OS.get_cmdline_user_args():
 		await _capture_cruise(group)
 	print("T-3 axis Y=", level, " maximum cruise error=", spread)
-	_check(spread < 0.12, "all three airborne species cruise level with the installed T-3")
+	_check(spread < 0.12, "hornet and carrier level with T-3, kamikaze at low flight height")
 	assault.ground_flyers_in_storm()
 	for bug in group:
 		_check(bug.hp == 0.0 and not bug.awards_kill and not bug.is_airborne() and not bug.is_ground_target(),

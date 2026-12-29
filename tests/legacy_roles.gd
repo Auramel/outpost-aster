@@ -165,6 +165,7 @@ func _siege() -> void:
 	if not giant._rock:
 		_kill(giant)
 		return
+	_check(giant._rock.global_basis.get_scale().is_equal_approx(Vector3.ONE * AsterBugProjectile.ROCK_SCALE), "held and released stone match")
 	giant._throw_left = .05
 	giant._update_pose(STEP)
 	var before := _rounds()
@@ -224,7 +225,9 @@ func _delivery() -> void:
 		var carrier := _spawn(Kind.TRANSPORTER, passenger.global_position + Vector3.UP * 1.4) as AsterSpecialFlyer
 		carrier._move(STEP)
 		carrier._update_pose(.1)
-		_check(carrier.has_passenger() and carrier._talons[0].rotation.z < 0., "visible grips and passenger")
+		_check(carrier.has_passenger() and carrier._talons[0].rotation.z > 0. and carrier._talons[2].rotation.z < 0., "both grips close on passenger")
+		var seat := carrier._look.to_local(passenger._look.global_position)
+		_check(seat.is_equal_approx(Vector3(0, -1.217, -.451)), "R2 seat follows the carrier visual")
 		if interrupt:
 			_cut(carrier, Zone.GRIP)
 			_check(not carrier.has_passenger() and passenger.transport == null, "grip shot interrupts delivery")

@@ -83,7 +83,9 @@ func _check_waves() -> void:
 	var early := 0
 	var late := 0
 	var kinds := {}
-	for time: float in [120.0, 280.0, 310.0, 730.0]:
+	var tank_start: float = game.balance.tank_start
+	var full_weight := tank_start + 105.
+	for time: float in [120.0, tank_start, full_weight, 730.0]:
 		assault.elapsed = time
 		for round in range(2000):
 			for flying in [false, true]:
@@ -95,9 +97,9 @@ func _check_waves() -> void:
 						late += 1
 					if not kinds.has(kind):
 						kinds[kind] = time
-	_expect(early > 0 and late > early * 3 and kinds.size() == 6 and kinds[Kinds.TANK] == 310.0,
-		"specials become more frequent and the Tank starts appearing near minute five")
-	assault.elapsed = 480.0
+	_expect(early > 0 and late > early * 3 and kinds.size() == 6 and kinds.get(Kinds.TANK) == full_weight,
+		"specials become more frequent and the tank appears during its ramp")
+	assault.elapsed = game.balance.air_special_ramp_time
 	var dive_bombers := 0
 	var shooters := 0
 	var common := 0
@@ -107,7 +109,8 @@ func _check_waves() -> void:
 		shooters += int(kind == Kinds.SHOOTER)
 		common += int(kind == Kinds.GROUND)
 	_expect(absf(float(shooters) / maxi(1, common + shooters) - 0.40) < 0.035, "needle shooters are about 40% of common dark-night ground reinforcements")
-	_expect(dive_bombers > 420 and dive_bombers < 630, "kamikazes form a visible minority of dark-night air reinforcements")
+	var bomber_rate: float = game.balance.air_special_chance * game.balance.kamikaze_share
+	_expect(absf(dive_bombers / 2000. - bomber_rate) < .035, "dark-night kamikaze share at full air pressure")
 	game.daylight.set_clock(start_clock)
 	game.balance.active_limit = 2
 	_spawn(Kinds.KAMIKAZE, Vector3(1, 8, 30))
@@ -127,7 +130,9 @@ func _armor_and_wings() -> void:
 	player.damage(10.0, 1.0)
 	wall.damage(10.0, 1.0)
 	mounted.damage(10.0, 1.0)
-	_expect(player.hp == hp - 9.0 and wall.hp == wall.max_hp - 9.0 and mounted.hp == mounted.max_hp - 8.0,
+	_expect(player.hp == hp - AsterDamage.after_armor(10., game.balance.player_armor, 1.)
+		and wall.hp == wall.max_hp - AsterDamage.after_armor(10., wall.armor_rating(), 1.)
+		and mounted.hp == mounted.max_hp - AsterDamage.after_armor(10., game.fortification_tuning.turret_armor(), 1.),
 		"player, wall and turret use the common damage calculation")
 	var tank := _spawn(Kinds.TANK, Vector3(0, 10.0, 46.0))
 	tank.set_physics_process(false)
@@ -425,7 +430,8 @@ func _catapult() -> void:
 		"a Catapult rock targets the base and damages the structure, player and allied beetles")
 
 func _catapult_cover() -> void:
-	for turret: AsterTurret in game.gate.mounted_turrets:
+	# A live battery takes priority over the outwork screened by this obstacle.
+	for turret: AsterTurret in game.turrets:
 		turret.hp = 0.0
 	var catapult := _spawn(Kinds.CATAPULT, Vector3(0.0, 0.05, 35.0)) as AsterSpecialBug
 	var ground := AsterTerrain.surface_height(0.0, 31.3)

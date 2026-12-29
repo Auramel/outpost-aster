@@ -43,6 +43,11 @@ func _run() -> void:
 		_camera.add_child(_flashlight)
 		_game.hud.hide()
 
+	# Frozen damage effects from specimen checks can obscure the group shots.
+	if _dir != "" and _weather == "day":
+		await _lineup()
+		await _carry()
+		await process_frame
 	for kind: int in SUBJECTS:
 		var actor := _place(kind, 3.0, REVIEW_Z)
 		_check(actor != null, "spawn " + AsterBug.Kind.keys()[kind])
@@ -68,9 +73,6 @@ func _run() -> void:
 		_remove(actor)
 		await process_frame
 
-	if _dir != "" and _weather == "day":
-		await _lineup()
-		await _carry()
 	print("FAUNA ART %d/%d checks [%s]" % [_checks - _failures, _checks, _weather])
 	quit(1 if _failures > 0 else 0)
 

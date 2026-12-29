@@ -277,9 +277,12 @@ func _update_pose(delta: float) -> void:
 			_wings[index].rotation.y -= side * _wing_tuck * .84
 			_wings[index].rotation.z *= 1.0 - .78 * _wing_tuck
 	else:
+		var holding := has_passenger()
+		if holding:
+			_passenger._seat_passenger()
 		for index in range(_grips.size()):
 			var side := -1.0 if index < 2 else 1.0
-			var open := 0.28 if state != &"transport_delivery" else -0.12
+			var open := -0.12 if holding else 0.28
 			_grips[index].rotation.z = lerpf(_grips[index].rotation.z, side * open, minf(delta * 8.0, 1.0))
-			var curl := -.36 if state == &"transport_delivery" else (.25 if state == &"transport_pickup" else .08)
+			var curl := -.36 if holding else (.25 if state == &"transport_pickup" else .08)
 			_talons[index].rotation.z = move_toward(_talons[index].rotation.z, side * curl, delta * 3.4)

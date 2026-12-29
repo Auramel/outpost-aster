@@ -1,0 +1,1846 @@
+{
+  "encoding": "little-endian float32",
+  "offsetUnit": "bytes",
+  "keys": "time in seconds then x,y,z or x,y,z,w",
+  "space": "glTF local, metres, Y up",
+  "rotation": "shortest slerp",
+  "translation": "linear",
+  "records": [
+    {
+      "model": "ground",
+      "action": "run_planted_loop",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 0,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 4100,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 8200,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 12300,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 16400,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 20500,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Fork1",
+          "path": "rotation",
+          "offset": 24600,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Fork-1",
+          "path": "rotation",
+          "offset": 28700,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Forked Sting",
+          "path": "rotation",
+          "offset": 32800,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Lower Tail",
+          "path": "rotation",
+          "offset": 36900,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 41000,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 45100,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 49200,
+          "floatsPerKey": 5,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 53300,
+          "floatsPerKey": 4,
+          "keys": 205,
+          "duration": 3.4000000953674316
+        }
+      ]
+    },
+    {
+      "model": "ground",
+      "action": "melee_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 56580,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 57860,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 59140,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 60420,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 61700,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 62980,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Fork1",
+          "path": "rotation",
+          "offset": 64260,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Fork-1",
+          "path": "rotation",
+          "offset": 65540,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Forked Sting",
+          "path": "rotation",
+          "offset": 66820,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Lower Tail",
+          "path": "rotation",
+          "offset": 68100,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 69380,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 70660,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 71940,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 73220,
+          "floatsPerKey": 4,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        }
+      ]
+    },
+    {
+      "model": "ground",
+      "action": "death_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 74244,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 75344,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 76444,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 77544,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 78644,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 79744,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Fork1",
+          "path": "rotation",
+          "offset": 80844,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Fork-1",
+          "path": "rotation",
+          "offset": 81944,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Forked Sting",
+          "path": "rotation",
+          "offset": 83044,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Lower Tail",
+          "path": "rotation",
+          "offset": 84144,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 85244,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 86344,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 87444,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 88544,
+          "floatsPerKey": 4,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        }
+      ]
+    },
+    {
+      "model": "tank",
+      "action": "run_planted_loop",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 89424,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 93424,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 97424,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 101424,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 105424,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 109424,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 113424,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 117424,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 121424,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 125424,
+          "floatsPerKey": 4,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        }
+      ]
+    },
+    {
+      "model": "tank",
+      "action": "melee_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 128624,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 129904,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 131184,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 132464,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 133744,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 135024,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 136304,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 137584,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 138864,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 140144,
+          "floatsPerKey": 4,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        }
+      ]
+    },
+    {
+      "model": "tank",
+      "action": "death_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 141168,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 142268,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 143368,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 144468,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 145568,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 146668,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 147768,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 148868,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 149968,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 151068,
+          "floatsPerKey": 4,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        }
+      ]
+    },
+    {
+      "model": "ram",
+      "action": "run_planted_loop",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 151948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 155948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 159948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 163948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 167948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 171948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 175948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 179948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Prow",
+          "path": "rotation",
+          "offset": 183948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 187948,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 191948,
+          "floatsPerKey": 4,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        }
+      ]
+    },
+    {
+      "model": "ram",
+      "action": "melee_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 195148,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 196428,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 197708,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 198988,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 200268,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 201548,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 202828,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 204108,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Prow",
+          "path": "rotation",
+          "offset": 205388,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 206668,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 207948,
+          "floatsPerKey": 4,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        }
+      ]
+    },
+    {
+      "model": "ram",
+      "action": "death_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 208972,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 210072,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 211172,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 212272,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 213372,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 214472,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 215572,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 216672,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Prow",
+          "path": "rotation",
+          "offset": 217772,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 218872,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 219972,
+          "floatsPerKey": 4,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        }
+      ]
+    },
+    {
+      "model": "catapult",
+      "action": "run_planted_loop",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 220852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 224852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 228852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 232852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 236852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 240852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 244852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 248852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Scoop",
+          "path": "rotation",
+          "offset": 252852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Tail",
+          "path": "rotation",
+          "offset": 256852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 260852,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 264852,
+          "floatsPerKey": 4,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        }
+      ]
+    },
+    {
+      "model": "catapult",
+      "action": "melee_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 268052,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 269332,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 270612,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 271892,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 273172,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 274452,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 275732,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 277012,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Scoop",
+          "path": "rotation",
+          "offset": 278292,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Tail",
+          "path": "rotation",
+          "offset": 279572,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 280852,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 282132,
+          "floatsPerKey": 4,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        }
+      ]
+    },
+    {
+      "model": "catapult",
+      "action": "death_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 283156,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 284256,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 285356,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 286456,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 287556,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 288656,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 289756,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 290856,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Scoop",
+          "path": "rotation",
+          "offset": 291956,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Tail",
+          "path": "rotation",
+          "offset": 293056,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 294156,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 295256,
+          "floatsPerKey": 4,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        }
+      ]
+    },
+    {
+      "model": "shooter",
+      "action": "run_planted_loop",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 296136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 300136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 304136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 308136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 312136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 316136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Forked Sting",
+          "path": "rotation",
+          "offset": 320136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Lower Tail",
+          "path": "rotation",
+          "offset": 324136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 328136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 332136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Quills",
+          "path": "rotation",
+          "offset": 336136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 340136,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 344136,
+          "floatsPerKey": 4,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        }
+      ]
+    },
+    {
+      "model": "shooter",
+      "action": "melee_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 347336,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 348616,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 349896,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 351176,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 352456,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 353736,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Forked Sting",
+          "path": "rotation",
+          "offset": 355016,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Lower Tail",
+          "path": "rotation",
+          "offset": 356296,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 357576,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 358856,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Quills",
+          "path": "rotation",
+          "offset": 360136,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 361416,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 362696,
+          "floatsPerKey": 4,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        }
+      ]
+    },
+    {
+      "model": "shooter",
+      "action": "death_planted",
+      "tracks": [
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 363720,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 364820,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 365920,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 367020,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 368120,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 369220,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Forked Sting",
+          "path": "rotation",
+          "offset": 370320,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Lower Tail",
+          "path": "rotation",
+          "offset": 371420,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 372520,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 373620,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Quills",
+          "path": "rotation",
+          "offset": 374720,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 375820,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 376920,
+          "floatsPerKey": 4,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        }
+      ]
+    },
+    {
+      "model": "super_tank",
+      "action": "run_planted_loop",
+      "tracks": [
+        {
+          "node": "Hammer1",
+          "path": "rotation",
+          "offset": 377800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 381800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hammer-1",
+          "path": "rotation",
+          "offset": 385800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 389800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 393800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 397800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 401800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 405800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 409800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 413800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 417800,
+          "floatsPerKey": 5,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 421800,
+          "floatsPerKey": 4,
+          "keys": 200,
+          "duration": 3.3069396018981934
+        }
+      ]
+    },
+    {
+      "model": "super_tank",
+      "action": "melee_planted",
+      "tracks": [
+        {
+          "node": "Hammer1",
+          "path": "rotation",
+          "offset": 425000,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 426280,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hammer-1",
+          "path": "rotation",
+          "offset": 427560,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 428840,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 430120,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 431400,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 432680,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 433960,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 435240,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 436520,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 437800,
+          "floatsPerKey": 5,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 439080,
+          "floatsPerKey": 4,
+          "keys": 64,
+          "duration": 1.0399999618530273
+        }
+      ]
+    },
+    {
+      "model": "super_tank",
+      "action": "death_planted",
+      "tracks": [
+        {
+          "node": "Hammer1",
+          "path": "rotation",
+          "offset": 440104,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Fore1",
+          "path": "rotation",
+          "offset": 441204,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hammer-1",
+          "path": "rotation",
+          "offset": 442304,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Fore-1",
+          "path": "rotation",
+          "offset": 443404,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind1",
+          "path": "rotation",
+          "offset": 444504,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Hind-1",
+          "path": "rotation",
+          "offset": 445604,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw1",
+          "path": "rotation",
+          "offset": 446704,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Jaw-1",
+          "path": "rotation",
+          "offset": 447804,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid1",
+          "path": "rotation",
+          "offset": 448904,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Mid-1",
+          "path": "rotation",
+          "offset": 450004,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "rotation",
+          "offset": 451104,
+          "floatsPerKey": 5,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        },
+        {
+          "node": "Creature",
+          "path": "translation",
+          "offset": 452204,
+          "floatsPerKey": 4,
+          "keys": 55,
+          "duration": 0.8999999761581421
+        }
+      ]
+    }
+  ]
+}

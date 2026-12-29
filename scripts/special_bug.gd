@@ -157,7 +157,7 @@ func _build_shell() -> void:
 		_scoop_socket = Node3D.new()
 		_scoop_socket.position = Vector3(0, 0.19, 0.18)
 		_sting.add_child(_scoop_socket)
-		_rock = _new_part(_look, &"Rock", &"bug_rock", Vector3.ZERO, Vector3.ONE * 0.56)
+		_rock = _new_part(_look, &"Rock", &"bug_rock", Vector3.ZERO, Vector3.ONE * AsterBugProjectile.ROCK_SCALE)
 		_rock.hide()
 
 func hit_point() -> Vector3:
@@ -325,7 +325,8 @@ func _crush(delta: float) -> void:
 	if distance < Roles.THROW_MIN or distance > Roles.THROW_MAX:
 		return
 	if not _rock:
-		_rock = AsterFaunaModels.attach(Kind.CATAPULT, _look, &"Rock", &"crusher_rock", Vector3.ZERO, Vector3.ONE * .46)
+		_rock = AsterFaunaModels.attach(Kind.CATAPULT, _look, &"Rock", &"crusher_rock", Vector3.ZERO,
+			Vector3.ONE * (AsterBugProjectile.ROCK_SCALE / _tank_scale))
 	_rock.position = Vector3(0, .34, -1.45)
 	_rock.show()
 	_throw_left = Roles.THROW_WINDUP
@@ -765,6 +766,26 @@ func _can_reach_point(enemy: Node3D, point: Vector3, origin: Vector3) -> bool:
 func _valid_target(target: Variant) -> bool:
 	return is_instance_valid(target) and target.hp > 0.0 and not (target is AsterTurret and target.rebuilding)
 
+func _can_plant() -> bool:
+	if not super._can_plant() or (_strike_left > 0. and not _melee_strike):
+		return false
+	match kind:
+		Kind.RAM: return state != &"dig" and state != &"burrowing" and state != &"ram_windup" and state != &"ram_charge"
+		Kind.SHOOTER: return state != &"shooter_aim"
+		Kind.CATAPULT: return state != &"catapult_dig" and state != &"catapult_throw"
+		Kind.TANK: return not (is_instance_valid(_guard) and is_instance_valid(_guard_gun))
+		Kind.SUPER_TANK: return not enraged and _throw_left <= 0.
+	return true
+
+func _write_support() -> void:
+	super._write_support()
+	match kind:
+		Kind.RAM: _prow.quaternion = _pose_clip.rotation_track_interpolate(10, _pose_time)
+		Kind.SHOOTER: _launcher.quaternion = _pose_clip.rotation_track_interpolate(12, _pose_time)
+		Kind.SUPER_TANK:
+			for i in 2:
+				_hammers[i].quaternion = _pose_clip.rotation_track_interpolate(10 + i, _pose_time)
+
 func _update_pose(delta: float) -> void:
 	super._update_pose(delta)
 	if not _limb_meshes.is_empty():
@@ -775,6 +796,8 @@ func _update_pose(delta: float) -> void:
 			_limb_shadows = shadowed
 			for limb in _limb_meshes:
 				limb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadowed else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _pose_clip != null:
+		return
 	match kind:
 		Kind.TANK, Kind.SUPER_TANK:
 			_look.rotation.z *= 0.57

@@ -104,11 +104,20 @@ var _flash := 0.0
 var _hit_recoil := Vector3.ZERO
 # The broad-phase area stays on _look and follows every physics tick.
 # Joints have no physics children. Consume their latest phase on demand.
+# Shared, absolute local channels. Only the time and selected clip are per actor.
+const SUPPORT := preload("res://assets/art/models/fauna/support.res")
+var _run_clip: Animation
+var _melee_clip: Animation
+var _fall_clip: Animation
+var _pose_clip: Animation
+var _pose_time := 0.
+var _melee_strike := false
 var _pending_joints := false
 var _joint_moving := false
 var _joint_carried := false
 var _joint_windup := 0.
 var _joint_strike := 0.
+var _run_cycle := 0
 var _stride_phase := 0.0
 var _stride_weight := 0.0
 var _death_left := 0.0
@@ -182,6 +191,12 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	add_child(_look)
 	add_to_group(&"wall_occupants")
 	_build_shell()
+	var family: String = AsterFaunaModels.FAMILIES[kind]
+	var run := family + "_run_planted_loop"
+	if SUPPORT.has_animation(run):
+		_run_clip = SUPPORT.get_animation(run)
+		_melee_clip = SUPPORT.get_animation(family + "_melee_planted")
+		_fall_clip = SUPPORT.get_animation(family + "_death_planted")
 	_build_target()
 	_phase = float(get_instance_id() % 37)
 	_stride_phase = fmod(_phase * 0.27, 1.0)
@@ -679,6 +694,8 @@ func _physics_process(delta: float) -> void:
 	_attack = maxf(0.0, _attack - delta)
 	_windup_left = maxf(0.0, _windup_left - delta)
 	_strike_left = maxf(0.0, _strike_left - delta)
+	if _strike_left == 0.:
+		_melee_strike = false
 	_attack_contact = false
 	_flash = maxf(0.0, _flash - delta)
 	_bleed(delta)
@@ -748,6 +765,15 @@ func _update_fall(delta: float) -> void:
 	if _airborne_corpse:
 		velocity.y -= 18.0 * delta
 		move_and_slide()
+	if _fall_clip != null and (not _airborne_corpse or is_on_floor()):
+		_pose_clip = _fall_clip
+		_pose_time = .20 + minf(FALL_TIME, _fall_time - _death_left)
+		_apply_support()
+		if (kind == Kind.GROUND or kind == Kind.SHOOTER) and is_physics_processing() and Engine.is_in_physics_frame():
+			_pending_joints = true
+		else:
+			_write_support()
+		return
 	var fall := 1.0 - _death_left / _fall_time
 	_look.rotation.z = fall * fall * 1.39
 	_look.position.y = -fall * 0.36
@@ -1132,6 +1158,7 @@ func _hit(target_node: Node) -> void:
 			return
 		_attack_target = null
 		_strike_left = STRIKE_TIME
+		_melee_strike = true
 		var power := _power * _balance.claw_damage_factor if _tail_disabled else _power
 		target_node.damage(power, _balance.melee_penetration)
 		var contact := hit_point() - global_basis.z * 0.67
@@ -1372,7 +1399,9 @@ func _update_pose(delta: float) -> void:
 	if kind == Kind.GROUND or kind == Kind.SHOOTER:
 		step = _sand_stride if _sand_normal != Vector3.ZERO else AsterArt.horizontal(get_position_delta()).length()
 	if kind == Kind.GROUND:
-		_stride_phase = fmod(_stride_phase + step / 1.36, 1.0)
+		var stride := _stride_phase + step / 1.36
+		_run_cycle = (_run_cycle + floori(stride)) % 10
+		_stride_phase = fmod(stride, 1.0)
 		_stride_weight = move_toward(_stride_weight, smoothstep(0.20, 1.95, step / delta), delta * 7.0)
 	var cadence := 15.2 if moving else 4.2
 	if kind == Kind.SHOOTER and moving and state == &"incoming" and _march_factor() > 1.0:
@@ -1386,29 +1415,36 @@ func _update_pose(delta: float) -> void:
 	var strike := smoothstep(0.0, 1.0, _strike_left / STRIKE_TIME)
 	var flinch := _flash / 0.16
 	var slope_tilt := Vector2.ZERO
-	if is_on_floor():
+	if _sand_normal != Vector3.ZERO or is_on_floor():
 		var floor_up := _sand_normal if _sand_normal != Vector3.ZERO else get_floor_normal()
 		var up := global_basis.transposed() * floor_up
 		slope_tilt = Vector2(atan2(up.z, up.y), -atan2(up.x, up.y)).limit_length(0.59)
 	_ground_tilt = _ground_tilt.lerp(slope_tilt, minf(1.0, delta * 8.5))
-	var heave := cos(_phase * 2.0)
-	var phase_sine := sin(_phase)
-	var sway := phase_sine
-	if kind == Kind.GROUND:
-		heave = lerpf(heave, cos(_stride_phase * TAU * 2.0), _stride_weight)
-		sway = lerpf(sway, sin(_stride_phase * TAU), _stride_weight)
-	var offset := Vector3(0.0, heave * _chassis_lift + windup * 0.086,
-		windup * 0.11 - strike * 0.23)
-	var tilt := Vector3(_ground_tilt.x + windup * 0.19 - strike * 0.28, _look.rotation.y,
-		_ground_tilt.y + sway * _chassis_lift * 0.87)
-	if kind == Kind.GROUND:
-		offset += _hit_recoil * flinch * .062
-		tilt.z += _hit_recoil.x * flinch * .11
+	if _run_clip != null and (_sand_normal != Vector3.ZERO or is_on_floor()) and _can_plant():
+		if _attack_target != null or _melee_strike:
+			_pose_clip = _melee_clip
+			_pose_time = .39 - _windup_left if _attack_target != null else .39 + STRIKE_TIME - _strike_left
+		elif moving and (kind != Kind.GROUND or _stride_weight >= .95):
+			_pose_clip = _run_clip
+			_pose_time = fposmod((_run_cycle + _stride_phase - .27) * .34, _run_clip.length) if kind == Kind.GROUND else fposmod((_phase - 1.) / 15.2, _run_clip.length)
+		else:
+			_pose_clip = null
 	else:
-		offset.z += flinch * .06
-		tilt.z += phase_sine * flinch * .065
-	_look.position = offset
-	_look.rotation = tilt
+		_pose_clip = null
+	var phase_sine := sin(_phase)
+	if _pose_clip != null:
+		_apply_support()
+	else:
+		_pose_body(windup, strike, phase_sine)
+	if state == &"carried" and is_instance_valid(transport):
+		_seat_passenger()
+	elif flinch > 0.:
+		if kind == Kind.GROUND:
+			_look.position += _hit_recoil * flinch * .062
+			_look.rotation.z += _hit_recoil.x * flinch * .11
+		else:
+			_look.position.z += flinch * .06
+			_look.rotation.z += phase_sine * flinch * .065
 	if (kind == Kind.GROUND or kind == Kind.SHOOTER) and is_physics_processing() and Engine.is_in_physics_frame():
 		_pending_joints = true
 		_joint_moving = moving
@@ -1419,6 +1455,48 @@ func _update_pose(delta: float) -> void:
 	_pending_joints = false
 	_write_joints(moving, windup, strike, phase_sine, state == &"carried")
 
+func _can_plant() -> bool:
+	return state != &"carried" and state != &"transport_fall" and state != &"ledge" and state != &"drop"
+
+func _seat_passenger() -> void:
+	var seat := Transform3D(Basis(Vector3.RIGHT, .442).rotated(Vector3.BACK, .004 * sin(_phase)), Vector3(0, -1.217, -.451))
+	_look.global_transform = transport._look.global_transform * seat
+
+func _apply_support() -> void:
+	var slope := Quaternion.from_euler(Vector3(_ground_tilt.x, 0, _ground_tilt.y))
+	var origin := slope * _pose_clip.position_track_interpolate(0, _pose_time)
+	var axes := Basis(slope * _pose_clip.rotation_track_interpolate(1, _pose_time))
+	if kind == Kind.SUPER_TANK:
+		axes = axes.scaled(Vector3.ONE * _balance.super_tank_scale)
+	# Move the live proxy just once. The joints can wait for sync_joints().
+	_look.transform = Transform3D(axes, origin)
+
+func _pose_body(windup: float, strike: float, phase_sine: float) -> void:
+	var heave := cos(_phase * 2.0)
+	var sway := phase_sine
+	if kind == Kind.GROUND:
+		heave = lerpf(heave, cos(_stride_phase * TAU * 2.0), _stride_weight)
+		sway = lerpf(sway, sin(_stride_phase * TAU), _stride_weight)
+	var offset := Vector3(0.0, heave * _chassis_lift + windup * 0.086,
+		windup * 0.11 - strike * 0.23)
+	var tilt := Vector3(_ground_tilt.x + windup * 0.19 - strike * 0.28, 0.,
+		_ground_tilt.y + sway * _chassis_lift * 0.87)
+	_look.position = offset
+	_look.rotation = tilt
+
+# Order defined once by art_source/fauna/r2/bake.gd. The mirrored scale stays on the meshes.
+func _write_support() -> void:
+	for i in 6:
+		_legs[i].quaternion = _pose_clip.rotation_track_interpolate(i + 2, _pose_time)
+	_jaws[0].quaternion = _pose_clip.rotation_track_interpolate(8, _pose_time)
+	_jaws[1].quaternion = _pose_clip.rotation_track_interpolate(9, _pose_time)
+	if kind == Kind.GROUND or kind == Kind.SHOOTER or kind == Kind.CATAPULT:
+		_tail.quaternion = _pose_clip.rotation_track_interpolate(10, _pose_time)
+		_sting.quaternion = _pose_clip.rotation_track_interpolate(11, _pose_time)
+	if kind == Kind.GROUND:
+		_forks[0].quaternion = _pose_clip.rotation_track_interpolate(12, _pose_time)
+		_forks[1].quaternion = _pose_clip.rotation_track_interpolate(13, _pose_time)
+
 func sync_joints() -> void:
 	if _detached_shell:
 		_shell.global_transform = _look.global_transform
@@ -1427,6 +1505,9 @@ func sync_joints() -> void:
 		_write_joints(_joint_moving, _joint_windup, _joint_strike, sin(_phase), _joint_carried)
 
 func _write_joints(moving: bool, windup: float, strike: float, phase_sine: float, carried: bool) -> void:
+	if _pose_clip != null:
+		_write_support()
+		return
 	# Tank and ram rigs have no geometry or organ on these sockets.
 	if kind == Kind.GROUND or kind == Kind.SHOOTER or kind == Kind.CATAPULT:
 		_tail.rotation = Vector3(0.04 + windup * 0.20 - strike * 0.27 + cos(_phase) * (0.071 if moving else 0.028),
@@ -1435,8 +1516,7 @@ func _write_joints(moving: bool, windup: float, strike: float, phase_sine: float
 	_pose_jaws(windup, strike)
 	if carried:
 		_tail.rotation.x += .54
-		_tail.rotation.z += .99
-		_sting.rotation.x -= .32
+		_sting.rotation.x += 1.12
 	if kind == Kind.GROUND:
 		if not _tail_disabled:
 			var opening := .038 + windup * .105 - strike * .062 + .012 * phase_sine

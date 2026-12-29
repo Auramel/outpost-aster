@@ -1,19 +1,16 @@
 extends RefCounted
 
-# Whole GLBs, indexed from AsterBug.Kind.REAPER. The exporter already maps
-# Blender forward to -Z and preserves the ground datum and Creature scale.
-const FAMILIES := ["reaper", "starbreaker", "thunderwing",
-	"stormcaller"]
+# The exporter maps Blender forward to -Z and preserves the ground datum and Creature scale.
 const DIRECTORY := "res://assets/art/models/anubis"
 const Zone = AsterDamage.Zone
 
 # Absolute reach from _look, not half the mesh AABB about its own centre.
 # Union of transformed part bounds at all 96 authored frames, rounded out
 # with room for interpolation. Egg travel after release belongs to the bomb.
-const REACH := [
-	Vector3(2.6, 3.7, 3.8), Vector3(2.6, 5.0, 2.6),
-	Vector3(6.0, 4.7, 3.0), Vector3(3.4, 4.0, 3.4),
-]
+const REACH := {
+	"reaper": Vector3(2.6, 3.7, 3.8), "starbreaker": Vector3(2.6, 5.0, 2.6),
+	"thunderwing": Vector3(6.0, 4.7, 3.0), "stormcaller": Vector3(3.4, 4.0, 3.4),
+}
 # art_source/fauna/anubis/models/*.json, pivots[].zone. Mesh names get
 # numeric suffixes on import. The pivot names are stable across instances.
 const ZONES := {
@@ -29,7 +26,7 @@ static var _scenes: Dictionary[int, PackedScene] = {}
 static var _outside: Dictionary[Material, StandardMaterial3D] = {}
 static var _flight: AnimationLibrary
 
-var _slot: int
+var _reach: Vector3
 var _player: AnimationPlayer
 var _period: float
 var _pivots: Dictionary[String, Node3D] = {}
@@ -38,11 +35,11 @@ var _eggs: Dictionary[int, AsterBug.Organ] = {}
 var _shells: Array[MeshInstance3D] = []
 
 func build(bug: AsterBug) -> void:
-	_slot = int(bug.kind) - AsterBug.Kind.REAPER
-	var family: String = FAMILIES[_slot]
-	if not _scenes.has(_slot):
-		_scenes[_slot] = load(DIRECTORY.path_join(family + ".glb")) as PackedScene
-	var model := _scenes[_slot].instantiate() as Node3D
+	var family: String = AsterFaunaModels.FAMILIES[bug.kind]
+	_reach = REACH[family]
+	if not _scenes.has(bug.kind):
+		_scenes[bug.kind] = load(DIRECTORY.path_join(family + ".glb")) as PackedScene
+	var model := _scenes[bug.kind].instantiate() as Node3D
 	bug._look.add_child(model)
 	var groups := {}
 	for visual: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -151,6 +148,10 @@ func organ_key(organ: AsterBug.Organ) -> String:
 	return _keys.get(organ, "body")
 
 func disable(organ: AsterBug.Organ) -> void:
+	# The core is mounted on the barrel. Hide its mesh from direct traces as
+	# well as rendering, without applying a second hit to the actor.
+	if organ_key(organ) == "weapon":
+		_pivots["Core"].hide()
 	for visual in organ.visuals:
 		visual.hide()
 
@@ -173,4 +174,4 @@ func socket(key: String) -> Vector3:
 	return _pivots[key].global_position if _pivots.has(key) else Vector3.INF
 
 func extent() -> Vector3:
-	return REACH[_slot]
+	return _reach

@@ -1,6 +1,7 @@
 class_name AsterBugProjectile
 extends Node3D
 
+const ROCK_SCALE := .56
 const GRAVITY := 16.0
 const QUILL_SPEED := 48.0
 const COVER := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.TARGET
@@ -31,7 +32,7 @@ func launch_rock(game: Node, source: AsterBug, origin: Vector3, target: Vector3)
 	_left = duration + 2.0
 	_velocity = rock_velocity(origin, target, duration)
 	AsterFaunaModels.attach(AsterBug.Kind.CATAPULT, self, &"Rock", &"bug_rock",
-		Vector3.DOWN * 0.21, Vector3.ONE * 0.56)
+		Vector3.DOWN * 0.21, Vector3.ONE * ROCK_SCALE)
 
 func launch_quill(game: Node, source: AsterBug, origin: Vector3, target: Vector3) -> void:
 	_game = game

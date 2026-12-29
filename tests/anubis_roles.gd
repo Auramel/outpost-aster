@@ -55,6 +55,17 @@ func _guards() -> void:
 	var star := _spawn(K.STARBREAKER, _sand(22., 63.))
 	_check(assault.ground_count() == 0 and assault.guard_count == 2, "independent guard quota")
 	_check(assault.spawn_enemy(_sand(2., 64.), K.REAPER) == null, "no duplicate post")
+	for contact in [1.5, 2.5]:
+		guard._attack_target = player
+		guard._windup_left = AsterBug.WINDUP_TIME
+		guard._update_pose(DT)
+		_check(is_equal_approx(guard.rig._player.current_animation_position, contact - .5), "single sickle windup")
+		guard._attack_target = null
+		guard._windup_left = 0.
+		guard._strike_left = AsterBug.STRIKE_TIME
+		guard._update_pose(DT)
+		_check(is_equal_approx(guard.rig._player.current_animation_position, contact), "alternating sickle contact")
+		guard._strike_left = 0.
 	var strength := guard._power
 	_break_part(guard, "armL")
 	_check(guard._power < strength, "weaker sickle")
@@ -69,7 +80,10 @@ func _guards() -> void:
 	_check(assault.supply_jammed, "supply interrupted")
 	game._tick_supply(DT)
 	_check(not game.warehouse.fleet_ready and game.warehouse.interdicted and "Звездобой" in game.warehouse.link_status(), "supply hold distinct from weather")
+	var core: Node3D = star.rig._pivots["Core"]
+	_check(core.is_visible_in_tree(), "mounted core visible")
 	_break_part(star, "weapon")
+	_check(not core.is_visible_in_tree(), "detached core excluded from direct traces")
 	_check(not assault.supply_jammed and star.hp > 0., "disable AA organ")
 	game._tick_supply(DT)
 	_check(game.warehouse.fleet_ready and not game.warehouse.interdicted, "link restored")
@@ -82,6 +96,36 @@ func _guards() -> void:
 	_check(assault.guard_count == 2 and assault.ground_count() == 0, "guard posts restored")
 	_clear()
 	player.respawn(start, true)
+
+func _planted() -> void:
+	for kind in [K.GROUND, K.TANK, K.SUPER_TANK, K.RAM, K.CATAPULT, K.SHOOTER]:
+		var bug := _spawn(kind, _sand(2., 46.))
+		var at := bug.global_transform
+		var scale_before := bug._look.scale
+		var family: String = AsterFaunaModels.FAMILIES[kind]
+		bug._stride_weight = 1.
+		bug._sand_normal = Vector3.UP
+		bug._sand_stride = .05
+		bug.velocity = Vector3.FORWARD * 3.
+		bug._update_pose(DT)
+		_check(bug._pose_clip == AsterBug.SUPPORT.get_animation(family + "_run_planted_loop"), family + " run")
+		bug._attack_target = player
+		bug._windup_left = .1
+		bug._update_pose(DT)
+		_check(bug._pose_clip == AsterBug.SUPPORT.get_animation(family + "_melee_planted") and is_equal_approx(bug._pose_time, .29), family + " windup")
+		bug._attack_target = null
+		bug._melee_strike = true
+		bug._strike_left = AsterBug.STRIKE_TIME
+		bug._update_pose(DT)
+		_check(is_equal_approx(bug._pose_time, .39), family + " contact")
+		bug._ground_tilt = Vector2(PI / 6., 0)
+		bug._death_left = .01
+		bug._update_fall(DT)
+		_check(bug._pose_clip == AsterBug.SUPPORT.get_animation(family + "_death_planted"), family + " death")
+		var flat := bug._pose_clip.position_track_interpolate(0, bug._pose_time)
+		_check(bug._look.position.is_equal_approx(flat.rotated(Vector3.RIGHT, PI / 6.)), family + " slope")
+		_check(bug.global_transform == at and bug._look.scale.is_equal_approx(scale_before), family + " root and scale")
+		_clear()
 
 func _ram_burrow() -> void:
 	var start: float = AsterTerrain.FLANK_PASS_Z + game.balance.ram_burrow_length
@@ -125,6 +169,8 @@ func _veil() -> void:
 	var weather: float = game.daylight.storm_strength
 	for i in 220:
 		caller._screen(DT)
+		caller._update_pose(DT)
+	_check(caller._fan_time >= 43. / 24. and caller._fan_time < 66. / 24., "open fan loop")
 	assault._rebuild_grid()
 	_check(edge.global_position.distance_to(caller.global_position) < caller.veil_radius, "edge within visible dust")
 	_check(not inside.turret_visible() and edge.turret_visible() and game.daylight.storm_strength == weather, "local concealed centre and visible edge")
@@ -192,6 +238,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_guards()
+	_planted()
 	_ram_burrow()
 	_veil()
 	await _bomber()
