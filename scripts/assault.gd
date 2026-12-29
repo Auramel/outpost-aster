@@ -48,6 +48,8 @@ var _watch_check := 0.
 var _callers: Array[AsterBug] = []
 var supply_jammed: bool:
 	get:
+		if battle_trial != null and battle_trial.full_native:
+			return battle_trial.pool.role_jammed()
 		var guard: AsterBug = _guard_posts.get(AsterBug.Kind.STARBREAKER)
 		return is_instance_valid(guard) and guard.hp > 0. and guard.jamming
 var _timer := 0.65
@@ -297,10 +299,14 @@ func _try_super_tank() -> bool:
 	for route in _super_tank_routes:
 		if not _clear_of_swarm(route[0], []) or not _is_screened(world, eye, route[0], SCREENS):
 			continue
-		var giant := spawn_enemy(route[0], AsterBug.Kind.SUPER_TANK)
-		if giant == null:
-			return false
-		giant.set_entry_path(route.slice(1))
+		if battle_trial != null and battle_trial.full_native:
+			if not battle_trial.admit(AsterBug.Kind.SUPER_TANK, route, 0):
+				return false
+		else:
+			var giant := spawn_enemy(route[0], AsterBug.Kind.SUPER_TANK)
+			if giant == null:
+				return false
+			giant.set_entry_path(route.slice(1))
 		_next_super_tank = elapsed + _special_rng.randf_range(_balance.super_tank_interval.x, _balance.super_tank_interval.y)
 		_game.notify("В долине замечен сверхтанк")
 		return true
@@ -362,6 +368,9 @@ func _watch_hive() -> void:
 		var path := AsterRedCanyon.route(5 if kind == AsterBug.Kind.REAPER else 6)
 		var post := mini(_cave_throat_points(path) + 2, path.size() - 1)
 		if path[post].distance_to(player.global_position) > _balance.hive_notice or not _clear_of_swarm(path[0], []):
+			continue
+		if battle_trial != null and battle_trial.full_native:
+			battle_trial.admit(kind, path.slice(0, post + 1), post)
 			continue
 		var guard := spawn_enemy(path[0], kind)
 		if guard != null:

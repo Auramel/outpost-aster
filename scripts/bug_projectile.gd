@@ -13,6 +13,7 @@ var _penetration := 0.0
 var _radius := 0.0
 var _left := 0.0
 var _source: RID
+var _swarm_source := 0
 
 static func flight_time(origin: Vector3, target: Vector3) -> float:
 	return 0.82 + AsterArt.horizontal(target - origin).length() / 20.0
@@ -20,9 +21,10 @@ static func flight_time(origin: Vector3, target: Vector3) -> float:
 static func rock_velocity(origin: Vector3, target: Vector3, duration: float) -> Vector3:
 	return (target - origin) / duration + Vector3.UP * (GRAVITY * duration * 0.5)
 
-func launch_rock(game: Node, source: AsterBug, origin: Vector3, target: Vector3) -> void:
+func launch_rock(game: Node, source: AsterBug, origin: Vector3, target: Vector3, source_id := 0) -> void:
 	_game = game
-	_source = source.get_rid()
+	_source = source.get_rid() if source else RID()
+	_swarm_source = source_id
 	global_position = origin
 	var settings: AsterBalance = game.balance
 	_damage = settings.catapult_damage
@@ -34,9 +36,10 @@ func launch_rock(game: Node, source: AsterBug, origin: Vector3, target: Vector3)
 	AsterFaunaModels.attach(AsterBug.Kind.CATAPULT, self, &"Rock", &"bug_rock",
 		Vector3.DOWN * 0.21, Vector3.ONE * ROCK_SCALE)
 
-func launch_quill(game: Node, source: AsterBug, origin: Vector3, target: Vector3) -> void:
+func launch_quill(game: Node, source: AsterBug, origin: Vector3, target: Vector3, source_id := 0) -> void:
 	_game = game
-	_source = source.get_rid()
+	_source = source.get_rid() if source else RID()
+	_swarm_source = source_id
 	global_position = origin
 	var settings: AsterBalance = game.balance
 	_damage = settings.shooter_damage
@@ -58,7 +61,9 @@ func _physics_process(delta: float) -> void:
 	var layers := COVER | AsterArt.PLAYER
 	if _radius > 0.0:
 		layers |= AsterArt.ENEMY
-	var query := PhysicsRayQueryParameters3D.create(global_position, ahead, layers, [_source])
+	var query := PhysicsRayQueryParameters3D.create(global_position, ahead, layers)
+	if _source.is_valid():
+		query.exclude = [_source]
 	query.collide_with_areas = true
 	var space := get_world_3d().direct_space_state
 	var hit := space.intersect_ray(query)
@@ -70,6 +75,12 @@ func _physics_process(delta: float) -> void:
 		excluded.append(hit.rid)
 		query.exclude = excluded
 		hit = space.intersect_ray(query)
+	if _swarm_source and _radius > 0.:
+		var trial: Node = _game.assault.battle_trial
+		if is_instance_valid(trial):
+			var contact: Dictionary = trial.pool.trace(global_position, hit.get("position", ahead), _swarm_source)
+			if not contact.is_empty():
+				hit = contact
 	if hit.is_empty():
 		global_position = ahead
 		if _radius > 0.0:

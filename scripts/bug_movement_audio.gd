@@ -99,12 +99,13 @@ func _physics_process(delta: float) -> void:
 	_frame += 1
 	if _assault.battle_trial != null and _assault.battle_trial.full_native:
 		var pool: AsterSwarmMarch = _assault.battle_trial.pool
-		var steps := pool.footsteps(_listener.global_position, STEP_PROFILE[&"scuttle"].z, GROUND_NEIGHBOR_LIMIT)
+		var radius: float = STEP_PROFILE[&"titan" if _assault.battle_trial.mixed else &"scuttle"].z
+		var steps := pool.footsteps(_listener.global_position, radius, GROUND_NEIGHBOR_LIMIT)
 		for index in range(0, steps.size(), 2):
 			var id := pool.handle(int(steps[index + 1].x))
 			if not _ground_tracks.has(id):
 				_ground_tracks[id] = GroundTrack.new()
-			_play_step(_ground_tracks[id], steps[index], steps[index + 1].y, &"scuttle", _listener.global_position, null)
+			_play_step(_ground_tracks[id], steps[index], steps[index + 1].y, step_group(int(steps[index + 1].z)), _listener.global_position, null)
 		return
 	_update_flight(delta)
 	_priority_left -= delta
@@ -119,7 +120,7 @@ func _physics_process(delta: float) -> void:
 
 func _refresh_priority(ear: Vector3) -> void:
 	if _assault.battle_trial != null:
-		_assault.battle_trial.audible(ear, STEP_PROFILE[&"scuttle"].z, GROUND_NEIGHBOR_LIMIT)
+		_assault.battle_trial.audible(ear, STEP_PROFILE[&"titan"].z, GROUND_NEIGHBOR_LIMIT)
 	var ground: Array[Candidate] = []
 	var air: Array[Candidate] = []
 	var distant_ground := 0

@@ -398,7 +398,7 @@ func command_contacts() -> Array:
 			contacts.append(bug)
 	var trial := assault.battle_trial
 	if trial != null and trial.full_native:
-		var batch: Array = trial.pool.contacts()
+		var batch: Array = trial.pool.contacts(true)
 		var ids: PackedInt64Array = batch[0]
 		var points: PackedVector3Array = batch[1]
 		for index in ids.size():

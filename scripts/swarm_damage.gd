@@ -5,6 +5,21 @@ signal died(id: int, source: Node3D, area: bool, point: Vector3)
 var _game: Node
 var _pool: AsterSwarmMarch
 
+func describe(game: Node, model: AsterBug) -> Dictionary:
+	var zones := PackedInt32Array()
+	var strength := PackedFloat64Array()
+	for organ in model._organs:
+		zones.append(organ.zone)
+		strength.append(organ.max_hp)
+	var shell := 0
+	for i in model._parts.size():
+		if model._parts[i].visual == model._shell:
+			shell = i
+			break
+	return {"dmg_armor":game.balance.bug_armor(model.kind), "dmg_zones":zones, "dmg_strength":strength,
+		"dmg_shell":shell, "dmg_bounds":model._shell.get_aabb(), "dmg_legs":model._legs.size(),
+		"dmg_articulated":model.rig != null, "dmg_capsule":model._sand_capsule, "dmg_heavy":model.is_heavy()}
+
 func setup(game: Node, pool: AsterSwarmMarch) -> void:
 	_game = game
 	_pool = pool

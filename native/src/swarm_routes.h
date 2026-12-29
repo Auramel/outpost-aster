@@ -1,5 +1,6 @@
 // Included in AsterSwarmMarch. World queries stay on the physics thread.
 	static void bind_routes() {
+		bind_roles();
 		ClassDB::bind_method(D_METHOD("_rock_changed"), &AsterSwarmMarch::rock_changed);
 		ClassDB::bind_method(D_METHOD("route_clear", "pose", "extents", "center", "outward", "plane", "hulls"), &AsterSwarmMarch::route_clear);
 		ClassDB::bind_method(D_METHOD("route_setup", "layout", "walls", "perimeter"), &AsterSwarmMarch::route_setup);
@@ -9,6 +10,11 @@
 	}
 
 	enum Stage { INCOMING, FRONT, APPROACH, CROSS, INSIDE, TRANSIT, RAMP, LEDGE, DROP };
+	struct Pocket {
+		Vector3 anchor, heading, retreat;
+		real_t traveled = 0, distance = 0;
+		int check = 0, retry = 0, attempt = 0;
+	};
 	struct Route {
 		int64_t generation = 0, target = 0, gun = 0;
 		Stage stage = INCOMING;
@@ -20,6 +26,7 @@
 		Vector3 detour[3];
 		int current = 0, count = 0;
 		double stuck = 0;
+		Pocket slide;
 	};
 	struct Section {
 		Vector3 at, out;
@@ -54,6 +61,10 @@
 	std::vector<Rock> rocks;
 	Ref<CapsuleShape3D> rock_sweep;
 	static constexpr real_t STEP_LIFT = .14f, STEP_DOWN = .36f, SEAT_DEPTH = .003f;
+
+#include "swarm_roles.h"
+#include "swarm_pockets.h"
+	std::vector<Order> plans;
 
 	void rock_changed() {
 		for (Rock &rock : rocks) rock.valid = false;
@@ -157,19 +168,20 @@
 		broad->set_exclude(clearance->get_exclude());
 	}
 
-	// Distance between the upright capsule axis and a convex repair piece.
+	// Distance between the current capsule axis and a convex repair piece.
 	// Each support plane gives a lower bound. Keep the opening clear only
 	// when separation has been proved, including at the sloping buttresses.
-	static bool overlaps_hull(Vector3 center, const PackedVector3Array &hull) {
+	static bool overlaps_hull(const BodyAxis &axis, const PackedVector3Array &hull) {
+		const Vector3 center = axis.center;
 		Vector3 d = hull[0] - center;
 		for (int step = 0; step < 48; ++step) {
-			if (d.length_squared() <= STANDARD.x * STANDARD.x) return true;
+			if (d.length_squared() <= axis.radius * axis.radius) return true;
 			Vector3 p = hull[0];
 			for (int j = 1; j < hull.size(); ++j)
 				if (d.dot(hull[j]) < d.dot(p)) p = hull[j];
 			p -= center;
-			p.y += (d.y > 0 ? -1 : 1) * (STANDARD.y * .5f - STANDARD.x);
-			if (d.dot(p) > STANDARD.x * d.length()) return false;
+			p += d.dot(axis.half) > 0 ? -axis.half : axis.half;
+			if (d.dot(p) > axis.radius * d.length()) return false;
 			const Vector3 edge = p - d;
 			if (edge.length_squared() < 1e-10f) break;
 			d += edge * CLAMP(-d.dot(edge) / edge.length_squared(), 0.f, 1.f);
@@ -181,21 +193,28 @@
 			const TypedArray<PackedVector3Array> &hulls) const {
 		const Transform3D local = pose.affine_inverse();
 		for (int i = 0; i < points.size(); ++i) {
-			if (walkers[i].detailed) continue;
+			if (walkers[i].detailed || walkers[i].buried) continue;
 			const Vector3 p = local.xform(points[i]);
 			if (std::abs(p.x) < extents.x && p.y < extents.y && p.y > -1.2f && std::abs(p.z - center) < extents.z &&
 					(hulls.is_empty() || outward.dot(points[i] - pose.origin) < plane)) return false;
+			if (hulls.is_empty() && role_capsule(i) != STANDARD) {
+				const BodyAxis axis = body_axis(i, points[i]);
+				const Vector3 reach = local.basis.xform(axis.half).abs() + Vector3(1,1,1) * axis.radius;
+				const Vector3 offset = local.xform(axis.center);
+				if (std::abs(offset.x) < extents.x - STANDARD.x + reach.x &&
+						std::abs(offset.z - center) < extents.z - STANDARD.x + reach.z &&
+						offset.y - reach.y < extents.y && offset.y + reach.y > 0) return false;
+			}
 		}
 		for (int j = 0; j < hulls.size(); ++j) {
 			const PackedVector3Array hull = hulls[j];
 			if (hull.is_empty()) continue;
 			AABB bounds(hull[0], Vector3());
 			for (int k = 1; k < hull.size(); ++k) bounds.expand_to(hull[k]);
-			bounds.grow_by(STANDARD.y * .5f);
 			for (int i = 0; i < points.size(); ++i) {
-				if (walkers[i].detailed) continue;
-				const Vector3 p = points[i] + Vector3(0, STANDARD.z, 0);
-				if (bounds.has_point(p) && overlaps_hull(p, hull)) return false;
+				if (walkers[i].detailed || walkers[i].buried) continue;
+				const BodyAxis axis = body_axis(i, points[i]);
+				if (bounds.grow(role_capsule(i).y * .5f).has_point(axis.center) && overlaps_hull(axis, hull)) return false;
 			}
 		}
 		return true;
@@ -223,16 +242,40 @@
 		Walker &w = walkers[i];
 		w.inside = r.stage == INSIDE;
 		w.windup = w.strike_left = 0;
+		if (mixed) {
+			Role &a = roles[i];
+			a.entry = a.path.size();
+			a.cave = false;
+			if (w.kind != K_REAPER && w.kind != K_STAR && w.kind != K_STORM) {
+				a.state = WALK;
+				a.left = 0;
+				a.quills = 0;
+				a.victim = 0;
+				w.action = a.enraged ? RAGE : NORMAL;
+				w.action_phase = 0;
+				if (w.buried) a.spent = true;
+				w.buried = false;
+				spacing_dirty = true;
+			}
+		}
 		w.velocity = Vector3();
 		w.next = tick;
 		w.airborne = false;
 		w.up = Vector3(0, 1, 0);
 		points[i] = at;
+		if (w.kind == K_STORM) index_veils();
 		indexed = false;
 		return true;
 	}
 
-	void return_to_gate(Route &r, Vector3 at) const {
+	void return_to_gate(Route &r, Vector3 at, bool heavy) const {
+		if (heavy) {
+			r.past = false;
+			r.breach = -1;
+			r.stage = FRONT;
+			r.update = 0;
+			return;
+		}
 		r.exit = at;
 		if (r.breach >= 0 && !sections[r.breach].blocking)
 			r.exit = sections[r.breach].at + sections[r.breach].out * 2.45f;
@@ -271,9 +314,9 @@
 
 	// Probe the three lanes of the authored rock bypass. Use the same
 	// indexed sand as the march, then check live blockers on each lane.
-	bool lanes_clear(PhysicsDirectSpaceState3D *space, Vector3 start, Vector3 end) {
+	bool lanes_clear(PhysicsDirectSpaceState3D *space, Vector3 start, Vector3 end, real_t half_width) {
 		const Vector3 d = flat(end - start), forward = d.normalized();
-		const Vector3 width = forward.cross(Vector3(0, 1, 0)) * .63f;
+		const Vector3 width = forward.cross(Vector3(0, 1, 0)) * half_width;
 		const Vector3 lift(0, .57f, 0);
 		const int count = MAX(1, int(std::ceil(d.length())));
 		Vector3 last = start, normal;
@@ -289,7 +332,7 @@
 		return true;
 	}
 
-	void bypass(PhysicsDirectSpaceState3D *space, Route &r, Vector3 at, Vector3 goal, Vector3 normal) {
+	void bypass(PhysicsDirectSpaceState3D *space, Route &r, Vector3 at, Vector3 goal, Vector3 normal, real_t half_width) {
 		const Vector3 forward = flat(goal - at).normalized(), vertical(0, 1, 0);
 		if (normal.dot(forward) >= -.12f) normal = -forward;
 		Vector3 tangent = normal.cross(vertical);
@@ -307,9 +350,9 @@
 				for (int side : {1, -1}) {
 					Vector3 corner = start + tangent * (distance * side);
 					if (!attempt) corner += normal * 1.15f;
-					if (!floor.march_floor(corner, up) || !lanes_clear(space, start, corner)) continue;
+					if (!floor.march_floor(corner, up) || !lanes_clear(space, start, corner, half_width)) continue;
 					const Vector3 beyond = corner + forward * (distance + (attempt ? 2.3f : 1.9f));
-					if (!lanes_clear(space, corner, beyond)) continue;
+					if (!lanes_clear(space, corner, beyond, half_width)) continue;
 					if (attempt) r.detour[r.count++] = start;
 					r.detour[r.count++] = corner;
 					r.detour[r.count++] = beyond;
@@ -396,7 +439,11 @@
 				robots < 0 || targets.size() < int64_t(fixed) + robots || state.size() != 2 * targets.size() - fixed) return hits;
 		PhysicsDirectSpaceState3D *space = world->get_direct_space_state();
 		if (!space) return hits;
-		if (tick % 6 == 0) epoch = grid->rebuild(points, ids, tanks, distances.x, distances.y, distances.z);
+		auto &timer = costs_by_role;
+		timer.begin();
+		if (timer.enabled) ++timer.steps;
+		if (tick % 6 == 0 || spacing_dirty) rebuild_spacing();
+		plans.resize(walkers.size());
 		for (int j = 0; j < fixed - 2; ++j) {
 			Section &s = sections[j];
 			const Vector3 flags = state[j+2];
@@ -418,10 +465,13 @@
 				r.sight = (i % 37 % 7) * .018;
 				r.delay = .25;
 				w.next = tick;
-				recover_start(space, i, live[i]);
+				seat_start(space, i, live[i]);
+				if (mixed && (w.kind == K_REAPER || w.kind == K_STAR) && roles[i].path.is_empty()) r.stage = FRONT;
 			}
-			const Vector3 at = live[i], head = at + vertical * .64f;
-			const Vector3 offset = layout[11 + 3*sections.size() + i];
+			const Vector3 head = role_head(i);
+			plans[i] = Order{};
+			plans[i].goal = live[i];
+			plans[i].previous = r.stage;
 			w.windup = MAX(0., w.windup - delta);
 			w.strike_left = MAX(0., w.strike_left - delta);
 			r.delay = MAX(0., r.delay - delta);
@@ -432,32 +482,67 @@
 				r.search = 0;
 			} else if (r.sight <= 0) {
 				r.sight = .13;
-				const real_t range = state[1].z * (r.visible ? vision.x : 1);
+				const real_t range = (w.kind == K_SHOOTER ? role_types[K_SHOOTER].sight : state[1].z) * (r.visible ? vision.x : 1);
 				r.visible = head.distance_squared_to(eye) <= range*range && clear_line(space, head, eye);
 				if (r.visible) {
 					r.last = player;
 					r.search = vision.y;
 				}
 			}
-			int target = -1;
-			Vector3 goal = at, facing;
-			bool engaged = false;
-			const real_t reach = timing.z;
-			if (r.search > 0) {
-				const Vector3 p = r.visible ? player : r.last;
-				const real_t d = flat(p - at).length_squared();
-				if (std::abs(p.y - at.y) <= 1.55f) {
-					if (r.visible && d <= reach*reach && head.distance_to(eye) <= reach + 1.1f && clear_line(space, head, eye)) {
-						facing = flat(p - at);
-						target = 0;
-						engaged = true;
-					} else if (r.stage < RAMP && (r.visible || d >= .30f)) {
-						goal = p;
-						engaged = true;
-					}
+		}
+		timer.add(timer.decisions);
+		if (mixed) {
+			if (!shields.empty()) index_shields();
+			for (int i = 0; i < ids.size(); ++i)
+				if (ids[i] && walkers[i].kind) prepare_role(space, i, plans[i], state[1].x != 0, delta);
+			if (spacing_dirty) rebuild_spacing();
+			timer.add(timer.abilities);
+		}
+		for (int i = 0; i < ids.size(); ++i) {
+			if (!ids[i]) continue;
+			Order &plan = plans[i];
+			if (plan.engaged || !plan.pursue) continue;
+			const Route &r = routes[i];
+			if (r.search <= 0) continue;
+			const auto &w = walkers[i];
+			const Vector3 at = live[i], head = role_head(i);
+			const real_t reach = mixed ? role_types[w.kind].reach : timing.z;
+			Vector3 &goal = plan.goal, &facing = plan.facing;
+			int &target = plan.target;
+			bool &engaged = plan.engaged;
+			const Vector3 p = r.visible ? player : r.last;
+			const real_t d = flat(p - at).length_squared();
+			if (std::abs(p.y - at.y) <= 1.55f) {
+				if (r.visible && d <= reach*reach && head.distance_to(eye) <= reach + 1.1f && clear_line(space, head, eye)) {
+					facing = flat(p - at);
+					target = 0;
+					engaged = true;
+				} else if (r.stage < RAMP && (r.visible || d >= .30f)) {
+					goal = p;
+					engaged = true;
 				}
 			}
-			if (!engaged && r.stage == INSIDE) {
+		}
+		timer.add(timer.decisions);
+		if (mixed) {
+			for (int i = 0; i < ids.size(); ++i)
+				if (ids[i] && walkers[i].kind) finish_role(space, i, plans[i], delta, layout[11 + 3*sections.size() + i].z);
+			timer.add(timer.abilities);
+		}
+		for (int i = 0; i < ids.size(); ++i) {
+			Walker &w = walkers[i];
+			if (!ids[i] || w.buried) continue;
+			Route &r = routes[i];
+			Order &plan = plans[i];
+			plan.start = live[i];
+			const Vector3 at = plan.start, head = role_head(i);
+			const Vector3 offset = layout[11 + 3*sections.size() + i];
+			const real_t reach = mixed ? role_types[w.kind].reach : timing.z;
+			const real_t stand = mixed ? role_types[w.kind].stand : 1.02f;
+			Vector3 &goal = plan.goal, &facing = plan.facing;
+			int &target = plan.target;
+			bool &engaged = plan.engaged;
+			if (!engaged && !w.kind && r.stage == INSIDE) {
 				int best = -1;
 				real_t limit = vision.z * vision.z;
 				for (int j = 0; j < robots; ++j) {
@@ -474,10 +559,9 @@
 					} else goal = p;
 				}
 			}
-			const Stage previous = r.stage;
 			if (!engaged) switch (r.stage) {
 				case INCOMING:
-					if (flat(goals[i] - at).length_squared() < .25f) r.stage = FRONT;
+					if (flat(goals[i] - at).length_squared() < entry_tolerance(i)) next_entry(i);
 					else goal = goals[i];
 					break;
 				case FRONT:
@@ -487,7 +571,7 @@
 						r.update -= delta;
 						if (r.update <= 0 || r.wall < 0) {
 							r.update = .44;
-							const int next = choose_wall(at.x, !r.past, costs);
+							const int next = assault_wall(at.x, !r.past, tanks[i]);
 							if (r.stage == FRONT) r.wall = next;
 							else if (!sections[next].blocking) {
 								r.wall = next;
@@ -498,7 +582,7 @@
 					}
 					const Section &s = sections[r.wall];
 					const real_t depth = r.stage == CROSS ? -(s.gate ? 2.4f : layout[3].y) :
-							(r.stage == FRONT ? MAX(layout[3].x, 1.02f) : 1.02f) + offset.z;
+							(r.stage == FRONT ? MAX(layout[3].x, stand) : stand) + offset.z;
 					Vector3 p = s.at + s.out * depth + Vector3(s.out.z, 0, -s.out.x) * offset.x;
 					if (s.gate) p.x = CLAMP(p.x, -1.13f, 1.13f);
 					const real_t d = flat(p - at).length();
@@ -509,9 +593,9 @@
 							r.update = 0;
 							if (s.outer) {
 								r.breach = r.wall;
-								r.wall = s.gate ? inner_gate : choose_wall(at.x, false, costs);
+								r.wall = s.gate && !tanks[i] ? inner_gate : assault_wall(at.x, false, tanks[i]);
 								r.stage = APPROACH;
-							} else if (!s.gate && at.y < layout[4].y - .85f) return_to_gate(r, at);
+							} else if (!s.gate && at.y < layout[4].y - .85f) return_to_gate(r, at, tanks[i]);
 							else r.stage = INSIDE;
 						} else {
 							goal = p;
@@ -536,7 +620,7 @@
 						break;
 					}
 					real_t closest = 10.24f;
-					for (int j = fixed + robots; j < targets.size(); ++j) {
+					for (int j = fixed + robots; w.kind != K_CRUSHER && j < targets.size(); ++j) {
 						const Vector3 mount = state[2*j - fixed];
 						if (!mount.y || mount.x < 0 || mount.x >= sections.size()) continue;
 						const Vector3 foot = ramp_point(sections[int(mount.x)], layout[10].x);
@@ -580,7 +664,7 @@
 					if (gun < 0 && at.y < .08f) r.stage = INSIDE;
 					else if (gun >= 0 && at.y < .08f && flat(at - foot).length() > .20f) goal = foot;
 					else if (gun < 0 || depth > 1.44f) {
-						const real_t next = Math::move_toward(depth, gun < 0 ? layout[10].x : 1.36f, real_t(speed * w.leg_factor * delta * .72));
+						const real_t next = Math::move_toward(depth, gun < 0 ? layout[10].x : 1.36f, real_t(role_speed(i) * w.leg_factor * delta * .72));
 						live[i] = ramp_point(s, next) + vertical * .035f;
 						facing = flat(live[i] - at);
 					} else {
@@ -607,7 +691,7 @@
 					else {
 						Vector3 edge = s.at - s.out * layout[3].y;
 						edge.y = at.y;
-						live[i] = at.move_toward(edge, real_t(speed * w.leg_factor * delta));
+						live[i] = at.move_toward(edge, real_t(role_speed(i) * w.leg_factor * delta));
 						if (live[i].distance_to(edge) < .10f) r.stage = DROP;
 					}
 					break;
@@ -630,9 +714,24 @@
 					break;
 				}
 			}
+			if (w.kind == K_TANK) screen_swarm(i, plan);
+		}
+		timer.add(timer.decisions);
+		for (int i = 0; i < ids.size(); ++i) {
+			Walker &w = walkers[i];
+			if (!ids[i] || w.buried) continue;
+			Route &r = routes[i];
+			const Order &plan = plans[i];
+			const Stage previous = plan.previous;
+			const Vector3 at = plan.start, head = at + vertical * w.aim_y;
+			const Vector3 goal = plan.goal;
+			Vector3 facing = plan.facing;
+			const int target = plan.target;
+			const bool engaged = plan.engaged;
+			const Vector4 shape = role_capsule(i);
 			w.destination = goal;
 			Vector3 path = flat(goal - at);
-			const bool detour = (at.z > layout[3].z || r.stage == INSIDE) && path.length_squared() > .8f;
+			const bool detour = !plan.confined && !plan.charge && (at.z > layout[3].z || r.stage == INSIDE) && path.length_squared() > .8f;
 			if (r.current < r.count && (!detour || flat(r.detour_goal - goal).length_squared() > 16)) r.count = 0;
 			if (r.current < r.count && flat(r.detour[r.current] - at).length_squared() < .20f) ++r.current;
 			if (r.current < r.count) path = flat(r.detour[r.current] - at);
@@ -642,42 +741,73 @@
 				const Vector3 direction = path / remaining;
 				if (tick >= w.next || r.stage != INCOMING || engaged || r.count > 0) {
 					w.gait = direction;
-					if (r.current >= r.count && (r.stage <= APPROACH || r.stage == INSIDE)) {
+					if (!plan.direct && !plan.confined && r.current >= r.count && (r.stage <= APPROACH || r.stage == INSIDE)) {
 						const real_t blend = Math::smoothstep(.48f, 1.85f, remaining);
-						if (blend > 0) w.gait = direction.lerp(grid->steer(points, epoch, ids[i], false, at, direction), blend);
+						if (blend > 0) w.gait = direction.lerp(grid->steer(points, epoch, ids[i], tanks[i], at, direction), blend);
 					}
 					w.next = tick + (w.gait != direction || w.up.y < .95f || remaining < 40 ? 1 : remaining < 90 ? 4 : 12);
 				}
-				real_t rate = speed * w.leg_factor;
-				if (!engaged && r.stage == INCOMING && w.rate > 1 && w.hp >= w.max_hp && w.leg_factor == 1) {
+				real_t rate = plan.charge ? plan.charge : role_speed(i) * w.leg_factor;
+				if (!engaged && !plan.confined && r.stage == INCOMING && w.rate > 1 && w.hp >= w.max_hp && w.leg_factor == 1) {
 					const real_t blend = Math::smoothstep(220.f, 248.f, at.z) * Math::smoothstep(0.f, 14.f, w.exit_z - at.z) *
 							(state[1].x ? Math::smoothstep(combat_radius, combat_radius + 30.f, at.distance_to(player)) : 1.f);
 					rate *= 1 + (w.rate - 1) * blend;
 				}
-				facing = w.gait;
-				Vector3 motion = w.gait * MIN(real_t(rate * delta), remaining);
-				if (detour && r.stage == INCOMING) motion = rock_motion(int(i), motion);
-				if (motion.dot(w.up) < 0) motion = flat(vertical.cross(motion).cross(w.up).normalized() * motion.slide(w.up).length());
+				const bool incoming = mixed && detour && !engaged && r.stage == INCOMING;
+				const real_t stride = MIN(real_t(rate * delta), remaining);
+				const bool stalled = incoming && blocked_march(r, at, stride);
+				const bool sliding = incoming && r.slide.distance > 0;
+				const Vector3 gait = sliding ? r.slide.heading : w.gait;
+				if (!plan.fixed_heading) facing = gait;
+				const real_t yaw = w.yaw;
+				if (shape.w) {
+					// Probe a retreat with the last supported orientation.
+					// The attempted turn may already put the prow in a wall.
+					if (!stalled) face_role(i, facing, delta);
+					facing = Vector3();
+				}
+				Vector3 motion = gait * stride;
+				if (!sliding && shape == STANDARD && detour && r.stage == INCOMING) motion = rock_motion(i, motion);
+				motion = shield_motion(i, at, motion);
+				if (shape == STANDARD && motion.dot(w.up) < 0) motion = flat(vertical.cross(motion).cross(w.up).normalized() * motion.slide(w.up).length());
 				Vector3 end = at + motion;
-				if (supported_step(space, at, end, w.up, &r)) live[i] = end;
-				else {
+				if (stalled && escape_pocket(space, i, at, direction, stride, live[i])) {
+					if (!shape.w && !plan.fixed_heading) facing = r.slide.heading;
+				} else if (body_step(space, i, at, end, &r) || (sliding && downhill_step(space, i, at, motion, end))) {
+					live[i] = end;
+					if (sliding) r.slide.distance -= flat(end - at).length();
+				} else {
 					w.next = tick;
-					const Vector3 center = at + vertical * STANDARD.z;
+					if (shape.w) {
+						w.yaw = yaw;
+						if (sliding) {
+							end = at + shield_motion(i, at, gait * stride);
+							if (body_step(space, i, at, end, nullptr)) {
+								live[i] = end;
+								r.slide.distance -= flat(end - at).length();
+							}
+						}
+					}
+					const Vector3 center = at + vertical * shape.z;
 					Vector3 normal;
 					sight->set_from(center);
-					sight->set_to(center + direction * .84f);
+					sight->set_to(center + direction * MAX(.84f, shape.y * .5f + .27f));
 					sight->set_collision_mask(clearance->get_collision_mask());
 					const Dictionary hit = space->intersect_ray(sight);
 					if (!hit.is_empty()) normal = flat(hit["normal"]).normalized();
-					if (normal.length_squared() > .1f && motion.dot(normal) < 0) {
-						end = at + motion.slide(normal);
-						if ((end - at).length_squared() > 1e-8f && supported_step(space, at, end, w.up)) live[i] = end;
+					if (live[i] == at && normal.length_squared() > .1f && motion.dot(normal) < 0) {
+						end = at + shield_motion(i, at, motion.slide(normal));
+						if ((end - at).length_squared() > 1e-8f && body_step(space, i, at, end, nullptr)) live[i] = end;
 					}
 					if (live[i] == at && w.up.y < .707107f) {
-						end = at + flat(w.up).normalized() * real_t(rate * delta);
-						if (supported_step(space, at, end, w.up)) live[i] = end;
+						end = at + shield_motion(i, at, flat(w.up).normalized() * real_t(rate * delta));
+						if (body_step(space, i, at, end, nullptr)) live[i] = end;
 					}
-					if (live[i] == at && detour && r.stage == INCOMING) slide_rock(space, int(i), at, motion, live[i]);
+					if (live[i] == at && !sliding && shape == STANDARD && detour && r.stage == INCOMING &&
+							(!mixed || !shield_cells.test(at, [&](int j) { return j != i && at.distance_squared_to(points[j]) < 36.f; })))
+						slide_rock(space, i, at, motion, live[i]);
+					if (live[i] == at && sliding && escape_pocket(space, i, at, direction, stride, live[i]) && !shape.w && !plan.fixed_heading)
+						facing = r.slide.heading;
 					if (detour && (live[i] - at).dot(direction) < rate * delta * .38 && (r.stuck += delta) >= .40) {
 						r.stuck = -.72;
 						// Permanent wall contacts are handled by the breach
@@ -690,22 +820,25 @@
 							probe = !body || (body->get_collision_layer() & (32 | 64)) || body->has_meta("assault_rock") ||
 									body->get_meta("footstep_surface", StringName()) == Variant(StringName("sand"));
 						}
-						if (probe) bypass(space, r, at, goal, normal);
+						if (probe) bypass(space, r, at, goal, normal, tanks[i] ? shape.x + .14f : .63f);
 					}
 				}
+				if (incoming && flat(live[i] - at).length_squared() > 1e-5f) r.slide.retreat = flat(at - live[i]);
 				if (!detour || (live[i] - at).dot(direction) >= rate * delta * .38) r.stuck = 0;
+			} else if (!shields.empty() && live[i] == at && r.stage < RAMP) {
+				Vector3 end = at + shield_motion(i, at, Vector3());
+				if (end != at && body_step(space, i, at, end, nullptr)) live[i] = end;
 			}
 			if (previous == CROSS && r.stage == CROSS && !engaged && !sections[r.wall].gate) {
 				if (remaining - flat(goal - live[i]).length() > .015f) r.blocked = 0;
-				else if ((r.blocked += delta) > .65) return_to_gate(r, live[i]);
+				else if ((r.blocked += delta) > .65) return_to_gate(r, live[i], tanks[i]);
 			}
 			if (previous != r.stage) w.next = tick;
 			w.velocity = (live[i] - at) / real_t(delta);
 			w.moving = flat(w.velocity).length_squared() > .0001f;
 			w.inside = r.stage == INSIDE || r.stage == RAMP;
 			w.airborne = r.stage == DROP;
-			if (facing.length_squared() > .0001f)
-				w.yaw = real_t(UtilityFunctions::rotate_toward(w.yaw, Math::atan2(-double(facing.x), -double(facing.z)), 10. * delta));
+			face_role(i, facing, delta);
 			const Vector3 up = Basis(vertical, w.yaw).xform_inv(w.up);
 			const Vector2 slope(Math::atan2(up.z, up.y), -Math::atan2(up.x, up.y));
 			w.tilt = w.tilt.lerp(slope.limit_length(.59f), real_t(delta * 8.5));
@@ -714,9 +847,11 @@
 				r.target = 0;
 				w.windup = 0;
 			}
+			bool started = false;
 			if (target >= 0) {
-				const double power = strike(r.target != 0, r.delay, w.windup, combat.x, w.tail_disabled ? combat.y : 1);
+				const double power = strike(r.target != 0, r.delay, w.windup, mixed ? role_power(i) : combat.x, w.tail_disabled ? combat.y : 1);
 				if (power < 0) {
+					started = true;
 					r.target = targets[target];
 					w.windup = timing.x;
 					r.delay = MAX(combat.z, timing.x + timing.y);
@@ -727,7 +862,10 @@
 					hits.push_back(head - Basis(vertical, w.yaw).get_column(2) * .67f);
 				}
 			}
+			if (w.kind == K_REAPER) reaper_pose(i, started);
 		}
+		if (!storms.empty()) index_veils();
+		timer.add(timer.movement);
 		++tick;
 		return hits;
 	}

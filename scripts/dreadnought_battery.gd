@@ -72,6 +72,8 @@ func _assign(enemies: Array[AsterBug]) -> void:
 	var positions := PackedVector3Array()
 	var velocities := PackedVector3Array()
 	var candidates: Array[AsterBug] = []
+	var weights := PackedByteArray()
+	var armor := PackedFloat32Array()
 	var radius := _tuning.stat(Support.BLAST_RADIUS)
 	# Cave routes start far outside the battery's reach. Keep the extra radius
 	# so neighbours of a target at the edge can still form a group.
@@ -82,15 +84,19 @@ func _assign(enemies: Array[AsterBug]) -> void:
 	for enemy in enemies:
 		if _ground_target(enemy) and enemy.hit_point().z <= far_limit:
 			candidates.append(enemy)
+			weights.append(2 if enemy.kind == AsterBug.Kind.SUPER_TANK else int(enemy.is_heavy()))
+			armor.append(enemy.body_armor())
 			positions.append(enemy.hit_point())
 			velocities.append(enemy.velocity)
 	var trial: Node = _game.assault.battle_trial
 	if trial != null and trial.full_native:
-		# Native Rippers have no node. Keep only the current scan, including
+		# Native targets have no node. Keep only the current scan, including
 		# on the firing tick, so deaths cannot leave a target in the battery.
 		var batch: Array = trial.pool.artillery(MIN_TARGET_Z, far_limit)
 		positions.append_array(batch[0])
 		velocities.append_array(batch[1])
+		weights.append_array(batch[2])
+		armor.append_array(batch[3])
 		candidates.resize(positions.size())
 	# A target must be in range at its actual position as well as at the
 	# predicted impact. Once one is in range, all neighbours still count.
@@ -102,7 +108,6 @@ func _assign(enemies: Array[AsterBug]) -> void:
 	var contacts := positions.duplicate()
 	var heavies := PackedVector3Array()
 	for index in range(positions.size()):
-		var enemy := candidates[index]
 		var point := positions[index]
 		# Use a common horizon for the group density calculation only.
 		# The final intercept uses the selected cannon and its firing tube.
@@ -112,7 +117,7 @@ func _assign(enemies: Array[AsterBug]) -> void:
 		var destination := ground if predicted.x == point.x and predicted.z == point.z else AsterTerrain.surface_height(predicted.x, predicted.z)
 		predicted.y = destination + clampf(point.y - ground, 0.40, 1.8)
 		positions[index] = predicted
-		if enemy != null and enemy.is_heavy():
+		if weights[index] > 0:
 			heavies.append(predicted)
 	var densities := AsterAssault.cluster_sizes(positions, radius * radius)
 	var claimed := PackedVector3Array()
@@ -122,20 +127,20 @@ func _assign(enemies: Array[AsterBug]) -> void:
 			gun.aim_point = Vector3.INF
 			_assigned[index] = null
 			continue
-		var best := _choose_position(gun, candidates, contacts, velocities, positions, densities, heavies, claimed, radius)
+		var best := _choose_position(gun, weights, armor, contacts, velocities, positions, densities, heavies, claimed, radius)
 		_assigned[index] = candidates[best] if best >= 0 else null
 		gun.aim_point = gun.predict(contacts[best], velocities[best]) if best >= 0 else Vector3.INF
 		if best >= 0:
 			claimed.append(gun.aim_point)
 
-func _priority(target: AsterBug, total: int, heavy: int) -> Priority:
-	if target != null and target.kind == AsterBug.Kind.SUPER_TANK:
+func _priority(weight: int, total: int, heavy: int) -> Priority:
+	if weight == 2:
 		return Priority.SUPER_TANK
 	if total >= _balance.barrage_group_minimum:
 		return Priority.HEAVY_GROUP if heavy >= _balance.barrage_heavy_minimum else Priority.GROUP
-	return Priority.HEAVY if target != null and target.is_heavy() else Priority.NONE
+	return Priority.HEAVY if weight > 0 else Priority.NONE
 
-func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], contacts: PackedVector3Array,
+func _choose_position(gun: AsterDreadnought, weights: PackedByteArray, protection: PackedFloat32Array, contacts: PackedVector3Array,
 		velocities: PackedVector3Array, positions: PackedVector3Array, densities: PackedInt32Array, heavies: PackedVector3Array,
 		claimed: PackedVector3Array, radius: float) -> int:
 	var best := -1
@@ -144,9 +149,7 @@ func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], contac
 	var inner := radius * 0.40
 	var radius_squared := radius * radius
 	var ordered: Array[Vector4] = []
-	var ripper_armor := _balance.ground_zone_armor[AsterDamage.Zone.BODY]
 	for index in range(positions.size()):
-		var target := candidates[index]
 		var point := positions[index]
 		var total := densities[index]
 		var heavy := 0
@@ -156,7 +159,7 @@ func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], contac
 					heavy += 1
 					if heavy == _balance.barrage_heavy_minimum:
 						break
-		var category := _priority(target, total, heavy)
+		var category := _priority(weights[index], total, heavy)
 		if category == Priority.NONE:
 			continue
 		var overlap := 0.0
@@ -170,16 +173,15 @@ func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], contac
 		if -candidate.x < best_priority.x or (-candidate.x == best_priority.x and -candidate.y < best_priority.y):
 			break
 		var index := int(candidate.w)
-		var target := candidates[index]
-		var armor := target.body_armor() if target != null else ripper_armor
+		var armor := protection[index]
 		var score := Vector4(-candidate.x, -candidate.y, armor, -candidate.z)
 		if score <= best_priority or not gun.in_detection_range(contacts[index]) or not gun.can_hit(gun.predict(contacts[index], velocities[index])):
 			continue
 		# Density is an upper bound until screened or diverging neighbours
 		# are removed. Only cast rays for a candidate that can still win.
 		if densities[index] >= _balance.barrage_group_minimum:
-			var group := _visible_group(index, candidates, contacts, positions, radius_squared)
-			var category := _priority(target, group.x, group.y)
+			var group := _visible_group(index, weights, contacts, positions, radius_squared)
+			var category := _priority(weights[index], group.x, group.y)
 			if category == Priority.NONE:
 				continue
 			score.x = category
@@ -189,19 +191,19 @@ func _choose_position(gun: AsterDreadnought, candidates: Array[AsterBug], contac
 			best = index
 	return best
 
-func _visible_group(index: int, candidates: Array[AsterBug], contacts: PackedVector3Array,
+func _visible_group(index: int, weights: PackedByteArray, contacts: PackedVector3Array,
 		positions: PackedVector3Array, radius_squared: float) -> Vector2i:
 	var world: World3D = _game.get_world_3d()
 	var point := positions[index]
 	var origin := point + Vector3.UP * 0.08
-	var counts := Vector2i(1, int(candidates[index] != null and candidates[index].is_heavy()))
+	var counts := Vector2i(1, int(weights[index] > 0))
 	for neighbor in range(positions.size()):
 		if neighbor == index or point.distance_squared_to(positions[neighbor]) >= radius_squared \
 				or contacts[index].distance_squared_to(contacts[neighbor]) >= radius_squared:
 			continue
 		if AsterArt.ray(world, origin, positions[neighbor], AsterArt.SOLID).is_empty():
 			counts.x += 1
-			counts.y += int(candidates[neighbor] != null and candidates[neighbor].is_heavy())
+			counts.y += int(weights[neighbor] > 0)
 	return counts
 
 static func _ground_target(enemy: AsterBug) -> bool:

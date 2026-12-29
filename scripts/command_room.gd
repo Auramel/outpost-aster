@@ -72,6 +72,8 @@ func update_table(contacts: Array, strike: Vector2) -> void:
 		var height := .034
 		if contact is int:
 			at = positions[contact]
+			if plotter.swarm_kinds[contact] in [AsterBug.Kind.TANK, AsterBug.Kind.SUPER_TANK, AsterBug.Kind.CATAPULT, AsterBug.Kind.RAM]:
+				height = .055
 		else:
 			var bug: AsterBug = contact
 			at = bug.global_position

@@ -2,6 +2,7 @@
 // Use the same triangle index and steering rules as HQ-14.
 #pragma once
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_float64_array.hpp>
 
 class AsterSwarmMarch : public RefCounted {
 	GDCLASS(AsterSwarmMarch, RefCounted);
@@ -11,6 +12,11 @@ class AsterSwarmMarch : public RefCounted {
 	PackedInt64Array ids;
 	PackedByteArray tanks;
 	struct Walker {
+		int kind = 0, action = 0;
+		bool buried = false;
+		real_t base_speed = 0, aim_y = .64f, kick = 0;
+		double action_phase = 0;
+		Vector3 home;
 		Vector3 up, gait;
 		Vector2 tilt;
 		real_t yaw = 0;
@@ -45,10 +51,11 @@ class AsterSwarmMarch : public RefCounted {
 
 protected:
 	static void _bind_methods() {
+		bind_species();
 		bind_combat();
 		bind_view();
 		bind_contacts();
-		ClassDB::bind_method(D_METHOD("reinforce", "starts", "destinations", "attributes", "offsets", "throat"), &AsterSwarmMarch::reinforce);
+		ClassDB::bind_method(D_METHOD("reinforce", "starts", "destinations", "attributes", "offsets", "throat", "kinds"), &AsterSwarmMarch::reinforce, DEFVAL(PackedInt32Array()));
 		bind_routes();
 		bind_damage();
 		ClassDB::bind_method(D_METHOD("setup", "faces", "starts", "targets", "phases", "rate", "spacing"), &AsterSwarmMarch::setup);
@@ -68,6 +75,7 @@ protected:
 	}
 
 public:
+#include "swarm_species.h"
 #include "swarm_combat.h"
 #include "swarm_view.h"
 #include "swarm_routes.h"
@@ -83,9 +91,11 @@ public:
 		ids.clear();
 		indexed = false;
 		buckets.clear();
-		surfaces.clear();
+		for (auto &rig : rigs) rig = Rig();
+		trace_radius = 4.f;
 		streams.clear();
 		injuries.clear();
+		clear_species();
 		samples = 0;
 		if (++generation >= 0x80000000u) return false;
 		world.unref();
@@ -108,6 +118,8 @@ public:
 		for (int32_t i = 0; i < n; ++i) {
 			Walker w;
 			ids[i] = (int64_t(generation) << 32) | (i + 1);
+			w.base_speed = speed;
+			w.home = points[i];
 			w.phase = i % 37;
 			w.destination = goals[i];
 			w.half_stride = int(phases[i] * 2);
@@ -138,7 +150,7 @@ public:
 	PackedVector3Array aim(int slot) const {
 		PackedVector3Array data;
 		if (slot >= 0 && size_t(slot) < walkers.size() && !walkers[slot].detailed) {
-			data.push_back(points[slot] + Vector3(0, .64, 0));
+			data.push_back(points[slot] + Vector3(0, walkers[slot].aim_y, 0));
 			data.push_back(walkers[slot].velocity);
 		}
 		return data;

@@ -4,10 +4,20 @@
 		Ref<TriangleMesh> triangles;
 		AABB box;
 	};
-	std::vector<Surface> surfaces;
-	PackedStringArray part_names;
-	PackedInt32Array part_organs;
-	PackedFloat32Array poses;
+	struct Rig {
+		std::vector<Surface> surfaces;
+		PackedStringArray part_names;
+		PackedInt32Array part_organs;
+		PackedFloat32Array poses;
+		std::vector<int> streams, distant;
+		std::vector<uint64_t> masks;
+		real_t period = 0, reach = 0;
+		int rock = -1, socket = -1;
+		bool articulated = false;
+	};
+	Rig rigs[KIND_COUNT];
+	const Rig &rig_for(int i) const { return rigs[walkers[i].kind]; }
+	real_t trace_radius = 4.f;
 	int samples = 0;
 	uint32_t generation = 0;
 	std::unordered_map<uint64_t, int> buckets;
@@ -16,11 +26,13 @@
 
 	static void bind_combat() {
 		ClassDB::bind_method(D_METHOD("artillery", "min_z", "max_z"), &AsterSwarmMarch::artillery);
-		ClassDB::bind_method(D_METHOD("area_hits", "point", "normal", "amount", "radius", "penetration", "blast", "mask"), &AsterSwarmMarch::area_hits);
+		ClassDB::bind_method(D_METHOD("area_hits", "point", "normal", "amount", "radius", "penetration", "blast", "mask", "mine"), &AsterSwarmMarch::area_hits, DEFVAL(false));
 		ClassDB::bind_method(D_METHOD("rig", "poses", "triangles", "names", "organs", "samples"), &AsterSwarmMarch::rig);
 		ClassDB::bind_method(D_METHOD("reindex"), &AsterSwarmMarch::reindex);
 		ClassDB::bind_method(D_METHOD("decay", "delta"), &AsterSwarmMarch::decay);
-		ClassDB::bind_method(D_METHOD("trace", "from", "to"), &AsterSwarmMarch::trace);
+		ClassDB::bind_method(D_METHOD("trace", "from", "to", "ignore"), &AsterSwarmMarch::trace, DEFVAL(0));
+		ClassDB::bind_method(D_METHOD("species_rig", "kind", "frames", "trees", "boxes", "names", "organs", "count", "period", "sockets"), &AsterSwarmMarch::species_rig);
+		ClassDB::bind_method(D_METHOD("part_transform", "id", "part"), &AsterSwarmMarch::part_transform);
 		ClassDB::bind_method(D_METHOD("handle", "slot"), &AsterSwarmMarch::handle);
 		ClassDB::bind_method(D_METHOD("resolve", "id"), &AsterSwarmMarch::resolve);
 		ClassDB::bind_method(D_METHOD("health", "id"), &AsterSwarmMarch::health);
@@ -61,7 +73,13 @@
 			int half = int(w.stride * 2);
 			w.contact = half != w.half_stride;
 			w.half_stride = half;
-			w.phase += (w.moving ? 15.2 : 4.2) / 60.;
+			double cadence = w.moving ? 15.2 : 4.2;
+			if (w.kind == K_SHOOTER && w.moving && w.rate > 1 && w.base_speed > 0 &&
+					size_t(i) < routes.size() && routes[i].stage == INCOMING) {
+				const real_t speed = Vector2(w.velocity.x, w.velocity.z).length();
+				cadence *= MAX(1.f, speed / w.base_speed);
+			}
+			w.phase += cadence / 60.;
 			int &head = buckets[key_at(cell_at(p.x), cell_at(p.z))];
 			links[i] = head;
 			head = i + 1;
@@ -103,6 +121,9 @@
 		if (!ids[i]) return;
 		w.hp = 0;
 		w.corpse = points[i];
+		if (rig_for(i).articulated) w.phase = w.action_phase;
+		w.action = 0;
+		w.kick = 0;
 		w.fall_left = w.airborne ? 1.2 : fall_time;
 		w.detailed = true;
 		ids[i] = 0;
@@ -136,7 +157,7 @@
 		int n = triangles.size();
 		if (n < 1 || n != names.size() || n != organs.size() || count < 1 ||
 				frames.size() != int64_t(n) * 4 * (count + 1) * 12) return false;
-		surfaces.clear();
+		Rig r;
 		for (int i = 0; i < n; ++i) {
 			PackedVector3Array faces = triangles[i];
 			if (faces.is_empty() || organs[i] >= 24) return false;
@@ -149,67 +170,214 @@
 			}
 			s.triangles.instantiate();
 			if (!s.triangles->create_from_faces(faces)) return false;
-			surfaces.push_back(s);
+			r.surfaces.push_back(s);
 		}
 		samples = count;
-		poses = frames;
-		part_names = names;
-		part_organs = organs;
+		r.poses = frames;
+		r.part_names = names;
+		r.part_organs = organs;
+		measure_rig(r);
+		rigs[0] = std::move(r);
 		fall_time = .42;
 		return true;
 	}
 
+	// Bound the entire animation in root space, including inclines and recoil.
+	// Each in-between vertex lies on a segment joining two sampled vertices.
+	void measure_rig(Rig &r) {
+		const int parts = int(r.surfaces.size());
+		const int frames = samples + 1;
+		const int tracks = r.poses.size() / (parts * frames * 12);
+		const float *base = r.poses.ptr();
+		for (int j = 0; j < parts; ++j) {
+			int organ = r.part_organs[j];
+			r.masks.push_back(organ >= 0 ? 1ULL << organ : 0);
+			for (int track = 0; track < tracks; ++track) {
+				const float *first = base + (track * parts + j) * frames * 12;
+				for (int f = 0; f < frames; ++f) {
+					Transform3D pose;
+					for (int row = 0; row < 3; ++row) {
+						const float *v = first + (row * frames + f) * 4;
+						pose.basis[row] = Vector3(v[0], v[1], v[2]);
+						pose.origin[row] = v[3];
+					}
+					const AABB bounds = pose.xform(r.surfaces[j].box);
+					const Vector3 extent = bounds.position.abs().max(bounds.get_end().abs());
+					r.reach = MAX(r.reach, extent.length_squared());
+				}
+			}
+		}
+		r.reach = std::sqrt(r.reach) + .1f;
+		trace_radius = MAX(trace_radius, r.reach);
+	}
+
+	// Templates already own the HQ-14 acceleration structures. Share them,
+	// including identical left/right meshes, after the detached template dies.
+	bool species_rig(int kind, const PackedFloat32Array &frames, const Array &trees, const Array &boxes,
+			const PackedStringArray &names, const PackedInt32Array &organs, int count, double period,
+			const PackedInt32Array &sockets) {
+		const int n = trees.size();
+		if (kind < 0 || kind >= KIND_COUNT || n < 1 || n != boxes.size() || n != names.size() || n != organs.size() ||
+				count < 1 || (samples && samples != count) || sockets.size() != 4 || !(period > 0)) return false;
+		const bool glb = kind == K_REAPER || kind == K_STAR || kind == K_STORM;
+		int tracks = 1;
+		switch (kind) {
+			case K_RIPPER: tracks = 4; break;
+			case K_SHOOTER: tracks = 5; break;
+			case K_CATAPULT: tracks = 6; break;
+			case K_RAM: case K_TANK: tracks = 7; break;
+			case K_CRUSHER: tracks = 11; break;
+			default: if (!glb) return false;
+		}
+		if (frames.size() != int64_t(n) * tracks * (count + 1) * 12) return false;
+		Rig r;
+		r.period = period;
+		r.articulated = glb;
+		r.poses = frames;
+		r.part_names = names;
+		r.part_organs = organs;
+		for (int j = 0; j < n; ++j) {
+			Surface s;
+			s.triangles = trees[j];
+			s.box = boxes[j];
+			if (s.triangles.is_null() || organs[j] >= 63) return false;
+			r.surfaces.push_back(s);
+		}
+		for (int j = 0; j < sockets.size(); ++j)
+			if (sockets[j] < -1 || sockets[j] >= n) return false;
+		r.socket = sockets[0];
+		r.rock = sockets[1];
+		samples = count;
+		fall_time = .42;
+		measure_rig(r);
+		// Inherited visibility of a mounted core or rock. Damage still goes
+		// to the actual organ intersected by the projectile.
+		for (int j = 0; j < 2; ++j)
+			if (sockets[j] >= 0 && sockets[j+2] >= 0) r.masks[sockets[j]] |= r.masks[sockets[j+2]];
+		rigs[kind] = std::move(r);
+		return true;
+	}
+
+	bool part_visible(int i, int part) const {
+		const Walker &w = walkers[i];
+		const Rig &r = rig_for(i);
+		if (w.buried || (w.missing & r.masks[part])) return false;
+		if (part != r.rock) return true;
+		return !w.detailed && (w.action == LIFT_ROCK || w.action == THROW_ROCK || (w.action == DIG_ROCK && w.action_phase >= .42));
+	}
+
+	static double loop_phase(double t) { return t - std::floor(t); }
+
+	// The first four channels keep the march atlas layout. Special channels
+	// are local to the species. Full GLBs use their own authored time axis.
 	Vector2 clip(int i) const {
 		const Walker &w = walkers[i];
+		const Rig &r = rig_for(i);
+		if (r.articulated) {
+			const double seconds = w.detailed ? w.phase : w.action_phase;
+			return Vector2(CLAMP(seconds / r.period, 0., 1.), 0);
+		}
 		if (w.fall_left > 0) return Vector2(MAX(0., 1 - w.fall_left / fall_time), 1);
-		if (w.windup > 0 || w.strike_left > 0)
-			return Vector2(CLAMP((w.windup > 0 ? .21 - w.windup : .46 - w.strike_left) / .46, 0., 1.), 2);
-		if (!w.moving) return Vector2(std::fmod(w.phase / (Math_TAU * 13.), 1.), 3);
-		const double cycle = (w.stride - .27) / 10.;
-		return Vector2(cycle - std::floor(cycle), 0);
+		const bool melee = w.windup > 0 || w.strike_left > 0;
+		const double strike = CLAMP((w.windup > 0 ? .21 - w.windup : .46 - w.strike_left) / .46, 0., 1.);
+		const double progress = CLAMP(w.action_phase, 0., 1.);
+		const double idle = w.moving ? 0. : loop_phase(w.phase / (Math_TAU * 13.));
+		if (w.kind == K_CRUSHER && w.kick > 0 && w.action != LIFT_ROCK)
+			return Vector2(1.f - w.kick / .25f, w.action == RAGE ? 10 : 7);
+		switch (w.action) {
+			case LIFT_ROCK: return Vector2(progress, roles[i].enraged ? 9 : 4);
+			case AIM_NEEDLE: case DIG_RAM: case DIG_ROCK: return Vector2(progress, 4);
+			case BRACE_RAM: case THROW_ROCK: return Vector2(progress, 5);
+			case CHARGE_RAM: return Vector2(loop_phase(w.phase / Math_TAU), 6);
+			case SHIELD: case RAGE:
+				if (melee) return Vector2(strike, 6);
+				return w.moving ? Vector2(loop_phase(w.phase / Math_TAU), w.action == RAGE ? 8 : 4) : Vector2(idle, 5);
+		}
+		if (melee) return Vector2(strike, 2);
+		if (!w.moving) return Vector2(idle, 3);
+		const double cycle = w.kind == K_RIPPER ? (w.stride - .27) / 10. : (w.phase - 1.) / (15.2 * r.period);
+		return Vector2(loop_phase(cycle), 0);
 	}
 
 	Transform3D root_pose(int i) const {
 		const Walker &w = walkers[i];
 		Vector3 at = w.detailed ? w.corpse : points[i];
 		Vector3 angles(w.tilt.x, w.yaw, w.tilt.y);
-		if (w.flinch > 0) {
+		if (rig_for(i).articulated) {
+			if (w.detailed) {
+				const double elapsed = MAX(0., fall_time - w.fall_left);
+				angles.z += 3. * elapsed;
+				at.y -= .74 * elapsed;
+			} else {
+				angles.x += .16 * w.windup / .21 - .19 * w.strike_left / .25;
+				angles.z += .045 * std::sin(tick * (65. / 60.)) * w.flinch / .16;
+			}
+		} else if (w.flinch > 0 && (!w.detailed || !w.kind)) {
 			const real_t weight = w.flinch / .16f;
-			angles.z += w.recoil.x * weight * .11f;
-			at += Basis(Vector3(0,1,0), w.yaw).xform(w.recoil) * (weight * .062f);
+			angles.z += w.kind ? std::sin(w.phase) * weight * .065f : w.recoil.x * weight * .11f;
+			at += Basis(Vector3(0,1,0), w.yaw).xform(w.kind ? Vector3(0,0,.06f) : w.recoil * .062f) * weight;
 		}
+		if (w.kind == K_SHOOTER && !w.detailed) angles.x += w.kick * .31f;
 		return Transform3D(Basis::from_euler(angles), at);
 	}
 
-	// Contact and rendering interpolate the same two R2 samples.
-	Transform3D local_pose(Vector2 sample, int part) const {
-		real_t frame = sample.x * samples;
-		int f = MIN(int(frame), samples - 1);
-		const float *base = poses.ptr() + ((int(sample.y) * surfaces.size() + part) * 3 * (samples + 1) + f) * 4;
+	// Contact, release sockets and rendering interpolate the same two R2 samples.
+	Transform3D local_pose(int i, Vector2 sample, int part) const {
+		const Rig &r = rig_for(i);
+		const real_t frame = CLAMP(sample.x, 0.f, 1.f) * samples;
+		const int f = MIN(int(frame), samples - 1);
+		const float *base = r.poses.ptr() + ((int(sample.y) * r.surfaces.size() + part) * 3 * (samples + 1) + f) * 4;
 		Transform3D local;
-		for (int r = 0; r < 3; ++r) {
-			const float *v = base + r * (samples + 1) * 4;
-			for (int c = 0; c < 3; ++c) local.basis[r][c] = Math::lerp(v[c], v[c+4], frame - f);
-			local.origin[r] = Math::lerp(v[3], v[7], frame - f);
+		for (int row = 0; row < 3; ++row) {
+			const float *v = base + row * (samples + 1) * 4;
+			for (int c = 0; c < 3; ++c) local.basis[row][c] = Math::lerp(v[c], v[c+4], frame - f);
+			local.origin[row] = Math::lerp(v[3], v[7], frame - f);
 		}
+		if (part == r.socket && walkers[i].kind == K_SHOOTER && walkers[i].kick > 0 && !walkers[i].detailed)
+			local.basis *= Basis(Vector3(1,0,0), walkers[i].kick * .72f);
 		return local;
 	}
 
 	Transform3D part_pose(int slot, int part) const {
-		return root_pose(slot) * local_pose(clip(slot), part);
+		return root_pose(slot) * local_pose(slot, clip(slot), part);
 	}
 
-	Dictionary trace(Vector3 from, Vector3 to) const {
+	Transform3D part_transform(int64_t id, int part) const {
+		const int i = resolve(id);
+		if (i < 0 || part < 0 || part >= int(rig_for(i).surfaces.size()) || !part_visible(i, part))
+			return Transform3D(Basis(), Vector3(INFINITY, INFINITY, INFINITY));
+		return part_pose(i, part);
+	}
+
+	Vector3 role_socket(int i, int left = 0) const {
+		const int part = rig_for(i).socket;
+		if (part < 0) return Vector3(INFINITY, INFINITY, INFINITY);
+		const Transform3D pose = part_pose(i, part);
+		switch (walkers[i].kind) {
+			case K_CATAPULT: return pose.xform(Vector3(0,.19f,.18f));
+			case K_SHOOTER: return pose.xform(Vector3(left % 2 ? -.10f : .10f,0,0));
+			default: return pose.origin;
+		}
+	}
+
+	Dictionary trace(Vector3 from, Vector3 to, int64_t ignore = 0) const {
 		Dictionary closest;
-		if (!indexed || surfaces.empty() || !from.is_finite() || !to.is_finite()) return closest;
-		const auto slots = candidates(from, to, 4.f, false);
+		if (!indexed || !samples || !from.is_finite() || !to.is_finite()) return closest;
+		const auto slots = candidates(from, to, trace_radius, false);
 		for (int j = 0; j < slots.size(); ++j) {
 			const int i = slots[j];
-			for (int part = 0; part < int(surfaces.size()); ++part) {
-				int organ = part_organs[part];
-				if (organ >= 0 && (walkers[i].missing & (1ULL << organ))) continue;
-				const Surface &s = surfaces[part];
-				Transform3D pose = part_pose(i, part);
+			if (walkers[i].buried || ids[i] == ignore) continue;
+			const Rig &r = rig_for(i);
+			const Vector3 d = to - from, p = points[i] - from;
+			const real_t t = d.length_squared() ? CLAMP(p.dot(d) / d.length_squared(), 0.f, 1.f) : 0;
+			if ((p - d * t).length_squared() > r.reach * r.reach) continue;
+			const Transform3D root = root_pose(i);
+			const Vector2 animation = clip(i);
+			for (int part = 0; part < int(r.surfaces.size()); ++part) {
+				if (!part_visible(i, part) || (walkers[i].kind == K_CRUSHER && part == r.rock)) continue;
+				const int organ = r.part_organs[part];
+				const Surface &s = r.surfaces[part];
+				Transform3D pose = root * local_pose(i, animation, part);
 				if (!pose.xform(s.box).intersects_segment(from, to)) continue;
 				Transform3D inv = pose.affine_inverse();
 				Dictionary hit = s.triangles->intersect_segment(inv.xform(from) * 1024, inv.xform(to) * 1024);
@@ -231,23 +399,67 @@
 		return closest;
 	}
 
-	// Identical direct priority for all rippers. Rocket footprints count
-	// neighbours beyond sensor range, but never behind the firing boundary.
+	// Same type order as AsterTurretTuning.Type. A veil interrupts an
+	// existing lock as well as preventing acquisition. It does not absorb
+	// projectiles and does not remove a neighbour from a rocket footprint.
+	enum GunType { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT };
+
+	bool sensor_visible(int i) const {
+		return !walkers[i].buried && (!mixed || !role_concealed(i));
+	}
+
+	bool rocket_candidate(int i, double front) const {
+		return !walkers[i].buried && points[i].z >= front && (!mixed || !role_confined(i));
+	}
+
+	bool gun_candidate(int i, int gun, double front) const {
+		return gun != DRAGONFLY && sensor_visible(i) && (gun != BULBA || rocket_candidate(i, front));
+	}
+
+	PackedVector3Array gun_track(int64_t id, int gun, double front) const {
+		int i = resolve(id);
+		return i >= 0 && gun_candidate(i, gun, front) ? aim(i) : PackedVector3Array();
+	}
+
+	double body_protection(int i) const {
+		const auto &armor = anatomy[walkers[i].kind].armor;
+		return armor.is_empty() ? 0. : armor[BODY];
+	}
+
+	double gun_priority(int i, int gun) const {
+		const Walker &w = walkers[i];
+		if (gun == STINGER) return body_protection(i);
+		if (gun == BULBA) {
+			if (w.kind != K_CATAPULT || w.tail_disabled) return 0.;
+			return role_catapult_active(i) ? 2. : 1.;
+		}
+		if (w.kind == K_SHOOTER) return 4.;
+		if (w.kind == K_RIPPER) return 3.;
+		return anatomy[w.kind].heavy ? 1. : 2.;
+	}
+
 	PackedInt64Array rank(Vector3 pivot, double reach, double radius, double front,
 			int minimum, double penalty, const PackedVector3Array &impacts) const {
-		struct Target { int i; double density, distance; };
+		return rank_gun(pivot, reach, radius, front, minimum, penalty, impacts, radius > 0 ? BULBA : THRESHER);
+	}
+
+	PackedInt64Array rank_gun(Vector3 pivot, double reach, double radius, double front,
+			int minimum, double penalty, const PackedVector3Array &impacts, int gun) const {
+		struct Target { int i; double priority, density, distance; };
 		std::vector<Target> list;
 		visit(pivot, pivot, reach, [&](int i) {
-			Vector3 p = points[i] + Vector3(0,.64,0);
+			Vector3 p = points[i] + Vector3(0, walkers[i].aim_y, 0);
 			double distance = pivot.distance_squared_to(p);
-			if (distance > reach * reach) return;
+			if (distance > reach * reach || !gun_candidate(i, gun, front)) return;
 			double density = 0;
-			if (radius > 0) {
-				if (p.z < front) return;
-				visit(p, p, radius, [&](int j) {
-					if (points[j].z >= front && points[j].distance_squared_to(points[i]) < radius * radius) ++density;
-				});
-				if (density < minimum) return;
+			double priority = gun_priority(i, gun);
+			if (gun == BULBA) {
+				if (!priority) {
+					visit(p, p, radius, [&](int j) {
+						if (rocket_candidate(j, front) && points[j].distance_squared_to(points[i]) < radius * radius) ++density;
+					});
+					if (density < minimum) return;
+				}
 				Vector3 d = p - pivot;
 				double time = CLAMP(1.08 + Vector2(d.x, d.z).length() * .019, 1.36, 3.65);
 				Vector3 predicted = p + walkers[i].velocity * (.75 * time);
@@ -258,9 +470,10 @@
 					if (gap.length_squared() < radius * radius) density -= penalty;
 				}
 			}
-			list.push_back({i,density,distance});
+			list.push_back({i,priority,density,distance});
 		});
 		std::sort(list.begin(), list.end(), [](const Target &a, const Target &b) {
+			if (a.priority != b.priority) return a.priority > b.priority;
 			if (a.density != b.density) return a.density > b.density;
 			return a.distance != b.distance ? a.distance < b.distance : a.i < b.i;
 		});
@@ -270,33 +483,86 @@
 		return result;
 	}
 
-	PackedVector3Array footsteps(Vector3 ear, double radius, int limit) const {
+	// The sound bank observes only the nearest moving bodies. Keep its
+	// phase in the pool and invalidate on a skipped frame or slot reuse.
+	struct StepProfile {
+		real_t range = 0, spacing = 0, minimum = 0;
+	};
+	struct FootContact {
+		int64_t generation = 0;
+		int frame = -2;
+		Vector3 last;
+		real_t distance = 0;
+	};
+	StepProfile step_profiles[KIND_COUNT];
+	std::vector<FootContact> foot_contacts;
+
+	void setup_steps() {
+		foot_contacts.clear();
+		for (int k = 0; k < KIND_COUNT; ++k) {
+			const auto &d = species_data[k];
+			StepProfile &s = step_profiles[k];
+			s.range = d.get("step_range", 0.);
+			s.spacing = d.get("step_spacing", 0.);
+			s.minimum = d.get("min_step", 0.);
+		}
+	}
+
+	PackedVector3Array footsteps(Vector3 ear, double radius, int limit) {
 		std::vector<std::pair<real_t, int>> nearby;
 		visit(ear, ear, radius, [&](int i) {
-			if (walkers[i].airborne || !walkers[i].moving) return;
-			real_t distance = ear.distance_squared_to(points[i]);
-			if (distance < radius * radius) nearby.emplace_back(distance, i);
+			const Walker &w = walkers[i];
+			if (w.buried || w.airborne || !w.moving) return;
+			const StepProfile &s = step_profiles[w.kind];
+			const real_t distance = ear.distance_squared_to(points[i]);
+			if (distance >= radius * radius || (s.range > 0 && distance >= s.range * s.range)) return;
+			if (mixed && flat(w.velocity).length_squared() <= s.minimum * s.minimum) return;
+			nearby.emplace_back(distance, i);
 		});
-		int n = MIN(limit, int(nearby.size()));
+		int n = CLAMP(limit, 0, int(nearby.size()));
 		std::partial_sort(nearby.begin(), nearby.begin() + n, nearby.end());
 		PackedVector3Array result;
+		if (mixed && foot_contacts.size() < walkers.size()) foot_contacts.resize(walkers.size());
 		for (int j = 0; j < n; ++j) {
-			int i = nearby[j].second;
+			const int i = nearby[j].second;
 			const Walker &w = walkers[i];
-			if (!w.contact) continue;
+			const StepProfile &s = step_profiles[w.kind];
+			real_t speed = w.velocity.length();
+			if (mixed && s.spacing > 0) {
+				FootContact &track = foot_contacts[i];
+				const real_t travel = flat(points[i] - track.last).length();
+				const bool consecutive = track.generation == ids[i] && track.frame == tick - 1;
+				track.generation = ids[i];
+				track.frame = tick;
+				track.last = points[i];
+				if (!consecutive || travel > .35f) {
+					track.distance = 0;
+					continue;
+				}
+				speed = travel * 60;
+				if (speed < s.minimum) continue;
+				if (w.kind != K_RIPPER || (size_t(i) < routes.size() &&
+						(routes[i].stage == RAMP || routes[i].stage == LEDGE))) {
+					const real_t spacing = std::max(s.spacing, speed * .11f);
+					track.distance += travel;
+					if (track.distance < spacing) continue;
+					track.distance = std::fmod(track.distance, spacing);
+				} else if (!w.contact) continue;
+			} else if (!w.contact) continue;
 			result.push_back(points[i]);
-			result.push_back(Vector3(i, w.velocity.length(), 0));
+			result.push_back(Vector3(i, speed, w.kind));
 		}
 		return result;
 	}
 
 	PackedInt32Array population() const {
 		int live = 0, wounded = 0, inside = 0;
-		for (const Walker &w : walkers) {
-			if (w.detailed) continue;
+		for (int i = 0; i < ids.size(); ++i) {
+			if (!ids[i]) continue;
+			const Walker &w = walkers[i];
 			++live;
 			if (w.hp < w.max_hp) ++wounded;
-			if (w.inside) ++inside;
+			if (w.inside && !w.buried) ++inside;
 		}
 		PackedInt32Array counts;
 		counts.push_back(live);
@@ -307,21 +573,28 @@
 
 	Array artillery(double min_z, double max_z) const {
 		PackedVector3Array contacts, velocities;
+		PackedByteArray weights;
+		PackedFloat32Array armor;
 		for (int i = 0; i < ids.size(); ++i) {
-			if (!ids[i] || points[i].z <= min_z || points[i].z > max_z) continue;
-			contacts.push_back(points[i] + Vector3(0,.64,0));
+			if (!ids[i] || points[i].z <= min_z || points[i].z > max_z ||
+					!sensor_visible(i) || (mixed && role_confined(i))) continue;
+			weights.push_back(walkers[i].kind == K_CRUSHER ? 2 : int(anatomy[walkers[i].kind].heavy));
+			armor.push_back(body_protection(i));
+			contacts.push_back(points[i] + Vector3(0, walkers[i].aim_y, 0));
 			velocities.push_back(walkers[i].velocity);
 		}
 		Array result;
 		result.push_back(contacts);
 		result.push_back(velocities);
+		result.push_back(weights);
+		result.push_back(armor);
 		return result;
 	}
 
 	// Resolve the entire blast against this step's index. Scene effects
 	// run afterwards and cannot invalidate the remaining candidates.
-	Array area_hits(Vector3 point, Vector3 normal, double amount, double radius, double penetration, bool blast, int mask) {
-		PackedVector3Array impacts;
+	Array area_hits(Vector3 point, Vector3 normal, double amount, double radius, double penetration, bool blast, int mask, bool mine = false) {
+		PackedVector3Array impacts, locations;
 		PackedInt64Array deaths;
 		auto *space = world.is_valid() ? world->get_direct_space_state() : nullptr;
 		if (space && indexed && amount > 0 && radius > 0 && std::isfinite(radius) && point.is_finite()) {
@@ -330,8 +603,9 @@
 			const auto slots = candidates(point, point, radius, true);
 			for (int j = 0; j < slots.size(); ++j) {
 				int i = slots[j];
+				if (mine && walkers[i].buried) continue;
 				int64_t id = ids[i];
-				Vector3 center = points[i] + Vector3(0,.64,0);
+				Vector3 center = points[i] + Vector3(0, walkers[i].aim_y, 0);
 				double distance = point.distance_to(center);
 				if (distance >= radius) continue;
 				if (!blast) {
@@ -343,11 +617,13 @@
 				int result = damage_hit(id, -1, power, center, direction, penetration, true);
 				if (!result) continue;
 				impacts.push_back(center);
+				locations.push_back(result & 4 ? fatal_point : points[i]);
 				deaths.push_back(result & 4 ? id : 0);
 			}
 		}
 		Array result;
 		result.push_back(impacts);
 		result.push_back(deaths);
+		result.push_back(locations);
 		return result;
 	}

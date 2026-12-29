@@ -442,6 +442,13 @@ func _physics_process(delta: float) -> void:
 	elif not is_on_floor():
 		velocity.y -= 18.0 * delta
 	var vertical := velocity.y
+	var trial: Node = _game.assault.battle_trial
+	if trial != null and trial.full_native and delta > 0.:
+		var body := _body_collision.shape as CapsuleShape3D
+		var goal := global_position + velocity * delta
+		var allowed: Vector3 = trial.pool.block_player(global_position, goal, body.radius, body.height, _body_collision.position.y)
+		if allowed != goal:
+			velocity = (allowed - global_position) / delta
 	move_and_slide()
 	_rider.track(self)
 	var fall_speed := effort.finish_motion(self, was_grounded, vertical, delta)
@@ -594,6 +601,10 @@ func _set_stance(crouched: bool, lying := false) -> void:
 	_body_collision.shape = _prone_shape if prone else _crouch_shape if crouched else _stand_shape
 	_body_collision.position.y = _capsule_center(PRONE_HEIGHT if prone else CROUCH_HEIGHT if crouched else STAND_HEIGHT)
 
+func _swarm_clear(pose: Transform3D, shape: CapsuleShape3D, motion := Vector3.ZERO) -> bool:
+	var trial: Node = _game.assault.battle_trial
+	return trial == null or not trial.full_native or trial.pool.stance_clear(pose, shape.radius, shape.height, motion)
+
 func _legs_clear(pose: Transform3D, motion := Vector3.ZERO) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _legs_shape
@@ -601,7 +612,7 @@ func _legs_clear(pose: Transform3D, motion := Vector3.ZERO) -> bool:
 	query.collision_mask = collision_mask
 	query.exclude = [get_rid()]
 	var space := get_world_3d().direct_space_state
-	if not space.intersect_shape(query, 1).is_empty():
+	if not _swarm_clear(query.transform, _legs_shape, motion) or not space.intersect_shape(query, 1).is_empty():
 		return false
 	if motion.is_zero_approx():
 		return true
@@ -682,7 +693,7 @@ func _can_stand() -> bool:
 	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * height)
 	query.exclude = [get_rid()]
 	query.collision_mask = collision_mask
-	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+	return _swarm_clear(query.transform, query.shape as CapsuleShape3D) and get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 func has_window() -> bool:
 	return tool == 1 and weapons.primary == Kind.RIFLE and roundi(rifle_tuning.visual_rank(RiflePath.ACCURACY)) >= AsterCarbineModel.WINDOW_RANK

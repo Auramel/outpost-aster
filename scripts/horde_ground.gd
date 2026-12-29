@@ -63,6 +63,22 @@ func _speed(b: AsterBalance, kind: int) -> float:
 		Kind.GROUND, Kind.SHOOTER: return b.ground_speed
 	return b.anubis_stats[kind - Kind.REAPER].y
 
+static func roster(b: AsterBalance, count: int, random: RandomNumberGenerator) -> PackedInt32Array:
+	var result := PackedInt32Array()
+	for kind in b.front_weights:
+		var slots := roundi(count * b.front_weights[kind])
+		for i in slots:
+			result.append(kind)
+	while result.size() < count:
+		result.append(Kind.GROUND)
+	assert(result.size() == count)
+	for i in range(count - 1, 0, -1):
+		var j := random.randi_range(0, i)
+		var temp := result[j]
+		result[j] = result[i]
+		result[i] = temp
+	return result
+
 func plan_wave(a: AsterAssault, contact: float, count: int, key: int) -> void:
 	_random.seed = key
 	cursor = 0
@@ -70,23 +86,11 @@ func plan_wave(a: AsterAssault, contact: float, count: int, key: int) -> void:
 	_first = INF
 	_last = -INF
 	orders.clear()
-	_roster.clear()
 	for lane in lanes:
 		lane.next = 0.
 		lane.issued = 0
 	var b := a._balance
-	for kind in b.front_weights:
-		var slots := roundi(count * b.front_weights[kind])
-		for i in slots:
-			_roster.append(kind)
-	while _roster.size() < count:
-		_roster.append(Kind.GROUND)
-	assert(_roster.size() == count)
-	for i in range(count - 1, 0, -1):
-		var j := _random.randi_range(0, i)
-		var temp := _roster[j]
-		_roster[j] = _roster[i]
-		_roster[i] = temp
+	_roster = roster(b, count, _random)
 	var caves := a._cave_routes.size()
 	for i in count:
 		var t := Ticket.new()

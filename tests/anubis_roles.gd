@@ -243,9 +243,6 @@ func _run() -> void:
 	_veil()
 	await _bomber()
 	_composition()
-	current_scene = null
-	game.free()
-	for i in 5:
-		await process_frame
+	failures += await preload("res://tests/match_teardown.gd").finish(self, game)
 	print("ASTER ANUBIS checks=%d failures=%d" % [checks, failures])
 	quit(int(failures > 0))

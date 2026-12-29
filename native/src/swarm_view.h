@@ -11,18 +11,22 @@
 		std::vector<Ref<Resource>> models;
 		std::vector<real_t> edges;
 		std::vector<int> active;
-		int stride = 1, used = 0;
+		int stride = 1, used = 0, previous = 0;
 		bool casts = false;
 	};
 	std::vector<Stream> streams;
-	std::vector<int> part_stream;
+	struct Visibility {
+		int64_t generation = 0;
+		bool close = false, shadows = true;
+	};
+	std::vector<Visibility> visibility;
 	std::vector<std::pair<int, int>> draw_order;
 	int page_size = 0;
 
 	static void bind_view() {
 		ClassDB::bind_method(D_METHOD("facing_indices", "vertices", "triangles"), &AsterSwarmMarch::facing_indices);
 		ClassDB::bind_method(D_METHOD("view_lods", "stream", "meshes", "edges"), &AsterSwarmMarch::view_lods);
-		ClassDB::bind_method(D_METHOD("view_setup", "pages", "parts", "casts", "capacity"), &AsterSwarmMarch::view_setup);
+		ClassDB::bind_method(D_METHOD("view_setup", "pages", "parts", "casts", "capacity", "alternates"), &AsterSwarmMarch::view_setup, DEFVAL(PackedInt32Array()));
 		ClassDB::bind_method(D_METHOD("render_parts", "camera", "frustum", "shadows", "pixel"), &AsterSwarmMarch::render_parts, DEFVAL(0.));
 	}
 
@@ -76,14 +80,27 @@
 		return true;
 	}
 
-	bool view_setup(const Array &pages, const PackedInt32Array &parts, const PackedByteArray &casts, int capacity) {
+	// Parts in ascending species order. A positive alternate selects a
+	// distant non-caster, a negative one the double-sided interior finish.
+	bool view_setup(const Array &pages, const PackedInt32Array &parts, const PackedByteArray &casts,
+			int capacity, const PackedInt32Array &alternates) {
 		streams.clear();
-		if (!samples || parts.size() != int(surfaces.size()) || capacity <= 0 || pages.size() != casts.size()) return false;
-		part_stream.resize(parts.size());
-		for (int i = 0; i < parts.size(); ++i) {
-			if (parts[i] < 0 || parts[i] >= pages.size()) return false;
-			part_stream[i] = parts[i];
+		visibility.clear();
+		if (!samples || capacity <= 0 || pages.size() != casts.size() ||
+				(!alternates.is_empty() && alternates.size() != parts.size())) return false;
+		int offset = 0;
+		for (Rig &r : rigs) {
+			r.streams.resize(r.surfaces.size());
+			r.distant.resize(r.surfaces.size());
+			for (int j = 0; j < int(r.surfaces.size()); ++j, ++offset) {
+				if (offset >= parts.size() || parts[offset] < 0 || parts[offset] >= pages.size()) return false;
+				r.streams[j] = parts[offset];
+				const int alt = alternates.is_empty() ? 0 : alternates[offset];
+				if (alt > pages.size() || alt < -pages.size()) return false;
+				r.distant[j] = alt;
+			}
 		}
+		if (offset != parts.size()) return false;
 		page_size = capacity;
 		streams.resize(pages.size());
 		for (int j = 0; j < pages.size(); ++j) {
@@ -135,7 +152,8 @@
 	}
 
 	bool render_parts(Transform3D camera, const TypedArray<Plane> &frustum, bool shadows, double pixel = 0.) {
-		if (streams.empty() || !samples || part_stream.size() != surfaces.size()) return false;
+		if (streams.empty() || !samples) return false;
+		visibility.resize(walkers.size());
 		Vector3 normals[6], axes[6];
 		real_t depths[6];
 		const int planes = MIN(6, int(frustum.size()));
@@ -150,7 +168,7 @@
 		draw_order.reserve(walkers.size());
 		for (int i = 0; i < int(walkers.size()); ++i) {
 			const Walker &w = walkers[i];
-			if (w.detailed && w.fall_left <= 0) continue;
+			if (w.buried || (!ids[i] && w.fall_left <= 0)) continue;
 			const Vector3 at = (w.detailed ? w.corpse : points[i]) - camera.origin;
 			const int band = int(std::floor(at.dot(ahead) * .5f));
 			const int lateral = int(at.dot(right) * 4);
@@ -158,6 +176,7 @@
 		}
 		std::sort(draw_order.begin(), draw_order.end());
 		for (Stream &s : streams) {
+			s.previous = s.used;
 			s.used = 0;
 			std::fill(s.active.begin(), s.active.end(), -1);
 		}
@@ -166,12 +185,23 @@
 			const Walker &w = walkers[i];
 			const Transform3D root = root_pose(i);
 			const Vector2 animation = clip(i);
-			for (int j = 0; j < int(surfaces.size()); ++j) {
-				const int organ = part_organs[j];
-				if (organ >= 0 && (w.missing & (1ULL << organ))) continue;
-				const Transform3D pose = root * local_pose(animation, j);
-				const AABB bounds = pose.xform(surfaces[j].box);
-				Stream &s = streams[part_stream[j]];
+			const Rig &rig = rig_for(i);
+			if (rig.streams.empty()) return false;
+			Visibility &v = visibility[i];
+			if (w.kind != K_RIPPER) {
+				if (ids[i] && ids[i] != v.generation) v = Visibility{ids[i]};
+				const real_t distance = camera.origin.distance_squared_to(root.origin);
+				v.close = distance < (v.close ? 49.f : 36.f);
+				const real_t limit = v.shadows ? 16.75f : 15.25f;
+				v.shadows = distance <= limit * limit;
+			}
+			for (int j = 0; j < int(rig.surfaces.size()); ++j) {
+				if (!part_visible(i, j)) continue;
+				const Transform3D pose = root * local_pose(i, animation, j);
+				const AABB bounds = pose.xform(rig.surfaces[j].box);
+				const int alt = rig.distant[j];
+				const int stream = alt > 0 && !v.shadows ? alt - 1 : (alt < 0 && v.close ? -alt - 1 : rig.streams[j]);
+				Stream &s = streams[stream];
 				const Vector3 center = bounds.get_center();
 				bool outside = false;
 				for (int k = 0; k < planes; ++k) {
@@ -210,9 +240,9 @@
 			}
 		}
 		for (Stream &s : streams) {
-			int page = 0;
-			for (Page &p : s.pages) {
-				const int n = page++ < s.used ? p.count : 0;
+			for (int page = 0; page < MAX(s.previous, s.used); ++page) {
+				Page &p = s.pages[page];
+				const int n = page < s.used ? p.count : 0;
 				if (n > 0) {
 					p.mesh->set_custom_aabb(p.bounds);
 					p.mesh->set_buffer(p.data);

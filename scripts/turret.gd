@@ -467,7 +467,7 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 	var swarm := trial != null and bool(trial.full_native)
 	var pair := PackedVector3Array()
 	if swarm and _swarm_id:
-		pair = trial.pool.track(_swarm_id)
+		pair = trial.pool.gun_track(_swarm_id, tuning.type, AsterTerrain.FRONT_APPROACH_Z)
 		scanned = scanned or pair.is_empty() or pivot.distance_squared_to(pair[0]) > detection * detection
 	if not scanned and is_instance_valid(target):
 		scanned = target.hp <= 0.0 or not _can_track(target) or pivot.distance_squared_to(target.hit_point()) > detection * detection
@@ -477,7 +477,7 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 		_search = clampf(_shot_timer - 0.6, 0.15, 0.9) if indirect else 0.15
 		if swarm:
 			_swarm_id = trial.select_target(self, pivot, detection)
-			pair = trial.pool.track(_swarm_id)
+			pair = trial.pool.gun_track(_swarm_id, tuning.type, AsterTerrain.FRONT_APPROACH_Z)
 		else:
 			target = _find_enemy(enemies, pivot, scan, detection)
 	if pair.is_empty() if swarm else not is_instance_valid(target):

@@ -147,7 +147,7 @@ func tick(game: Node, camera: Camera3D, delta: float, online: bool, viewing: boo
 		var ids: PackedInt64Array = batch[0]
 		var points: PackedVector3Array = batch[1]
 		for i in ids.size():
-			if _in_view(points[i], camera, game, null, ids[i]):
+			if not batch[5][i] and _in_view(points[i], camera, game, null, ids[i]):
 				frames[ids[i]] = _project(camera, points[i], _pool.bounds(ids[i]))
 
 func _project(camera: Camera3D, at: Vector3, box: AABB) -> Rect2:
@@ -195,17 +195,19 @@ func _record_swarm(aim: PackedVector3Array) -> void:
 	if data.is_empty():
 		_drop()
 		return
-	var balance: AsterBalance = _game.balance
-	caption = AsterHUD.BUG_NAMES[AsterBug.Kind.GROUND]
+	if data.buried:
+		_drop()
+		return
+	caption = AsterHUD.BUG_NAMES[data.kind]
 	_seen_at = _now
 	last_position = _xz(aim[0])
 	var direction := _xz(aim[1])
 	var wounds := PackedStringArray()
-	var loss: PackedFloat32Array = data.loss
+	var loss: PackedFloat64Array = data.loss
 	for i in loss.size():
 		if loss[i] > 0.:
-			var zone := AsterDamage.Zone.TAIL if i == 0 else AsterDamage.Zone.LEG
-			var total := balance.tail_hp if i == 0 else balance.leg_hp
+			var zone: int = data.zones[i]
+			var total: float = data.organ_hp[i]
 			wounds.append("%s %d · %d/%d" % [Viewer.ZONES[zone], i + 1, ceili(maxf(0., total - loss[i])), ceili(total)])
 	path.clear()
 	path.append(last_position)
@@ -228,7 +230,7 @@ func _record_swarm(aim: PackedVector3Array) -> void:
 		target = instance_from_id(data.gun)
 	if is_instance_valid(target):
 		name = _target_name(target)
-	_describe(_pool.health(swarm_id), balance.ground_hp, balance.ground_zone_armor[AsterDamage.Zone.BODY], direction, name, wounds)
+	_describe(data.hp, data.max_hp, data.armor, direction, name, wounds)
 
 func _describe(hp: float, maximum: float, armor: float, direction: Vector2, target: String, wounds: PackedStringArray) -> void:
 	var course := "стоит"

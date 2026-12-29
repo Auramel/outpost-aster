@@ -821,11 +821,16 @@ func _update_pose(delta: float) -> void:
 				limb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadowed else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _pose_clip != null:
 		return
+	_role_pose(delta, is_instance_valid(_guard) and is_instance_valid(_guard_gun))
+
+# Also sampled on the detached reference rig. The scoop socket is a child
+# of the sting, so its local transform needs no scene or physics queries.
+func _role_pose(delta: float, guarding: bool) -> void:
 	match kind:
 		Kind.TANK, Kind.SUPER_TANK:
 			_look.rotation.z *= 0.57
 			_look.position.y *= 0.55
-			if kind == Kind.TANK and is_instance_valid(_guard) and is_instance_valid(_guard_gun):
+			if kind == Kind.TANK and guarding:
 				_look.rotation.x -= .10
 			if kind == Kind.SUPER_TANK:
 				# Wrist flexion follows the current melee animation. No separate attack timer.
@@ -870,7 +875,7 @@ func _update_pose(delta: float) -> void:
 				var dig := sin(_action_left * 23.0) * 0.37
 				_legs[0].rotation.x += dig
 				_legs[3].rotation.x -= dig
-				var scoop := _look.to_local(_scoop_socket.global_position)
+				var scoop := _tail.transform * _sting.transform * _scoop_socket.position
 				var side := Vector3(0.69, 0.29, 0.41)
 				var pickup := Vector3(0.39, 0.02, -1.02).lerp(side, smoothstep(0.42, 0.74, progress))
 				_rock.position = pickup.lerp(scoop, smoothstep(0.72, 1.0, progress))
@@ -878,7 +883,7 @@ func _update_pose(delta: float) -> void:
 				var load_up := 1.0 - _action_left / THROW_TIME
 				_tail.rotation.x = lerpf(0.39, -0.83, load_up * load_up)
 				_sting.rotation = Vector3(lerpf(-0.30, -0.53, load_up), 0, 0)
-				_rock.position = _look.to_local(_scoop_socket.global_position)
+				_rock.position = _tail.transform * _sting.transform * _scoop_socket.position
 		Kind.SHOOTER:
 			var braced := state == &"shooter_aim"
 			var tension := smoothstep(0.0, 1.0, 1.0 - _action_left / SHOOT_WINDUP) if braced else 0.0

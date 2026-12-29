@@ -13,12 +13,37 @@ BINARY = "Contents/MacOS/Форпост Астер"
 APP = ROOT / "dist/Outpost Aster.app" / BINARY
 
 
-def run(folder, mode, trace=False, executable=APP, pair=None, low=False):
+GROUND = {"front": ["--ground-horde"], "natural": ["--ground-horde", "--ground-natural"],
+          "breach": ["--ground-breach"], "all": ["--ground-all"]}
+
+
+def check_ground(row, scenario, log):
+    roster = [1032, 0, 32, 35, 0, 0, 120, 263, 0, 0, 0, 0, 18]
+    if scenario == "all":
+        roster[8:11] = [1, 1, 1]
+    if (row["roster"] != roster or row["maintained"] != (scenario == "front")
+            or row["native_us"]["steps"] != 960):
+        raise RuntimeError(f"Состав или шаги симуляции {log}")
+    for sample in row["samples"]:
+        live = sample["composition"]
+        if (sample["storm"] != 1 or sum(live) != sample["pool"] or len(live) != len(roster)
+                or any(n > cap for n, cap in zip(live, roster))
+                or (live != roster if scenario == "front" else sample["reserves"] != 0)):
+            raise RuntimeError(f"Восполнение или погода {log}")
+    if scenario == "breach" and row["samples"][-1]["wall"] > 0:
+        raise RuntimeError(f"Ворота {log}")
+
+
+def run(folder, mode, trace=False, executable=APP, pair=None, low=False, ground=None):
     folder.mkdir(parents=True)
     tag = {"new": "--swarm-battle", "load": "--swarm-battle", "hybrid": "--hybrid-battle", "old": "--hq14-battle"}[mode]
     args = [executable, "--", "--automated", tag, "--battle-measure"]
     if mode == "load":
         args.append("--battle-1500")
+    if ground:
+        if mode != "load":
+            raise ValueError(ground)
+        args.extend(GROUND[ground])
     if low:
         args.append("--battle-low")
     if trace:
@@ -63,7 +88,7 @@ def run(folder, mode, trace=False, executable=APP, pair=None, low=False):
         raise RuntimeError(log)
     row = json.loads(text.split("BATTLE RESULT ")[1].splitlines()[0])
     row["peak_rss_mib"] = peak / 1024
-    row["mode"] = mode
+    row["mode"] = ground or mode
     row["build"] = str(executable)
     row["pair"] = pair
     if trace:
@@ -87,7 +112,9 @@ def run(folder, mode, trace=False, executable=APP, pair=None, low=False):
             and bool(samples[0]["pool"]) == row["native"] and samples[-1]["mines"] > 0
             and samples[-1]["shots"] > samples[0]["shots"] and samples[-1]["killed"] > samples[0]["killed"]):
         raise RuntimeError(log)
-    if row["count"] != (1500 if mode == "load" else 1000):
+    if ground:
+        check_ground(row, ground, log)
+    if row["count"] != (1503 if ground == "all" else 1500 if mode == "load" else 1000):
         raise RuntimeError(log)
     if mode != "load" and any(s["reserves"] != 0 for s in samples):
         raise RuntimeError(log)
@@ -97,7 +124,7 @@ def run(folder, mode, trace=False, executable=APP, pair=None, low=False):
     if row["full_native"] and (any(s["bodies"] or s["areas"] or s["actors"] or s["detailed"] for s in samples)
                                or not samples[-1]["gun_kills"] or not samples[-1]["gun_hits"]
                                or samples[-1]["mean_z"] >= samples[0]["mean_z"] or not samples[-1]["wall_loss"]
-                               or mode == "load" and any(s["pool"] != 1500 for s in samples)):
+                               or mode == "load" and ground in (None, "front") and any(s["pool"] != 1500 for s in samples)):
         raise RuntimeError(log)
     # Change of the live population's mean depth per simulated second.
     # Deaths and reinforcements affect this too, unlike individual speed.

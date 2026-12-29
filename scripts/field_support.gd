@@ -213,7 +213,7 @@ func tick(delta: float) -> void:
 		for index: int in armed:
 			var p := sites[index].origin
 			if game.assault.battle_trial.full_native:
-				if not game.assault.battle_trial.pool.along(p, p, sqrt(Perimeter.TRIGGER_SQ), true).is_empty():
+				if game.assault.battle_trial.pool.mine_contact(p, sqrt(Perimeter.TRIGGER_SQ)):
 					var charge := active[index]
 					active.erase(index)
 					charge.hide()

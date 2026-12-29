@@ -19,7 +19,7 @@ var _veil_left := .9
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	super.setup(game, enemy_kind, formation_offset)
 	_setup_anubis()
-	home = global_position
+	home = global_position if is_inside_tree() else position
 	if kind == Kind.STARBREAKER:
 		_lamp = AsterArt.primitive(_look, "orb", Vector3.ONE, Vector3.ZERO,
 			Color("#ff8b38"), true)

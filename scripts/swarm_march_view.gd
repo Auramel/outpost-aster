@@ -2,6 +2,8 @@ extends Node3D
 
 const RUN := preload("res://scripts/swarm_march.gdshader")
 const SAMPLES := 340
+const Kind = AsterBug.Kind
+const FAN := preload("res://scripts/swarm_fan.gdshader")
 const GROUP := 40
 const PAGE := 48
 const SHELL := preload("res://scripts/swarm_shell.gdshader")
@@ -29,7 +31,7 @@ func _poses(model: AsterBug, tracks: int) -> Image:
 func _idle(model: AsterBug, t: float) -> void:
 	var phase := t * TAU * 13.
 	model._phase = phase
-	model._chassis_lift = .008
+	model._chassis_lift = .008 if model.kind == Kind.GROUND else .009
 	model._pose_body(0., 0., sin(phase))
 	model._write_joints(false, 0., 0., sin(phase), false)
 	if t <= 12. / 13.:
@@ -44,9 +46,83 @@ func _idle(model: AsterBug, t: float) -> void:
 	model._jaws[0].quaternion = left.slerp(model._jaws[0].quaternion, blend)
 	model._jaws[1].quaternion = right.slerp(model._jaws[1].quaternion, blend)
 
+# Static channels from the detached reference. Use the same procedural
+# joints as HQ-14 for actions that supersede the planted support tracks.
+func _action(model: AsterSpecialBug, track: int, t: float) -> void:
+	var heavy := model.is_tank()
+	var walking := (model.kind == Kind.TANK and track == 4) or (model.kind == Kind.RAM and track == 6)
+	var melee := heavy and track == 6
+	var elapsed := t * (AsterBug.WINDUP_TIME + AsterBug.STRIKE_TIME)
+	var winding := melee and elapsed < AsterBug.WINDUP_TIME
+	model._attack_target = model._look if winding else null
+	model._windup_left = AsterBug.WINDUP_TIME - elapsed if winding else 0.
+	model._strike_left = AsterBug.WINDUP_TIME + AsterBug.STRIKE_TIME - elapsed if melee and not winding else 0.
+	if track == 7 or track == 10:
+		model._strike_left = (1. - t) * AsterBug.STRIKE_TIME
+	var windup := smoothstep(0., AsterBug.WINDUP_TIME, elapsed) if winding else 0.
+	var strike := smoothstep(0., AsterBug.STRIKE_TIME, model._strike_left)
+	var duration := 1.
+	model.state = &"front"
+	match model.kind:
+		Kind.SHOOTER:
+			model.state = &"shooter_aim"
+			duration = AsterSpecialBug.SHOOT_WINDUP
+		Kind.RAM:
+			model.state = [&"dig", &"ram_windup", &"ram_charge"][track - 4]
+			duration = model._balance.ram_dig_time if track == 4 else AsterSpecialBug.RAM_WINDUP
+		Kind.CATAPULT:
+			model.state = &"catapult_dig" if track == 4 else &"catapult_throw"
+			duration = AsterSpecialBug.DIG_TIME if track == 4 else AsterSpecialBug.THROW_TIME
+		Kind.SUPER_TANK:
+			# Normal lift/recovery and their enraged counterparts. A throw
+			# does not cancel the lowered head or the opened jaws.
+			model.enraged = track in [5, 6, 8, 9, 10]
+			duration = AsterSpecialBug.Roles.THROW_WINDUP
+			model._throw_left = maxf(.000001, duration * (1. - t)) if track == 4 or track == 9 else 0.
+			walking = track == 8
+	model._action_left = (1. - t) * duration
+	model.velocity = Vector3.FORWARD if walking else Vector3.ZERO
+	model._phase = t * TAU if walking else (t * TAU * 13. if heavy and track == 5 else t * duration * 4.2)
+	model._chassis_lift = .038 if walking else .009
+	model._pose_body(windup, strike, sin(model._phase))
+	model._write_joints(walking, windup, strike, sin(model._phase), false)
+	model._role_pose(duration / SAMPLES, model.kind == Kind.TANK)
+
+# The GLB rigs use signed scales on their pivots. Resolve the imported
+# animation channels directly, without running a scene-tree AnimationPlayer.
+func _full_rig(model: AsterBug, image: Image) -> float:
+	var player: AnimationPlayer = model.rig._player
+	var animation := player.get_animation(AsterFaunaModels.FAMILIES[model.kind])
+	var joints: Array[Node3D] = []
+	for track in animation.get_track_count():
+		var path := animation.track_get_path(track)
+		joints.append(model.rig._pivots[String(path.get_name(path.get_name_count() - 1))])
+	for frame in SAMPLES + 1:
+		var t := animation.length * frame / SAMPLES
+		for track in joints.size():
+			match animation.track_get_type(track):
+				Animation.TYPE_POSITION_3D:
+					joints[track].position = animation.position_track_interpolate(track, t)
+				Animation.TYPE_ROTATION_3D:
+					joints[track].quaternion = animation.rotation_track_interpolate(track, t)
+				Animation.TYPE_SCALE_3D:
+					joints[track].scale = animation.scale_track_interpolate(track, t)
+		_store_frame(model, image, frame, 0)
+	return animation.length
+
+func _store_frame(model: AsterBug, image: Image, frame: int, offset: int) -> void:
+	for i in model._parts.size():
+		var node: Node3D = model._parts[i].visual
+		var pose := node.transform
+		while node.get_parent() != model:
+			node = node.get_parent()
+			pose = node.transform * pose
+		for r in 3:
+			image.set_pixel(frame, offset + i * 3 + r, Color(pose.basis.x[r], pose.basis.y[r], pose.basis.z[r], pose.origin[r]))
+
 func _record(model: AsterBug, image: Image, track: int) -> void:
 	var offset := track * model._parts.size() * 3
-	model._pose_clip = [model._run_clip, model._fall_clip, model._melee_clip, null][track]
+	model._pose_clip = [model._run_clip, model._fall_clip, model._melee_clip][track] if track < 3 else null
 	for frame in SAMPLES + 1:
 		var t := float(frame) / SAMPLES
 		match track:
@@ -58,17 +134,14 @@ func _record(model: AsterBug, image: Image, track: int) -> void:
 				model._pose_time = .39 - AsterBug.WINDUP_TIME + t * (AsterBug.WINDUP_TIME + AsterBug.STRIKE_TIME)
 			3:
 				_idle(model, t)
+				if model is AsterSpecialBug:
+					model._role_pose(1., false)
+			_:
+				_action(model as AsterSpecialBug, track, t)
 		if model._pose_clip != null:
 			model._apply_support()
 			model._write_support()
-		for i in model._parts.size():
-			var node: Node3D = model._parts[i].visual
-			var pose := node.transform
-			while node.get_parent() != model:
-				node = node.get_parent()
-				pose = node.transform * pose
-			for r in 3:
-				image.set_pixel(frame, offset + i * 3 + r, Color(pose.basis.x[r], pose.basis.y[r], pose.basis.z[r], pose.origin[r]))
+		_store_frame(model, image, frame, offset)
 
 # Mesh.get_faces() rounds the vertices of thin parts. Read the same raw
 # buffers as the HQ-14 direct surface, in local space before mirroring.
@@ -99,6 +172,73 @@ func _rig(model: AsterBug, image: Image, pool: Object) -> bool:
 		names.append(piece.visual.name)
 		organs.append(piece.organ)
 	return pool.rig(image.get_data().to_float32_array(), triangles, names, organs, SAMPLES)
+
+func setup_species(game: Node, count: int, pool: Object, models: Array, capacities: PackedInt32Array) -> bool:
+	if count < 1 or models.size() != capacities.size():
+		return false
+	_pool = pool
+	_daylight = game.daylight
+	for kind in models.size():
+		var model := models[kind] as AsterBug
+		if not model:
+			if capacities[kind] > 0:
+				return false
+			continue
+		if _wounds == null:
+			_wound_view(model)
+		if model.kind != kind or capacities[kind] <= 0 or not _species_rig(model):
+			return false
+	return _all_pages(models, capacities)
+
+func _species_rig(model: AsterBug) -> bool:
+	# The crusher carries the catapult projectile without inheriting the
+	# creature's enlarged scale. It is not a damage surface in HQ-14.
+	if model.kind == Kind.SUPER_TANK:
+		var crusher := model as AsterSpecialBug
+		crusher._rock = AsterFaunaModels.attach(Kind.CATAPULT, crusher._look, &"Rock", &"crusher_rock",
+			Vector3.ZERO, Vector3.ONE * (AsterBugProjectile.ROCK_SCALE / crusher._tank_scale))
+		var carried := AsterBug.DirectPart.new()
+		carried.visual = crusher._rock
+		var mesh := crusher._rock.mesh
+		if not AsterBug._surfaces.has(mesh):
+			AsterBug._surfaces[mesh] = AsterBug._direct_surface(mesh)
+		carried.surface = AsterBug._surfaces[mesh]
+		carried.box = mesh.get_aabb()
+		model._parts.append(carried)
+	var trees := []
+	var boxes := []
+	var names := PackedStringArray()
+	var organs := PackedInt32Array()
+	# Anchor, carried projectile and their parent parts (-1 if unrelated).
+	var sockets := PackedInt32Array([-1, -1, -1, -1])
+	for i in model._parts.size():
+		var piece := model._parts[i]
+		var key := piece.visual.get_parent().name if model.rig else piece.visual.name
+		match key:
+			&"Core", &"shooter_quills", &"catapult_scoop":
+				sockets[0] = i
+			&"Howitzer":
+				sockets[2] = i
+			&"bug_rock", &"crusher_rock":
+				sockets[1] = i
+				if model.kind == Kind.SUPER_TANK:
+					sockets[0] = i
+		trees.append(piece.surface)
+		boxes.append(piece.box)
+		names.append(piece.visual.name)
+		organs.append(piece.organ)
+	if model.kind == Kind.CATAPULT:
+		sockets[3] = sockets[0]
+	var image: Image
+	var period: float
+	if model.rig:
+		image = Image.create_empty(SAMPLES + 1, model._parts.size() * 3, false, Image.FORMAT_RGBAF)
+		period = _full_rig(model, image)
+	else:
+		var tracks := {Kind.GROUND: 4, Kind.SHOOTER: 5, Kind.RAM: 7, Kind.CATAPULT: 6, Kind.TANK: 7, Kind.SUPER_TANK: 11}
+		image = _poses(model, tracks[model.kind])
+		period = model._run_clip.length
+	return _pool.species_rig(model.kind, image.get_data().to_float32_array(), trees, boxes, names, organs, SAMPLES, period, sockets)
 
 func setup(game: Node, count: int, battle := false, pool: Object = null) -> bool:
 	var model := AsterBug.new()
@@ -153,7 +293,8 @@ func _finish(material: ShaderMaterial, source: StandardMaterial3D) -> void:
 	material.set_shader_parameter("paint", source.albedo_texture)
 	material.set_shader_parameter("detail", source.normal_texture)
 	material.set_shader_parameter("finish", source.roughness_texture)
-	material.set_shader_parameter("occlusion", source.ao_texture)
+	if material.shader != FAN:
+		material.set_shader_parameter("occlusion", source.ao_texture)
 	material.set_shader_parameter("metal", source.metallic)
 	material.set_shader_parameter("gloss", source.metallic_specular)
 	material.set_shader_parameter("rough", source.roughness)
@@ -204,43 +345,74 @@ func _levels(mesh: ArrayMesh, bias: float, casts: bool, directional: bool) -> Ar
 	return [models, edges]
 
 func _pages(model: AsterBug, count: int) -> bool:
+	return _all_pages([model], PackedInt32Array([count]))
+
+func _stream(streams: Dictionary, finishes: Dictionary, capacities: Array[int], visual: MeshInstance3D,
+		amount: int, inside := false, distant := false) -> int:
+	var mesh := visual.mesh
+	var source := visual.get_active_material(0) as StandardMaterial3D
+	var one_side := not inside and source.cull_mode == BaseMaterial3D.CULL_BACK and visual.transform.basis.determinant() > 0.
+	var finish := [source, one_side]
+	if not finishes.has(finish):
+		var mat := ShaderMaterial.new()
+		if source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			mat.shader = FAN
+			mat.set_shader_parameter("veins", source.emission_texture)
+			mat.set_shader_parameter("glow_tint", source.emission * source.emission_energy_multiplier)
+			mat.set_shader_parameter("tint", source.albedo_color)
+		else:
+			mat.shader = SHELL if one_side else JOINT
+		_finish(mat, source)
+		finishes[finish] = mat
+		_surfaces.append(mat)
+	var shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if distant else visual.cast_shadow
+	var key := [mesh, finishes[finish], shadow, visual.lod_bias]
+	if not streams.has(key):
+		streams[key] = streams.size()
+		capacities.append(0)
+	var index: int = streams[key]
+	capacities[index] += amount
+	return index
+
+func _all_pages(models: Array, counts: PackedInt32Array) -> bool:
 	var streams := {}
 	var finishes := {}
+	var capacities: Array[int] = []
 	var pieces := PackedInt32Array()
+	var alternates := PackedInt32Array()
 	var casts := PackedByteArray()
 	var pages := []
-	for piece in model._parts:
-		var visual: MeshInstance3D = piece.visual
-		var mesh := visual.mesh
-		var source := mesh.surface_get_material(0) as StandardMaterial3D
-		var one_side := source.cull_mode == BaseMaterial3D.CULL_BACK and visual.transform.basis.determinant() > 0.
-		var finish := [source, one_side]
-		if not finishes.has(finish):
-			var mat := ShaderMaterial.new()
-			mat.shader = SHELL if one_side else JOINT
-			_finish(mat, source)
-			finishes[finish] = mat
-			_surfaces.append(mat)
-		var key := [mesh, finishes[finish], visual.cast_shadow, visual.lod_bias]
-		if not streams.has(key):
-			streams[key] = pages.size()
-			pages.append([])
-			casts.append(int(visual.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
-		pieces.append(streams[key])
+	for kind in models.size():
+		var model := models[kind] as AsterBug
+		if not model:
+			continue
+		for piece in model._parts:
+			var visual := piece.visual
+			pieces.append(_stream(streams, finishes, capacities, visual, counts[kind]))
+			var alternate := 0
+			if model is AsterSpecialBug and visual in model._limb_meshes:
+				alternate = 1 + _stream(streams, finishes, capacities, visual, counts[kind], false, true)
+			elif kind != Kind.GROUND and visual in model._shell_parts:
+				alternate = -1 - _stream(streams, finishes, capacities, visual, counts[kind], true)
+			alternates.append(alternate)
 	# Both sides of a mirrored pair share the mesh and the stream. The
 	# winding of each pose is encoded alongside the instance transform.
 	var variants := []
 	for key in streams:
 		var stream: int = streams[key]
+		pages.append([])
+		casts.append(int(key[2] != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
 		var levels := _levels(key[0], key[3], casts[stream] != 0, key[1].shader == SHELL)
 		variants.append(levels)
-		# Each nonempty bucket may end with one partial page.
+		# Each nonempty bucket may end with one partial page. A rare
+		# species never needs more pages than it has individual parts.
 		var spare := 0
 		if not levels.is_empty():
 			spare = levels[0].size() - 1
 			if casts[stream]:
 				spare += levels[1].size() + 1
-		for first in range(0, count * pieces.count(stream) + PAGE * spare, PAGE):
+		var amount := capacities[stream]
+		for first in range(0, mini(amount + PAGE * spare, amount * PAGE), PAGE):
 			var batch := MultiMesh.new()
 			batch.transform_format = MultiMesh.TRANSFORM_3D
 			batch.use_colors = true
@@ -259,7 +431,7 @@ func _pages(model: AsterBug, count: int) -> bool:
 			pages[stream].append(batch)
 			_batches.append(batch)
 	_parts = pieces.size()
-	if not _pool.view_setup(pages, pieces, casts, PAGE):
+	if not _pool.view_setup(pages, pieces, casts, PAGE, alternates):
 		return false
 	for i in variants.size():
 		var lods: Array = variants[i]
@@ -309,7 +481,7 @@ func _update_wounds() -> void:
 
 func thermal(material: ShaderMaterial) -> void:
 	for surface in _surfaces:
-		if _pool == null:
+		if _pool == null or surface.shader == FAN:
 			surface.set_shader_parameter("thermal", material != null)
 		elif surface.shader == SHELL or surface.shader == HOT_SHELL:
 			surface.shader = HOT_SHELL if material else SHELL

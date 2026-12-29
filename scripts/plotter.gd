@@ -51,8 +51,8 @@ func _draw_turret(at: Vector3, _family: int, color: Color, plot: Rect2) -> void:
 	var ink := CYAN if color == BASE else color
 	draw_rect(Rect2(position_on_map - Vector2.ONE * 7, Vector2.ONE * 14), ink, false, 3.5)
 
-func _draw_enemy(bug: AsterBug, at: Vector2) -> void:
+func _draw_enemy(bug: AsterBug, at: Vector2, kind: int) -> void:
 	draw_circle(at, 15, Color("#ff392352"), true, -1.0, true)
 	draw_set_transform(at, 0.0, Vector2.ONE * 1.7)
-	super._draw_enemy(bug, Vector2.ZERO)
+	super._draw_enemy(bug, Vector2.ZERO, kind)
 	draw_set_transform(Vector2.ZERO)

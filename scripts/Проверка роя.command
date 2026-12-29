@@ -24,6 +24,14 @@ echo "14  Один замер каждого режима, HQ-14, этап 2, э
 echo "15  Сравнение сборок 2.2 и 2.3, по три пары на 1 000 и 1 500"
 echo "16  Бой 2.3 вблизи с 1 500 Потрошителями, играешь сам"
 echo "17  Отдельный замер Low 55%, постоянно 1 500 живых, три запуска"
+echo "18  Наземные виды, отдельный бой или крупный план"
+echo "19  Девять видов вместе, играешь сам"
+echo "20  Орда в бурю, 1 500, естественные потери"
+echo "21  Та же орда с Крушителем и стражами, 1 503"
+echo "22  Плотный бой с пробоем внешних ворот"
+echo "23  Выход стражей у улья"
+echo "24  Ночной выход Крушителя по тяжёлому маршруту"
+echo "25  Автозамер орды, восполнение, естественные потери, прорыв и девять видов"
 read -r -p "Выбери номер и нажми Enter. По умолчанию 1. " choice
 case "${choice:-1}" in
     1) set -- --swarm-march ;;
@@ -48,6 +56,39 @@ case "${choice:-1}" in
         ;;
     16) exec "$app" -- --swarm-battle --battle-1500 --battle-close ;;
     17) exec python3 -B tests/swarm_battle.py --low --modes load load load ;;
+    18|19|20|21|22|23|24)
+        set --
+        case "$choice" in
+            18)
+                echo "0 Потрошитель   7 Игломёт   6 Таран   2 Бастион   3 Катапульта"
+                echo "12 Буревестник  8 Крушитель  9 Жнец   10 Звездобой"
+                read -r -p "Номер вида [7] " kind
+                case "${kind:-7}" in
+                    0|2|3|6|7|8|9|10|12) set -- --ground-kind "${kind:-7}" ;;
+                    *) echo "Нет такого наземного вида"; exit 1 ;;
+                esac ;;
+            19) set -- --ground-squad ;;
+            20) set -- --ground-horde --ground-natural ;;
+            21) set -- --ground-all ;;
+            22) set -- --ground-breach ;;
+            23) set -- --ground-posts ;;
+            24) set -- --ground-arrival ;;
+        esac
+        read -r -p "Режим [1] нативный, 2 HQ-14 " engine
+        tag=--swarm-battle
+        if [[ "$engine" == 2 ]]; then tag=--hq14-battle; fi
+        if [[ "$choice" -lt 23 ]]; then
+            read -r -p "Оператор [1] на позиции, 2 крупный план " camera
+            if [[ "$camera" == 2 ]]; then set -- "$@" --battle-close; fi
+        fi
+        exec "$app" -- "$tag" "$@" ;;
+    25)
+        set --
+        read -r -p "Профиль [1] High, 2 Low " profile
+        if [[ "$profile" == 2 ]]; then set -- --low; fi
+        read -r -p "Замер [1] обычный, 2 Metal System Trace " trace
+        if [[ "$trace" == 2 ]]; then set -- "$@" --trace; fi
+        exec python3 -B tests/swarm_ground.py "$@" ;;
     *) exit 0 ;;
 esac
 "$app" -- --automated "$@" | python3 -c '

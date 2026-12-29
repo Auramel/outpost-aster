@@ -1,16 +1,34 @@
 // The load test replaces losses on the open approach. A falling body keeps
 // its own slot, pose and wounds until the full clip has played.
 	bool reinforce(const PackedVector3Array &starts, const PackedVector3Array &destinations,
-			const PackedVector3Array &attributes, const PackedVector2Array &offsets, double throat) {
+			const PackedVector3Array &attributes, const PackedVector2Array &offsets, double throat, const PackedInt32Array &kinds) {
 		const int n = starts.size();
 		if (!samples || n < 1 || destinations.size() != n || attributes.size() != n || offsets.size() != n ||
 				routes.size() != walkers.size() || injuries.size() != walkers.size() || world.is_null()) return false;
+		if (mixed ? kinds.size() != n : !kinds.is_empty()) return false;
+		if (generation >= 0x80000000u - uint32_t(n)) return false;
+		PackedVector3Array seats = starts;
+		PackedVector3Array normals;
+		normals.resize(n);
+		PackedInt32Array counts;
+		if (mixed) counts = composition();
+		// Reject the whole batch before consuming a generation or a free slot.
+		for (int i = 0; i < n; ++i) {
+			if (!seats[i].is_finite() || !floor.march_floor(seats[i], normals[i]) ||
+					!destinations[i].is_finite() || !attributes[i].is_finite() || !offsets[i].is_finite()) return false;
+			if (mixed) {
+				const int k = kinds[i];
+				if (k < 0 || k >= KIND_COUNT || ++counts[k] > species_counts[k]) return false;
+			}
+		}
 		int slot = 0;
 		const real_t full = walkers.front().max_hp;
 		for (int i = 0; i < n; ++i) {
-			Vector3 p = starts[i];
+			Vector3 p = seats[i];
 			Walker fresh;
-			if (!floor.march_floor(p, fresh.up) || !destinations[i].is_finite() || generation >= 0x7fffffffu) return false;
+			fresh.up = normals[i];
+			fresh.base_speed = speed;
+			fresh.home = p;
 			while (slot < int(walkers.size()) && (ids[slot] || walkers[slot].fall_left > 0)) ++slot;
 			if (slot == int(walkers.size())) {
 				walkers.emplace_back();
@@ -35,8 +53,12 @@
 			ids[slot] = (int64_t(++generation) << 32) | (slot + 1);
 			points[slot] = p;
 			goals[slot] = destinations[i];
+			if (mixed) {
+				identify(slot, kinds[i]);
+				spawn_role(slot);
+			}
 			++slot;
 		}
-		if (tick % 6) epoch = grid->rebuild(points, ids, tanks, distances.x, distances.y, distances.z);
+		if (tick % 6) rebuild_spacing();
 		return true;
 	}
