@@ -38,6 +38,8 @@ func _build_hitbox() -> void:
 	collider.shape = shape
 	collider.position.y = shape.height * .5 + .01
 	add_child(collider)
+	if kind == Kind.STORMCALLER:
+		_set_sand_capsule(collider)
 
 func hit_point() -> Vector3:
 	match kind:

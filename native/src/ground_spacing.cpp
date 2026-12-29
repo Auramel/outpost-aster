@@ -1,7 +1,12 @@
 // Outpost Aster. One instance per assault, called synchronously on the scene
 // thread. Buckets own ordinals only. Never retain a scene object or a pointer
 // into a packed array across a call.
+#include <godot_cpp/classes/character_body3d.hpp>
+#include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/physics_direct_space_state3d.hpp>
+#include <godot_cpp/classes/physics_shape_query_parameters3d.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/classes/world3d.hpp>
 #include <godot_cpp/classes/worker_thread_pool.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
@@ -11,8 +16,12 @@
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
+#include <godot_cpp/variant/transform3d.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
 #include <godot_cpp/variant/vector3.hpp>
+#include <godot_cpp/variant/vector4.hpp>
 
 #include <algorithm>
 #include <array>
@@ -26,16 +35,18 @@ using namespace godot;
 namespace {
 // Immutable index of the actual, world-space collision faces of Wadi and
 // Salt pan. Other colliders (including tanks) are checked on the scene thread.
-// Both eligible species use the same upright 1.13 m capsule at y = .58.
+// The body supplies (radius, total height, centre Y, centre Z). Only the
+// longitudinal shapes have a Z offset. Yaw is the live, post-turn angle.
+const Vector4 STANDARD(.52f, 1.13f, .58f, 0);
 class SandMesh {
 	using Point = Vector3;
-	static constexpr real_t RADIUS = .52f;
-	static constexpr real_t CONTACT = RADIUS + .001f; // CharacterBody3D safe_margin
-	static constexpr real_t BOTTOM = .535f;
+	static constexpr real_t MARGIN = .001f; // CharacterBody3D safe_margin
 	static constexpr real_t MIN_UP = .85f;
-	static constexpr real_t PAD = .72f; // CONTACT + max step .18 + roundoff
-	struct Triangle {
+	static constexpr real_t PAD = .83f; // max upright radius .64 + margin + .18 step
+	struct Face {
 		Point a, b, c, normal;
+	};
+	struct Triangle : Face {
 		real_t x0, z0, x1, z1;
 	};
 	std::vector<Triangle> triangles;
@@ -43,7 +54,7 @@ class SandMesh {
 	int x0 = 0, z0 = 0, nx = 0, nz = 0;
 	static int tile(real_t x) { return int(std::floor(x * .5f)); }
 
-	// Every possible face of a step is in the starting cell, including
+	// Every possible face of an upright step is in the starting cell, including
 	// motion that crosses the cell boundary. Count, prefix sum, fill.
 	template <typename Visit>
 	bool tiles(const Triangle &t, Visit visit) const {
@@ -82,7 +93,7 @@ class SandMesh {
 		for (int64_t i = 0; i < n; i += 3) {
 			const Point a = p[i], b = p[i+1], c = p[i+2];
 			const Point low = a.min(b).min(c), high = a.max(b).max(c);
-			Triangle t{a, b, c, (c - a).cross(b - a).normalized(), low.x, low.z, high.x, high.z};
+			Triangle t{{a, b, c, (c - a).cross(b - a).normalized()}, low.x, low.z, high.x, high.z};
 			if (t.normal.y < 0) {
 				std::swap(t.b, t.c);
 				t.normal = -t.normal;
@@ -154,7 +165,27 @@ class SandMesh {
 			offer(a.y + e.y*t + gap.y, gap / r);
 		}
 
-		void triangle(const Triangle &t, const Point &p, real_t r) {
+		// Near-parallel extrusion can produce a vertical side even on
+		// smooth sand. Evaluate its edges and the interior tangency in
+		// barycentric coordinates, without dividing by the tiny normal Y.
+		void steep_side(const Face &t, const Point &p, real_t r) {
+			const Point ab = t.b - t.a, ac = t.c - t.a;
+			const Point d = p - t.a - t.normal*r;
+			auto area = [](const Point &a, const Point &b) {
+				return double(a.x) * b.z - double(a.z) * b.x;
+			};
+			const double det = area(ab, ac);
+			if (det != 0) {
+				const double u = area(d, ac) / det, v = area(ab, d) / det;
+				if (u >= 0 && v >= 0 && u + v <= 1)
+					offer(real_t(t.a.y + u*ab.y + v*ac.y + r*t.normal.y), t.normal);
+			}
+			edge(p, t.a, ab, r);
+			edge(p, t.b, t.c - t.b, r);
+			edge(p, t.c, -ac, r);
+		}
+
+		void triangle(const Face &t, const Point &p, real_t r) {
 			const Point &n = t.normal;
 			const Point d = p - t.a;
 			const real_t y_plane = t.a.y + (r - d.x*n.x - d.z*n.z) / n.y;
@@ -216,7 +247,7 @@ class SandMesh {
 	// of the displacement. For upward facing terrain below the centre this
 	// sphere is the lowest part of the upright capsule at every XZ. Any
 	// steep, overhead or non-terrain geometry uses the full volume guard.
-	static bool edge_clear(const Point &p, const Point &v, const Point &a, const Point &e) {
+	static bool edge_clear(const Point &p, const Point &v, const Point &a, const Point &e, real_t radius) {
 		const Point w = p - a;
 		const real_t vv = v.length_squared(), ee = e.length_squared();
 		const real_t ve = v.dot(e), we = w.dot(e), wv = w.dot(v);
@@ -228,45 +259,71 @@ class SandMesh {
 			t = std::clamp(t, real_t(0), real_t(1));
 			if (vv > 0) s = std::clamp((ve*t - wv) / vv, real_t(0), real_t(1));
 		}
-		return (w + v*s - e*t).length_squared() >= RADIUS*RADIUS;
+		return (w + v*s - e*t).length_squared() >= radius*radius;
 	}
-	static bool face_clear(const Point &p, real_t d, const Triangle &t) {
-		if (d >= RADIUS) return true;
+	static bool face_clear(const Point &p, real_t d, const Face &t, real_t radius) {
+		if (d >= radius) return true;
 		if (d <= 0) return false;
 		const Point q = p - t.a - t.normal*d;
 		return side(t.b - t.a, q) < 0 || side(t.c - t.b, q - (t.b - t.a)) < 0 ||
 				side(t.a - t.c, q) < 0;
 	}
-	static bool clear(const Triangle &t, const Point &p, const Point &q) {
+	static bool clear(const Face &t, const Point &p, const Point &q, real_t radius) {
 		const real_t d0 = (p - t.a).dot(t.normal);
 		const real_t d1 = (q - t.a).dot(t.normal);
 		const real_t low = std::min(d0, d1);
-		if (low >= RADIUS) return true;
+		if (low >= radius) return true;
 		// Prove the plane is below the lower centre everywhere inside
 		// the swept disk, so the cylinder and top hemisphere stay clear.
-		if (low <= 0 || low * low <= CONTACT * CONTACT * horizontal_sq(t.normal)) return false;
+		const real_t contact = radius + MARGIN;
+		if (low <= 0 || low * low <= contact * contact * horizontal_sq(t.normal)) return false;
 		// Distance to the face plane is affine along the step. Its
 		// minimum on the triangle is either at an end or on an edge.
-		if (!face_clear(p, d0, t) || !face_clear(q, d1, t)) return false;
+		if (!face_clear(p, d0, t, radius) || !face_clear(q, d1, t, radius)) return false;
 		const Point v = q - p;
-		return edge_clear(p, v, t.a, t.b - t.a) && edge_clear(p, v, t.b, t.c - t.b) &&
-				edge_clear(p, v, t.c, t.a - t.c);
+		return edge_clear(p, v, t.a, t.b - t.a, radius) && edge_clear(p, v, t.b, t.c - t.b, radius) &&
+				edge_clear(p, v, t.c, t.a - t.c, radius);
+	}
+
+	// On the extruded mesh the moving object is a sphere, with no
+	// upright cylinder above it. Use both sides of the plane and the 3D
+	// edge half-spaces, which remain valid on vertical prism sides.
+	static bool sphere_clear(const Face &t, const Point &p, const Point &q, real_t radius) {
+		const real_t d0 = (p - t.a).dot(t.normal), d1 = (q - t.a).dot(t.normal);
+		if (std::min(d0, d1) >= radius || std::max(d0, d1) <= -radius) return true;
+		auto inside = [&](const Point &s) {
+			return (s - t.a).cross(t.b - t.a).dot(t.normal) >= 0 &&
+					(s - t.b).cross(t.c - t.b).dot(t.normal) >= 0 &&
+					(s - t.c).cross(t.a - t.c).dot(t.normal) >= 0;
+		};
+		if ((std::abs(d0) < radius && inside(p)) || (std::abs(d1) < radius && inside(q))) return false;
+		const Point v = q - p;
+		if (d0*d1 < 0 && inside(p + v*(d0/(d0 - d1)))) return false;
+		return edge_clear(p, v, t.a, t.b - t.a, radius) && edge_clear(p, v, t.b, t.c - t.b, radius) &&
+				edge_clear(p, v, t.c, t.a - t.c, radius);
 	}
 
 	// Cull only if the entire projected swept disk stays off a triangle
 	// across a separating edge. Degenerate faces are never used as floors.
-	static bool outside(const Point &a, const Point &b, const Point &p, const Point &q) {
+	static bool outside(const Point &a, const Point &b, const Point &p, const Point &q, real_t r) {
 		const Point edge = b - a;
 		const real_t d = std::max(side(edge, p - a), side(edge, q - a));
-		constexpr real_t r = CONTACT + .00025f;
 		return d < 0 && d*d > r*r*horizontal_sq(edge);
+	}
+
+	static bool misses(const Face &t, const Point &p, const Point &q, real_t contact) {
+		const real_t r = contact + .00025f;
+		return outside(t.a, t.b, p, q, r) || outside(t.b, t.c, p, q, r) || outside(t.c, t.a, p, q, r);
 	}
 
 public:
 	enum Code { OK, INVALID, GAP, SLOPE, UNSEATED, CREASE, SWEEP, STALE, DISPLACED, COUNT };
+	enum Detail { NONE, INPUT_SLOPE, FACE_SLOPE, END_SLOPE, SEAT_HEIGHT, SEAT_NORMAL,
+		TIE, TURN, RISE, TANGENT, CAPACITY, BLOCKED, GRADE, DETAILS };
 	struct Hit {
 		Code code = INVALID;
 		Point point{}, normal{};
+		Detail detail = NONE;
 	};
 
 	bool set(const PackedVector3Array &faces) {
@@ -282,21 +339,29 @@ public:
 				(offsets.capacity() + indices.capacity()) * sizeof(uint32_t));
 	}
 
-	Hit step(const Point &at, Point motion, const Point &up) const {
+	Hit step(const Point &at, Point motion, const Point &up, const Vector4 &shape, real_t yaw) const {
 		if (indices.empty() || !at.is_finite() || !motion.is_finite() || !up.is_finite() ||
 				std::abs(at.x) > 1e5f || std::abs(at.z) > 1e5f || std::abs(at.y) > 1e5f ||
 				std::abs(up.length_squared() - 1) > .0001f || motion.y != 0 ||
-				motion.length_squared() > (at.z > 220 ? .18*.18 : .01)) return {INVALID};
-		if (up.y < MIN_UP) return {SLOPE};
+				motion.length_squared() > (at.z > 220 ? .18*.18 : .01) ||
+				!shape.is_finite() || !std::isfinite(yaw) || shape.x <= 0 ||
+				shape.y < 2 * shape.x || shape.y > 6 || shape.z <= 0 || shape.z > 3) return {INVALID};
+		// Keep a margin to the 45-degree walkable limit. On the extra
+		// grades require nearly identical normals and a tighter plane test.
+		const real_t limit = shape == STANDARD ? .75f : MIN_UP;
+		if (up.y < limit) return {SLOPE, {}, {}, INPUT_SLOPE};
 		const int x = tile(at.x) - x0, z = tile(at.z) - z0;
 		if (x < 0 || x >= nx || z < 0 || z >= nz) return {GAP};
 		if (motion.dot(up) < 0) {
 			motion = Point(0, 1, 0).cross(motion).cross(up).normalized() * motion.slide(up).length();
 			motion.y = 0;
 		}
-		Point end = at + motion;
-		const real_t left = std::min(at.x, end.x) - CONTACT, right = std::max(at.x, end.x) + CONTACT;
-		const real_t back = std::min(at.z, end.z) - CONTACT, front = std::max(at.z, end.z) + CONTACT;
+		const Point end = at + motion;
+		if (shape.w != 0) return longitudinal(at, end, up, shape, yaw);
+		if (shape.x > .64f) return {INVALID}; // exceeds single-cell padding
+		const real_t contact = shape.x + MARGIN;
+		const real_t left = std::min(at.x, end.x) - contact, right = std::max(at.x, end.x) + contact;
+		const real_t back = std::min(at.z, end.z) - contact, front = std::max(at.z, end.z) + contact;
 		const size_t cell = size_t(z) * nx + x;
 		std::array<uint32_t, 48> local;
 		size_t n = 0;
@@ -305,38 +370,126 @@ public:
 		for (uint32_t j = offsets[cell]; j < offsets[cell + 1]; ++j) {
 			const Triangle &t = triangles[indices[j]];
 			if (t.x0 > right || t.x1 < left || t.z0 > front || t.z1 < back) continue;
-			if (t.normal.y <= 0) return {SLOPE};
-			if (outside(t.a, t.b, at, end) || outside(t.b, t.c, at, end) ||
-					outside(t.c, t.a, at, end)) continue;
-			// An adjacent steep face may be below both endpoints. Keep
-			// it in the support envelope AND sweep, but apply MIN_UP
-			// to the actual winning contacts. Reject near-vertical faces.
-			if (t.normal.y < .25f) return {SLOPE};
-			if (n == local.size()) return {SWEEP};
+			if (t.normal.y <= 0) return {SLOPE, {}, {}, FACE_SLOPE};
+			if (misses(t, at, end, contact)) continue;
+			// Retain steep adjacent faces in the support envelope AND sweep.
+			if (t.normal.y < .25f) return {SLOPE, {}, {}, FACE_SLOPE};
+			if (n == local.size()) return {SWEEP, {}, {}, CAPACITY};
 			local[n++] = indices[j];
 			covered.add(t, at, end);
-			start.triangle(t, at, CONTACT);
-			finish.triangle(t, end, CONTACT);
+			start.triangle(t, at, contact);
+			finish.triangle(t, end, contact);
 		}
-		if (!covered.complete() || start.y < -1.e9f || finish.y < -1.e9f) return {GAP};
+		if (!covered.complete()) return {GAP};
+		const real_t bottom = shape.z - (shape.y * .5f - shape.x);
+		const Hit hit = resolve(at, end, up, start, finish, bottom, limit);
+		if (hit.code != OK) return hit;
+		const Point p = at + Point(0, bottom, 0), q(end.x, finish.y, end.z);
+		for (size_t i = 0; i < n; ++i) {
+			if (!clear(triangles[local[i]], p, q, shape.x)) return {SWEEP, {}, {}, BLOCKED};
+		}
+		return hit;
+	}
+
+private:
+	static Hit resolve(const Point &at, Point end, const Point &up, const Contact &start,
+			const Contact &finish, real_t bottom, real_t limit) {
+		if (start.y < -1.e9f || finish.y < -1.e9f) return {GAP};
 		// Check the highest support at BOTH ends. In particular an already
 		// buried body in Wadi must never continue on a lower surface, even
 		// if the previous normal and the proposed displacement agree.
-		if (std::abs(start.y - (at.y + BOTTOM)) > .02f) return {DISPLACED};
-		if (std::abs(start.y - (at.y + BOTTOM)) >= .0035f || start.ambiguous ||
-				start.normal.y < MIN_UP || start.normal.dot(up) < .995) return {UNSEATED};
-		if (finish.normal.y < MIN_UP) return {SLOPE};
-		end.y = finish.y - BOTTOM;
+		const real_t error = std::abs(start.y - (at.y + bottom));
+		if (error > .02f) return {DISPLACED};
+		if (error >= .0035f) return {UNSEATED, {}, {}, SEAT_HEIGHT};
+		const bool grade = up.y < MIN_UP || start.normal.y < MIN_UP || finish.normal.y < MIN_UP;
+		const double alignment = grade ? .99995 : .995;
+		if (start.ambiguous || start.normal.y < limit || start.normal.dot(up) < alignment)
+			return {UNSEATED, {}, {}, SEAT_NORMAL};
+		if (finish.normal.y < limit) return {SLOPE, {}, {}, END_SLOPE};
+		end.y = finish.y - bottom;
 		const Point travel = end - at;
-		if (finish.ambiguous || finish.normal.dot(up) < .995 ||
-				start.normal.dot(finish.normal) < .995 || std::abs(travel.y) >= .075 ||
-				std::abs(travel.dot(up)) >= .005) return {CREASE};
+		if (finish.ambiguous) return {CREASE, {}, {}, TIE};
+		if (finish.normal.dot(up) < alignment || start.normal.dot(finish.normal) < alignment)
+			return {CREASE, {}, {}, TURN};
+		if (std::abs(travel.y) >= .075) return {CREASE, {}, {}, RISE};
+		if (std::abs(travel.dot(up)) >= (grade ? .0035 : .005)) return {CREASE, {}, {}, TANGENT};
+		return {OK, end, finish.normal, grade ? GRADE : NONE};
+	}
 
-		const Point p = at + Point(0, BOTTOM, 0), q(end.x, finish.y, end.z);
-		for (size_t i = 0; i < n; ++i) {
-			if (!clear(triangles[local[i]], p, q)) return {SWEEP};
+	// Sweeping a horizontal capsule over a triangle is equivalent to
+	// sweeping a sphere over that triangle extruded along the capsule axis.
+	// Use every upward face of the prism, including the side strips. Testing
+	// just the two tips would miss a ridge under the middle of the body.
+	Hit longitudinal(const Point &at, const Point &end, const Point &up,
+			const Vector4 &shape, real_t yaw) const {
+		const real_t half = shape.y * .5f - shape.x;
+		if (shape.x > 2 || half <= 0 || std::abs(shape.w) > half) return {INVALID};
+		const Point z_axis(std::sin(yaw), 0, std::cos(yaw));
+		const Point centre = z_axis * shape.w, axis = z_axis * half;
+		const real_t contact = shape.x + MARGIN;
+		const Point extent = axis.abs() + Point(contact, 0, contact);
+		const Point lo = at.min(end) + centre - extent, hi = at.max(end) + centre + extent;
+		// A wide shape can leave the initial cell's padding. Each source
+		// triangle is processed in its first overlapping cell, once.
+		const int l = std::max(0, tile(lo.x) - x0), r = std::min(nx - 1, tile(hi.x) - x0);
+		const int b = std::max(0, tile(lo.z) - z0), f = std::min(nz - 1, tile(hi.z) - z0);
+		const Point origin(at.x, 0, at.z);
+		const Point p = at - origin + centre, q = end - origin + centre;
+		Coverage middle, nose, tail;
+		Contact start, finish;
+		std::array<Face, 160> faces;
+		size_t count = 0;
+		auto include = [&](const Face &face) {
+			const bool steep = face.normal.y < .25f;
+			if (!steep && misses(face, p, q, contact)) return true;
+			if (count == faces.size()) return false;
+			faces[count++] = face;
+			if (steep) {
+				start.steep_side(face, p, contact);
+				finish.steep_side(face, q, contact);
+			} else {
+				start.triangle(face, p, contact);
+				finish.triangle(face, q, contact);
+			}
+			return true;
+		};
+		for (int z = b; z <= f; ++z) {
+			for (int x = l; x <= r; ++x) {
+				const size_t cell = size_t(z) * nx + x;
+				for (uint32_t j = offsets[cell]; j < offsets[cell + 1]; ++j) {
+					const Triangle &t = triangles[indices[j]];
+					if (t.x0 > hi.x || t.x1 < lo.x || t.z0 > hi.z || t.z1 < lo.z) continue;
+					if ((x > l && tile(t.x0 - PAD) - x0 < x) ||
+							(z > b && tile(t.z0 - PAD) - z0 < z)) continue;
+					if (t.normal.y < .25f) return {SLOPE, {}, {}, FACE_SLOPE};
+					middle.add(t, at + centre, end + centre);
+					nose.add(t, at + (centre - axis), end + (centre - axis));
+					tail.add(t, at + (centre + axis), end + (centre + axis));
+					// Local coordinates keep thin projected strips accurate in
+					// the distant lanes. Only the upper translated cap is visible.
+					const Point a = t.a - origin, b0 = t.b - origin, c = t.c - origin;
+					const Point o = t.normal.dot(axis) >= 0 ? axis : -axis;
+					auto strip = [&](const Point &u, const Point &v) {
+						const Point cross = o.cross(v - u);
+						if (cross.y <= 0) return true;
+						const Point normal = cross.normalized();
+						return include({u - o, v - o, v + o, normal}) &&
+								include({u - o, v + o, u + o, normal});
+					};
+					if (!include({a + o, b0 + o, c + o, t.normal}) ||
+							!strip(a, b0) || !strip(b0, c) || !strip(c, a))
+						return {SWEEP, {}, {}, CAPACITY};
+				}
+			}
 		}
-		return {OK, end, finish.normal};
+		if (!middle.complete() || !nose.complete() || !tail.complete()) return {GAP};
+		const Hit hit = resolve(at, end, up, start, finish, shape.z, MIN_UP);
+		if (hit.code != OK) return hit;
+		const Point first(p.x, p.y + shape.z, p.z), last(q.x, finish.y, q.z);
+		for (size_t i = 0; i < count; ++i) {
+			if (!sphere_clear(faces[i], first, last, shape.x)) return {SWEEP, {}, {}, BLOCKED};
+		}
+		return hit;
 	}
 };
 } // namespace
@@ -365,6 +518,8 @@ class AsterGroundSpacing : public RefCounted {
 		std::array<int32_t, 24> nearby{};
 		bool active = false, prepared = false, predicted = false;
 		Vector3 gait, motion, up;
+		Vector4 capsule;
+		real_t yaw = 0;
 		SandMesh::Hit hit;
 		void solve(const Vector3 &position, const Vector3 &target) {
 			at = position;
@@ -392,6 +547,11 @@ class AsterGroundSpacing : public RefCounted {
 		int64_t batches = 0, parallel_batches = 0, wait_ns = 0, steering_reused = 0;
 		int64_t sand_queries = 0, sand_prepared = 0, sand_reused = 0, sand_live = 0, sand_ns = 0;
 		std::array<int64_t, SandMesh::COUNT> sand_codes{};
+		struct ShapeCounts {
+			std::array<int64_t, SandMesh::COUNT> codes{};
+			std::array<int64_t, SandMesh::DETAILS> details{};
+		};
+		std::array<ShapeCounts, 3> shape_counts{};
 	} stats;
 	bool profile = false;
 	using Clock = std::chrono::steady_clock;
@@ -497,12 +657,12 @@ class AsterGroundSpacing : public RefCounted {
 			if (!p.id || p.id != members[i].id || !at.is_finite() || !p.goal.is_finite()) continue;
 			p.solve(at, p.goal);
 			++totals.prepared;
-			if (p.squared < p.arrival || !active || members[i].tank ||
+			if (p.squared < p.arrival || !active ||
 					p.hit.code != SandMesh::OK || p.hit.point != at) continue;
 			p.gait = p.direction;
 			if (p.weight > 0) {
 				Counts count;
-				const Vector3 adjusted = spacing_from(snapshot.data(), p.id, false, at, p.direction, count, &p);
+				const Vector3 adjusted = spacing_from(snapshot.data(), p.id, members[i].tank, at, p.direction, count, &p);
 				if (size_t(count.visits) > p.nearby.size()) continue;
 				p.gait = p.direction.lerp(adjusted, real_t(p.weight));
 				p.visits = count.visits;
@@ -516,7 +676,7 @@ class AsterGroundSpacing : public RefCounted {
 			const Vector3 velocity(real_t(p.gait.x * speed), 0, real_t(p.gait.z * speed));
 			p.up = p.hit.normal;
 			p.motion = velocity * real_t(p.delta);
-			p.hit = sand.step(at, p.motion, p.up);
+			p.hit = sand.step(at, p.motion, p.up, p.capsule, p.yaw);
 			p.predicted = true;
 			++totals.support;
 		}
@@ -544,10 +704,12 @@ class AsterGroundSpacing : public RefCounted {
 protected:
 	static void _bind_methods() {
 		ClassDB::bind_method(D_METHOD("set_sand", "faces"), &AsterGroundSpacing::set_sand);
-		ClassDB::bind_method(D_METHOD("sand_step", "slot", "id", "at", "motion", "up", "generation", "speed", "delta"),
-				&AsterGroundSpacing::sand_step, DEFVAL(0.), DEFVAL(0.));
+		ClassDB::bind_method(D_METHOD("sand_step", "slot", "id", "at", "motion", "up", "generation", "speed", "delta",
+						"capsule", "yaw"), &AsterGroundSpacing::sand_step, DEFVAL(0.), DEFVAL(0.), DEFVAL(STANDARD), DEFVAL(0.));
 		ClassDB::bind_method(D_METHOD("prepare_walks", "points", "epoch"), &AsterGroundSpacing::prepare_walks);
 		ClassDB::bind_method(D_METHOD("walk", "points", "epoch", "slot", "id", "at", "goal", "arrival"), &AsterGroundSpacing::walk);
+		ClassDB::bind_method(D_METHOD("walk_body", "points", "epoch", "slot", "body", "at", "goal", "arrival",
+				"speed", "delta", "up", "generation", "clearance"), &AsterGroundSpacing::walk_body);
 		ClassDB::bind_method(D_METHOD("rebuild", "points", "ids", "tanks", "cell_width", "normal_spacing", "tank_spacing"), &AsterGroundSpacing::rebuild);
 		ClassDB::bind_method(D_METHOD("steer", "points", "epoch", "id", "tank", "at", "direction"), &AsterGroundSpacing::steer);
 		ClassDB::bind_method(D_METHOD("neighbor_indices", "cell"), &AsterGroundSpacing::neighbor_indices);
@@ -571,8 +733,10 @@ public:
 		plans.resize(size_t(count));
 		members.resize(size_t(count));
 		for (int32_t i = 0; i < count; ++i) {
-			members[i] = {identities[i], -1, classes[i] != 0};
-			if (plans[i].id != identities[i]) plans[i] = Plan{};
+			const bool tank = classes[i] != 0;
+			if (plans[i].id != identities[i] || members[i].tank != tank || plans[i].generation < 0)
+				plans[i] = Plan{};
+			members[i] = {identities[i], -1, tank};
 			plans[i].predicted = false;
 			plans[i].prepared = false;
 		}
@@ -697,7 +861,7 @@ public:
 				stats.visits += p.visits;
 				stats.accepted += p.accepted;
 			} else {
-				const Vector3 adjusted = steer(points, epoch, id, false, at, gait);
+				const Vector3 adjusted = steer(points, epoch, id, valid && members[slot].tank, at, gait);
 				gait = gait.lerp(adjusted, real_t(p.weight));
 			}
 		}
@@ -708,34 +872,115 @@ public:
 	// The caller owns eligibility and live non-sand clearance. x and y
 	// are the destination and normal only when z.x == 1. No scene writes.
 	Basis sand_step(int64_t slot, int64_t id, const Vector3 &at, const Vector3 &motion,
-			const Vector3 &up, int64_t generation, double speed, double delta) {
+			const Vector3 &up, int64_t generation, double speed, double delta, const Vector4 &capsule, double yaw) {
 		const auto start = profile ? Clock::now() : Clock::time_point{};
 		SandMesh::Hit hit{SandMesh::STALE};
 		if (slot >= 0 && size_t(slot) < members.size() && id && members[slot].id == id &&
-				!members[slot].tank && generation > 0) {
+				generation > 0 && (!members[slot].tank || capsule.w != 0)) {
 			Plan &p = plans[slot];
 			if (!p.generation || p.generation == generation) {
+				p.generation = generation;
 				if (p.predicted && p.id == id && p.at == at && p.motion == motion && p.up == up &&
-						p.speed == speed && p.delta == delta) {
+						p.speed == speed && p.delta == delta && p.capsule == capsule && p.yaw == real_t(yaw)) {
 					hit = p.hit;
 					++stats.sand_reused;
 				} else {
-					hit = sand.step(at, motion, up);
+					hit = sand.step(at, motion, up, capsule, real_t(yaw));
 					++stats.sand_live;
 				}
+			} else {
+				// A refused request cannot register a new generation. Quarantine
+				// this slot until the next authoritative membership snapshot.
+				p.generation = -1;
 			}
 			p.predicted = false;
 			p.active = p.id == id && p.at == at && hit.code == SandMesh::OK;
-			p.generation = generation;
 			p.speed = speed;
 			p.delta = delta;
+			p.capsule = capsule;
+			p.yaw = real_t(yaw);
 			p.hit = hit;
 		}
 		++stats.sand_codes[hit.code];
 		++stats.sand_queries;
-		if (profile) stats.sand_ns += elapsed_ns(start);
+		if (profile) {
+			auto &group = stats.shape_counts[capsule.w != 0 ? 2 : (capsule == STANDARD ? 0 : 1)];
+			++group.codes[hit.code];
+			++group.details[hit.detail];
+			stats.sand_ns += elapsed_ns(start);
+		}
+		// The legacy probe covers one standard upright capsule at its
+		// destination. Never use it to bypass a failed sweep, missing
+		// floor or invalidated body. Full Jolt starts at the original pose.
+		const bool full = hit.code != SandMesh::OK && (capsule != STANDARD ||
+				(hit.code != SandMesh::UNSEATED && hit.code != SandMesh::CREASE));
 		return Basis(hit.code == SandMesh::OK ? hit.point : at, hit.normal,
-				Vector3(hit.code == SandMesh::OK ? 1 : 0, hit.code == SandMesh::DISPLACED ? 1 : 0, 0));
+				Vector3(hit.code == SandMesh::OK ? 1 : 0, full ? 1 : 0, 0));
+	}
+
+	// Only the scene thread enters this method. The script selects a stable
+	// standard walker. Never retain a body, a query or a live array pointer.
+	// On refusal return the ORIGINAL walk with its disposition in Z.z.
+	Basis walk_body(PackedVector3Array points, int64_t epoch, int64_t slot, CharacterBody3D *body,
+			const Vector3 &at, const Vector3 &goal, double arrival, double speed, double delta,
+			const Vector3 &up, int64_t generation, const Ref<PhysicsShapeQueryParameters3D> &clearance) {
+		enum Outcome { UNAVAILABLE = -4, OBSTACLE, FULL, PROBE, ORDINARY, APPLIED };
+		OS *os = OS::get_singleton();
+		if (!body || !os || os->get_thread_caller_id() != os->get_main_thread_id())
+			return Basis(Vector3(), Vector3(), Vector3(0, 0, UNAVAILABLE));
+		const int64_t id = int64_t(body->get_instance_id());
+		Basis plan = walk(points, epoch, slot, id, at, goal, arrival);
+		const Vector3 range = plan.get_column(2);
+		if (range.x < arrival) return plan;
+		auto refuse = [&](Outcome outcome) {
+			plan[2][2] = real_t(outcome);
+			return plan;
+		};
+		auto live = [&] {
+			return epoch == revision && size_t(points.size()) == members.size() &&
+					slot >= 0 && size_t(slot) < members.size() && members[slot].id == id &&
+					!members[slot].tank && points.ptr()[slot] == at;
+		};
+		if (!live() || !body->is_inside_tree() || clearance.is_null() || !(delta > 0 && delta <= .017) ||
+				!body->is_on_floor_only() || body->get_velocity().y != 0 || body->get_floor_max_angle() < .7853 ||
+				body->get_collision_mask() != clearance->get_collision_mask()) return refuse(UNAVAILABLE);
+		const Transform3D before = body->get_global_transform();
+		if (before.origin != at) return refuse(UNAVAILABLE);
+		const Vector3 vertical(0, 1, 0);
+		// If scale or margin disqualifies native support, the original
+		// standard-body route can still use its vertical Jolt probe.
+		if (!Math::is_equal_approx(double(body->get_safe_margin()), .001) ||
+				!before.basis.get_column(1).is_equal_approx(vertical) ||
+				before.basis.get_scale().distance_squared_to(Vector3(1, 1, 1)) > .00025 * .00025) return plan;
+
+		const double now = std::min(speed, double(range.y) / delta);
+		const Vector3 gait = plan.get_column(1);
+		const Vector3 velocity(real_t(gait.x * now), 0, real_t(gait.z * now));
+		if (velocity.length_squared() < .25f) return refuse(UNAVAILABLE);
+		const Basis hit = sand_step(slot, id, at, velocity * real_t(delta), up, generation, now, delta, STANDARD, 0.);
+		const Vector3 code = hit.get_column(2);
+		if (code.x != 1) return refuse(code.y == 1 ? FULL : PROBE);
+		const Vector3 point = hit.get_column(0);
+		const Ref<World3D> world = body->get_world_3d();
+		PhysicsDirectSpaceState3D *space = world.is_valid() ? world->get_direct_space_state() : nullptr;
+		if (!space) return refuse(FULL);
+		clearance->set_transform(Transform3D(Basis(), (at + point) * .5f + vertical * STANDARD.z));
+		if (!space->intersect_shape(clearance, 1).is_empty()) return refuse(OBSTACLE);
+		if ((at.z > 220 && (point - at).dot(plan.get_column(0)) < now * delta * .38) ||
+				!live() || plans[slot].generation != generation || body->get_global_transform() != before)
+			return refuse(FULL);
+
+		const real_t yaw = real_t(UtilityFunctions::rotate_toward(body->get_rotation().y,
+				Math::atan2(-double(gait.x), -double(gait.z)), 10. * delta));
+		// Release the ptrcall copy before the transform notification
+		// writes this slot in the shared live array.
+		points = PackedVector3Array();
+		body->set_velocity(velocity);
+		body->set_global_transform(Transform3D(Basis(vertical, yaw), point));
+		const Vector3 end = body->get_global_position();
+		Vector3 step = end - at;
+		step.y = 0;
+		return Basis(hit.get_column(1), end, Vector3(step.length(), 0, APPLIED));
 	}
 
 	PackedInt32Array neighbor_indices(const Vector2i &key) const {
@@ -770,6 +1015,20 @@ public:
 		static constexpr const char *names[] = {"ok", "invalid", "gap", "slope", "unseated", "crease", "sweep", "stale", "displaced"};
 		for (size_t i = 0; i < stats.sand_codes.size(); ++i) reasons[names[i]] = stats.sand_codes[i];
 		result["sand_codes"] = reasons;
+		if (profile) {
+			static constexpr const char *profiles[] = {"standard", "upright", "longitudinal"};
+			static constexpr const char *details[] = {"none", "input_slope", "face_slope", "end_slope",
+				"seat_height", "seat_normal", "tie", "turn", "rise", "tangent", "capacity", "blocked", "grade"};
+			Dictionary groups;
+			for (size_t j = 0; j < stats.shape_counts.size(); ++j) {
+				const auto &group = stats.shape_counts[j];
+				Dictionary counts;
+				for (size_t k = 0; k < group.codes.size(); ++k) counts[names[k]] = group.codes[k];
+				for (size_t k = 1; k < group.details.size(); ++k) counts[details[k]] = group.details[k];
+				groups[profiles[j]] = counts;
+			}
+			result["sand_profiles"] = groups;
+		}
 		result["prepared"] = stats.prepared;
 		result["reused"] = stats.reused;
 		result["replanned"] = stats.replanned;

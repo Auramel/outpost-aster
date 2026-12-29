@@ -97,7 +97,10 @@ func _place(kind: int, pose: String) -> Array[AsterBug]:
 			Kind.STORMCALLER: times = [.08, 43. / 24., 3.7]
 		actor.rig.pose(times[int(pose.right(1))])
 		return actors
-	# This stand has no collision floor. Supply the same flat support as a sand step.
+	# Changing capsule dimensions invalidates the previous support. Fit
+	# first, then supply the same flat test floor for every planted clip.
+	if pose == "cave":
+		(actor as AsterSpecialBug)._fit_tank(true)
 	if actor._run_clip != null:
 		actor._sand_normal = Vector3.UP
 		actor._sand_stride = .05
@@ -106,7 +109,6 @@ func _place(kind: int, pose: String) -> Array[AsterBug]:
 		"walk":
 			actor._stride_weight = 1.0
 		"cave":
-			(actor as AsterSpecialBug)._fit_tank(true)
 			actor.state = &"incoming"
 		"windup":
 			actor.velocity = Vector3.ZERO

@@ -267,16 +267,14 @@ func _on_death() -> void:
 		super._on_death()
 
 func _update_pose(delta: float) -> void:
+	if kind == Kind.KAMIKAZE:
+		_wing_tuck = move_toward(_wing_tuck, 1.0 if state == &"dive" else 0.0, 4.7 * delta)
 	super._update_pose(delta)
 	if kind == Kind.KAMIKAZE:
 		var pulse := 1.0 + sin(_phase * 2.8) * 0.055 + (0.07 if state == &"dive" else 0.0)
 		_tail.scale = Vector3.ONE * pulse
-		_wing_tuck = move_toward(_wing_tuck, 1.0 if state == &"dive" else 0.0, 4.7 * delta)
-		for index in _wings.size():
-			var side := -1.0 if index == 0 else 1.0
-			_wings[index].rotation.y -= side * _wing_tuck * .84
-			_wings[index].rotation.z *= 1.0 - .78 * _wing_tuck
 	else:
+		# Grip and talon smoothing reads the previous angles every tick.
 		var holding := has_passenger()
 		if holding:
 			_passenger._seat_passenger()

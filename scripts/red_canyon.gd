@@ -56,6 +56,9 @@ class GroundSurvey:
 # the body's actual capsule and the complete collision mask against Jolt.
 class SandStep:
 	const MASK := AsterArt.SOLID | AsterArt.TANK
+	# Radius, total height, centre Y and signed centre Z. A nonzero Z
+	# identifies the longitudinal capsules of the ram and both tanks.
+	const STANDARD := Vector4(.52, 1.13, .58, 0.)
 	const LIFT := .12
 	const DOWN := Vector3.DOWN * (2.0 * LIFT)
 	const MIN_UP := .85
@@ -64,6 +67,7 @@ class SandStep:
 
 	var faces := PackedVector3Array()
 	var _clearance := PhysicsShapeQueryParameters3D.new()
+	var _special_clearance: Dictionary[Vector4, PhysicsShapeQueryParameters3D] = {}
 	var _sand: Dictionary[RID, bool] = {}
 	var _contact := KinematicCollision3D.new()
 	var point: Vector3
@@ -83,9 +87,29 @@ class SandStep:
 
 	# The batch checks the entire capsule against the two sand meshes.
 	# Everything else (including rebuilt walls and moving tanks) stays live.
-	func clear_step(body: CharacterBody3D, at: Vector3, point_after: Vector3) -> bool:
-		_clearance.transform = Transform3D(Basis.IDENTITY, (at + point_after) * .5 + Vector3.UP * .58)
-		return body.get_world_3d().direct_space_state.intersect_shape(_clearance, 1).is_empty()
+	func clear_step(body: CharacterBody3D, at: Vector3, point_after: Vector3, capsule := STANDARD) -> bool:
+		var query := _clearance
+		if capsule != STANDARD:
+			query = _special_clearance.get(capsule)
+			if query == null:
+				# Enclose every yaw about the body origin, including the offset
+				# nose, and use the same sweep allowance as the standard box.
+				var reach := capsule.y * .5 + absf(capsule.w) if capsule.w != 0. else capsule.x
+				var half_height := capsule.x if capsule.w != 0. else capsule.y * .5
+				var box := BoxShape3D.new()
+				box.size = Vector3(reach + .15, half_height + .225, reach + .15) * 2.
+				query = PhysicsShapeQueryParameters3D.new()
+				query.shape = box
+				_special_clearance[capsule] = query
+			query.collision_mask = body.collision_mask
+			if body.collision_layer & body.collision_mask:
+				var skip := _clearance.exclude.duplicate()
+				skip.append(body.get_rid())
+				query.exclude = skip
+			else:
+				query.exclude = _clearance.exclude
+		query.transform = Transform3D(Basis.IDENTITY, (at + point_after) * .5 + Vector3.UP * capsule.z)
+		return body.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 	func support(body: CharacterBody3D, at: Vector3, motion: Vector3, up: Vector3) -> bool:
 		var marching := at.z > WADI_WALK_END

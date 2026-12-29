@@ -81,6 +81,7 @@ func _build_hitbox() -> void:
 		body.position = Vector3(0.0, 0.55, -0.20)
 		body.rotation.x = PI * 0.5
 		add_child(body)
+		_set_sand_capsule(body)
 		return
 	if not is_tank():
 		super._build_hitbox()
@@ -177,6 +178,9 @@ func _fit_tank(in_cave: bool) -> void:
 	collider.radius = (TANK_CAVE_RADIUS if in_cave else TANK_RADIUS) * _tank_scale
 	collider.height = (TANK_CAVE_LENGTH if in_cave else TANK_LENGTH) * _tank_scale
 	_tank_body.position = Vector3(0.0, collider.radius + 0.02, 0.04)
+	_set_sand_capsule(_tank_body)
+	if in_cave:
+		_sand_capsule = Vector4.ZERO
 
 func _follow_entry(delta: float) -> void:
 	super._follow_entry(delta)
@@ -200,11 +204,21 @@ func _wall_standoff() -> float:
 	return 2.06 * _tank_scale if is_tank() else super._wall_standoff()
 
 func _turn(direction: Vector3, delta: float) -> void:
-	if is_tank() and direction.length_squared() > 0.0001:
-		var turn_speed := 4.0 if _tank_in_cave else 2.0
-		rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), turn_speed * delta)
-	elif not is_tank():
+	if not is_tank() and kind != Kind.RAM:
 		super._turn(direction, delta)
+		return
+	if direction.length_squared() <= .0001:
+		return
+	var rate := 10. if kind == Kind.RAM else (4. if _tank_in_cave else 2.)
+	var angles := rotation
+	var yaw := rotate_toward(angles.y, atan2(-direction.x, -direction.z), rate * delta)
+	# Decomposing and preserving scale on thousands of yaw writes can
+	# grow a longitudinal capsule past the support solver's tolerance.
+	# Rebuild only a unit, upright physics root. The rig has its own scale.
+	if state == &"incoming" and angles.x == 0. and angles.z == 0. and scale.is_equal_approx(Vector3.ONE):
+		basis = Basis(Vector3.UP, yaw)
+	else:
+		rotation.y = yaw
 
 func _organ_hit(organ: Organ) -> void:
 	if organ.hp > 0.0:
@@ -383,6 +397,7 @@ func _burrow(delta: float) -> bool:
 			return false
 		if at.z > AsterTerrain.FLANK_PASS_Z + _balance.ram_burrow_length:
 			return false
+		sync_joints()
 		_target = null
 		state = &"dig"
 		_action_left = _balance.ram_dig_time
@@ -610,6 +625,7 @@ func _catapult_attack(aim: Vector3, delta: float) -> void:
 			_action_left = THROW_TIME
 		return
 	if _action_left <= 0.0:
+		sync_joints()
 		var from := _scoop_socket.global_position
 		if _arc_clear(from, aim):
 			_game.throw_rock(from, aim, self)
@@ -701,7 +717,7 @@ func _move_shooter(delta: float) -> void:
 			else:
 				_finish_quill_burst()
 		return
-	if _cooldown <= 0.0 and state in [&"incoming", &"front", &"approach", &"inside"]:
+	if _cooldown <= 0.0 and (state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
 		var enemy := _shooter_victim()
 		if enemy != null:
 			_target = enemy
@@ -785,6 +801,13 @@ func _write_support() -> void:
 		Kind.SUPER_TANK:
 			for i in 2:
 				_hammers[i].quaternion = _pose_clip.rotation_track_interpolate(10 + i, _pose_time)
+
+func _physics_process(delta: float) -> void:
+	# Leave preview/manual pose calls, small groups and death falls eager.
+	_defer_support = kind != Kind.SHOOTER and hp > 0. and _spacing_slot >= 0 \
+		and _game.assault._dense_march and is_physics_processing() and Engine.is_in_physics_frame()
+	super._physics_process(delta)
+	_defer_support = false
 
 func _update_pose(delta: float) -> void:
 	super._update_pose(delta)

@@ -31,6 +31,10 @@ var _wing_bank := 0.0
 var _wing_tuck := 0.0
 var _needle: Node3D
 var _needle_spent := false
+var _flight_tick := false
+var _pending_flight := false
+var _flight_swing := 0.
+var _flight_strike := 0.
 
 var gate_reached := false
 var _formation_path := PackedVector3Array()
@@ -381,6 +385,13 @@ func _fly_toward(point: Vector3, speed: float, delta: float) -> void:
 	_turn(AsterArt.horizontal(velocity), delta)
 	move_and_slide()
 
+# Only the scheduled physics path may defer the mechanical hinges.
+# Manual pose calls, including ones from a physics callback, stay eager.
+func _physics_process(delta: float) -> void:
+	_flight_tick = is_physics_processing() and Engine.is_in_physics_frame()
+	super._physics_process(delta)
+	_flight_tick = false
+
 func _update_pose(delta: float) -> void:
 	_phase += delta * 5.2
 	var swing := sin(_phase * 7.5) * _wing_speed_factor
@@ -420,16 +431,32 @@ func _update_pose(delta: float) -> void:
 	_look.position = body_position
 	_look.rotation = tilt
 	_tail.rotation = tail
-	_pose_jaws(.10 + .14 * swing, strike)
+	# Keep the body, aim, needle socket and broad-phase proxy live. Only
+	# the latest angles of the visible hinges are needed at the next read.
+	_flight_swing = swing
+	_flight_strike = strike
+	_pending_flight = _flight_tick and hp > 0.
+	if not _pending_flight:
+		_write_flight_joints()
+
+func sync_joints() -> void:
+	super.sync_joints()
+	if _pending_flight:
+		_pending_flight = false
+		_write_flight_joints()
+
+func _write_flight_joints() -> void:
+	var swing := _flight_swing
+	_pose_jaws(.10 + .14 * swing, _flight_strike)
 	if not _flight_legs.is_empty():
 		var rest := .035 * swing
-		_flight_legs[0].rotation = Vector3(phase_sine * .16 + rest, 0, 0)
+		_flight_legs[0].rotation = Vector3(sin(_phase) * .16 + rest, 0, 0)
 		_flight_legs[1].rotation = Vector3(sin(_phase + PI) * .16 + rest, 0, 0)
 	# All three flight rigs have two wing hinges. Preserve the initial
 	# Vector3 rounding before applying the Flyer's asymmetric tuck and bank.
 	var left := Vector3(0.055 * swing, -0.08 * swing, -(0.20 + swing * 0.58))
 	var right := Vector3(left.x, -left.y, -left.z)
-	if responsive:
+	if kind == Kind.FLYER:
 		var flap := .20 + swing * lerpf(.56, .31, _wing_tuck)
 		var lean := _wing_bank * .30
 		left.y += _wing_tuck * .24
@@ -438,6 +465,11 @@ func _update_pose(delta: float) -> void:
 		right.z = flap - lean
 		left.x += .11 * _wing_tuck + .035 * sin(_phase * 15.0 + .7)
 		right.x += .11 * _wing_tuck + .035 * sin(_phase * 15.0 - .7)
+	elif kind == Kind.KAMIKAZE:
+		left.y += _wing_tuck * .84
+		right.y -= _wing_tuck * .84
+		left.z *= 1.0 - .78 * _wing_tuck
+		right.z *= 1.0 - .78 * _wing_tuck
 	_wings[0].rotation = left
 	_wings[1].rotation = right
 

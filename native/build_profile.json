@@ -1,1 +1,13 @@
-{ "enabled_classes": ["RefCounted", "OS", "WorkerThreadPool", "Mutex", "Semaphore"] }
+{
+  "enabled_classes": [
+    "RefCounted",
+    "OS",
+    "WorkerThreadPool",
+    "Mutex",
+    "Semaphore",
+    "CharacterBody3D",
+    "PhysicsShapeQueryParameters3D",
+    "PhysicsDirectSpaceState3D",
+    "World3D"
+  ]
+}

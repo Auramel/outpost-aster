@@ -79,6 +79,8 @@ var _march_exit_z := 0.0
 var _rock_block_time := 0.0
 var _ground_director: AsterAssault
 var _sand: AsterRedCanyon.SandStep
+var _sand_capsule := Vector4.ZERO
+var _sand_legacy := false
 var _sand_normal := Vector3.ZERO
 var _sand_stride := 0.0
 var _detached_shell := false
@@ -113,6 +115,7 @@ var _pose_clip: Animation
 var _pose_time := 0.
 var _melee_strike := false
 var _pending_joints := false
+var _defer_support := false
 var _joint_moving := false
 var _joint_carried := false
 var _joint_windup := 0.
@@ -151,12 +154,19 @@ var _player_search_left := 0.0
 # revision. Only the main thread writes. Local transform notifications are
 # synchronous, including move_and_collide, transport and explicit teleports.
 func _track_spacing(points: PackedVector3Array, slot: int) -> void:
+	# Only the two original walkers have a standalone vertical probe.
+	# Special bodies join the sand solver once a batch is available.
+	if _sand == null and not _sand_legacy and _sand_capsule != Vector4.ZERO \
+			and points.size() >= AsterAssault.WALK_BATCH_MIN and _game.has_meta(AsterRedCanyon.SAND_STEP):
+		_sand = _game.get_meta(AsterRedCanyon.SAND_STEP)
 	_spacing_points = points
 	if _spacing_slot < 0:
 		set_notify_local_transform(true)
 	_spacing_slot = slot
 
 func _forget_spacing() -> void:
+	_walk_end = Vector3.INF
+	_sand_normal = Vector3.ZERO
 	if _spacing_slot >= 0:
 		_spacing_points[_spacing_slot] = Vector3.INF
 		_spacing_slot = -1
@@ -176,8 +186,6 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	_game = game
 	_balance = game.balance
 	kind = enemy_kind
-	if (kind == Kind.GROUND or kind == Kind.SHOOTER) and game.has_meta(AsterRedCanyon.SAND_STEP):
-		_sand = game.get_meta(AsterRedCanyon.SAND_STEP)
 	_zone_armor = _balance.bug_armor(kind)
 	_formation_offset = formation_offset
 	max_hp = _balance.ground_hp
@@ -188,6 +196,9 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	collision_mask = AsterArt.SOLID | AsterArt.TANK
 	floor_snap_length = 0.20
 	_build_hitbox()
+	_sand_legacy = kind == Kind.GROUND or kind == Kind.SHOOTER
+	if _sand_legacy and game.has_meta(AsterRedCanyon.SAND_STEP):
+		_sand = game.get_meta(AsterRedCanyon.SAND_STEP)
 	add_child(_look)
 	add_to_group(&"wall_occupants")
 	_build_shell()
@@ -205,11 +216,19 @@ func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 func _build_hitbox() -> void:
 	var hitbox := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.52
-	capsule.height = 1.13
+	var standard := AsterRedCanyon.SandStep.STANDARD
+	capsule.radius = standard.x
+	capsule.height = standard.y
 	hitbox.shape = capsule
-	hitbox.position.y = 0.58
+	hitbox.position.y = standard.z
 	add_child(hitbox)
+	_set_sand_capsule(hitbox)
+
+func _set_sand_capsule(body: CollisionShape3D) -> void:
+	var shape := body.shape as CapsuleShape3D
+	_sand_capsule = Vector4(shape.radius, shape.height, body.position.y, body.position.z)
+	_walk_end = Vector3.INF
+	_sand_normal = Vector3.ZERO
 
 func _build_shell() -> void:
 	_shell = _new_part(_look, &"Body", &"bug")
@@ -688,17 +707,23 @@ func _physics_process(delta: float) -> void:
 		return
 	if _game.lost:
 		return
-	_tick_burn(delta)
-	if hp <= 0.0:
-		return
-	_attack = maxf(0.0, _attack - delta)
-	_windup_left = maxf(0.0, _windup_left - delta)
-	_strike_left = maxf(0.0, _strike_left - delta)
+	if _burn_left > 0.:
+		_tick_burn(delta)
+		if hp <= 0.0:
+			return
+	if _attack != 0.:
+		_attack = maxf(0.0, _attack - delta)
+	if _windup_left != 0.:
+		_windup_left = maxf(0.0, _windup_left - delta)
+	if _strike_left != 0.:
+		_strike_left = maxf(0.0, _strike_left - delta)
 	if _strike_left == 0.:
 		_melee_strike = false
 	_attack_contact = false
-	_flash = maxf(0.0, _flash - delta)
-	_bleed(delta)
+	if _flash != 0.:
+		_flash = maxf(0.0, _flash - delta)
+	if _bleed_time > 0.:
+		_bleed(delta)
 	_update_player_sight(delta)
 	if _ground_director != null:
 		if not _detached_shell and _ground_director._dense_march:
@@ -736,7 +761,7 @@ func player_sight_range() -> float:
 
 func _update_player_sight(delta: float) -> void:
 	var player: AsterPlayer = _game.player
-	if not player.alive or state in [&"carried", &"launch"]:
+	if not player.alive or state == &"carried" or state == &"launch":
 		_player_visible = false
 		_player_search_left = 0.0
 		return
@@ -786,7 +811,7 @@ func _move(delta: float) -> void:
 	if state == &"transport_fall" or state == &"transport_stun":
 		_land_from_transport(delta)
 		return
-	if not _engage_player(delta) and not (state == &"inside" and _engage_engineer(delta)):
+	if (_player_search_left <= 0.0 or not _engage_player(delta)) and not (state == &"inside" and _engage_engineer(delta)):
 		match state:
 			&"incoming":
 				_follow_entry(delta)
@@ -880,11 +905,13 @@ func _choose_wall(inner_only := false) -> AsterStructure:
 	var best := INF
 	var chosen: AsterStructure
 	var outside_outworks := not inner_only and not _past_outwork
+	var x := global_position.x
+	var tank := is_tank()
 	for section: AsterStructure in _game.walls:
 		if section.is_outwork != outside_outworks:
 			continue
-		var cost := absf(section.global_position.x - global_position.x)
-		if is_tank() and section.is_gate and not section.blocking:
+		var cost := absf(section.global_position.x - x)
+		if tank and section.is_gate and not section.blocking:
 			# The heavy shell cannot fit underneath the last beam of the freight ramp.
 			cost += 70.0
 		if section.blocking:
@@ -1200,11 +1227,39 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 	var gait: Vector3
 	var distance: float
 	var can_detour: bool
-	if (kind == Kind.GROUND or kind == Kind.SHOOTER) and not confined and _detour_index >= _detour.size() and (
+	var outcome := 0.
+	var speed_limit := _speed * _leg_speed_factor() * march
+	if (_sand_legacy or (_spacing_slot >= 0 and _sand != null and _sand_capsule != Vector4.ZERO)) \
+			and not confined and _detour_index >= _detour.size() and (
 			state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
 		var director: AsterAssault = _game.assault
-		var plan := director._spacing.walk(director._spacing_points, director._spacing_epoch,
-			_spacing_slot, get_instance_id(), at, point, arrival_squared)
+		var plan: Basis
+		# Only a continuing standard walk can commit inside the call. Keep
+		# gameplay state here and leave new contacts and special poses alone.
+		if _sand_legacy and _sand_normal != Vector3.ZERO and at == _walk_end and state == _walk_state \
+				and state != &"inside" and _sand != null and _sand_capsule == AsterRedCanyon.SandStep.STANDARD \
+				and _spacing_slot >= 0 and _spacing_points.size() >= AsterAssault.WALK_BATCH_MIN and director._sand_ready \
+				and hp > 0. and _player_search_left <= 0. and _attack_target == null and at.z > AsterTerrain.FLANK_PASS_Z \
+				and (at.z <= AsterRedCanyon.SandStep.WADI_WALK_END or (state == &"incoming" and at.z <= 590. and director._dense_march)):
+			plan = director._spacing.walk_body(director._spacing_points, director._spacing_epoch,
+				_spacing_slot, self, at, point, arrival_squared, speed_limit, delta, _sand_normal, generation, _sand._clearance)
+			outcome = plan.z.z
+			if outcome == 1.:
+				director.sand_attempts += 1
+				director.sand_applied += 1
+				_sand_normal = plan.x
+				_walk_end = plan.y
+				_sand_stride = plan.z.x
+				_rock_block_time = 0.
+				return false
+			# -1 vertical probe, -2 full slide, -3 live blocker, -4 no query.
+			if outcome < 0. and outcome > -4.:
+				director.sand_attempts += 1
+				if outcome == -3.:
+					director.sand_blocked += 1
+		else:
+			plan = director._spacing.walk(director._spacing_points, director._spacing_epoch,
+				_spacing_slot, get_instance_id(), at, point, arrival_squared)
 		if plan.z.x < arrival_squared:
 			return true
 		direction = plan.x
@@ -1232,15 +1287,22 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 		if not confined and _detour_index >= _detour.size() and stagger > 0.0 and (state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
 			var director: AsterAssault = _game.assault
 			gait = direction.lerp(director.spacing_velocity(self, direction), stagger)
-	var speed_now := minf(_speed * _leg_speed_factor() * march, distance / delta)
+	var speed_now := minf(speed_limit, distance / delta)
 	var vertical := velocity.y
 	if not is_on_floor():
 		vertical -= 18.0 * delta
 	velocity = Vector3(gait.x * speed_now, vertical, gait.z * speed_now)
-	if _sand != null and not confined and _detour_index >= _detour.size() and _step_on_sand(at, delta, direction, speed_now, gait):
+	# A longitudinal capsule must use the same facing in the sweep and
+	# in the full solver. Retain the tank's slower turn, even on refusal.
+	var turned := _sand_capsule.w != 0.
+	if turned:
+		_turn(gait, delta)
+	if outcome >= -1. and _sand != null and not confined and _detour_index >= _detour.size() \
+			and _step_on_sand(at, delta, direction, speed_now, gait, outcome == -1.):
 		_rock_block_time = 0.0
 		return false
-	_turn(gait, delta)
+	if not turned:
+		_turn(gait, delta)
 	_sand_normal = Vector3.ZERO
 	if _ground_director != null:
 		_ground_director.ground_slides += 1
@@ -1256,7 +1318,7 @@ func _walk(point: Vector3, delta: float, arrival_squared := 0.0, march := 1.0) -
 		_rock_block_time = 0.0
 	return false
 
-func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, speed_now := 0.0, gait := Vector3.ZERO) -> bool:
+func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, speed_now := 0.0, gait := Vector3.ZERO, legacy_only := false) -> bool:
 	if at.z <= AsterTerrain.FLANK_PASS_Z or delta > .017 or velocity.y != 0.0:
 		return false
 	# A transport, a tank push or a state change invalidates the previous support.
@@ -1275,7 +1337,12 @@ func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, speed_now
 		return false
 	if _player_search_left > 0.0 or _attack_target != null or not is_on_floor() or is_on_wall() or is_on_ceiling():
 		return false
-	if collision_mask != AsterRedCanyon.SandStep.MASK or velocity.length_squared() < .25:
+	var mask := AsterRedCanyon.SandStep.MASK
+	if kind == Kind.RAM:
+		mask |= AsterArt.ACCESS
+		if state != &"incoming":
+			return false
+	if collision_mask != mask or velocity.length_squared() < .25 or _sand_capsule == Vector4.ZERO or floor_max_angle < .7853:
 		return false
 	# Starts, stops and all ambiguous contacts go through move_and_slide.
 	# Movement audio tests native real velocity for motion and then uses the
@@ -1288,24 +1355,29 @@ func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, speed_now
 	var motion := velocity * delta
 	var point: Vector3
 	var normal: Vector3
-	var director := _ground_director
-	# Repeated yaw + position writes accumulate scale roundoff (~1e-4
-	# after 10k ticks). Bound the radius error to .13 mm on this capsule.
-	if director != null and director._sand_ready and _spacing_slot >= 0 and _spacing_points.size() >= 96 \
+	var director: AsterAssault = _game.assault
+	var standard := _sand_capsule == AsterRedCanyon.SandStep.STANDARD
+	# Bound the effect of accumulated scale roundoff on wider capsules.
+	var tolerance := .00025 if standard else .00013 / (_sand_capsule.y * .5 + absf(_sand_capsule.w))
+	if not legacy_only and director != null and director._sand_ready and _spacing_slot >= 0 and _spacing_points.size() >= AsterAssault.WALK_BATCH_MIN \
 			and hp > 0. and is_equal_approx(safe_margin, .001) and global_basis.y.is_equal_approx(Vector3.UP) \
-			and global_basis.get_scale().distance_squared_to(Vector3.ONE) <= .00025 * .00025:
+			and global_basis.get_scale().distance_squared_to(Vector3.ONE) <= tolerance * tolerance:
 		director.sand_attempts += 1
-		var step := director._spacing.sand_step(_spacing_slot, get_instance_id(), at, motion, up, generation, speed_now, delta)
+		var step := director._spacing.sand_step(_spacing_slot, get_instance_id(), at, motion, up, generation,
+			speed_now, delta, _sand_capsule, global_rotation.y if _sand_capsule.w != 0. else 0.)
 		if step.z.y == 1.:
 			return false
 		if step.z.x == 1.:
-			if not _sand.clear_step(self, at, step.x):
+			if not _sand.clear_step(self, at, step.x, _sand_capsule):
 				director.sand_blocked += 1
 				return false
 			point = step.x
 			normal = step.y
 	var native_step := normal != Vector3.ZERO
 	if not native_step:
+		# The legacy vertical probe only encloses the standard capsule.
+		if not standard or not _sand_legacy:
+			return false
 		if director != null:
 			director.sand_legacy += 1
 		if not _sand.support(self, at, motion, up):
@@ -1319,9 +1391,11 @@ func _step_on_sand(at: Vector3, delta: float, heading := Vector3.ZERO, speed_now
 		director.sand_applied += 1
 	elif director != null:
 		director.sand_legacy_applied += 1
-	# Yaw does not change this upright capsule. Commit the new facing
-	# and position together so the live grid sees a single notification.
-	if native_step and gait.length_squared() > .0001:
+	# Upright capsules can commit facing and position together. Longitudinal
+	# ones have already turned before checking support.
+	if _sand_capsule.w != 0.:
+		global_position = point
+	elif native_step and gait.length_squared() > .0001:
 		var yaw := rotate_toward(rotation.y, atan2(-gait.x, -gait.z), 10.0 * delta)
 		global_transform = Transform3D(Basis(Vector3.UP, yaw), point)
 	else:
@@ -1420,18 +1494,23 @@ func _update_pose(delta: float) -> void:
 		var up := global_basis.transposed() * floor_up
 		slope_tilt = Vector2(atan2(up.z, up.y), -atan2(up.x, up.y)).limit_length(0.59)
 	_ground_tilt = _ground_tilt.lerp(slope_tilt, minf(1.0, delta * 8.5))
+	var clip: Animation
 	if _run_clip != null and (_sand_normal != Vector3.ZERO or is_on_floor()) and _can_plant():
 		if _attack_target != null or _melee_strike:
-			_pose_clip = _melee_clip
-			_pose_time = .39 - _windup_left if _attack_target != null else .39 + STRIKE_TIME - _strike_left
+			clip = _melee_clip
 		elif moving and (kind != Kind.GROUND or _stride_weight >= .95):
-			_pose_clip = _run_clip
-			_pose_time = fposmod((_run_cycle + _stride_phase - .27) * .34, _run_clip.length) if kind == Kind.GROUND else fposmod((_phase - 1.) / 15.2, _run_clip.length)
+			clip = _run_clip
+	# A procedural pose may read the last authored angle (e.g. ram prow).
+	# Resolve it before overwriting either the clip or its sample time.
+	if _pending_joints and _pose_clip != null and _pose_clip != clip:
+		sync_joints()
+	_pose_clip = clip
+	if clip != null:
+		if clip == _melee_clip:
+			_pose_time = .39 - _windup_left if _attack_target != null else .39 + STRIKE_TIME - _strike_left
 		else:
-			_pose_clip = null
-	else:
-		_pose_clip = null
-	var phase_sine := sin(_phase)
+			_pose_time = fposmod((_run_cycle + _stride_phase - .27) * .34, _run_clip.length) if kind == Kind.GROUND else fposmod((_phase - 1.) / 15.2, _run_clip.length)
+	var phase_sine := sin(_phase) if clip == null or flinch > 0. else 0.
 	if _pose_clip != null:
 		_apply_support()
 	else:
@@ -1445,7 +1524,14 @@ func _update_pose(delta: float) -> void:
 		else:
 			_look.position.z += flinch * .06
 			_look.rotation.z += phase_sine * flinch * .065
-	if (kind == Kind.GROUND or kind == Kind.SHOOTER) and is_physics_processing() and Engine.is_in_physics_frame():
+	var defer_joints := (kind == Kind.GROUND or kind == Kind.SHOOTER) and is_physics_processing() and Engine.is_in_physics_frame()
+	if clip != null:
+		# Absolute support tracks need only clip and time, no procedural inputs.
+		_pending_joints = defer_joints or _defer_support
+		if not _pending_joints:
+			_write_support()
+		return
+	if defer_joints:
 		_pending_joints = true
 		_joint_moving = moving
 		_joint_carried = state == &"carried"
@@ -1502,12 +1588,12 @@ func sync_joints() -> void:
 		_shell.global_transform = _look.global_transform
 	if _pending_joints:
 		_pending_joints = false
-		_write_joints(_joint_moving, _joint_windup, _joint_strike, sin(_phase), _joint_carried)
+		if _pose_clip != null:
+			_write_support()
+		else:
+			_write_joints(_joint_moving, _joint_windup, _joint_strike, sin(_phase), _joint_carried)
 
 func _write_joints(moving: bool, windup: float, strike: float, phase_sine: float, carried: bool) -> void:
-	if _pose_clip != null:
-		_write_support()
-		return
 	# Tank and ram rigs have no geometry or organ on these sockets.
 	if kind == Kind.GROUND or kind == Kind.SHOOTER or kind == Kind.CATAPULT:
 		_tail.rotation = Vector3(0.04 + windup * 0.20 - strike * 0.27 + cos(_phase) * (0.071 if moving else 0.028),

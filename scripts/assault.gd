@@ -14,7 +14,10 @@ const PLAYER_DIVE_LIMIT := 3
 const BASE_REAR_Z := -24.5
 const BASE_EAST_X := 36.7
 const CELL_SIZE := 2.0
-const DENSE_GROUND := 512
+# Keep ordinary raids on the simple path. A 500-unit mixed event
+# already has enough walkers to amortize the long-step batch.
+const DENSE_GROUND := 320
+const WALK_BATCH_MIN := 96
 const NEIGHBORS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(-1, 1),
 	Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 1),
@@ -173,7 +176,7 @@ func _physics_process(delta: float) -> void:
 		_grid_timer = 0.085
 		_rebuild_grid()
 	# Workers see a snapshot. Each walker checks the result against its live inputs.
-	if _spacing_epoch > 0 and _spacing_points.size() >= 96:
+	if _spacing_epoch > 0 and _spacing_points.size() >= WALK_BATCH_MIN:
 		if not _sand_ready and _game.has_meta(AsterRedCanyon.SAND_STEP):
 			var sand: AsterRedCanyon.SandStep = _game.get_meta(AsterRedCanyon.SAND_STEP)
 			_sand_ready = _spacing.set_sand(sand.faces)
