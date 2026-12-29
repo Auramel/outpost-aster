@@ -160,11 +160,7 @@ func _run() -> void:
 	_check(bug.global_position.y < height, "corpse falls in flight")
 	game.assault.battle_trial = null
 	trial.free()
-	game.environment_audio.stop_all()
-	game.queue_free()
-	current_scene = null
-	for i in 30:
-		await process_frame
+	failures += await preload("res://tests/match_teardown.gd").finish(self, game)
 	print("BATTLE CHECKS ", checks, " failures=", failures)
 	quit(int(failures > 0))
 

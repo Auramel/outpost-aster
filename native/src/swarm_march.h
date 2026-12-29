@@ -22,6 +22,12 @@ class AsterSwarmMarch : public RefCounted {
 		Vector3 velocity;
 		real_t rate = 1;
 		real_t exit_z = 0;
+		real_t hp = 0, max_hp = 0, leg_factor = 1, windup = 0, strike_left = 0, flinch = 0;
+		bool tail_disabled = false, inside = false, airborne = false, moving = true, contact = false;
+		Vector3 recoil, destination;
+		uint64_t missing = 0;
+		double phase = 0;
+		int half_stride = 0;
 	};
 	std::vector<Walker> walkers;
 	int tick = 0;
@@ -39,9 +45,15 @@ class AsterSwarmMarch : public RefCounted {
 
 protected:
 	static void _bind_methods() {
+		bind_combat();
+		bind_contacts();
+		ClassDB::bind_method(D_METHOD("reinforce", "starts", "destinations", "attributes", "offsets", "throat"), &AsterSwarmMarch::reinforce);
+		bind_routes();
+		bind_damage();
 		ClassDB::bind_method(D_METHOD("setup", "faces", "starts", "targets", "phases", "rate", "spacing"), &AsterSwarmMarch::setup);
 		ClassDB::bind_method(D_METHOD("advance", "delta"), &AsterSwarmMarch::advance);
 		ClassDB::bind_method(D_METHOD("positions"), &AsterSwarmMarch::positions);
+		ClassDB::bind_method(D_METHOD("draw_instances", "eye"), &AsterSwarmMarch::draw_instances);
 		ClassDB::bind_method(D_METHOD("instances"), &AsterSwarmMarch::instances);
 		ClassDB::bind_method(D_METHOD("orbital", "center", "radius", "duration"), &AsterSwarmMarch::orbital);
 		ClassDB::bind_method(D_METHOD("falling_count"), &AsterSwarmMarch::falling_count);
@@ -55,10 +67,23 @@ protected:
 	}
 
 public:
+#include "swarm_combat.h"
+#include "swarm_routes.h"
+#include "swarm_damage.h"
+#include "swarm_reserve.h"
+#include "swarm_contacts.h"
+
 	bool setup(const PackedVector3Array &faces, const PackedVector3Array &starts, const PackedVector3Array &targets,
 			const PackedFloat32Array &phases, double rate, Vector3 spacing) {
 		const int64_t n = starts.size();
 		walkers.clear();
+		ids.clear();
+		indexed = false;
+		buckets.clear();
+		surfaces.clear();
+		injuries.clear();
+		samples = 0;
+		if (++generation >= 0x80000000u) return false;
 		world.unref();
 		falling = 0;
 		clearance.unref();
@@ -78,7 +103,10 @@ public:
 		walkers.reserve(n);
 		for (int32_t i = 0; i < n; ++i) {
 			Walker w;
-			ids[i] = i + 1;
+			ids[i] = (int64_t(generation) << 32) | (i + 1);
+			w.phase = i % 37;
+			w.destination = goals[i];
+			w.half_stride = int(phases[i] * 2);
 			w.stride = phases[i];
 			if (!goals[i].is_finite() || !std::isfinite(w.stride) || !floor.march_floor(points[i], w.up)) {
 				walkers.clear();
@@ -114,6 +142,7 @@ public:
 
 	// Candidates only. The original joints and triangles decide a bullet hit.
 	PackedInt32Array along(Vector3 from, Vector3 to, double radius, bool flat) const {
+		if (indexed) return candidates(from, to, radius, flat);
 		PackedInt32Array result;
 		if (flat) from.y = to.y = 0;
 		const Vector3 d = to - from;
@@ -132,7 +161,7 @@ public:
 	// the precise solver takes over, including mid-frame projectile hits.
 	PackedVector3Array transfer(int slot) {
 		PackedVector3Array result;
-		if (slot < 0 || size_t(slot) >= walkers.size() || walkers[slot].detailed) return result;
+		if (samples || slot < 0 || size_t(slot) >= walkers.size() || walkers[slot].detailed) return result;
 		Walker &w = walkers[slot];
 		w.detailed = true;
 		ids[slot] = 0;
@@ -153,6 +182,10 @@ public:
 		fall_time = duration;
 		for (int i = 0; i < hits.size(); ++i) {
 			int slot = hits[i];
+			if (samples) {
+				kill(slot);
+				continue;
+			}
 			Walker &w = walkers[slot];
 			w.corpse = points[slot];
 			w.fall_left = duration;
@@ -282,21 +315,52 @@ public:
 
 	// MultiMesh packs a row-major 3x4 transform followed by INSTANCE_CUSTOM.
 	// Only the common root and the distance-driven phase cross into Godot.
-	PackedFloat32Array instances() const {
+	PackedFloat32Array instances() const { return draw_instances(Vector3(INFINITY, 0, 0)); }
+
+	// The nearest point of a batch drives Godot LOD. Group by range
+	// and lateral position, never by recycled slot number.
+	PackedFloat32Array draw_instances(Vector3 eye) const {
+		const bool group = samples && eye.is_finite();
+		std::vector<std::pair<int, int>> order;
+		if (group) {
+			order.reserve(walkers.size());
+			for (int i = 0; i < int(walkers.size()); ++i) {
+				const Walker &w = walkers[i];
+				if (w.detailed && w.fall_left <= 0) continue;
+				const Vector3 at = w.detailed ? w.corpse : points[i];
+				int band = int(at.distance_to(eye) / 5.f);
+				int column = int(at.x * 4);
+				order.emplace_back(band * 4096 + (band % 2 ? column : -column), i);
+			}
+			std::sort(order.begin(), order.end());
+		}
 		PackedFloat32Array data;
-		data.resize(walkers.size() * 16);
+		const size_t n = group ? order.size() : walkers.size();
+		if (!n) return data;
+		data.resize(n * 16);
 		float *row = data.ptrw();
-		for (size_t i = 0; i < walkers.size(); ++i) {
+		for (size_t k = 0; k < n; ++k) {
+			const size_t i = group ? order[k].second : k;
 			const Walker &w = walkers[i];
 			if (w.detailed && w.fall_left <= 0) {
+				if (samples) continue;
 				std::fill_n(row, 16, 0.f);
 				row += 16;
 				continue;
 			}
-			const Basis basis = Basis::from_euler(Vector3(w.tilt.x, w.yaw, w.tilt.y));
+			const Transform3D pose = root_pose(i);
+			const Basis &basis = pose.basis;
 			for (int r = 0; r < 3; ++r) {
 				for (int c = 0; c < 3; ++c) *row++ = basis[r][c];
-				*row++ = w.fall_left > 0 ? w.corpse[r] : points[i][r];
+				*row++ = pose.origin[r];
+			}
+			if (samples) {
+				const Vector2 animation = clip(i);
+				*row++ = animation.x;
+				*row++ = animation.y;
+				*row++ = float(w.missing);
+				*row++ = w.max_hp > 0 ? 1 - w.hp / w.max_hp : 0;
+				continue;
 			}
 			const double cycle = (w.stride - .27) / 10.;
 			*row++ = w.fall_left > 0 ? float(1 - w.fall_left / fall_time) : float(cycle - std::floor(cycle));
@@ -304,6 +368,7 @@ public:
 			*row++ = 0;
 			*row++ = 0;
 		}
+		if (samples) data.resize(row - data.ptr());
 		return data;
 	}
 };

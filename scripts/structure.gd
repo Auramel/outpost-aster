@@ -43,6 +43,7 @@ var authored_bounds := AABB()
 var _balance: AsterBalance
 var _solid: CollisionObject3D
 var _repair_volumes: Array[PhysicsShapeQueryParameters3D] = []
+var _repair_hulls: Array[PackedVector3Array] = []
 var _body_visual := Node3D.new()
 var _damage_visual := Node3D.new()
 var _damage_stages: Array[Node3D] = []
@@ -384,6 +385,18 @@ func _volume_clear() -> bool:
 		var space := get_world_3d().direct_space_state
 		for query in _repair_volumes:
 			if not space.intersect_shape(query, 1).is_empty():
+				return false
+	var world := get_world_3d()
+	if world.has_meta(&"swarm_routes"):
+		var swarm: AsterSwarmMarch = world.get_meta(&"swarm_routes").get_ref()
+		if swarm != null:
+			if _repair_hulls.is_empty():
+				for query in _repair_volumes:
+					_repair_hulls.append(query.transform * (query.shape as ConvexPolygonShape3D).points)
+			var extents := Vector3(_gate_leaf_width + .55 if is_gate else 2.53, ceiling + .04,
+				(_gate_leaf_depth if is_gate else WALL_DEPTH) * .5 + CONTACT_MARGIN)
+			if not swarm.route_clear(global_transform, extents, 0. if is_gate else WALL_CENTER, outward,
+					OUTER_FACE + CONTACT_MARGIN, _repair_hulls):
 				return false
 	# Preserve the existing safety clearance at the combat contact and gates.
 	for actor: Node3D in get_tree().get_nodes_in_group(&"wall_occupants"):

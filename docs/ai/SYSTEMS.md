@@ -1,5 +1,9 @@
 # Карта систем
 
+## Рой 2.1 · 29 декабря 2026 года · от 6e6c26c
+
+[Запуск](../../scripts/Проверка%20роя.command) · [бой и счётчики](../../scripts/swarm_battle.gd) · [ядро](../../native/src/swarm_march.h) · [маршруты](../../native/src/swarm_routes.h) · [попадания](../../native/src/swarm_combat.h) · [раны](../../native/src/swarm_damage.h) · [разведка](../../native/src/swarm_contacts.h) · [отрисовка](../../scripts/swarm_march_view.gd) · [измерения](../PERFORMANCE.md). Граница сцены и ядра описана в [архитектуре](ARCHITECTURE.md).
+
 ## HQ-9
 
 [Нативное движение](../../native/src/ground_spacing.cpp) · [вызов пакета](../../scripts/assault.gd) · [обновление поз](../../scripts/bug.gd) · [чтение в разведке](../../scripts/recon_contacts.gd). Границы и инварианты в [архитектуре](ARCHITECTURE.md), тесты и отклонённые эксперименты в [HQ-9](../HQ9.md).

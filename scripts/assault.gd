@@ -126,7 +126,7 @@ func _exit_tree() -> void:
 	AsterFaunaModels.finish_requests()
 
 func ground_count() -> int:
-	return enemies.size() - flyer_count - guard_count
+	return enemies.size() - flyer_count - guard_count + (int(battle_trial.pending) if battle_trial != null and battle_trial.full_native else 0)
 
 func _regular_ground_cap() -> int:
 	return clampi(_balance.active_limit, 1, AsterBalance.MAX_GROUND_CAP)
@@ -331,7 +331,9 @@ func _wave_kind(flying: bool) -> AsterBug.Kind:
 	return AsterBug.Kind.SHOOTER if _special_rng.randf() < _balance.shooter_share else AsterBug.Kind.GROUND
 
 func set_thermal(material: ShaderMaterial) -> void:
-	if battle_trial != null and material != null:
+	if battle_trial != null and battle_trial.full_native:
+		battle_trial.view.thermal(material)
+	elif battle_trial != null and material != null:
 		battle_trial.detail_all()
 	_thermal_material = material
 	for bug in enemies:
@@ -383,6 +385,9 @@ static func make_bug(kind: AsterBug.Kind) -> AsterBug:
 	return bug
 
 func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, formation_offset := Vector2.ZERO) -> AsterBug:
+	# The isolated trial owns its entire roster, including reinforcements.
+	if battle_trial != null and battle_trial.full_native:
+		return null
 	var flying := kind in [AsterBug.Kind.FLYER, AsterBug.Kind.KAMIKAZE, AsterBug.Kind.TRANSPORTER, AsterBug.Kind.THUNDERWING]
 	var guard := kind == AsterBug.Kind.REAPER or kind == AsterBug.Kind.STARBREAKER
 	var count := flyer_count if flying else ground_count()
@@ -783,6 +788,8 @@ func _rebuild_grid() -> void:
 			centers.append(source.global_position)
 			cores.append(source.veil_core_squared())
 	var intruder := false
+	if battle_trial != null and battle_trial.full_native:
+		intruder = battle_trial.pool.population()[2] > 0
 	for index in count:
 		var bug := enemies[index]
 		var at := bug.global_position

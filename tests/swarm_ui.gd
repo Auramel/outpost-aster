@@ -57,10 +57,8 @@ func _run() -> void:
 	game.set_tuning(false)
 	ok = ok and not panel.visible
 	print("ASTER T5 UI ",root.size," positions=",table._rows.size()," shipment=",cell.text," ok=",ok)
-	game.queue_free()
-	await process_frame
-	await process_frame
-	quit(0 if ok else 1)
+	var failures := await preload("res://tests/match_teardown.gd").finish(self, game)
+	quit(0 if ok and failures == 0 else 1)
 
 func _fits(table: Control, scroller: ScrollContainer) -> bool:
 	return scroller.get_global_rect().grow(1.0).encloses(table.get_global_rect())

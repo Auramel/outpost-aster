@@ -14,7 +14,7 @@ const FOOTPRINT := Color("#d7d7d739")
 const CONTOURS := preload("res://assets/art/models/red_canyon/tactical_contours.res")
 
 var game: Node
-var contacts: Array[AsterBug] = []
+var contacts: Array = []
 var designation := Vector2.INF
 var designation_radius := 0.0
 var targeting := false
@@ -166,6 +166,21 @@ func _build_outlines() -> void:
 	var half := _horizontal(AsterStructure.CORE_HALF)
 	_static_outlines.append(Rect2(at - half, half * 2.0))
 
+# Retain detected handles only. Resolve the current positions in one batch
+# so a reused slot cannot inherit a marker between two detection scans.
+func swarm_positions() -> Dictionary[int, Vector3]:
+	var positions: Dictionary[int, Vector3] = {}
+	if contacts.is_empty() or not contacts.back() is int:
+		return positions
+	var trial: Node = game.assault.battle_trial
+	if trial != null and trial.full_native:
+		var batch: Array = trial.pool.contacts()
+		var ids: PackedInt64Array = batch[0]
+		var points: PackedVector3Array = batch[1]
+		for i in ids.size():
+			positions[ids[i]] = points[i]
+	return positions
+
 func _draw_units(plot: Rect2) -> void:
 	for mount: AsterTurret in game.turrets:
 		_draw_turret(mount.global_position, mount.tuning.type + 1, CONTACT if mount.rebuilding else BASE, plot)
@@ -178,10 +193,19 @@ func _draw_units(plot: Rect2) -> void:
 			_draw_robot(robot, plot, AsterUI.READY)
 		for drone: AsterAmmoDrone in game.ammo_fleet.drones:
 			_draw_robot(drone, plot, DESIGNATION)
-	for bug in contacts:
-		if not is_instance_valid(bug) or bug.hp <= 0.0:
-			continue
-		var at := _horizontal(bug.global_position)
+	var positions := swarm_positions()
+	for contact in contacts:
+		var bug: AsterBug
+		var at: Vector2
+		if contact is int:
+			if not positions.has(contact):
+				continue
+			at = _horizontal(positions[contact])
+		else:
+			if not is_instance_valid(contact) or contact.hp <= 0.0:
+				continue
+			bug = contact
+			at = _horizontal(bug.global_position)
 		if AsterOrbitalStrike.in_map(at):
 			_draw_enemy(bug, _pixel(at, plot))
 	var player := game.get("player") as AsterPlayer
@@ -204,15 +228,15 @@ func _draw_turret(at: Vector3, family: int, color: Color, plot: Rect2) -> void:
 		draw_string(AsterUI.font(&"UIValue"), center + Vector2(6, -4), "Т-%d" % family, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
 
 func _draw_enemy(bug: AsterBug, at: Vector2) -> void:
-	if bug.kind == AsterBug.Kind.SUPER_TANK:
+	if bug != null and bug.kind == AsterBug.Kind.SUPER_TANK:
 		var rim := PackedVector2Array()
 		for index in range(7):
 			rim.append(at + Vector2.from_angle(PI * (float(index) / 3.0 - 0.5)) * 8.0)
 		draw_polyline(rim, CONTACT, 2.1, true)
 		draw_circle(at, 2.5, CONTACT)
-	elif bug.kind in [AsterBug.Kind.TANK, AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT]:
+	elif bug != null and bug.kind in [AsterBug.Kind.TANK, AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT]:
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6), at + Vector2(-6, 0)]), CONTACT)
-	elif bug.is_airborne():
+	elif bug != null and bug.is_airborne():
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(5, 4), at + Vector2(-5, 4)]), CONTACT)
 	else:
 		draw_circle(at, 3.5, CONTACT, true, -1.0, true)

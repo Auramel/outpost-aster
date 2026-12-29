@@ -196,8 +196,12 @@ func _physics_process(delta: float) -> void:
 		return
 	var started := Time.get_ticks_usec()
 	_clock += delta
-	dense_horde = _assault != null and _assault.horde.active and (
-		_assault.enemies.size() > _assault._regular_ground_cap() + _assault._regular_flyer_cap())
+	dense_horde = false
+	if _assault != null and _assault.horde.active:
+		var count := _assault.enemies.size()
+		if _assault.battle_trial != null and _assault.battle_trial.full_native:
+			count += _assault.battle_trial.pending
+		dense_horde = count > _assault._regular_ground_cap() + _assault._regular_flyer_cap()
 	var ear := _listener()
 	var frame := Engine.get_physics_frames()
 	_due.clear()

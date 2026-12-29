@@ -2,7 +2,6 @@ extends Node
 
 const FIGHTER := preload("res://scripts/swarm_ripper.gd")
 const VIEW := preload("res://scripts/swarm_march_view.gd")
-const COUNT := 1000
 const SIZE := Vector2i(3440, 1440)
 const WARM := 60
 const WINDOW := 960
@@ -18,7 +17,22 @@ class End extends Node:
 		trial.finish_frame()
 
 var args := OS.get_cmdline_user_args()
-var native := "--swarm-battle" in args
+var full_native := "--swarm-battle" in args
+var count := 1500 if "--battle-1500" in args else 1000
+var maintained := full_native and count == 1500 and "--battle-measure" in args
+var reserves := 0
+var reserve_rng := RandomNumberGenerator.new()
+var native := full_native or "--hybrid-battle" in args
+var routes := preload("res://scripts/swarm_routes.gd").new()
+var damage := preload("res://scripts/swarm_damage.gd").new()
+var bodies := 0
+var areas := 0
+var actors := 0
+var native_kills := 0
+var native_hits := 0
+var full_clock := 0
+var physics_us := 0
+var physics_times := PackedInt64Array()
 var bench := "--battle-measure" in args
 var headless := DisplayServer.get_name() == "headless"
 var game: Node
@@ -53,6 +67,7 @@ var recent: Array[AsterBug] = []
 
 func _ready() -> void:
 	process_physics_priority = 80
+	get_tree().physics_frame.connect(_begin_step)
 	process_priority = 80
 	_setup.call_deferred()
 
@@ -80,6 +95,9 @@ func _setup() -> void:
 	game = load("res://scenes/outpost.tscn").instantiate()
 	game.balance = game.balance.duplicate()
 	add_child(game)
+	if root.close_requested.is_connected(game._close_match):
+		root.close_requested.disconnect(game._close_match)
+		root.close_requested.connect(_shutdown, CONNECT_ONE_SHOT)
 	space = game.get_world_3d()
 	game.daylight._storm_wait = 1000.
 	game.daylight._clear_duration = 1000.
@@ -97,7 +115,7 @@ func _setup() -> void:
 	assault._cave_cursor = AsterRedCanyon.ground_size()
 	assault.horde.schedule(INF, KEY)
 	assault.horde.active = true
-	assault.horde.ground_cap = COUNT
+	assault.horde.ground_cap = count
 	assault.process_physics_priority = 81
 	for i in game.turrets.size():
 		game.turrets[i].fault.rng.seed = KEY + 100 + i
@@ -122,6 +140,8 @@ func _setup() -> void:
 		if not game.support.install(i, 1, charge):
 			_fail("mine installation")
 			return
+	if full_native:
+		get_tree().node_added.connect(_audit)
 	if not _populate():
 		_fail("could not create all fighters")
 		return
@@ -151,9 +171,10 @@ func _preview() -> void:
 func _populate() -> bool:
 	var starts := PackedVector3Array()
 	var rates := PackedFloat32Array()
+	reserve_rng.seed = KEY + 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = KEY
-	for i in COUNT:
+	for i in count:
 		var col := i % 5 + (i / 40 % 5) * 5
 		var row := i / 5 % 8 + i / 200 * 8
 		var x := (col - 12) * 1.75 + rng.randf_range(-.16, .16)
@@ -164,7 +185,7 @@ func _populate() -> bool:
 		offsets.append(Vector2(rng.randf_range(-.90, .90), rng.randf_range(-.06, .16)))
 		rates.append(rng.randf_range(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST))
 	if not native:
-		for i in COUNT:
+		for i in count:
 			if not _spawn(i, starts[i], rates[i]):
 				return false
 		return true
@@ -174,18 +195,132 @@ func _populate() -> bool:
 		return false
 	if not pool.battle(space, sand._clearance, rates, AsterRedCanyon.CAVE_THROAT_DEPTH, AsterBalance.MARCH_COMBAT_RADIUS):
 		return false
-	pending = COUNT
+	pending = count
 	assault.battle_trial = self
 	space.set_meta(&"swarm_battle", self)
 	view = VIEW.new()
 	add_child(view)
-	view.setup(game, COUNT, true)
+	if full_native:
+		if not view.setup(game, count + (count if maintained else 0), true, pool):
+			return false
+		routes.setup(game, pool, offsets)
+		damage.setup(game, pool)
+		damage.died.connect(_award)
+		pool.reindex()
+		view.update_instances(pool.instances())
+		return pool.population()[0] == count
+	view.setup(game, count, true)
 	var front := _front()
-	for i in COUNT:
+	for i in count:
 		if starts[i].z <= front or starts[i].distance_to(game.player.global_position) <= 21.:
 			_open(i)
 	view.update_instances(pool.instances())
-	return pending + assault.enemies.size() == COUNT
+	return pending + assault.enemies.size() == count
+
+func _replenish() -> void:
+	var starts := PackedVector3Array()
+	var destinations := PackedVector3Array()
+	var attributes := PackedVector3Array()
+	var lanes := PackedVector2Array()
+	for i in count - pending:
+		var col := reserves % 25
+		var row := reserves / 25
+		var x := (col - 12) * 1.75 + reserve_rng.randf_range(-.16, .16)
+		var z := 32. + (64 + row) * 1.66 + reserve_rng.randf_range(-.16, .16)
+		starts.append(Vector3(x, 0, z))
+		destinations.append(Vector3(x, 0, AsterTerrain.FLANK_PASS_Z))
+		attributes.append(Vector3(fmod((reserves % 37) * .27, 1.), reserves % 37,
+			reserve_rng.randf_range(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST)))
+		lanes.append(Vector2(reserve_rng.randf_range(-.90, .90), reserve_rng.randf_range(-.06, .16)))
+		reserves += 1
+	if not pool.reinforce(starts, destinations, attributes, lanes, AsterRedCanyon.CAVE_THROAT_DEPTH):
+		_fail("reinforcement failed")
+	pending += starts.size()
+
+func _begin_step() -> void:
+	full_clock = Time.get_ticks_usec()
+
+func _audit(node: Node) -> void:
+	if node is AsterBug:
+		actors += 1
+	if node is Area3D or node is CharacterBody3D:
+		var parent := node
+		var enemy: bool = (node.collision_layer & (AsterArt.ENEMY | AsterArt.BUG_ORGAN)) != 0
+		while parent != null and parent != game:
+			if enemy or parent is AsterBug:
+				areas += int(node is Area3D)
+				bodies += int(node is CharacterBody3D)
+				break
+			parent = parent.get_parent()
+
+func _award(id: int, source: Node3D, _area: bool, at: Vector3) -> void:
+	_death(null, id)
+	pending -= 1
+	if source is AsterTurret:
+		native_kills += 1
+	assault.bug_defeated.emit(at, AsterBug.Kind.GROUND, source)
+
+func bullet(hit: Dictionary, amount: float, penetration: float, source: Node3D) -> bool:
+	var before := Time.get_ticks_usec()
+	if source is AsterTurret and pool.resolve(hit.swarm_id) >= 0:
+		native_hits += 1
+	var glanced := damage.hit(hit.swarm_id, hit.part, amount, hit.position, hit.normal, penetration, source)
+	query_cost += Time.get_ticks_usec() - before
+	return glanced
+
+func splash(point: Vector3, normal: Vector3, amount: float, radius: float, penetration: float, source: Node3D, blast := false) -> void:
+	if not full_native:
+		nearby(point, radius)
+		return
+	var before := Time.get_ticks_usec()
+	var batch := pool.area_hits(point, normal, amount, radius, penetration, blast, AsterArt.SOLID)
+	var contacts: PackedVector3Array = batch[0]
+	var kills: PackedInt64Array = batch[1]
+	for i in kills.size():
+		var outward := point.direction_to(contacts[i]) if blast else contacts[i].direction_to(point)
+		game.bug_fx.spray(contacts[i] + outward * .036, outward, kills[i] != 0)
+		if kills[i]:
+			_award(kills[i], source, true, contacts[i] - Vector3.UP * .64)
+	if not contacts.is_empty() and source == game.player and game.player.alive:
+		game.player.hit_armored = false
+		game.player.hit_flash = .16
+	query_cost += Time.get_ticks_usec() - before
+
+func select_target(gun: AsterTurret, pivot: Vector3, reach: float) -> int:
+	if not pending or gun.tuning.type == AsterTurretTuning.Type.DRAGONFLY:
+		return 0
+	var before := Time.get_ticks_usec()
+	var indirect := gun.tuning.type == AsterTurretTuning.Type.BULBA
+	var radius := gun.tuning.rocket_radius() if indirect else 0.
+	var impacts: PackedVector3Array = game.ballistics.rocket_impacts() if indirect else PackedVector3Array()
+	var ids := pool.rank(pivot, reach, radius, AsterTerrain.FRONT_APPROACH_Z, game.balance.bulba_group_minimum,
+		game.balance.bulba_overlap_penalty, impacts)
+	var side := 1. if gun.shots_fired % 2 == 0 else -1.
+	var result := 0
+	for id in ids:
+		var pair := pool.track(id)
+		var muzzle := gun._muzzle(side)
+		var point := gun._intercept(pivot, pair[0], pair[1], muzzle.z)
+		var direction := AsterBallistics.rocket_velocity(pivot, point).normalized() if indirect else pivot.direction_to(point)
+		var aim := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
+		var tip := pivot + aim * muzzle
+		if indirect:
+			if game.daylight.storm_strength > 0. and pivot.distance_squared_to(point) > reach * reach:
+				continue
+			if gun._clear_arc(space, tip, point):
+				result = id
+				break
+		else:
+			if gun._clear_shot_path(space, pivot, tip, gun._intercept(tip, pair[0], pair[1], 0.)):
+				result = id
+				break
+			if gun.tuning.type != AsterTurretTuning.Type.STINGER:
+				tip = pivot + aim * gun._muzzle(-side)
+				if gun._clear_shot_path(space, pivot, tip, gun._intercept(tip, pair[0], pair[1], 0.)):
+					result = id
+					break
+	query_cost += Time.get_ticks_usec() - before
+	return result
 
 func _front() -> float:
 	var line := AsterTerrain.FLANK_PASS_Z + 1.
@@ -277,6 +412,9 @@ func _death(_bug: AsterBug, id: int) -> void:
 	sources[id] = true
 
 func _open(i: int) -> AsterBug:
+	if full_native:
+		_fail("native fighter transfer")
+		return null
 	var data := pool.transfer(i)
 	if data.is_empty():
 		return null
@@ -307,7 +445,7 @@ func _open(i: int) -> AsterBug:
 	return bug
 
 func detail_all() -> void:
-	for i in COUNT:
+	for i in count:
 		if pending == 0:
 			break
 		_open(i)
@@ -317,10 +455,16 @@ func orbital(center: Vector3, radius: float, source: Node3D) -> void:
 		return
 	var before := Time.get_ticks_usec()
 	var points := pool.positions()
+	var victims := pool.along(center, center, radius, true)
+	var handles := PackedInt64Array()
+	for slot in victims:
+		handles.append(pool.handle(slot))
+	var index := 0
 	for i in pool.orbital(center, radius, AsterBug.FALL_TIME):
 		pending -= 1
 		orbital_falls += 1
-		_death(null, i)
+		_death(null, handles[index] if full_native else i)
+		index += 1
 		assault.bug_defeated.emit(points[i], AsterBug.Kind.GROUND, source)
 	query_cost += Time.get_ticks_usec() - before
 
@@ -336,6 +480,10 @@ func trace(from: Vector3, to: Vector3) -> Dictionary:
 	if pending == 0 and recent.is_empty():
 		return {}
 	var before := Time.get_ticks_usec()
+	if full_native:
+		var precise := pool.trace(from, to)
+		query_cost += Time.get_ticks_usec() - before
+		return precise
 	var result := {}
 	if pending > 0:
 		for i in pool.along(from, to, 4., false):
@@ -354,10 +502,18 @@ func _physics_process(delta: float) -> void:
 		return
 	clock = Time.get_ticks_usec()
 	recent.clear()
-	if step == 90:
+	if step == 90 and count == 1000:
 		game.orbital.start(Vector2(0, game.balance.orbital_radius + 67.))
 	if (pending > 0 or pool.falling_count() > 0) and not game.lost:
 		dirty = true
+		if full_native:
+			pool.decay(delta)
+			damage.advance(delta)
+			if maintained and pending < count:
+				_replenish()
+			routes.advance(delta)
+			pool.reindex()
+			return
 		var observer: Vector3 = game.player.global_position if game.player.alive else Vector3(0, 10000, 0)
 		for i in pool.approach(delta, observer, _front()):
 			if i < 0:
@@ -368,7 +524,13 @@ func _physics_process(delta: float) -> void:
 func finish_step() -> void:
 	if not active:
 		return
+	if full_native and (actors or areas or bodies or not assault.enemies.is_empty() or pending != pool.population()[0] or pending + sources.size() != count + reserves or maintained and pending != count or game.kills != sources.size()):
+		_fail("native lifecycle invariant")
+		return
 	if measured:
+		var elapsed := Time.get_ticks_usec() - full_clock
+		physics_us += elapsed
+		physics_times.append(elapsed)
 		cpu += Time.get_ticks_usec() - clock + query_cost
 	query_cost = 0
 	step += 1
@@ -381,14 +543,59 @@ func finish_step() -> void:
 		for enemy in assault.enemies:
 			wounded += int(enemy.hp < enemy.max_hp)
 			inside += int(enemy.state == &"inside")
-		var sample := {"orbital_falls":orbital_falls, "wounded":wounded, "inside":inside, "step":step - WARM, "pool":pending, "detailed":assault.enemies.size(),
+		if full_native:
+			var totals := pool.population()
+			wounded = totals[1]
+			inside = totals[2]
+		var sample := {"bodies":bodies, "areas":areas, "actors":actors, "gun_hits":native_hits, "gun_kills":native_kills, "orbital_falls":orbital_falls, "wounded":wounded, "inside":inside, "step":step - WARM, "pool":pending, "detailed":assault.enemies.size(),
 			"killed":sources.size(), "awards":game.kills, "shots":shots, "wall":game.outer_gate.hp, "mines":game.support.detonated}
+		_pressure(sample)
 		samples.append(sample)
 		print("BATTLE SAMPLE ", JSON.stringify(sample))
-		if pending + assault.enemies.size() + sources.size() != COUNT:
+		if pending + assault.enemies.size() + sources.size() != count + reserves:
 			_fail("population mismatch")
 	if bench and headless and (step == WARM or step == WARM + WINDOW):
 		_drawn()
+
+func _pressure(sample: Dictionary) -> void:
+	var positions := PackedVector3Array()
+	var lost := 0.
+	if native:
+		var data := pool.contacts()
+		var centers: PackedVector3Array = data[1]
+		var hp: PackedFloat32Array = data[2]
+		for i in centers.size():
+			positions.append(centers[i] - Vector3.UP * .64)
+			if full_native:
+				lost += game.balance.ground_hp - hp[i]
+	for bug in assault.enemies:
+		positions.append(bug.global_position)
+		lost += bug.max_hp - bug.hp
+		if not full_native:
+			sample.actors += 1
+			sample.bodies += int(bug.is_inside_tree())
+			sample.areas += int(bug._direct_area.is_inside_tree())
+	var bins := {}
+	var depth := 0.
+	var contact := 0
+	for p in positions:
+		depth += p.z
+		contact += int(p.z <= AsterTerrain.FLANK_PASS_Z + .5)
+		var key := Vector2i(floori(p.x / 8.), floori(p.z / 8.))
+		bins[key] = bins.get(key, 0) + 1
+	var damage_done := 0.
+	for wall: AsterStructure in game.walls:
+		damage_done += wall.max_hp - wall.hp
+	sample["mean_z"] = depth / maxi(1, positions.size())
+	sample["peak_8m"] = bins.values().max() if not bins.is_empty() else 0
+	sample["at_line"] = contact
+	sample["wall_loss"] = damage_done
+	sample["hp_loss"] = lost + sources.size() * game.balance.ground_hp
+	sample["reserves"] = reserves
+	sample["static_bytes"] = OS.get_static_memory_usage()
+	sample["physics_monitor_ms"] = Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.
+	sample["triangles"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	sample["draws"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 
 func _process(_dt: float) -> void:
 	if not active:
@@ -397,7 +604,11 @@ func _process(_dt: float) -> void:
 		Engine.max_physics_steps_per_frame = clampi((WARM + WINDOW if measured else WARM) - step, 1, 8)
 	frame_clock = Time.get_ticks_usec()
 	if pending > 0 or dirty:
-		view.update_instances(pool.instances())
+		var camera := get_viewport().get_camera_3d()
+		if full_native and camera:
+			view.update_instances(pool.draw_instances(camera.global_position))
+		else:
+			view.update_instances(pool.instances())
 		dirty = false
 		if pending == 0 and pool.falling_count() == 0:
 			view.hide()
@@ -410,6 +621,10 @@ func _drawn() -> void:
 	if not active or step < WARM:
 		return
 	if not measured:
+		if "--battle-trace" in args and OS.has_environment("ASTER_MARCH_DIR"):
+			var marker := FileAccess.open(OS.get_environment("ASTER_MARCH_DIR").path_join("begin"), FileAccess.WRITE)
+			if marker:
+				marker.close()
 		began = Time.get_ticks_usec()
 		previous_frame = began
 		measured = true
@@ -421,14 +636,20 @@ func _drawn() -> void:
 	frames += 1
 	if step < WARM + WINDOW:
 		return
+	if step != WARM + WINDOW or full_native and (native_hits == 0 or native_kills == 0):
+		_fail("incomplete combat window")
+		return
 	var elapsed := (now - began) * .000001
 	frame_times.sort()
+	physics_times.sort()
 	var worst := ceili(frames * .01)
 	var duration := 0
 	for i in worst:
 		duration += frame_times[-1 - i]
 	active = false
-	print("BATTLE RESULT ", JSON.stringify({"native":native, "cpu":OS.get_processor_name(), "release":OS.has_feature("release"),
+	print("BATTLE RESULT ", JSON.stringify({"native":native, "full_native":full_native, "count":count,
+		"physics_ms":physics_us * .001 / WINDOW, "physics_p99":physics_times[ceili(.99 * physics_times.size()) - 1] * .001,
+		"p95":frame_times[ceili(.95 * frames) - 1] * .001, "p99":frame_times[ceili(.99 * frames) - 1] * .001, "cpu":OS.get_processor_name(), "release":OS.has_feature("release"),
 		"display":game.daylight.render_sample.last if game.daylight.render_sample else {}, "lost_focus":focus_losses,
 		"steps":step - WARM, "seconds":elapsed, "fps":frames / elapsed if not headless else null, "frames":frames,
 		"low_fps":1e6 * worst / duration if not headless else null, "vsync":DisplayServer.window_get_vsync_mode() if not headless else -1,
@@ -437,15 +658,32 @@ func _drawn() -> void:
 
 func _shutdown() -> void:
 	active = false
-	game.environment_audio.stop_all()
-	game.bug_movement_audio.stop_all()
+	if not is_instance_valid(game) or game.is_queued_for_deletion():
+		return
+	var tree := get_tree()
+	var voices := PackedInt64Array()
+	for kind in ["AudioStreamPlayer", "AudioStreamPlayer3D"]:
+		for voice in game.find_children("*", kind, true, false):
+			if voice.has_stream_playback():
+				voices.append(voice.get_stream_playback().get_instance_id())
+				voice.stop()
+	game._stop_audio()
 	game.queue_free()
 	for i in 30:
-		await get_tree().process_frame
-	get_tree().quit()
+		await tree.process_frame
+	var deadline := Time.get_ticks_msec() + 1000
+	for playback in voices:
+		while is_instance_id_valid(playback):
+			if Time.get_ticks_msec() >= deadline:
+				_fail("audio playback still active on exit")
+				return
+			await tree.process_frame
+	tree.quit()
 
 func _exit_tree() -> void:
 	AsterSettings.config_path = prior_config
+	if full_native and space and space.has_meta(&"swarm_routes"):
+		space.remove_meta(&"swarm_routes")
 	if space and space.has_meta(&"swarm_battle") and space.get_meta(&"swarm_battle") == self:
 		space.remove_meta(&"swarm_battle")
 

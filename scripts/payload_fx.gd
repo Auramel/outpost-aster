@@ -17,6 +17,7 @@ class Piece:
 	var trail := false
 
 class Ember:
+	var handle := 0
 	var bug: AsterBug
 	var local: Vector3
 	var axis: Vector3
@@ -26,6 +27,7 @@ class Ember:
 var _pieces: Array[Piece] = []
 var _active := 0
 var _embers: Array[Ember] = []
+var _swarm: AsterSwarmMarch
 var _glow := MultiMesh.new()
 var _solid := MultiMesh.new()
 var _light_count := 0
@@ -79,23 +81,52 @@ func ignite(bug: AsterBug, at: Vector3, normal: Vector3) -> void:
 	ember.local = bug._look.to_local(at)
 	ember.axis = bug._look.global_basis.inverse() * normal
 
+func ignite_swarm(pool: AsterSwarmMarch, handle: int) -> void:
+	_swarm = pool
+	for item in _embers:
+		if item.handle == handle:
+			return
+	if _embers.size() >= 24:
+		_embers.pop_front()
+	var ember := Ember.new()
+	ember.handle = handle
+	_embers.append(ember)
+
 func _fire(fx: Node3D, dt: float) -> void:
+	var poses := PackedVector3Array()
+	if _swarm != null and not _embers.is_empty():
+		var handles := PackedInt64Array()
+		for item in _embers:
+			handles.append(item.handle)
+		poses = _swarm.embers(handles)
 	for i in range(_embers.size()-1, -1, -1):
 		var ember := _embers[i]
-		var bug := ember.bug
-		if not is_instance_valid(bug) or bug.hp <= 0.0 or bug._burn_left <= 0.0 or not bug.is_inside_tree():
-			_embers.remove_at(i)
-			continue
-		var point := bug._look.to_global(ember.local)
-		var axis := (bug._look.global_basis * ember.axis).normalized()
+		var point: Vector3
+		var axis: Vector3
+		var velocity: Vector3
+		if ember.handle:
+			axis = poses[i * 3 + 1]
+			if axis.is_zero_approx():
+				_embers.remove_at(i)
+				continue
+			point = poses[i * 3]
+			velocity = poses[i * 3 + 2]
+		else:
+			var bug := ember.bug
+			if not is_instance_valid(bug) or bug.hp <= 0.0 or bug._burn_left <= 0.0 or not bug.is_inside_tree():
+				_embers.remove_at(i)
+				continue
+			point = bug._look.to_global(ember.local)
+			axis = (bug._look.global_basis * ember.axis).normalized()
+			velocity = bug.velocity
 		var frame := Ribbon._basis(axis)
 		ember.age += dt
 		ember.smoke -= dt
 		if ember.smoke <= 0.0:
 			ember.smoke = .14
-			fx._fume(point + axis * .07, Vector3.UP * 1.1 + bug.velocity * .12, .48, .48, Color("#403934"))
+			fx._fume(point + axis * .07, Vector3.UP * 1.1 + velocity * .12, .48, .48, Color("#403934"))
 		var wind: Vector3 = fx.squall
-		var lean := Vector3.UP - bug.velocity * .075 + axis * .42 + wind * .28
+		var lean := Vector3.UP - velocity * .075 + axis * .42 + wind * .28
 		for j in 5:
 			var angle := j * 2.4
 			var offset := (frame.x * cos(angle) + frame.y * sin(angle)) * .062

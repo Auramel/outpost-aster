@@ -26,5 +26,9 @@ for target in template_debug template_release; do
     name="libaster.$target.dylib"
     for arch in arm64 x86_64; do lipo -archs "bin/$name" | grep -qw "$arch"; done
     codesign --force --sign - "bin/$name"
-    cp "bin/$name" "$root/native/bin/$name"
+    # Replace the inode as well as the bytes. macOS can retain validated
+    # executable pages for an image already loaded by the editor.
+    staged="$(mktemp "$work/tmp/$name.XXXXXX")"
+    cp -p "bin/$name" "$staged"
+    mv "$staged" "$root/native/bin/$name"
 done

@@ -150,11 +150,14 @@ func strike(stab: bool) -> void:
 	var hit := AsterBallistics.trace(_player.get_world_3d(), eye.global_position, end, MASK)
 	if hit.is_empty():
 		return
-	var bug := hit.collider as AsterBug if hit.collider is AsterBug else AsterArt.hit_target(hit.collider) as AsterBug
-	if bug == null:
-		return
-	_player.hit_armored = bug.damage(tuning.stat(P.DAMAGE), hit.position, hit.normal, tuning.stat(P.PENETRATION),
-		int(hit.get("organ", -1)), false, _player, hit.get("surface"))
+	if hit.has("swarm_id"):
+		_player.hit_armored = _game.assault.battle_trial.bullet(hit, tuning.stat(P.DAMAGE), tuning.stat(P.PENETRATION), _player)
+	else:
+		var bug := hit.collider as AsterBug if hit.collider is AsterBug else AsterArt.hit_target(hit.collider) as AsterBug
+		if bug == null:
+			return
+		_player.hit_armored = bug.damage(tuning.stat(P.DAMAGE), hit.position, hit.normal, tuning.stat(P.PENETRATION),
+			int(hit.get("organ", -1)), false, _player, hit.get("surface"))
 	_player.hit_flash = .16
 	_player.weapon_audio.blade_hit(stab, hit.position)
 	if _player.gear_visible():

@@ -76,9 +76,14 @@ def metal_time(folder, pid):
     doc = ET.parse(xml)
     refs = {v.get("id"): v for v in doc.iter() if v.get("id")}
     spans = {}
+    unassigned = 0
     for row in doc.iter("row"):
         fields = [refs[v.get("ref")] if v.get("ref") else v for v in row]
         if fields[10].findtext("pid") != str(pid) or fields[7].text != "Active" or fields[5].text != "0":
+            continue
+        # Metal can report a compute interval without an application frame.
+        if fields[3].tag == "sentinel":
+            unassigned += int(fields[1].text)
             continue
         start = int(fields[0].text)
         spans.setdefault(int(fields[3].text), []).append((start, start + int(fields[1].text)))
@@ -91,6 +96,8 @@ def metal_time(folder, pid):
         samples.append(busy / 1e6)
     require(len(samples) >= 5, "not enough complete application GPU frames")
     result = {"frames": len(samples), "gpu_ms": statistics.median(samples), "mean_ms": statistics.mean(samples)}
+    if unassigned:
+        result["unassigned_ms"] = unassigned / 1e6
     (folder / "metal.json").write_text(json.dumps(dict(result, samples=samples), indent=2))
     return result
 

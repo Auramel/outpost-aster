@@ -42,10 +42,7 @@ func _run() -> void:
 	_air()
 	await _delivery()
 	_check(game.assault.ground_count() == 0 and game.assault.flyer_count == 0, "all nine kinds released")
-	current_scene = null
-	game.free()
-	for frame in 6:
-		await process_frame
+	failures += await preload("res://tests/match_teardown.gd").finish(self, game)
 	print("ASTER LEGACY ROLES failures=", failures)
 	quit(int(failures > 0))
 

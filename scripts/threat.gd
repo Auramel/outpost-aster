@@ -24,19 +24,19 @@ func estimate(game: Node) -> float:
 	for bug: AsterBug in game.assault.enemies:
 		if not is_instance_valid(bug) or bug.hp <= 0.0:
 			continue
-		var distance := AsterArt.horizontal(bug.global_position - origin).length()
-		var at_perimeter := 1.0 - smoothstep(0.0, tuning.threat_approach_distance, distance)
-		if bug.global_position.z < origin.z and absf(bug.global_position.x) < AsterTerrain.FRONT_HALF_WIDTH:
-			at_perimeter = 1.0
-		var approach := lerpf(0.16, 1.0, at_perimeter)
-		var hp := sqrt(clampf(bug.hp / tuning.ground_hp, 0.0, 100.0))
-		var armor := _armor(bug)
-		var load := hp * (1.0 + armor / tuning.threat_armor_reference) * _attack_weight(bug, tuning) * approach
-		var sample := Vector4(load, load * armor, load * distance, 1.0)
+		var sample := _sample(bug.global_position, origin, bug.hp, _armor(bug._zone_armor), _attack_weight(bug, tuning), tuning)
 		if bug.is_airborne():
 			air += sample
 		else:
 			ground += sample
+	var trial: Node = game.assault.battle_trial
+	if trial != null and trial.full_native:
+		var contacts: Array = trial.pool.contacts()
+		var points: PackedVector3Array = contacts[1]
+		var health: PackedFloat32Array = contacts[2]
+		var armor := _armor(tuning.bug_armor(Kind.GROUND))
+		for i in points.size():
+			ground += _sample(points[i], origin, health[i], armor, 1., tuning)
 	var enemy_force := ground.x + air.x
 	if enemy_force <= 0.0:
 		return 0.0
@@ -78,8 +78,17 @@ func estimate(game: Node) -> float:
 		defense += tuning.threat_support_weight * 0.5
 	return clampf(enemy_force / (enemy_force + defense), 0.0, 1.0)
 
-func _armor(bug: AsterBug) -> float:
-	var armor := bug._zone_armor
+func _sample(point: Vector3, origin: Vector3, health: float, armor: float, weight: float, tuning: AsterBalance) -> Vector4:
+	var distance := AsterArt.horizontal(point - origin).length()
+	var at_perimeter := 1.0 - smoothstep(0.0, tuning.threat_approach_distance, distance)
+	if point.z < origin.z and absf(point.x) < AsterTerrain.FRONT_HALF_WIDTH:
+		at_perimeter = 1.0
+	var approach := lerpf(0.16, 1.0, at_perimeter)
+	var hp := sqrt(clampf(health / tuning.ground_hp, 0.0, 100.0))
+	var load := hp * (1.0 + armor / tuning.threat_armor_reference) * weight * approach
+	return Vector4(load, load * armor, load * distance, 1.0)
+
+func _armor(armor: PackedFloat32Array) -> float:
 	if armor.size() <= Zone.LEG:
 		return 0.0
 	return armor[Zone.HEAD] * 0.28 + armor[Zone.BODY] * 0.27 + armor[Zone.BACK] * 0.19 + armor[Zone.SIDE] * 0.16 + armor[Zone.LEG] * 0.10

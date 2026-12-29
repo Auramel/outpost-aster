@@ -211,7 +211,16 @@ func tick(delta: float) -> void:
 	var armed := active.keys()
 	if game.assault.battle_trial != null:
 		for index: int in armed:
-			game.assault.battle_trial.nearby(sites[index].origin, sqrt(Perimeter.TRIGGER_SQ))
+			var p := sites[index].origin
+			if game.assault.battle_trial.full_native:
+				if not game.assault.battle_trial.pool.along(p, p, sqrt(Perimeter.TRIGGER_SQ), true).is_empty():
+					var charge := active[index]
+					active.erase(index)
+					charge.hide()
+					charge.queue_free()
+					_detonate(p + Vector3.UP * .19)
+			else:
+				game.assault.battle_trial.nearby(p, sqrt(Perimeter.TRIGGER_SQ))
 	for bug: AsterBug in game.assault.enemies.duplicate():
 		if not bug.is_ground_target():
 			continue
@@ -232,7 +241,7 @@ func _detonate(p: Vector3) -> void:
 	detonated += 1
 	var radius: float = game.balance.mine_radius
 	if game.assault.battle_trial != null:
-		game.assault.battle_trial.nearby(p, radius)
+		game.assault.battle_trial.splash(p, Vector3.ZERO, game.balance.mine_damage, radius, game.balance.mine_penetration, self)
 	game.effects.fragmentation_impact(p, Vector3.UP)
 	game.dust.artillery(p)
 	game.impact_audio.detonation(&"F3", p)

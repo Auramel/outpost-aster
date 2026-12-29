@@ -390,19 +390,21 @@ func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind, case_
 	_cases.append(casing)
 
 static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs := true) -> Dictionary:
-	if not organs or (mask & AsterArt.ENEMY) == 0:
+	if (mask & AsterArt.ENEMY) == 0 or not organs and not world.has_meta(&"swarm_battle"):
 		return AsterArt.ray(world, from, to, mask, organs)
 	# Keep cover and splash queries separate from the direct-hit broad phase.
 	var cover := mask & ~AsterArt.ENEMY
-	var closest := AsterArt.ray(world, from, to, cover, true) if cover else {}
+	var closest := AsterArt.ray(world, from, to, cover if organs else mask, organs) if cover or not organs else {}
 	if not closest.is_empty():
 		to = closest.position
-	# A newly materialised rig may not be in the physics broad phase yet.
-	if world.has_meta(&"swarm_battle"):
+	# The wall already shortened the segment. Never accept native geometry behind it.
+	if world.has_meta(&"swarm_battle") and (organs or world.get_meta(&"swarm_battle").full_native):
 		var precise: Dictionary = world.get_meta(&"swarm_battle").trace(from, to)
 		if not precise.is_empty():
 			closest = precise
 			to = precise.position
+	if not organs:
+		return closest
 	var query := PhysicsRayQueryParameters3D.create(from, to, AsterArt.BUG_ORGAN)
 	query.collide_with_areas = true
 	query.collide_with_bodies = false
@@ -469,18 +471,24 @@ func tick(delta: float) -> void:
 				_detonate(bullet, hit.position, hit.normal, rocket)
 			else:
 				var collider: CollisionObject3D = hit.collider
-				var bug := collider as AsterBug if collider is AsterBug else AsterArt.hit_target(collider) as AsterBug
+				var swarm := hit.has("swarm_id")
+				var bug := collider as AsterBug if collider is AsterBug or swarm else AsterArt.hit_target(collider) as AsterBug
 				var source := bullet.source if is_instance_valid(bullet.source) else null
 				var glanced := false
-				if bug != null and bug.hp > 0.0:
-					glanced = bug.damage(bullet.damage, hit.position, hit.normal, bullet.penetration, int(hit.get("organ", -1)), false, source, hit.get("surface"))
+				if swarm or bug != null and bug.hp > 0.0:
+					if swarm:
+						glanced = _game.assault.battle_trial.bullet(hit, bullet.damage, bullet.penetration, source)
+						if bullet.payload == Payload.INCENDIARY and not glanced:
+							_game.assault.battle_trial.damage.ignite(hit.swarm_id, hit.position, hit.normal, source)
+					else:
+						glanced = bug.damage(bullet.damage, hit.position, hit.normal, bullet.penetration, int(hit.get("organ", -1)), false, source, hit.get("surface"))
 					if not bullet.heavy and _game.player.alive:
 						_game.player.hit_flash = 0.16
 						_game.player.hit_armored = glanced
 				elif bug == null:
 					_game.projectile_impact(hit.position, hit.normal)
 				if (bullet.heavy and bullet.payload == Payload.PIERCING) or (bullet.enhanced and bullet.operator_id != &"lmg"):
-					_game.effects.payload_fx.contact(bullet.operator_id, hit.position, hit.normal, bullet.direction, bug != null, glanced)
+					_game.effects.payload_fx.contact(bullet.operator_id, hit.position, hit.normal, bullet.direction, swarm or bug != null, glanced)
 				if bullet.payload != Payload.STANDARD:
 					_game.special_round_impact(bullet.payload, hit.position, hit.normal, bullet.damage, bullet.penetration, bug, glanced, source)
 			_free_rounds.append(bullet)

@@ -117,25 +117,40 @@ func _ready() -> void:
 		_radius.append(0.0)
 		_opacity.append(0.0)
 
-func march(delta: float, enemies: Array, eye: Vector3) -> void:
+func march(delta: float, enemies: Array, eye: Vector3, trial: Node = null) -> void:
 	if _sprites.is_empty():
 		return
 	_impact_delay = maxf(0.0, _impact_delay - delta)
-	if enemies.is_empty() or quality == AsterGraphics.Quality.LOW:
+	var native: int = trial.pending if trial != null and trial.full_native else 0
+	var total := enemies.size() + native
+	if total == 0 or quality == AsterGraphics.Quality.LOW:
 		return
 	_march_delay -= delta
 	if _march_delay > 0.0:
 		return
 	_march_delay = .23 if quality == AsterGraphics.Quality.MEDIUM else .13
-	var count := mini(4, enemies.size())
+	var count := mini(4, total)
+	var samples := PackedVector3Array()
+	if native:
+		var cursor := _march_cursor % total
+		samples = trial.pool.dust(cursor if cursor < native else 0, mini(count, native))
+	var offset := 0
 	for index in range(count):
-		_march_cursor %= enemies.size()
-		var bug: AsterBug = enemies[_march_cursor]
-		_march_cursor += 1
-		var place := bug.global_position
+		var slot := _march_cursor % total
+		_march_cursor = slot + 1
+		var place: Vector3
+		var velocity: Vector3
+		if slot < native:
+			place = samples[offset]
+			velocity = samples[offset + 1]
+			offset += 2
+		else:
+			var bug: AsterBug = enemies[slot - native]
+			place = bug.global_position
+			velocity = bug.velocity
 		if place.z > AsterTerrain.FRONT_Z - 0.5 and place.distance_squared_to(eye) < 6400.0 and absf(place.y - AsterTerrain.surface_height(place.x, place.z)) < 0.58:
-			if AsterArt.horizontal(bug.velocity).length_squared() > 1.0:
-				var wake := -AsterArt.horizontal(bug.velocity).normalized() * 0.68
+			if AsterArt.horizontal(velocity).length_squared() > 1.0:
+				var wake := -AsterArt.horizontal(velocity).normalized() * 0.68
 				var drift := wake + Vector3(_rng.randf_range(-0.40, 0.40), 0.28, 0.0)
 				_emit(place + drift, _rng.randf_range(0.68, 1.05), 0.29, _rng.randf_range(0.89, 1.58))
 

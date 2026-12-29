@@ -6,16 +6,21 @@ if [[ ! -x "$app" ]]; then
     echo "Нужна сборка игры для macOS с пробой роя."
     exit 1
 fi
-echo "1 000 Потрошителей. Во время замера оставь окно игры активным."
+echo "1 000 Потрошителей в сравнении, 1 500 в нагрузочном бою. Во время замера оставь окно игры активным."
 echo "1  Новый марш"
 echo "2  Марш HQ-14 для сравнения"
 echo "3  Новый марш вблизи"
 echo "4  Марш HQ-14 вблизи"
 echo "5  Замер процессора и FPS за три пары запусков"
 echo "6  Замер видеокарты через Xcode"
-echo "7  Бой с новым роем, играешь сам"
+echo "7  Бой 2.1 с новым роем, играешь сам"
 echo "8  Бой HQ-14, играешь сам"
 echo "9  Сравнение боя за три пары запусков"
+echo "10  Бой 2.1 с 1 500 Потрошителями, играешь сам"
+echo "11  Нагрузка 2.1, постоянно 1 500 живых, три запуска"
+echo "12  Metal System Trace, бой на 1 000 и на 1 500"
+echo "13  Гибридный этап 2, играешь сам"
+echo "14  Один замер каждого режима, HQ-14, этап 2, этап 2.1 и нагрузка"
 read -r -p "Выбери номер и нажми Enter. По умолчанию 1. " choice
 case "${choice:-1}" in
     1) set -- --swarm-march ;;
@@ -27,6 +32,11 @@ case "${choice:-1}" in
     7) exec "$app" -- --swarm-battle ;;
     8) exec "$app" -- --hq14-battle ;;
     9) exec python3 -B tests/swarm_battle.py ;;
+    10) exec "$app" -- --swarm-battle --battle-1500 ;;
+    11) exec python3 -B tests/swarm_battle.py --modes load load load ;;
+    12) exec python3 -B tests/swarm_battle.py --trace --modes new load ;;
+    13) exec "$app" -- --hybrid-battle ;;
+    14) exec python3 -B tests/swarm_battle.py --modes old hybrid new load ;;
     *) exit 0 ;;
 esac
 "$app" -- --automated "$@" | python3 -c '

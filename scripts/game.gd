@@ -224,7 +224,7 @@ func _physics_process(delta: float) -> void:
 	var observer := get_viewport().get_camera_3d()
 	if not observer:
 		observer = player.eye
-	dust.march(delta, assault.enemies, observer.global_position)
+	dust.march(delta, assault.enemies, observer.global_position, assault.battle_trial)
 	dust.storm(delta, observer)
 	exposure.tick(self, delta)
 	# All rounds fired below are resolved by ballistics on the next step.
@@ -386,28 +386,34 @@ func _pay_upgrade(tuning: AsterTuning, armory: bool, path: int) -> bool:
 		combat_points += clampi(balance.combat_upgrade_rebate, 0, price)
 	return true
 
-func command_contacts() -> Array[AsterBug]:
-	var contacts: Array[AsterBug] = []
+func command_contacts() -> Array:
+	var contacts := []
 	var ranges := PackedFloat64Array()
 	for turret in turrets:
 		ranges.append(turret.detection_range() ** 2)
 	for bug in assault.enemies:
 		if not is_instance_valid(bug) or bug.hp <= 0.0 or is_instance_valid(bug.transport) or not bug.turret_visible():
 			continue
-		var point := bug.hit_point()
-		var seen := false
-		for index in range(turrets.size()):
-			if turrets[index].sees(point, ranges[index]):
-				seen = true
-				break
-		if not seen:
-			for gun in dreadnoughts:
-				if gun.can_hit(point):
-					seen = true
-					break
-		if seen:
+		if _command_sees(bug.hit_point(), ranges):
 			contacts.append(bug)
+	var trial := assault.battle_trial
+	if trial != null and trial.full_native:
+		var batch: Array = trial.pool.contacts()
+		var ids: PackedInt64Array = batch[0]
+		var points: PackedVector3Array = batch[1]
+		for index in ids.size():
+			if _command_sees(points[index], ranges):
+				contacts.append(ids[index])
 	return contacts
+
+func _command_sees(point: Vector3, ranges: PackedFloat64Array) -> bool:
+	for index in turrets.size():
+		if turrets[index].sees(point, ranges[index]):
+			return true
+	for gun in dreadnoughts:
+		if gun.can_hit(point):
+			return true
+	return false
 
 func _tick_command_screens(delta: float) -> void:
 	if not AsterCommandLift.INTERIOR.has_point(player.eye.global_position):
@@ -637,7 +643,7 @@ func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: fl
 		if payload == AsterTurretTuning.Payload.HIGH_EXPLOSIVE:
 			effects.fragmentation_impact(point, normal)
 	if assault.battle_trial != null:
-		assault.battle_trial.nearby(point, radius)
+		assault.battle_trial.splash(point, normal, damage, radius, penetration, source)
 	dust.artillery(point, radius)
 	_lens_splash(point + normal * .08, minf(radius, 12.0), false)
 	for bug: AsterBug in assault.enemies.duplicate():
@@ -706,7 +712,7 @@ func bug_blast(point: Vector3, amount: float, radius: float, hurts_bugs: bool, p
 			building.damage(amount * lerpf(1.0, 0.42, distance / radius), penetration)
 	if hurts_bugs:
 		if assault.battle_trial != null:
-			assault.battle_trial.nearby(point, radius)
+			assault.battle_trial.splash(point, Vector3.ZERO, amount, radius, penetration, null, true)
 		for bug: AsterBug in assault.enemies.duplicate():
 			var contact := bug.hit_point()
 			var distance := point.distance_to(contact)

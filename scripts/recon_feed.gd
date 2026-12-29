@@ -129,11 +129,11 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	if not recon.scouting:
 		return
-	for bug: AsterBug in recon.contacts.frames:
-		if not is_instance_valid(bug) or bug.hp <= 0.0:
+	for bug in recon.contacts.frames:
+		if not recon.contacts.valid(bug):
 			continue
 		var rect: Rect2 = recon.contacts.frames[bug]
-		var selected: bool = bug == recon.contacts.subject
+		var selected: bool = bug == recon.contacts.swarm_id if bug is int else bug == recon.contacts.subject
 		var color := AsterUI.WARNING if selected else Color("#bcf3e8")
 		for x: float in [-1, 1]:
 			for y: float in [-1, 1]:

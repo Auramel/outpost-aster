@@ -60,18 +60,26 @@ func _mount_table(outpost: AsterOutpost) -> void:
 	markers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	table.add_child(markers)
 
-func update_table(contacts: Array[AsterBug], strike: Vector2) -> void:
+func update_table(contacts: Array, strike: Vector2) -> void:
+	plotter.contacts = contacts
+	var positions := plotter.swarm_positions()
 	if _signals.instance_count < contacts.size():
 		_signals.instance_count = nearest_po2(contacts.size())
 	_signals.visible_instance_count = contacts.size()
 	for index in contacts.size():
-		var bug := contacts[index]
-		var point := plotter.local_point(bug.global_position) * TABLE_DIAMETER
-		var heavy := bug.kind in [AsterBug.Kind.TANK, AsterBug.Kind.SUPER_TANK, AsterBug.Kind.CATAPULT, AsterBug.Kind.RAM]
-		var height := .095 if bug.is_airborne() else .055 if heavy else .034
+		var contact = contacts[index]
+		var at: Vector3
+		var height := .034
+		if contact is int:
+			at = positions[contact]
+		else:
+			var bug: AsterBug = contact
+			at = bug.global_position
+			var heavy := bug.kind in [AsterBug.Kind.TANK, AsterBug.Kind.SUPER_TANK, AsterBug.Kind.CATAPULT, AsterBug.Kind.RAM]
+			height = .095 if bug.is_airborne() else .055 if heavy else .034
+		var point := plotter.local_point(at) * TABLE_DIAMETER
 		var basis := Basis.from_scale(Vector3(1, height, 1))
 		_signals.set_instance_transform(index, Transform3D(basis, Vector3(point.x, height * .5, point.y)))
-	plotter.contacts = contacts
 	plotter.designation = strike
 	plotter.queue_redraw()
 	_projection.render_target_update_mode = SubViewport.UPDATE_ONCE

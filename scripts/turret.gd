@@ -75,6 +75,7 @@ var site: AsterTurretSite
 var direct_ramp := false
 var facing := Vector3.BACK
 var target: AsterBug
+var _swarm_id := 0
 var fault := preload("res://scripts/sand_fault.gd").new()
 var shots_fired := 0
 var delivery_drone: AsterAmmoDrone
@@ -462,17 +463,29 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 	_search -= delta
 	var indirect := tuning.type == Type.BULBA
 	var scanned := _search <= 0.0
+	var trial: Node = _game.assault.battle_trial if _game != null else null
+	var swarm := trial != null and bool(trial.full_native)
+	var pair := PackedVector3Array()
+	if swarm and _swarm_id:
+		pair = trial.pool.track(_swarm_id)
+		scanned = scanned or pair.is_empty() or pivot.distance_squared_to(pair[0]) > detection * detection
 	if not scanned and is_instance_valid(target):
 		scanned = target.hp <= 0.0 or not _can_track(target) or pivot.distance_squared_to(target.hit_point()) > detection * detection
 	if scanned:
 		# Continue tracking while reloading, but avoid recomputing all
 		# clusters every 150 ms when this launcher cannot fire yet.
 		_search = clampf(_shot_timer - 0.6, 0.15, 0.9) if indirect else 0.15
-		target = _find_enemy(enemies, pivot, scan, detection)
-	if not is_instance_valid(target):
+		if swarm:
+			_swarm_id = trial.select_target(self, pivot, detection)
+			pair = trial.pool.track(_swarm_id)
+		else:
+			target = _find_enemy(enemies, pivot, scan, detection)
+	if pair.is_empty() if swarm else not is_instance_valid(target):
 		return
+	var aim_point := pair[0] if swarm else target.hit_point()
+	var speed := pair[1] if swarm else target.velocity
 	var side := 1.0 if shots_fired % 2 == 0 else -1.0
-	var intercept := _intercept(pivot, target.hit_point(), target.velocity, _muzzle(side).z)
+	var intercept := _intercept(pivot, aim_point, speed, _muzzle(side).z)
 	var direction := (AsterBallistics.rocket_velocity(pivot, intercept) if indirect else intercept - pivot).normalized()
 	var yaw := atan2(-direction.x, -direction.z)
 	var pitch := asin(direction.y)
@@ -487,7 +500,12 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 		# this launcher is actually allowed to send its first rocket.
 		if _game._rocket_launch_wait > 0.0:
 			return
-		if not scanned:
+		if not scanned and swarm:
+			var next_id: int = trial.select_target(self, pivot, detection)
+			if next_id != _swarm_id:
+				_swarm_id = next_id
+				return
+		elif not scanned:
 			var next := _find_enemy(enemies, pivot, scan, detection)
 			if next != target:
 				target = next
@@ -499,7 +517,7 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 	# Sample the actual muzzle after aiming, before kicking the carriage.
 	# Switching barrels changes the flight time and the cleared arc.
 	var tip := _carriage.to_global(_muzzle(side))
-	intercept = _intercept(tip, target.hit_point(), target.velocity, 0.0)
+	intercept = _intercept(tip, aim_point, speed, 0.0)
 	var world := get_world_3d()
 	if not _clear_shot_path(world, pivot, tip, intercept):
 		if tuning.type == Type.STINGER:
@@ -507,7 +525,7 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 			return
 		side = -side
 		tip = _carriage.to_global(_muzzle(side))
-		intercept = _intercept(tip, target.hit_point(), target.velocity, 0.0)
+		intercept = _intercept(tip, aim_point, speed, 0.0)
 		if not _clear_shot_path(world, pivot, tip, intercept):
 			_search = 0.0
 			return

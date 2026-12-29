@@ -8,6 +8,9 @@
     "CharacterBody3D",
     "PhysicsShapeQueryParameters3D",
     "PhysicsDirectSpaceState3D",
+    "TriangleMesh",
+    "PhysicsRayQueryParameters3D",
+    "CapsuleShape3D",
     "World3D"
   ]
 }

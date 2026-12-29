@@ -20,7 +20,7 @@ var _pending := false
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	if target_scene == MAIN_MENU and ("--swarm-battle" in args or "--hq14-battle" in args):
+	if target_scene == MAIN_MENU and ("--swarm-battle" in args or "--hybrid-battle" in args or "--hq14-battle" in args):
 		set_process(false)
 		hide()
 		add_child(load("res://scripts/swarm_battle.gd").new())

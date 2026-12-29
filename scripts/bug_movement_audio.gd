@@ -97,6 +97,15 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_assault) or not is_instance_valid(_listener):
 		return
 	_frame += 1
+	if _assault.battle_trial != null and _assault.battle_trial.full_native:
+		var pool: AsterSwarmMarch = _assault.battle_trial.pool
+		var steps := pool.footsteps(_listener.global_position, STEP_PROFILE[&"scuttle"].z, GROUND_NEIGHBOR_LIMIT)
+		for index in range(0, steps.size(), 2):
+			var id := pool.handle(int(steps[index + 1].x))
+			if not _ground_tracks.has(id):
+				_ground_tracks[id] = GroundTrack.new()
+			_play_step(_ground_tracks[id], steps[index], steps[index + 1].y, &"scuttle", _listener.global_position, null)
+		return
 	_update_flight(delta)
 	_priority_left -= delta
 	var ear := _listener.global_position
@@ -229,6 +238,10 @@ func _step(bug: AsterBug, delta: float, ear: Vector3) -> void:
 		if track.distance < spacing:
 			return
 		track.distance = fmod(track.distance, spacing)
+	_play_step(track, at, speed, family, ear, bug)
+
+
+func _play_step(track: GroundTrack, at: Vector3, speed: float, family: StringName, ear: Vector3, bug: AsterBug) -> void:
 	metrics.count(&"events")
 	metrics.count(&"requests")
 	var profile: Vector3 = STEP_PROFILE[family]
