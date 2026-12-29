@@ -2,6 +2,10 @@ extends Control
 
 const MAIN_MENU := "res://scenes/main_menu.tscn"
 const MINIMUM_TIME := 0.45
+const SCENE_SCRIPTS := {
+	MAIN_MENU: "res://scripts/menu_orbit.gd",
+	"res://scenes/outpost.tscn": "res://scripts/game.gd",
+}
 
 @export_file("*.tscn") var target_scene := MAIN_MENU
 
@@ -11,6 +15,8 @@ const MINIMUM_TIME := 0.45
 @onready var _retry: Button = $Center/Content/Actions/Retry
 @onready var _back: Button = $Center/Content/Actions/Back
 var _elapsed := 0.0
+var _scene_script: Script
+var _pending := false
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -40,9 +46,20 @@ func _load() -> void:
 	_status.text = "Загрузка"
 	_progress.show()
 	_actions.hide()
+	# Godot 4.7.2 leaks nested preloads when these scripts first load on a worker.
+	# Keep the script on the main thread until the background scene owns it.
+	if SCENE_SCRIPTS.has(target_scene):
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		_scene_script = load(SCENE_SCRIPTS[target_scene])
+		if _scene_script == null:
+			_show_error()
+			return
 	if ResourceLoader.load_threaded_request(target_scene) != OK:
 		_show_error()
 		return
+	_pending = true
 	set_process(true)
 
 func _process(delta: float) -> void:
@@ -52,6 +69,7 @@ func _process(delta: float) -> void:
 			if _elapsed < MINIMUM_TIME:
 				return
 			set_process(false)
+			_pending = false
 			var scene := ResourceLoader.load_threaded_get(target_scene) as PackedScene
 			if scene == null or get_tree().change_scene_to_packed(scene) != OK:
 				_show_error()
@@ -62,11 +80,16 @@ func _process(delta: float) -> void:
 			_show_error()
 
 func _show_error() -> void:
+	_pending = false
 	set_process(false)
 	_status.text = "Не удалось загрузить меню" if target_scene == MAIN_MENU else "Не удалось загрузить форпост"
 	_progress.hide()
 	_actions.show()
 	_retry.grab_focus()
+
+func _exit_tree() -> void:
+	if _pending:
+		ResourceLoader.load_threaded_get(target_scene)
 
 func _leave() -> void:
 	if target_scene == MAIN_MENU:

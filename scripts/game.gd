@@ -53,6 +53,7 @@ var automated := false
 var _rocket_launch_wait := 0.0
 var _target_scan := AsterTurret.TargetScan.new()
 var _previous_occlusion := false
+var _handles_close := false
 
 func _ready() -> void:
 	automated = OS.get_cmdline_user_args().has("--automated")
@@ -141,13 +142,43 @@ func _ready() -> void:
 	recon.setup(self)
 	exposure.setup(self)
 	opening_surfaces.finish()
+	if get_tree().auto_accept_quit:
+		_handles_close = true
+		get_tree().auto_accept_quit = false
+		get_tree().root.close_requested.connect(_close_match, CONNECT_ONE_SHOT)
 	if not automated and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_window().focus_exited.connect(_window_blurred)
 
 func _exit_tree() -> void:
+	if _handles_close:
+		get_tree().auto_accept_quit = true
+		if get_tree().root.close_requested.is_connected(_close_match):
+			get_tree().root.close_requested.disconnect(_close_match)
+	_stop_audio()
+	player.wipe_audio.stop()
 	get_viewport().use_occlusion_culling = _previous_occlusion
 	AsterTurretMeshes.finish_requests()
+
+func _close_match() -> void:
+	var tree := get_tree()
+	tree.paused = true
+	# The mixer releases playbacks after stop(). Track IDs without keeping them alive.
+	var voices := PackedInt64Array()
+	for kind in ["AudioStreamPlayer", "AudioStreamPlayer3D"]:
+		for voice in find_children("*", kind, true, false):
+			if voice.has_stream_playback():
+				voices.append(voice.get_stream_playback().get_instance_id())
+				voice.stop()
+	var deadline := Time.get_ticks_msec() + 1000
+	for id in voices:
+		while is_instance_id_valid(id):
+			if Time.get_ticks_msec() >= deadline:
+				push_error("Audio playback still active on exit")
+				tree.quit(1)
+				return
+			await tree.process_frame
+	tree.quit()
 
 func apply_view_distance() -> void:
 	player.eye.far = AsterCargoDrops.ORBIT_DRAW_DISTANCE
@@ -699,12 +730,7 @@ func player_died() -> void:
 	else:
 		respawn_left = balance.respawn_delay
 
-func defeat(reason: String) -> void:
-	command_lift.stop()
-	if lost:
-		return
-	set_tuning(false)
-	lost = true
+func _stop_audio() -> void:
 	turret_audio.stop_all()
 	impact_audio.stop_all()
 	bug_movement_audio.stop_all()
@@ -712,6 +738,14 @@ func defeat(reason: String) -> void:
 	environment_audio.stop_all()
 	player.weapon_audio.stop_all()
 	player.movement_audio.reset()
+
+func defeat(reason: String) -> void:
+	command_lift.stop()
+	if lost:
+		return
+	set_tuning(false)
+	lost = true
+	_stop_audio()
 	turret_audio.process_mode = Node.PROCESS_MODE_DISABLED
 	impact_audio.process_mode = Node.PROCESS_MODE_DISABLED
 	loss_reason = reason

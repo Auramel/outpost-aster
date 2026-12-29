@@ -12,6 +12,8 @@ class Ship extends RefCounted:
 	var depth: float
 	var heading: Vector3
 	var phase: float
+	# Keep the overrides alive until the renderer has detached the ship.
+	var plates: Array[StandardMaterial3D] = []
 	var engines: StandardMaterial3D
 	var navigation: StandardMaterial3D
 
@@ -63,6 +65,7 @@ func _add_ship(source: PackedScene, frame: Vector2, depth: float, scale_factor: 
 		if finish in ["BunkerArmor", "BunkerRim", "Alloy", "CarbineAccent"]:
 			var plate := material.duplicate() as StandardMaterial3D
 			plate.albedo_color = Color("#76716b") if finish in ["BunkerRim", "CarbineAccent"] else Color("#626970")
+			ship.plates.append(plate)
 			ship.mesh.set_surface_override_material(surface, plate)
 			continue
 		if finish not in ["IceLamp", "AmberLamp"]:

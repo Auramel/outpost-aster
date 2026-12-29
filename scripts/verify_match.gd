@@ -8,6 +8,10 @@ func _ready() -> void:
 func _run() -> void:
 	var tree := get_tree()
 	var menu := tree.current_scene
+	var args := OS.get_cmdline_user_args()
+	var profile := args.find("--settings-file")
+	if profile >= 0 and profile + 1 < args.size():
+		AsterSettings.config_path = args[profile + 1]
 	print("ASTER VERIFY menu ", menu.scene_file_path, " release=", OS.has_feature("release"))
 	menu._start.pressed.emit()
 	for i in 1800:
@@ -44,7 +48,14 @@ func _run() -> void:
 	var next := tree.current_scene
 	var ok: bool = next != null and next.get_instance_id() != initial and next.player.alive and next.player.magazine == loaded and next.combat_points == 0 and not tree.paused
 	print("ASTER VERIFY restart=", ok)
-	if next:
-		next.queue_free()
-	await tree.create_timer(.4).timeout
-	tree.quit(0 if ok else 4)
+	if not ok:
+		tree.quit(4)
+		return
+	# Exercise the window close handler with live audio, even while paused.
+	next.player.fire_rifle()
+	if next.player.magazine != loaded - 1:
+		tree.quit(5)
+		return
+	next.set_paused(true)
+	print("ASTER VERIFY close after shot")
+	tree.root.close_requested.emit()
