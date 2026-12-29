@@ -1,4 +1,4 @@
-// Isolated open-sand trial. Slot numbers are stable for the whole run.
+// Slot numbers stay stable through the march and precise combat.
 // Use the same triangle index and steering rules as HQ-14.
 #pragma once
 #include <godot_cpp/variant/packed_float32_array.hpp>
@@ -16,6 +16,12 @@ class AsterSwarmMarch : public RefCounted {
 		real_t yaw = 0;
 		double stride = 0;
 		int next = 0;
+		bool detailed = false;
+		Vector3 corpse;
+		double fall_left = 0;
+		Vector3 velocity;
+		real_t rate = 1;
+		real_t exit_z = 0;
 	};
 	std::vector<Walker> walkers;
 	int tick = 0;
@@ -23,12 +29,29 @@ class AsterSwarmMarch : public RefCounted {
 	Vector3 distances;
 	real_t speed = 0;
 
+	Ref<World3D> world;
+	Ref<PhysicsShapeQueryParameters3D> clearance;
+	Vector3 player;
+	real_t combat_radius = 0;
+	double boundary = 0, fall_time = 0;
+	int falling = 0;
+	PackedInt32Array contacts;
+
 protected:
 	static void _bind_methods() {
 		ClassDB::bind_method(D_METHOD("setup", "faces", "starts", "targets", "phases", "rate", "spacing"), &AsterSwarmMarch::setup);
 		ClassDB::bind_method(D_METHOD("advance", "delta"), &AsterSwarmMarch::advance);
 		ClassDB::bind_method(D_METHOD("positions"), &AsterSwarmMarch::positions);
 		ClassDB::bind_method(D_METHOD("instances"), &AsterSwarmMarch::instances);
+		ClassDB::bind_method(D_METHOD("orbital", "center", "radius", "duration"), &AsterSwarmMarch::orbital);
+		ClassDB::bind_method(D_METHOD("falling_count"), &AsterSwarmMarch::falling_count);
+		ClassDB::bind_method(D_METHOD("aim", "slot"), &AsterSwarmMarch::aim);
+		ClassDB::bind_method(D_METHOD("battle", "world", "clearance", "rates", "throat", "radius"), &AsterSwarmMarch::battle);
+		ClassDB::bind_method(D_METHOD("approach", "delta", "observer", "front"), &AsterSwarmMarch::approach);
+		ClassDB::bind_method(D_METHOD("along", "from", "to", "radius", "flat"), &AsterSwarmMarch::along);
+		ClassDB::bind_method(D_METHOD("transfer", "slot"), &AsterSwarmMarch::transfer);
+		ClassDB::bind_method(D_METHOD("choose_wall", "x", "outer", "walls"), &AsterSwarmMarch::choose_wall);
+		ClassDB::bind_method(D_METHOD("strike", "same", "delay", "windup", "power", "factor"), &AsterSwarmMarch::strike);
 	}
 
 public:
@@ -36,6 +59,10 @@ public:
 			const PackedFloat32Array &phases, double rate, Vector3 spacing) {
 		const int64_t n = starts.size();
 		walkers.clear();
+		world.unref();
+		falling = 0;
+		clearance.unref();
+		contacts.clear();
 		if (n < 1 || n > INT32_MAX || targets.size() != n || phases.size() != n ||
 				!(rate > 0 && rate <= 10) || !spacing.is_finite() ||
 				spacing.x <= 0 || spacing.y <= 0 || spacing.z <= 0 || !floor.set(faces)) return false;
@@ -62,18 +89,143 @@ public:
 		return true;
 	}
 
+	bool battle(const Ref<World3D> &scene, const Ref<PhysicsShapeQueryParameters3D> &query,
+			const PackedFloat32Array &rates, double throat, double radius) {
+		if (scene.is_null() || query.is_null() || size_t(rates.size()) != walkers.size()) return false;
+		for (int i = 0; i < rates.size(); ++i) {
+			if (!(rates[i] >= 1 && rates[i] * speed <= 10)) return false;
+			walkers[i].rate = rates[i];
+			walkers[i].exit_z = points[i].z - throat;
+		}
+		world = scene;
+		clearance = query;
+		combat_radius = radius;
+		return true;
+	}
+
+	PackedVector3Array aim(int slot) const {
+		PackedVector3Array data;
+		if (slot >= 0 && size_t(slot) < walkers.size() && !walkers[slot].detailed) {
+			data.push_back(points[slot] + Vector3(0, .64, 0));
+			data.push_back(walkers[slot].velocity);
+		}
+		return data;
+	}
+
+	// Candidates only. The original joints and triangles decide a bullet hit.
+	PackedInt32Array along(Vector3 from, Vector3 to, double radius, bool flat) const {
+		PackedInt32Array result;
+		if (flat) from.y = to.y = 0;
+		const Vector3 d = to - from;
+		const real_t length = d.length_squared();
+		for (int i = 0; i < points.size(); ++i) {
+			if (walkers[i].detailed) continue;
+			Vector3 p = points[i] - from;
+			if (flat) p.y = 0;
+			const real_t t = length > 0 ? CLAMP(p.dot(d) / length, 0.f, 1.f) : 0;
+			if ((p - d * t).length_squared() <= radius * radius) result.push_back(i);
+		}
+		return result;
+	}
+
+	// A slot has one owner. Remove it from both grid and drawing before
+	// the precise solver takes over, including mid-frame projectile hits.
+	PackedVector3Array transfer(int slot) {
+		PackedVector3Array result;
+		if (slot < 0 || size_t(slot) >= walkers.size() || walkers[slot].detailed) return result;
+		Walker &w = walkers[slot];
+		w.detailed = true;
+		ids[slot] = 0;
+		result.push_back(points[slot]);
+		result.push_back(w.up);
+		result.push_back(Vector3(w.tilt.x, w.yaw, w.tilt.y));
+		result.push_back(Vector3(real_t(w.stride), w.rate, w.exit_z));
+		result.push_back(w.velocity);
+		points[slot] = Vector3(INFINITY, INFINITY, INFINITY);
+		return result;
+	}
+
+	// An orbital impact is immediately lethal irrespective of armour. Keep
+	// the last slope and location until the planted death clip has elapsed.
+	PackedInt32Array orbital(Vector3 center, double radius, double duration) {
+		if (!(duration > 0) || !(radius > 0)) return {};
+		PackedInt32Array hits = along(center, center, radius, true);
+		fall_time = duration;
+		for (int i = 0; i < hits.size(); ++i) {
+			int slot = hits[i];
+			Walker &w = walkers[slot];
+			w.corpse = points[slot];
+			w.fall_left = duration;
+			w.detailed = true;
+			ids[slot] = 0;
+			points[slot] = Vector3(INFINITY, INFINITY, INFINITY);
+			++falling;
+		}
+		return hits;
+	}
+
+	int falling_count() const { return falling; }
+
+	PackedInt32Array approach(double delta, Vector3 observer, double front) {
+		contacts.clear();
+		player = observer;
+		boundary = front;
+		if (world.is_null() || !advance(delta)) {
+			contacts.push_back(-1);
+			return contacts;
+		}
+		return contacts;
+	}
+
+	// x, blocking surcharge, outer flag. Preserve the authored order on ties.
+	int choose_wall(double x, bool outer, const PackedVector3Array &walls) const {
+		double best = INFINITY;
+		int index = -1;
+		for (int i = 0; i < walls.size(); ++i) {
+			const Vector3 &w = walls[i];
+			if ((w.z != 0) != outer) continue;
+			const double cost = std::abs(w.x - x) + w.y;
+			if (cost < best) {
+				index = i;
+				best = cost;
+			}
+		}
+		return index;
+	}
+
+	// Negative means start a windup, zero means wait for contact.
+	double strike(bool same, double delay, double windup, double power, double factor) const {
+		if (same) return windup > 0 ? 0 : power * factor;
+		return delay > 0 ? 0 : -1;
+	}
+
 	bool advance(double delta) {
 		if (walkers.empty() || !(delta > 0 && delta <= .017)) return false;
 		if (tick % 6 == 0) epoch = grid->rebuild(points, ids, tanks, distances.x, distances.y, distances.z);
+		PhysicsDirectSpaceState3D *space = world.is_valid() ? world->get_direct_space_state() : nullptr;
+		if (world.is_valid() && !space) return false;
 		Vector3 *live = points.ptrw();
 		const Vector3 vertical(0, 1, 0);
 		for (size_t i = 0; i < walkers.size(); ++i) {
 			Walker &w = walkers[i];
+			if (w.fall_left > 0) {
+				w.fall_left -= delta;
+				if (w.fall_left <= 0) --falling;
+			}
+			if (w.detailed) continue;
 			const Vector3 at = live[i];
+			if (space && (at.z <= boundary || at.distance_squared_to(player) <= 21*21)) {
+				contacts.push_back(i);
+				continue;
+			}
 			Vector3 path = goals[i] - at;
 			path.y = 0;
 			const real_t remaining = path.length_squared();
-			if (remaining <= .25f) return false; // a route ended inside the sample
+			if (remaining <= .25f) {
+				if (!space) return false;
+				contacts.push_back(i);
+				continue;
+			}
 			if (tick >= w.next) {
 				const Vector3 direction = path.normalized();
 				w.gait = grid->steer(points, epoch, ids[i], false, at, direction);
@@ -81,13 +233,32 @@ public:
 				const bool tight = w.gait != direction || w.up.y < .95f;
 				w.next = tick + (tight || remaining < 40*40 ? 1 : (remaining < 90*90 ? 4 : 12));
 			}
-			Vector3 motion = w.gait * real_t(speed * delta);
+			real_t rate = speed;
+			if (space && w.rate > 1) {
+				const real_t blend = Math::smoothstep(220.f, 248.f, at.z) *
+						Math::smoothstep(0.f, 14.f, w.exit_z - at.z) *
+						Math::smoothstep(combat_radius, combat_radius + 30.f, at.distance_to(player));
+				rate *= 1 + (w.rate - 1) * blend;
+			}
+			Vector3 motion = w.gait * real_t(rate * delta);
 			if (motion.dot(w.up) < 0) {
 				motion = vertical.cross(motion).cross(w.up).normalized() * motion.slide(w.up).length();
 				motion.y = 0;
 			}
 			Vector3 end = at + motion;
-			if (!floor.march_floor(end, w.up)) return false;
+			const Vector3 previous = w.up;
+			const bool supported = floor.march_floor(end, w.up);
+			if (space) {
+				clearance->set_transform(Transform3D(Basis(), (at + end) * .5f + vertical * STANDARD.z));
+				if (!supported || w.up.y < .707107f || std::abs(end.y - at.y) > .15f ||
+						!space->intersect_shape(clearance, 1).is_empty()) {
+					w.up = previous;
+					contacts.push_back(i);
+					continue;
+				}
+				w.velocity = w.gait * rate;
+			}
+			if (!supported) return false;
 			// A ridge steeper than the walkable grade acts as a wall on
 			// approach. Keep the lateral component instead of climbing it.
 			if (w.up.y < .707107f && motion.dot(w.up) < 0) {
@@ -117,14 +288,19 @@ public:
 		float *row = data.ptrw();
 		for (size_t i = 0; i < walkers.size(); ++i) {
 			const Walker &w = walkers[i];
+			if (w.detailed && w.fall_left <= 0) {
+				std::fill_n(row, 16, 0.f);
+				row += 16;
+				continue;
+			}
 			const Basis basis = Basis::from_euler(Vector3(w.tilt.x, w.yaw, w.tilt.y));
 			for (int r = 0; r < 3; ++r) {
 				for (int c = 0; c < 3; ++c) *row++ = basis[r][c];
-				*row++ = points[i][r];
+				*row++ = w.fall_left > 0 ? w.corpse[r] : points[i][r];
 			}
 			const double cycle = (w.stride - .27) / 10.;
-			*row++ = float(cycle - std::floor(cycle));
-			*row++ = 0;
+			*row++ = w.fall_left > 0 ? float(1 - w.fall_left / fall_time) : float(cycle - std::floor(cycle));
+			*row++ = w.fall_left > 0 ? 1.f : 0.f;
 			*row++ = 0;
 			*row++ = 0;
 		}

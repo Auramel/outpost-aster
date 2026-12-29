@@ -13,6 +13,9 @@ echo "3  Новый марш вблизи"
 echo "4  Марш HQ-14 вблизи"
 echo "5  Замер процессора и FPS за три пары запусков"
 echo "6  Замер видеокарты через Xcode"
+echo "7  Бой с новым роем, играешь сам"
+echo "8  Бой HQ-14, играешь сам"
+echo "9  Сравнение боя за три пары запусков"
 read -r -p "Выбери номер и нажми Enter. По умолчанию 1. " choice
 case "${choice:-1}" in
     1) set -- --swarm-march ;;
@@ -21,6 +24,9 @@ case "${choice:-1}" in
     4) set -- --hq14-march --march-close ;;
     5) exec python3 -B tests/swarm_march.py ;;
     6) exec python3 -B tests/swarm_march.py --mode gpu ;;
+    7) exec "$app" -- --swarm-battle ;;
+    8) exec "$app" -- --hq14-battle ;;
+    9) exec python3 -B tests/swarm_battle.py ;;
     *) exit 0 ;;
 esac
 "$app" -- --automated "$@" | python3 -c '

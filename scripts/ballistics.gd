@@ -397,6 +397,12 @@ static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs 
 	var closest := AsterArt.ray(world, from, to, cover, true) if cover else {}
 	if not closest.is_empty():
 		to = closest.position
+	# A newly materialised rig may not be in the physics broad phase yet.
+	if world.has_meta(&"swarm_battle"):
+		var precise: Dictionary = world.get_meta(&"swarm_battle").trace(from, to)
+		if not precise.is_empty():
+			closest = precise
+			to = precise.position
 	var query := PhysicsRayQueryParameters3D.create(from, to, AsterArt.BUG_ORGAN)
 	query.collide_with_areas = true
 	query.collide_with_bodies = false

@@ -209,6 +209,9 @@ func tick(delta: float) -> void:
 		return
 	_contact_left += CONTACT_PERIOD
 	var armed := active.keys()
+	if game.assault.battle_trial != null:
+		for index: int in armed:
+			game.assault.battle_trial.nearby(sites[index].origin, sqrt(Perimeter.TRIGGER_SQ))
 	for bug: AsterBug in game.assault.enemies.duplicate():
 		if not bug.is_ground_target():
 			continue
@@ -228,6 +231,8 @@ func tick(delta: float) -> void:
 func _detonate(p: Vector3) -> void:
 	detonated += 1
 	var radius: float = game.balance.mine_radius
+	if game.assault.battle_trial != null:
+		game.assault.battle_trial.nearby(p, radius)
 	game.effects.fragmentation_impact(p, Vector3.UP)
 	game.dust.artillery(p)
 	game.impact_audio.detonation(&"F3", p)

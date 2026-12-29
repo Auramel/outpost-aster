@@ -8,11 +8,21 @@ var _parts := 0
 
 # Sample the original R2 rig once outside the scene tree. Include socket
 # offsets and signed mesh scales, so neither the GLB nor the clip is forked.
-func _poses(model: AsterBug) -> ImageTexture:
-	var image := Image.create_empty(SAMPLES + 1, model._parts.size() * 3, false, Image.FORMAT_RGBAF)
-	model._pose_clip = model._run_clip
+func _poses(model: AsterBug, battle: bool) -> ImageTexture:
+	var rows := model._parts.size() * 3
+	var image := Image.create_empty(SAMPLES + 1, rows * 2 if battle else rows, false, Image.FORMAT_RGBAF)
+	_record(model, image, 0)
+	if battle:
+		_record(model, image, rows)
+	return ImageTexture.create_from_image(image)
+
+func _record(model: AsterBug, image: Image, offset: int) -> void:
+	model._pose_clip = model._run_clip if offset == 0 else model._fall_clip
 	for frame in SAMPLES + 1:
-		model._pose_time = float(frame % SAMPLES) * model._run_clip.length / SAMPLES
+		if offset == 0:
+			model._pose_time = float(frame % SAMPLES) * model._run_clip.length / SAMPLES
+		else:
+			model._pose_time = .20 + float(frame) * AsterBug.FALL_TIME / SAMPLES
 		model._apply_support()
 		model._write_support()
 		for i in model._parts.size():
@@ -22,13 +32,12 @@ func _poses(model: AsterBug) -> ImageTexture:
 				node = node.get_parent()
 				pose = node.transform * pose
 			for r in 3:
-				image.set_pixel(frame, i * 3 + r, Color(pose.basis.x[r], pose.basis.y[r], pose.basis.z[r], pose.origin[r]))
-	return ImageTexture.create_from_image(image)
+				image.set_pixel(frame, offset + i * 3 + r, Color(pose.basis.x[r], pose.basis.y[r], pose.basis.z[r], pose.origin[r]))
 
-func setup(game: Node, count: int) -> void:
+func setup(game: Node, count: int, battle := false) -> void:
 	var model := AsterBug.new()
 	model.setup(game, AsterBug.Kind.GROUND, Vector2.ZERO)
-	var poses := _poses(model)
+	var poses := _poses(model, battle)
 	var surfaces: Array[ShaderMaterial] = []
 	for i in model._parts.size():
 		var mesh := model._parts[i].visual.mesh

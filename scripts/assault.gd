@@ -38,6 +38,7 @@ var horde := preload("res://scripts/horde.gd").new()
 var elapsed := 0.0
 var regular_enabled := true
 var enemies: Array[AsterBug] = []
+var battle_trial: Node
 var _thermal_material: ShaderMaterial
 var flyer_count := 0
 var guard_count := 0
@@ -330,6 +331,8 @@ func _wave_kind(flying: bool) -> AsterBug.Kind:
 	return AsterBug.Kind.SHOOTER if _special_rng.randf() < _balance.shooter_share else AsterBug.Kind.GROUND
 
 func set_thermal(material: ShaderMaterial) -> void:
+	if battle_trial != null and material != null:
+		battle_trial.detail_all()
 	_thermal_material = material
 	for bug in enemies:
 		if is_instance_valid(bug) and bug.hp > 0.0:
@@ -388,7 +391,7 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 		return null
 	if not guard and (count >= cap or enemies.size() - guard_count >= active_cap() or (flying and _game.daylight.storm_active())):
 		return null
-	var bug := make_bug(kind)
+	var bug: AsterBug = battle_trial.fighter() if battle_trial != null and kind == AsterBug.Kind.GROUND else make_bug(kind)
 	_game.add_child(bug)
 	point.y = maxf(point.y, AsterTerrain.surface_height(point.x, point.z) + (0.67 if flying else 0.025))
 	bug.global_position = point

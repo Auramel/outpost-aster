@@ -1187,22 +1187,7 @@ func _hit(target_node: Node) -> void:
 		_strike_left = STRIKE_TIME
 		_melee_strike = true
 		var power := _power * _balance.claw_damage_factor if _tail_disabled else _power
-		target_node.damage(power, _balance.melee_penetration)
-		var contact := hit_point() - global_basis.z * 0.67
-		var section := target_node as AsterStructure
-		if section != null and not section.authored_section.is_empty():
-			contact = section.closest_point(contact)
-		elif section != null and not section.is_core:
-			var local_contact := section.to_local(contact)
-			var outside := section.to_local(global_position).z >= AsterStructure.WALL_CENTER
-			local_contact.x = clampf(local_contact.x, -AsterStructure.WALL_LENGTH * 0.5, AsterStructure.WALL_LENGTH * 0.5)
-			local_contact.z = AsterStructure.OUTER_FACE if outside else AsterStructure.OUTER_FACE - AsterStructure.WALL_DEPTH
-			if section.is_gate:
-				local_contact.z = AsterStructure.GATE_PANEL_DEPTH * (0.5 if outside else -0.5)
-			contact = section.to_global(local_contact)
-		var on_player := target_node is AsterPlayer
-		if not on_player:
-			_game.dust.impact(contact)
+		_apply_strike(target_node, power)
 		return
 	if _attack_target != null:
 		_attack_target = null
@@ -1212,6 +1197,24 @@ func _hit(target_node: Node) -> void:
 	_attack_target = target_node
 	_windup_left = WINDUP_TIME
 	_attack = maxf(_balance.bug_attack_period, WINDUP_TIME + STRIKE_TIME)
+
+func _apply_strike(target_node: Node, power: float) -> void:
+	target_node.damage(power, _balance.melee_penetration)
+	var contact := hit_point() - global_basis.z * 0.67
+	var section := target_node as AsterStructure
+	if section != null and not section.authored_section.is_empty():
+		contact = section.closest_point(contact)
+	elif section != null and not section.is_core:
+		var local_contact := section.to_local(contact)
+		var outside := section.to_local(global_position).z >= AsterStructure.WALL_CENTER
+		local_contact.x = clampf(local_contact.x, -AsterStructure.WALL_LENGTH * 0.5, AsterStructure.WALL_LENGTH * 0.5)
+		local_contact.z = AsterStructure.OUTER_FACE if outside else AsterStructure.OUTER_FACE - AsterStructure.WALL_DEPTH
+		if section.is_gate:
+			local_contact.z = AsterStructure.GATE_PANEL_DEPTH * (0.5 if outside else -0.5)
+		contact = section.to_global(local_contact)
+	var on_player := target_node is AsterPlayer
+	if not on_player:
+		_game.dust.impact(contact)
 
 func _stop(delta: float) -> void:
 	motion_goal = Vector3.INF

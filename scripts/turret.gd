@@ -728,6 +728,12 @@ func _clear_arc(world: World3D, origin: Vector3, point: Vector3) -> bool:
 	return true
 
 func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detection := -1.0) -> AsterBug:
+	var chosen := _find_body(enemies, pivot, scan, detection)
+	if _game != null and _game.assault.battle_trial != null and tuning.type in [Type.THRESHER, Type.STINGER]:
+		return _game.assault.battle_trial.direct_target(self, pivot, detection, chosen, scan)
+	return chosen
+
+func _find_body(enemies: Array, pivot: Vector3, scan: TargetScan, detection: float) -> AsterBug:
 	if scan == null:
 		scan = TargetScan.new()
 	if not scan.prepared:

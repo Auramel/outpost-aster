@@ -71,6 +71,8 @@ func _impact(index: int) -> void:
 		game.player.barrage_jolt(1.0 - smoothstep(12.0, 128.0, game.player.global_position.distance_to(target)))
 	if index != 0:
 		return
+	if game.assault.battle_trial != null:
+		game.assault.battle_trial.orbital(target, game.balance.orbital_radius, self)
 	var radius_squared: float = game.balance.orbital_radius ** 2
 	for enemy: AsterBug in game.assault.enemies.duplicate():
 		if not is_instance_valid(enemy) or enemy.hp <= 0.0:

@@ -605,6 +605,8 @@ func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: fl
 		effects.barrage_impact(point, normal, radius)
 		if payload == AsterTurretTuning.Payload.HIGH_EXPLOSIVE:
 			effects.fragmentation_impact(point, normal)
+	if assault.battle_trial != null:
+		assault.battle_trial.nearby(point, radius)
 	dust.artillery(point, radius)
 	_lens_splash(point + normal * .08, minf(radius, 12.0), false)
 	for bug: AsterBug in assault.enemies.duplicate():
@@ -672,6 +674,8 @@ func bug_blast(point: Vector3, amount: float, radius: float, hurts_bugs: bool, p
 		if building.hp > 0.0 and distance < radius:
 			building.damage(amount * lerpf(1.0, 0.42, distance / radius), penetration)
 	if hurts_bugs:
+		if assault.battle_trial != null:
+			assault.battle_trial.nearby(point, radius)
 		for bug: AsterBug in assault.enemies.duplicate():
 			var contact := bug.hit_point()
 			var distance := point.distance_to(contact)

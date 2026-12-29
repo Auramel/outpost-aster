@@ -14,6 +14,11 @@ var _elapsed := 0.0
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	if target_scene == MAIN_MENU and ("--swarm-battle" in args or "--hq14-battle" in args):
+		set_process(false)
+		hide()
+		add_child(load("res://scripts/swarm_battle.gd").new())
+		return
 	if target_scene == MAIN_MENU and ("--swarm-march" in args or "--hq14-march" in args):
 		set_process(false)
 		hide()

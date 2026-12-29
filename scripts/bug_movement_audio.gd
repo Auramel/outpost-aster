@@ -109,6 +109,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _refresh_priority(ear: Vector3) -> void:
+	if _assault.battle_trial != null:
+		_assault.battle_trial.audible(ear, STEP_PROFILE[&"scuttle"].z, GROUND_NEIGHBOR_LIMIT)
 	var ground: Array[Candidate] = []
 	var air: Array[Candidate] = []
 	var distant_ground := 0
