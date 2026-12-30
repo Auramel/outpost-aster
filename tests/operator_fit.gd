@@ -65,6 +65,14 @@ func _run() -> void:
 				_check(tail < .035, "supported across the middle %.2f" % phase)
 			await _frames(ceili(60.*player.reload_left)+4)
 			_check(player.magazine == 1 and rocket.visible and is_equal_approx(rocket.position.x,player.weapon_view._mouth.x-.054), "rocket loaded")
+			# The external camera has a different presentation of the tube.
+			await _ready_at(id, Mode.FOLLOW, TERRACE)
+			_grip(id,"F2 rest")
+			Input.action_press("fire")
+			await _frames(1)
+			Input.action_release("fire")
+			_grip(id,"F2 fire")
+			await _frames(ceili(60.*player.reload_left)+4)
 			continue
 		await _frames(40)
 		_physical(KEY_R,true)
@@ -267,8 +275,8 @@ func _supports(transition := false, stepping_back := false) -> void:
 	else:
 		_check(maxf(absf(low.FootR),absf(low.FootL)) <= 6., "both boots on deck")
 	if not transition:
-		var right := minf(low.UpperR,low.LowerR)
-		var left := minf(low.UpperL,low.LowerL)
+		var right := minf(low.ElbowR,minf(low.UpperR,low.LowerR))
+		var left := minf(low.ElbowL,minf(low.UpperL,low.LowerL))
 		print("PRONE elbows R %.2f L %.2f chest %.2f" % [right,left,low.Chest])
-		_check(maxf(absf(right),absf(left)) <= 10., "both elbows on deck")
+		_check(maxf(absf(right),absf(left)) <= 6., "both elbows on deck")
 		_check(absf(low.Chest) <= 12., "chest on deck")

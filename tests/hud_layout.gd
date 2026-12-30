@@ -45,8 +45,7 @@ func _run() -> void:
 		await process_frame
 	var expanded := hud.get_global_rect()
 	_check(absf(expanded.size.x - 2580.) <= 1. and absf(expanded.size.y - 1080.) <= 1., "expanded display")
-	_check(expanded.encloses(hud._vitals_panel.get_global_rect()) and expanded.encloses(hud._ammo_panel.get_global_rect())
-		and hud._vitals_panel.global_position.x > 40. and absf(hud._vitals_panel.global_position.x - (expanded.end.x - hud._ammo_panel.get_global_rect().end.x)) < 1., "symmetric ultrawide margins")
+	_check_edges(expanded, 18.)
 	failures += await preload("res://tests/match_teardown.gd").finish(self,game)
 	print("ASTER HUD checks=", checks, " failures=", failures)
 	quit(int(failures > 0))
@@ -56,6 +55,16 @@ func _check(ok: bool, label: String) -> void:
 	if not ok:
 		failures += 1
 		printerr("FAIL ", root.content_scale_size, " ", label)
+
+func _check_edges(screen: Rect2, gap: float) -> void:
+	var left := hud._vitals_panel.get_global_rect()
+	var right := hud._ammo_panel.get_global_rect()
+	var score := hud._points.get_global_rect()
+	var feed := hud._kill_feed.get_global_rect()
+	_check(score.position.is_equal_approx(screen.position + Vector2.ONE * gap), "top left margin")
+	_check(is_equal_approx(feed.end.x, screen.end.x - gap) and is_equal_approx(feed.position.y, screen.position.y + gap), "top right margin")
+	_check(is_equal_approx(left.position.x, score.position.x) and is_equal_approx(left.end.y, screen.end.y - gap), "bottom left margin")
+	_check(right.end.is_equal_approx(screen.end - Vector2.ONE * gap), "bottom right margin")
 
 func _layout(state: String, baseline := false) -> void:
 	hud._update()
@@ -69,6 +78,7 @@ func _layout(state: String, baseline := false) -> void:
 	_check(hud._ammo_panel.is_visible_in_tree() and right.has_area() and screen.encloses(right), state + " ammo bounds")
 	_check(not left.intersects(right) and left.end.x < right.position.x and minf(left.position.y,right.position.y) > screen.size.y * .5, state + " lower corners")
 	if baseline:
+		_check_edges(screen, 24. if screen.size.y == 1440. else 18.)
 		vitals = left
 		ammo = right
 		print("HUD ", root.content_scale_size, " vitals=", vitals, " ammo=", ammo)

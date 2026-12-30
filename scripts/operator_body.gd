@@ -24,7 +24,8 @@ var _head := Transform3D.IDENTITY
 var _carrier := Transform3D.IDENTITY
 var _pose_delta := 0.
 var _roll: Array[float] = [INF, INF]
-var _breath := 0.0
+# Hinge twist around each limb, L/R arms then L/R legs.
+var _hinge_twist: Array[float] = [INF, INF, INF, INF]
 var _stride := Vector3.ZERO
 var _airborne := 0.0
 var _impact := 0.
@@ -104,29 +105,48 @@ func brace() -> float:
 	return smoothstep(.02,.491,prone_amount) * (1.-smoothstep(.567,.977,prone_amount)) * _bracing
 
 
-static func preview(parent: Node3D) -> Node3D:
+# Apply a bend in model space at the bind joint. The illustration uses
+# the actual skin, without feeding its display pose into the live solver.
+static func _relax(rig: Skeleton3D, key: String, axis: Vector3, angle: float) -> void:
+	var i := rig.find_bone(key)
+	var local := rig.get_bone_global_rest(i).basis.orthonormalized().transposed() * axis
+	var bind := rig.get_bone_rest(i).basis.get_rotation_quaternion()
+	rig.set_bone_pose_rotation(i, bind * Quaternion(local, angle))
+
+
+static func preview(parent: Node3D, display := true) -> Node3D:
 	var figure := MODEL.instantiate() as Node3D
 	figure.scale = Vector3.ONE * Config.BODY_SCALE
 	parent.add_child(figure)
 	var rig: Skeleton3D = figure.find_children("*", "Skeleton3D", true, false)[0]
 	preload("res://scripts/factory_marks.gd").helmet(rig)
+	if not display:
+		return figure
+	_relax(rig, "Thorax", Vector3.RIGHT, -.042)
+	_relax(rig, "Neck", Vector3.RIGHT, .032)
+	_relax(rig, "Atlas", Vector3.UP, -.058)
 	# Relax the display hands from the index towards the little finger.
 	# In play the full-body solver poses these same joints every tick.
 	for suffix in ["R", "L"]:
 		var side := 1. if suffix == "R" else -1.
+		_relax(rig, "Clavicle"+suffix, Vector3.BACK, -.038*side)
+		_relax(rig, "Upper"+suffix, Vector3.BACK, -.040*side)
+		_relax(rig, "Scapula"+suffix, Vector3.BACK, -.025*side)
+		var hinge := Vector3(.68, 0., -.733*side).normalized()
+		var flex := .29 + .025*side
+		_relax(rig, "Lower"+suffix, hinge, flex)
+		_relax(rig, "Elbow"+suffix, hinge, .5*flex)
+		_relax(rig, "Hand"+suffix, Vector3.BACK, .24*side)
 		var axis := Vector3(.665*side, 0, .7468).normalized()
 		for i in DIGITS.size():
 			for part in ["", "Pip", "Tip"]:
-				var index := rig.find_bone(part + DIGITS[i] + suffix)
-				var local := rig.get_bone_global_rest(index).basis.orthonormalized().transposed() * axis
-				var angle := (.29+.067*i) * (1.25 if part == "Pip" else .70)
-				var bind := rig.get_bone_rest(index).basis.get_rotation_quaternion()
-				rig.set_bone_pose_rotation(index,bind*Quaternion(local,-side*angle))
+				var angle := (.33+.067*i) * (1.25 if part == "Pip" else .70)
+				_relax(rig, part + DIGITS[i] + suffix, axis, -side*angle)
 	return figure
 
 
 func setup(player: CharacterBody3D) -> void:
-	model = preview(player)
+	model = preview(player, false)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if mesh.name == &"Helmet":
@@ -157,7 +177,7 @@ func reset() -> void:
 	_stance = 0.
 	_bracing = 0.
 	_roll.fill(INF)
-	_breath = 0.
+	_hinge_twist.fill(INF)
 	wipe_progress = 0.
 	prone_amount = 0.
 	jam_progress = 0.
@@ -192,7 +212,6 @@ func _advance(player: CharacterBody3D, delta: float) -> void:
 		_lamp_lens.emission_enabled = player.flashlight.visible
 	if delta <= 0.:
 		return
-	_breath = fmod(_breath + delta * lerpf(2.45, 4.1, player.effort.breath), TAU)
 	var yaw := player.global_rotation.y
 	var turn := angle_difference(_yaw, yaw) if is_finite(_yaw) else 0.
 	_yaw = yaw
@@ -277,6 +296,10 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 	neutral.z -= .016*side*running
 	neutral.x -= .04*side*running
 	var track := lerpf(.53, .765+.045*_sprint, running)
+	# At speed a sidestep is a short bound. Spend only the lateral
+	# reach of one leg in stance, then gather it while the other lands.
+	var lateral := smoothstep(.28, .90, absf(_stride.x)) * (1.-stepping) * (1.-prone)
+	track = lerpf(track, .342, lateral)
 	var contact := lerpf(track/_cycle, .56, stepping)
 	if player.prone:
 		contact = .43
@@ -284,7 +307,7 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 	var swing := smoothstep(0., 1., flight)
 	var swing_lift := sin(PI*flight) * drive * (1. + .40*running*cos(PI*flight))
 	swing_lift *= lerpf(1., .4 + .6*smoothstep(0.,.28,flight), running)
-	swing_lift *= 1. - smoothstep(.875,.986,flight)
+	swing_lift *= 1. - smoothstep(lerpf(.875,.968,lateral),lerpf(.986,1.,lateral),flight)
 	# Delay heel rise when walking. In a sprint the heel leads recovery,
 	# then the knee drives forward and the heel drops before landing.
 	var push := smoothstep(lerpf(.37,.84,stepping)*contact, 1.27*contact, phase)
@@ -302,7 +325,10 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 		var cycle := _cycle/Config.BODY_SCALE
 		var span := cycle * contact
 		var lead := lerpf(span*.47, .245 - .011*_sprint, running)
-		var reached := neutral + _stride * lead
+		# The leading boot lands wide. The trailing one starts under
+		# the hip and pushes out to the same width, with no crossover.
+		var reached := neutral + _stride * lerpf(lead, span*.5, lateral)
+		reached.x += .048*side*lateral
 		if not state.anchor.is_finite():
 			state.anchor = skeleton.to_global(neutral)
 			state.heading = yaw
@@ -319,6 +345,10 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 			var drift := planted - reached + _stride*(phase*cycle)
 			var glide := cycle - span
 			var recover := .72*(1.-flight)*exp((flight-1.)*31.) - .65*flight*exp(-flight*28.)
+			# Match the deck velocity at each end of a lateral swing.
+			var lead_in := 1. - flight
+			var gather := lead_in*(1.-smoothstep(0.,.045,lead_in)) - flight*(1.-smoothstep(0.,.045,flight))
+			recover = lerpf(recover, gather, lateral)
 			target = reached + _stride*(glide*recover - span*(1.-swing))
 			target += drift*(1.-smoothstep(0., .52, flight))
 		var offset := target - neutral
@@ -329,10 +359,17 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 		# A lateral pass gathers the trailing foot. Keep space between
 		# the two shins while the body turns or decelerates.
 		var inside := side*target.x
-		if inside < .155:
-			target.x = side*(.155 - .071*tanh((.155-inside)/.071))
-		elif inside > .267:
-			target.x = side*(.267 + .084*tanh((inside-.267)/.084))
+		# While the loaded leg reaches out, bring the free one under
+		# the pelvis. Opposite phases share one span even on a stop.
+		var load := cos(TAU*(phase - .5*contact))
+		var narrow := lerpf(.155, .115 - .063*load, lateral)
+		var wide := lerpf(.267, .343 + .108*load, lateral)
+		if inside < narrow:
+			var room := lerpf(.071, .025, lateral)
+			target.x = side*(narrow - room*tanh((narrow-inside)/room))
+		elif inside > wide:
+			var room := lerpf(.084, .021, lateral)
+			target.x = side*(wide + room*tanh((inside-wide)/room))
 		swivel = clampf(angle_difference(yaw, state.heading), -.55, .55) * (1. - swing)
 		state.swinging = phase >= contact
 	else:
@@ -340,7 +377,7 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 		state.swinging = false
 	# In bind space the pattern already turns out by 11 degrees. Roll
 	# around its own transverse axis, not the character's lateral axis.
-	var heading := Basis(Vector3.UP, swivel - side*(.014 + .081*crouch - .11*running))
+	var heading := Basis(Vector3.UP, swivel - side*(.014 + .081*crouch - .11*running) - .27*_stride.x*lateral)
 	var axis := Vector3(.982,0.,.19*side).normalized()
 	var forward := Vector3(axis.z,0.,-axis.x)
 	var hinge: Vector3 = (_rest.ToeL.origin if index == 0 else _rest.ToeR.origin) - rest
@@ -356,9 +393,11 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 	target += heading * shift
 	state.toe_axis = axis
 	state.toe_pitch = flex * (1. - smoothstep(.04,.31,flight)) * (1.-prone)
-	var falling := smoothstep(0., 7., _descent)
-	target.z += (.045 - side*.16) * _airborne
-	target.y += (.15 + side*.063 - .09*falling) * _airborne
+	# Extend and flatten the leading boot on descent. Keep it loaded
+	# when the fall-speed accumulator resets and the trailing knee folds.
+	var falling := 1. if player.is_on_floor() else smoothstep(0., 5., _descent)
+	target.z += (.045 - side*.16) * _airborne * (1.-falling)
+	target.y += (.15 + side*.063 - .087*falling) * _airborne
 	target.y += step_up + (.135 + .117*_sprint - .074*stepping)*swing_lift
 	if index == 1 and jam_severity == 3 and not player.mounted and not player.crouching and prone < .1:
 		var brace := smoothstep(.34, .52, jam_progress) * (1. - smoothstep(.65, .82, jam_progress))
@@ -408,7 +447,7 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 	var pad := lerpf(rest.y + shift.y, toe_drop, gate)
 	target.y += support.w + (arc + pad)/maxf(.65, up.y) - pad
 	var plane := Basis(Quaternion(Vector3.UP, up))
-	roll -= .25*_airborne
+	roll -= .25*_airborne*(1.-falling)
 	var foot := plane * heading * Basis(axis, roll)
 	state.ankle = target
 	var toe := plane * Basis(Vector3.UP, -.24*side) * Basis(Vector3.RIGHT, -1.46)
@@ -538,12 +577,17 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 			Kind.SNIPER: bank += .126*stock
 			Kind.SHOTGUN: bank += .068*stock
 			Kind.LMG: bank += .097*stock
-	var inhale: float = sin(_breath) * (.009 + .008*player.effort.breath) * (1. - prone)
-	var pitch := lerpf(lean - .13*land + .05*_takeoff + inhale - .068*pickup, -1.555, prone)
+	var inhale: float = sin(player.effort.phase) * (.009 + .008*player.effort.breath) * (1. - prone)
+	var pitch := lerpf(lean - .13*land + .05*_takeoff + inhale - .068*pickup, -1.424, prone)
 	var chest := ground * Basis.from_euler(Vector3(pitch, twist_back, bank))
-	var waist := hip_basis.slerp(chest, lerpf(.57, 1., prone))
+	# Lumbar flexion leads the lower ribs. Keep the two links at their
+	# bind lengths even while transferring weight onto the elbows.
+	var waist := hip_basis.slerp(chest, lerpf(.34, .26, prone))
+	var thoracic := hip_basis.slerp(chest, lerpf(.80, .65, prone))
 	_pose("Spine", spine, waist)
-	var ribs: Vector3 = spine + waist * (_rest.Chest.origin - _rest.Spine.origin)
+	var back: Vector3 = spine + waist * (_rest.Thorax.origin - _rest.Spine.origin)
+	_pose("Thorax", back, thoracic)
+	var ribs: Vector3 = back + thoracic * (_rest.Chest.origin - _rest.Thorax.origin)
 	_pose("Chest", ribs, chest)
 	_carrier = Transform3D(chest, ribs - chest * _rest.Chest.origin)
 	player.view.exchange.pose(player, skeleton.global_transform * _carrier)
@@ -553,10 +597,18 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 	# landing, glance down to take a magazine, incline into a sprint.
 	look += free*(.12*_brake.z - .093*_sprint - .086*land - .145*pickup + .023*drive*sin(2.*_step - 1.32))
 	var skull := Basis.from_euler(Vector3(look, .09*_turn + .18*counter + .068*pickup, -.085*sight - .068*pocket - .024*sway*free))
-	var neck := chest.slerp(skull, .46*(1.-prone))
-	neck *= Basis.from_euler(Vector3(-.25*pocket - .14*sight - .12*pickup, 0., -.28*pocket - .49*set_sight))
+	# Distribute the gaze from the base of the collar through the atlas.
+	# In prone the eye can look farther up than the helmet can turn.
+	var sweep := chest.get_rotation_quaternion().angle_to(skull.get_rotation_quaternion())
+	if sweep > 1.64:
+		skull = chest.slerp(skull, 1.64/sweep)
+	var neck_tuck := Vector3(-.16*pocket - .075*sight*(1.-prone) - .08*pickup, 0., -.17*pocket - .26*set_sight)
+	var neck := chest.slerp(skull, .40) * Basis.from_euler(neck_tuck)
+	var atlas := chest.slerp(skull, .74) * Basis.from_euler(neck_tuck*.68)
 	_pose("Neck", cervical, neck)
-	_head = Transform3D(skull, cervical + neck * (_rest.Head.origin - _rest.Neck.origin))
+	var pivot: Vector3 = cervical + neck * (_rest.Atlas.origin - _rest.Neck.origin)
+	_pose("Atlas", pivot, atlas)
+	_head = Transform3D(skull, pivot + atlas * (_rest.Head.origin - _rest.Atlas.origin))
 	_pose("Head", _head.origin, skull)
 	for i in 2:
 		var side := -1. if i == 0 else 1.
@@ -581,19 +633,19 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 		# correction, and flexes around the boot's own transverse axis.
 		var toe := "Toe"+suffix
 		var ankle := "Foot"+suffix
-		var pivot: Vector3 = _rest[toe].origin - _rest[ankle].origin
+		var toe_lever: Vector3 = _rest[toe].origin - _rest[ankle].origin
 		var joint := skeleton.get_bone_global_pose(_bones[ankle]).origin
-		_pose(toe, joint + foot.rotation*pivot, foot.rotation * Basis(foot.toe_axis,foot.toe_pitch))
+		_pose(toe, joint + foot.rotation*toe_lever, foot.rotation * Basis(foot.toe_axis,foot.toe_pitch))
 		var shoulder: Vector3 = _carrier * _rest["Upper" + suffix].origin
 		# The advancing arm leads its side of the chest, with less
 		# excursion at the aiming shoulder. Keep the elbow under load.
 		shoulder.z += side * (.024 + .017*_sprint) * cos(_step+.16) * drive * free * forward
 		shoulder.y += .011 * drive * sin(2.*_step - 1.1) - .009*pickup
-		shoulder.z += .029*_slide - .047*cut*side + .053*side*sight
+		shoulder.z += .029*_slide - .047*cut*side + .038*side*sight
 		if i == 1:
-			shoulder += Vector3(-.052, .044, -.028)*pocket
+			shoulder += Vector3(-.024, .027, -.024)*pocket
 			if player.view.third:
-				shoulder += Vector3(-.015,-.018,.046)*pocket
+				shoulder += Vector3(-.009,-.010,.041)*pocket
 				# Let the clavicle follow the real stock through small turns
 				# without dragging the chest after the gun on reload or draw.
 				var settle := stock * (1. - draw)
@@ -606,8 +658,8 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 						var target := skeleton.to_local(butt.global_position) + chest*Vector3(.095,.018,.104)
 						shoulder += (target-shoulder).limit_length(.076)*settle
 		else:
-			shoulder.y -= .044*pocket
-		shoulder.y += .034*sight - .032*draw + .02*player.bipod.grip
+			shoulder.y -= .026*pocket
+		shoulder.y += .020*sight - .032*draw + .02*player.bipod.grip
 		_arm(player, suffix, side, shoulder, chest, right if i == 1 else left, side*cos(_step)*walking)
 
 
@@ -629,8 +681,12 @@ func _support(player: CharacterBody3D, at: Vector3, index: int, delta: float) ->
 	var current: Vector4 = _ground[index]
 	if delta <= 0.:
 		return current
+	# During flight reference the bottom of the collision capsule. The
+	# player's origin lies below it, even over a perfectly level deck.
 	var target := Vector4(0, 1, 0, 0)
-	if player.is_on_floor():
+	if not player.is_on_floor():
+		target.w = player._capsule_center(0.) / Config.BODY_SCALE
+	else:
 		var highest := -.28
 		for offset: float in [-.05, .15]:
 			var point := skeleton.to_global(Vector3(at.x, 0., at.z - offset))
@@ -664,7 +720,10 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 	var thumb := .26
 	var opposition := 0.
 	var spread := 0.
-	var pole := Vector3(sign_side*.69, -1., .56)
+	# The weight of a shouldered gun brings the elbows below the wrists.
+	var pole := Vector3(sign_side*.55, -1., .52)
+	if grip.is_finite() and player.tool == 1 and not player.mounted:
+		pole.x -= sign_side * (.10 + .08*player.aim_amount) * (1. - prone_amount)
 	var effort: float = _pace * (1.-prone_amount) * (1.-player.aim_amount)
 	pole += Vector3(.18*sign_side*_sprint, .12*wave, -.23*wave + .24*_sprint) * effort
 	var action := 0.
@@ -932,7 +991,7 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 				turn = aim * eye.global_basis * _hand_basis(tilt, Vector3.BACK, inward)
 				target = skeleton.to_local(point)
 			else:
-				# Elliptical goggle rim, relative to Head in barkhan.cover().
+				# Elliptical shield, relative to Head in helmet_kit._visor().
 				var angle := .83*arc
 				var around := Basis(Vector3.UP, -angle)
 				turn = _head.basis * around * _hand_basis(tilt, Vector3.BACK, inward)
@@ -966,7 +1025,7 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 	var phase := fposmod(_step/TAU + (.5 if left else 0.),1.)
 	var push := smoothstep(.39,.66,phase)*(1.-smoothstep(.7,.985,phase))*prone*_pace
 	var pull := (.5-phase + smoothstep(.38,1.,phase) - .31)*prone*_pace
-	var elbow_pad := (.037 if left else .047) + .048 * push
+	var elbow_pad := .059 + .048 * push
 	if left and brace() > 0. and player.is_on_floor():
 		# Pivot over a spread palm on the actual terrain. The elbow folds
 		# towards the ribs as the front knee comes under the weapon.
@@ -1008,6 +1067,9 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 	pole.z -= 1.44*pull
 	pole.x += sign_side*.19*push
 	if not left and kind == Kind.LAUNCHER and not player.mounted:
+		# The rear elbow needs space behind the wrist under the tube.
+		var seat := Vector3(.027,-.052,.088) if player.view.third else Vector3(.018,-.052,.062)
+		shoulder += seat*(1. - raise_tube)*(1. - prone)
 		# Shoulder stays behind the trigger hand while the torso tips.
 		var settle := smoothstep(.06,.43,prone_amount) * (1.-smoothstep(.707,.989,prone_amount))
 		shoulder += Vector3(.055,.014,.194)*settle
@@ -1031,8 +1093,9 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 	var reach := clampf(shoulder.distance_to(wrist) - (.469 if left else .504), 0., .177)
 	shoulder += shoulder.direction_to(wrist) * reach
 	var normal := Vector3.UP
-	if press > 0. and not left:
-		shoulder += Vector3(.024,-.039,-.032) * press
+	if press > 0.:
+		# Reach forward on the low side and brace the stock with the other.
+		shoulder += (Vector3(0.,-.021,0.) if left else Vector3(.009,.016,.063)) * press
 	if press > 0. and player.is_on_floor():
 		var point := shoulder.lerp(wrist, .63)
 		var support := _prone_surface(player, point)
@@ -1145,9 +1208,28 @@ func _forearm(suffix: String, elbow: Vector3, end: Vector3, rest: Vector3, upper
 	var proximal := Basis(axis, .18*_roll[i]) * swing
 	var distal := Basis(axis, .87*_roll[i]) * swing
 	var key := "ForearmRoll" + suffix
+	_pose("Elbow"+suffix, elbow, upper.slerp(proximal, .50))
 	_pose("Lower"+suffix, elbow, proximal)
 	var split: Vector3 = _rest[key].origin - _rest["Lower"+suffix].origin
 	_pose(key, elbow + proximal * split, distal)
+
+
+# Align the transverse axis with the actual bend plane. As a limb
+# straightens the plane becomes undefined, so ease back to the swing
+# frame. Keep twist continuous when passing a pole in a fast transition.
+func _hinge(frame: Basis, rest: Vector3, axis: Vector3, hinge: Vector3, index: int) -> Basis:
+	var lateral := frame * Vector3.RIGHT.slide(rest.normalized()).normalized()
+	var limit := 1.20 if index < 2 else 1.06
+	var twist := 0.
+	if hinge.length_squared() > .001:
+		twist = lateral.signed_angle_to(hinge.normalized(), axis)
+		if is_finite(_hinge_twist[index]) and absf(twist) > 2.45:
+			twist = _hinge_twist[index] + angle_difference(_hinge_twist[index], twist)
+		twist = clampf(twist, -limit, limit) * smoothstep(.08, .53, hinge.length())
+	if is_finite(_hinge_twist[index]):
+		twist = move_toward(_hinge_twist[index], twist, _pose_delta * 9.)
+	_hinge_twist[index] = twist
+	return Basis(axis, twist) * frame
 
 
 func _chain(upper: String, lower: String, tip: String, base: Vector3, target: Vector3,
@@ -1208,15 +1290,32 @@ func _chain(upper: String, lower: String, tip: String, base: Vector3, target: Ve
 			across = across.slerp(contact, pressure).normalized()
 	var joint := center + across * radius
 	var end := base + axis * distance
+	var suffix := upper.right(1)
+	var side := 0 if suffix == "L" else 1
+	var proximal := base.direction_to(joint)
+	var distal := joint.direction_to(end)
 	if arm:
-		var suffix := upper.right(1)
 		# In prone the upper arm points opposite the longitudinal back
 		# axis. Swinging directly from the chest then flips near pi.
 		var reference := _carrier.basis.slerp(Basis.IDENTITY, smoothstep(.12, .87, prone_amount))
-		var upper_rot := Basis(Quaternion(reference * first.normalized(), base.direction_to(joint))) * reference
+		var swing := Basis(Quaternion(reference * first.normalized(), proximal)) * reference
+		var upper_rot := _hinge(swing, first, proximal, proximal.cross(distal), side)
+		# The shoulder cover rides on the scapula. Follow the clavicle
+		# and the lift of the arm without inheriting humeral twist.
+		var collar := "Clavicle" + suffix
+		var turn: Basis = skeleton.get_bone_global_pose(_bones[collar]).basis * _rest[collar].basis.transposed()
+		var local := _carrier.basis.transposed() * proximal
+		var lift := acos(clampf(-local.y, -1., 1.))
+		var sign_side := -1. if side == 0 else 1.
+		var blade := Basis.from_euler(Vector3(.33*lift, .14*local.z*sign_side, .17*local.x))
+		_pose("Scapula"+suffix, base, turn * blade)
 		_pose(upper, base, upper_rot)
 		_forearm(suffix, joint, end, second, upper_rot, tip_rotation)
 	else:
-		_pose(upper, base, Basis(Quaternion(first.normalized(), base.direction_to(joint))))
-		_pose(lower, joint, Basis(Quaternion(second.normalized(), joint.direction_to(end))))
+		var swing := Basis(Quaternion(first.normalized(), proximal))
+		var thigh := _hinge(swing, first, proximal, distal.cross(proximal), side + 2)
+		var shin := Basis(Quaternion(thigh * second.normalized(), distal)) * thigh
+		_pose(upper, base, thigh)
+		_pose("Patella"+suffix, joint, thigh.slerp(shin, .5))
+		_pose(lower, joint, shin)
 	_pose(tip, end, tip_rotation)

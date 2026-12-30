@@ -61,7 +61,7 @@ func _check_kit() -> void:
 		_expect(mesh != null and mesh.skin != null and mesh.mesh != null, key + " skinned")
 		meshes[key] = mesh
 	var rigs := figure.find_children("*", "Skeleton3D", true, false)
-	_expect(rigs.size() == 1 and rigs[0].get_bone_count() == 51, "skeleton")
+	_expect(rigs.size() == 1 and rigs[0].get_bone_count() == 59, "skeleton")
 	_expect(figure.find_children("FactoryMark", "MeshInstance3D", true, false).size() == 1, "nape stamp")
 	if failed:
 		return

@@ -303,7 +303,7 @@ func _body() -> void:
 	_check(player.view.third and not player.view.inspecting, "F2 selects shoulder camera")
 	await _frames()
 	var body := player.view.body
-	_check(player.view.chase.current and body.model.visible and body.skeleton.get_bone_count() == 51, "rig in chase mode")
+	_check(player.view.chase.current and body.model.visible and body.skeleton.get_bone_count() == 59, "rig in chase mode")
 	_check((player.view.chase.cull_mask & body.SLEEVE_LAYER) != 0 and player._support_hand.mesh == null, "no duplicate sleeves")
 	var finger := body.skeleton.find_bone("TipIndexL")
 	var first := body.skeleton.get_bone_pose(finger)

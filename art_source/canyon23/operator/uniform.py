@@ -79,16 +79,18 @@ def trouser(s, suffix):
 
 
 def kneepad(s, suffix):
-    # Contoured foam and cup share the same hinge weights in tailor.py.
-    cup = Pattern('Lowerbody','Shin'+suffix)
-    cup.fit = 'patella'
+    # The cup pivots as one piece while the backing flexes with the knee.
+    liner = Pattern('Lowerbody','Shin'+suffix)
+    liner.fit = 'patella'
+    cup = Pattern('Lowerbody','Patella'+suffix)
     def surface(u, v, d):
         a = u/88
         r = 83 + d - .0028*v*v
         return s*(146-.086*v+r*sin(a)), 33+r*cos(a), 578+v
     shape = [(sp(cos(t),.79)*(84+6*sin(t)),sp(sin(t),.75)*91) for t in angles(32)]
-    cup.relief('web',surface,shape,-27,4,9,True)
-    cup.seam('khaki',[surface(x*.95,y*.95,3) for x,y in shape],2.7,loop=True)
+    liner.relief('web',surface,shape,-27,4,9,True)
+    liner.seam('khaki',[surface(x*.95,y*.95,3) for x,y in shape],2.7,loop=True)
+    yield liner
     cup.relief('rubber',surface,[(x*.85,y*.88) for x,y in shape],-3,10,8,True)
     cup.relief('sand_dark',surface,[(x*.77,y*.81) for x,y in shape],6,16,8,True)
     cup.relief('sand',surface,[(x*.70,y*.74) for x,y in shape],13,22,8,True)
@@ -96,7 +98,7 @@ def kneepad(s, suffix):
         for z in (-36,41):
             cup.stud(surface,k*47,z,20)
         cup.pad('leather',surface,k*72,2,16,49,1,7,6,True)
-    return cup
+    yield cup
 
 
 def boot(s, suffix):
@@ -139,5 +141,5 @@ def draft_uniform():
     for s,suffix in ((1,'R'),(-1,'L')):
         yield from trouser(s,suffix)
         yield from thigh_carrier(s,suffix)
-        yield kneepad(s,suffix)
+        yield from kneepad(s,suffix)
         yield boot(s,suffix)

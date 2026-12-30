@@ -1,11 +1,12 @@
 """Blender adapter for the KZ-05 pattern. Uses packed Aster materials and Surface UV."""
-from math import tau
+from math import atan2, tau
 
 import bpy
 import bmesh
 import numpy as np
 
 from barkhan import draft
+from fitting import arm_point, cap, deltoid, elbow, kneecap, smooth
 from uniform import replace_lower
 
 
@@ -92,9 +93,9 @@ def fabrics():
     smoke = bpy.data.materials.new('smoke')
     smoke.use_nodes = True
     bs = smoke.node_tree.nodes.get('Principled BSDF')
-    bs.inputs['Base Color'].default_value = (.013, .018, .020, 1.)
+    bs.inputs['Base Color'].default_value = (.006, .008, .009, 1.)
     bs.inputs['Metallic'].default_value = .19
-    bs.inputs['Roughness'].default_value = .32
+    bs.inputs['Roughness'].default_value = .23
     bs.inputs['Alpha'].default_value = 1.
 
 
@@ -127,25 +128,34 @@ def uniform(obj, label):
         obj.data.materials[0] = bpy.data.materials['khaki']
 
 
-def smooth(a, b, x):
-    t = min(1., max(0., (x-a)/(b-a)))
-    return t*t*(3.-2.*t)
-
-
 def skin_cloth(obj, fit):
     # The loose jacket bridges pelvis and chest under the single-piece carrier.
     # Lift the strap over each clavicle while its buckle stays on the plate.
     groups = {g.name: g for g in obj.vertex_groups}
     for v in obj.data.vertices:
         x, y, z = v.co
-        shoulder = 'Clavicle'+('R' if x > 0 else 'L')
+        side = 'R' if x > 0 else 'L'
+        shoulder = 'Clavicle'+side
         if fit == 'shirt':
             hem = 1.-smooth(1.047, 1.147, z)
-            chest = smooth(1.145, 1.347, z)
+            thorax = smooth(1.144, 1.251, z)
+            chest = smooth(1.222, 1.347, z)
             neck = smooth(1.535, 1.602, z)*.9
             clavicle = smooth(1.414, 1.555, z)*smooth(.085, .234, abs(x))*.88*(1.-neck)
-            weights = {'Pelvis':hem, 'Spine':(1.-hem)*(1.-chest),
-                       'Chest':(1.-hem)*chest-neck-clavicle, shoulder:clavicle, 'Neck':neck}
+            weights = {'Pelvis':hem, 'Spine':(1.-hem)*(1.-thorax),
+                       'Thorax':(1.-hem)*(thorax-chest), 'Chest':chest-neck-clavicle,
+                       shoulder:clavicle, 'Neck':neck}
+        elif fit == 'suspension':
+            # Fix the top of the pouch to the carrier. The bottom sits over
+            # the belt as the operator twists or folds at the waist.
+            load = 1.-smooth(1.127, 1.219, z)
+            weights = {'Chest':1.-load, 'Thorax':load*.70, 'Spine':load*.30}
+        elif fit == 'cap':
+            inner, blade, outer = cap(x, y, z)
+            weights = {shoulder:inner, 'Scapula'+side:blade, 'Upper'+side:outer}
+        elif fit == 'cuff':
+            lip = .23*(1.-smooth(.997, 1.021, z))
+            weights = {'Lower'+side:1.-lip, 'Hand'+side:lip}
         elif fit == 'straps':
             lift = .63*smooth(1.495, 1.578, z)
             weights = {'Chest':1.-lift, shoulder:lift}
@@ -155,8 +165,9 @@ def skin_cloth(obj, fit):
             weights = {'Chest':1.-neck, 'Neck':neck}
         else:
             assert fit == 'hood'
-            turn = smooth(1.584, 1.648, z)
-            weights = {'Neck':1.-turn, 'Head':turn}
+            nod = smooth(1.582, 1.614, z)
+            turn = smooth(1.608, 1.648, z)
+            weights = {'Neck':1.-nod, 'Atlas':nod-turn, 'Head':turn}
         for key, amount in weights.items():
             if amount > 0.:
                 if key not in groups:
@@ -197,7 +208,8 @@ def skin_limbs(parts):
                             group.remove([vertex.index])
                         else:
                             influence.weight = weight*(1.-ratio)
-                        other.add([vertex.index], weight*ratio, 'REPLACE')
+                        # Both sides of the elbow contribute to one helper.
+                        other.add([vertex.index], weight*ratio, 'ADD')
                     break
         if obj.name == 'Lowerbody':
             for suffix, sign in [('L',-1), ('R',1)]:
@@ -211,8 +223,16 @@ def skin_limbs(parts):
             side = 'L' if obj.name == 'LeftSleeve' else 'R'
             split('Lower'+side, 'ForearmRoll'+side,
                   lambda x,y,z: 1.-smooth(1.055, 1.238, z))
+            split('Lower'+side, 'Elbow'+side, elbow)
+            split('Upper'+side, 'Elbow'+side, elbow)
             split('Upper'+side, 'Clavicle'+side,
                   lambda x,y,z: smooth(1.407, 1.569, z)*(.86-.79*smooth(.218, .354, abs(x))))
+            split('Upper'+side, 'Scapula'+side, deltoid)
+            # Original sleeve, hand, cuff and every knuckle move together.
+            sign = 1 if side == 'R' else -1
+            for v in obj.data.vertices:
+                v.co = arm_point(v.co, sign)
+            obj.data.update()
 
 
 def assemble(parts):
@@ -238,7 +258,11 @@ def assemble(parts):
             repeat = .43 if mat == 'fatigue' else .24 if mat in ('khaki', 'web') else .32
             for loop in face.loops:
                 p = loop.vert.co
-                loop[uv].uv = p[a]/repeat, p[b]/repeat
+                if pattern.group == 'Helmet' and mat == 'fatigue':
+                    # Wrap the same printed camo continuously around the nape.
+                    loop[uv].uv = atan2(p.x, .005-p.y)*.105/.32, p.z/.32
+                else:
+                    loop[uv].uv = p[a]/repeat, p[b]/repeat
         mesh = bpy.data.meshes.new('Barkhan')
         for name in materials:
             mesh.materials.append(bpy.data.materials[name])
@@ -251,13 +275,14 @@ def assemble(parts):
         # Keep the jacket hem under the belt when the spine bends. Blend the
         # apron fasteners to the pelvis but allow the two leaves to split.
         fit = getattr(pattern, 'fit', None)
-        if fit in ('shirt', 'straps', 'collar', 'hood'):
+        if fit in ('shirt', 'straps', 'collar', 'hood', 'suspension', 'cap', 'cuff'):
             skin_cloth(obj, fit)
         elif fit == 'trouser':
             side = pattern.joint[-1]
             foot = obj.vertex_groups.new(name='Foot'+side)
             thigh = obj.vertex_groups.new(name='Thigh'+side)
             pelvis = obj.vertex_groups.new(name='Pelvis')
+            cup = obj.vertex_groups.new(name='Patella'+side)
             for vertex in mesh.vertices:
                 z = vertex.co.z
                 for a,b,hinge,span in ((foot,main,.166,.092), (main,thigh,.578,.178),
@@ -265,16 +290,22 @@ def assemble(parts):
                     if z <= hinge+span/2 or b == pelvis:
                         t = max(0.,min(1.,.5+(z-hinge)/span))
                         t = t*t*(3.-2.*t)
-                        if t<1: a.add([vertex.index],1.-t,'REPLACE')
-                        if t>0: b.add([vertex.index],t,'REPLACE')
+                        support = kneecap(vertex.co.y,z) if hinge == .578 else 0.
+                        if support > 0.: cup.add([vertex.index],support,'REPLACE')
+                        if t<1: a.add([vertex.index],(1.-t)*(1.-support),'REPLACE')
+                        if t>0: b.add([vertex.index],t*(1.-support),'REPLACE')
                         break
         elif fit == 'patella':
-            thigh = obj.vertex_groups.new(name='Thigh'+pattern.joint[-1])
+            side = pattern.joint[-1]
+            thigh = obj.vertex_groups.new(name='Thigh'+side)
+            cup = obj.vertex_groups.new(name='Patella'+side)
             for vertex in mesh.vertices:
-                # The cup rolls with the tibia and the fabric rim bends upwards.
-                t = max(.13,min(.84,.34+(vertex.co.z-.578)*3.2))
-                main.add([vertex.index],1.-t,'REPLACE')
-                thigh.add([vertex.index],t,'REPLACE')
+                # The outer foam bridges the rigid cup and the leg straps.
+                d = vertex.co.z-.578
+                flex = .48*smooth(.042,.095,abs(d))
+                cup.add([vertex.index],1.-flex,'REPLACE')
+                if flex > 0.:
+                    (thigh if d > 0. else main).add([vertex.index],flex,'REPLACE')
         elif pattern.group == 'Lowerbody' and pattern.joint.startswith('Thigh'):
             belt = obj.vertex_groups.new(name='Pelvis')
             for vertex in mesh.vertices:
@@ -288,6 +319,12 @@ def assemble(parts):
                     belt.add([vertex.index], t, 'REPLACE')
         else:
             main.add(list(range(len(mesh.vertices))), 1, 'REPLACE')
+        if pattern.group == 'Cuirass' and pattern.joint.startswith(('Upper','Scapula')):
+            # Shoulder panels live in the third-person chest mesh.
+            sign = 1 if pattern.joint.endswith('R') else -1
+            for v in mesh.vertices:
+                v.co = arm_point(v.co, sign)
+            mesh.update()
         parts[pattern.group].append(obj)
 
 
@@ -296,7 +333,7 @@ def check_rig(parts, rig):
     names = {p.name for p in parts}
     assert names == expected, names ^ expected
     bones = set(rig.data.bones.keys())
-    assert len(bones) == 51
+    assert len(bones) == 59
     weighted = set()
     for part in parts:
         assert part.data.polygons and part.data.uv_layers.active

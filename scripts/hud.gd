@@ -235,15 +235,14 @@ func _build_kill_feed() -> void:
 	_kill_feed.hide()
 
 func _size_readings() -> void:
-	# Use the logical canvas, including expand/HiDPI. Pull the corners in on 21:9.
+	# Scale the edge gap with the instruments, independent of aspect ratio.
 	var factor := clampf(size.y / 1080., 1., 4. / 3.)
-	var margin := roundf(40 * factor + maxf(0.,size.x - size.y * 16. / 9.) * .16)
-	var bottom := roundf(34 * factor)
+	var margin := roundf(18 * factor)
 	for label: Label in _readings:
 		label.add_theme_font_size_override(&"font_size", roundi(_readings[label] * factor))
-	_points.position = Vector2(margin,bottom)
+	_points.position = Vector2(margin, margin)
 	_points.fit(factor)
-	_fps.position = Vector2(margin, bottom + roundf(64 * factor))
+	_fps.position = Vector2(margin, margin + roundf(64 * factor))
 	_kill_feed.add_theme_constant_override(&"separation",roundi(3 * factor))
 	# Keep the arrows aligned regardless of source, target or order of recent kills.
 	var width := 0.
@@ -254,13 +253,13 @@ func _size_readings() -> void:
 		row.fit(factor,ceilf(width))
 	_kill_feed.offset_right = -margin
 	_kill_feed.offset_left = -margin - roundf(480 * factor)
-	_kill_feed.offset_top = bottom
-	_kill_feed.offset_bottom = bottom
+	_kill_feed.offset_top = margin
+	_kill_feed.offset_bottom = margin
 	var area := (Instrument.EXTENT * factor).round()
 	_vitals_panel.size = area
 	_ammo_panel.size = area
-	_vitals_panel.position = Vector2(margin, size.y - bottom - area.y)
-	_ammo_panel.position = Vector2(size.x - margin, size.y - bottom) - area
+	_vitals_panel.position = Vector2(margin, size.y - margin - area.y)
+	_ammo_panel.position = size - Vector2.ONE * margin - area
 	# A container can still report the previous, larger font metrics on a downsize.
 	_fit_instruments(factor)
 	_fit_instruments.call_deferred(factor)

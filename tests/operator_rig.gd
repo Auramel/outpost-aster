@@ -3,7 +3,8 @@ extends "res://tests/operator_contact.gd"
 # Run with --fixed-fps 30, 60 and 120, always at 60 physics ticks/s.
 # Inspect the actual skin joints during the same fixed-distance run.
 const LINKS := {
-	"Spine":"Pelvis", "Chest":"Spine", "Neck":"Chest", "Head":"Neck",
+	"Spine":"Pelvis", "Thorax":"Spine", "Chest":"Thorax", "Neck":"Chest", "Atlas":"Neck", "Head":"Atlas",
+	"Thigh":"Pelvis", "Patella":"Thigh", "Elbow":"Upper", "Scapula":"Clavicle",
 	"Clavicle":"Chest", "Upper":"Clavicle", "Lower":"Upper", "ForearmRoll":"Lower",
 	"Hand":"ForearmRoll", "Shin":"Thigh", "Foot":"Shin", "Toe":"Foot"
 }
@@ -53,11 +54,14 @@ func _run() -> void:
 	await _ready_at(Kind.RIFLE, Mode.FREE, platform.global_position + Vector3.UP*.135)
 	await _frames(24)
 	var rig := player.view.body.skeleton
+	var left := rig.to_global(rig.get_bone_global_rest(rig.find_bone("UpperL")).origin)
+	var right := rig.to_global(rig.get_bone_global_rest(rig.find_bone("UpperR")).origin)
+	_check(absf(left.distance_to(right) - .4284) < .001, "shoulder joint span in game")
 	for child: String in LINKS:
 		var parent: String = LINKS[child]
-		for s: String in (["L","R"] if child not in ["Spine","Chest","Neck","Head"] else [""]):
+		for s: String in (["L","R"] if child not in ["Spine","Thorax","Chest","Neck","Atlas","Head"] else [""]):
 			var n := rig.find_bone(child+s)
-			var p := rig.find_bone(parent if parent == "Chest" else parent+s)
+			var p := rig.find_bone(parent if parent in ["Chest","Pelvis"] else parent+s)
 			_check(n >= 0 and p >= 0 and rig.get_bone_parent(n) == p, "parent of "+child+s)
 			joints.append(n)
 	Input.action_press("forward")
@@ -102,7 +106,8 @@ func _run() -> void:
 	_check(clearance > .200,"firing wrist ahead of webbing throughout both runs")
 	_check(jump < deg_to_rad(49.),"no sudden rotation at speed")
 	_check(not crossing, "knees track their own side")
-	for name in ["Spine","Chest","Neck","ClavicleL","ClavicleR","ForearmRollL","ForearmRollR","ToeL","ToeR"]:
+	for name in ["Spine","Thorax","Chest","Neck","Atlas","ClavicleL","ClavicleR","ScapulaL","ScapulaR",
+			"ElbowL","ElbowR","PatellaL","PatellaR","ForearmRollL","ForearmRollR","ToeL","ToeR"]:
 		var angle: float = observed[rig.find_bone(name)]
 		print("ARTICULATION ",name," degrees=",rad_to_deg(angle))
 		_check(angle > .02, "articulated "+name)
@@ -124,6 +129,18 @@ func _run() -> void:
 				96: Input.action_release("prone")
 			await _frames(1)
 			_sample(rig)
+			if tick == 58:
+				var shoulder := rig.get_bone_global_pose(rig.find_bone("UpperR")).origin
+				var stock := player._rifle_visual.get_node("Butt") as Node3D
+				var butt := rig.to_local(stock.global_position)
+				_check(absf(shoulder.y - butt.y) < .045 and shoulder.distance_to(butt) < .13,
+					"shoulder supports stock on the ground")
+			if tick == 70:
+				for name in ["Neck","Atlas","Head"]:
+					var n := rig.find_bone(name)
+					var rest := rig.get_bone_rest(n).basis.get_rotation_quaternion()
+					var bend := rest.angle_to(rig.get_bone_pose_rotation(n))
+					_check(bend < deg_to_rad(45.), "prone cervical bend "+name)
 			if tick in [25,58,136]:
 				_check(player.crouching == (tick == 25) and player.prone == (tick == 58), "stance "+str(tick))
 		print("TRANSITION peak degrees=",rad_to_deg(jump))

@@ -62,10 +62,7 @@ func _run() -> void:
 		await _cycle(mode)
 	if trace:
 		trace.close()
-	current_scene = null
-	game.free()
-	for i in 6:
-		await process_frame
+	failures += await preload("res://tests/match_teardown.gd").finish(self, game)
 	print("ASTER MOTION failures=", failures)
 	quit(int(failures > 0))
 

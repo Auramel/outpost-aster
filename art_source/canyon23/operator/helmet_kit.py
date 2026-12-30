@@ -42,51 +42,131 @@ def _lamp(head):
 
 
 def _cover(head):
-    # The brow net clears the rails. Crown tapes overlap its selvage.
+    # A rigid shell with a high ear cut. The rear edge meets the unit stamp.
+    def dome(a, f, d=0):
+        edge = 1756+20*max(0., cos(a))**2+11*max(0., -cos(a))**4
+        start = (edge-1750)/122
+        t = start+(pi/2-.012-start)*f
+        return (106+d)*cos(t)*sin(a), 5+(119+d)*cos(t)*cos(a), 1750+(122+d)*sin(t)
+
+    brim = angles(64)
+    head.loft('sand', [[dome(a, k/20) for a in brim] for k in range(21)])
+    exposed = [i*.095 for i in range(-22,23)]
+    head.seam('rubber', [dome(a, 0) for a in exposed], 3.2)
+    head.seam('sand_dark', [dome(a, .027, 1) for a in exposed], 2.4)
+    # Painted ribs and recessed channels above the side rails.
     for sign in (-1, 1):
-        def net(u, v, d):
-            a = .29+.85*u+.042*v
-            t = .392+.09*sin(pi*u)+(.405-.08*u)*v
-            # Match the irregular cut of the fabric crown in cover().
-            edge = max(1756., 1750+30*cos(a)+6*cos(2*a))
-            rise = (edge-1750)/122
-            f = (t-rise)/(pi/2-.012-rise)
-            r = (1+.011*sin(9*sign*a+3*f)+.006*sin(23*sign*a+7*f))*cos(t)
-            return sign*(107.3+d)*r*sin(a), 5+(120.3+d)*r*cos(a), 1750+(123.3+d)*sin(t)
+        def flank(u, v, d):
+            return dome(sign*u/100, v/160, d)
+        for start, end, mat in [(48, 127, 'sand'), (136, 203, 'sand_dark')]:
+            panel = [(start, 35), (start+7, 23), (end-8, 23), (end, 33),
+                     (end, 84), (end-13, 104), (start+10, 104), (start, 90)]
+            head.relief(mat, flank, panel, -4, 3.1, 2, True)
+            head.seam('sand_dark', [flank(start, i, 1.4) for i in range(28,92,7)], 1.6)
+        path = [flank(62, i, min(3.1, (i-17)*.45, (117-i)*.21)) for i in range(17,118,5)]
+        head.seam('sand', path, 3.3, 10, (1, -sign*.6, 0))
 
-        # Diamond weave clipped at the stitched edge. A shallow rectangular
-        # cross section keeps the thread visible from grazing angles.
-        for direction in (-1, 1):
-            for i in range(-4, 11):
-                start, stop = max(0, -i), min(4, 10-i)
-                if start >= stop:
-                    continue
-                rows = []
-                for j in range(start, stop+1):
-                    u = (i+j)/10
-                    v = j/4 if direction > 0 else 1-j/4
-                    h = .46*direction*(-1)**j
-                    rows.append([net(u+du, v, h+dd) for du, dd in
-                                 [(-.011, -.46), (.011, -.46), (.011, .46), (-.011, .46)]])
-                head.loft('web', rows, False)
-        corners = [(0, 0), (1, 0), (1, 1), (0, 1)]
-        border = []
-        for i, (x, y) in enumerate(corners):
-            a, b = corners[i-1]
-            n = 10 if y == b else 5
-            border.extend(net(a+(x-a)*j/n, b+(y-b)*j/n, .2) for j in range(n))
-        head.seam('khaki', border, 1.75, loop=True)
+    # Flush keeper on the sloping forehead. Follow the shell on both axes.
+    def brow(x, z, d):
+        y = 5+119*sqrt(1-(x/106)**2-((z-1750)/122)**2)
+        return x, y+d, z
+    shield = [(-33,1800), (-42,1812), (-32,1838), (-22,1844),
+              (22,1844), (32,1838), (42,1812), (33,1800)]
+    head.relief('sand_dark', brow, shield, -7, 5, 3)
+    head.relief('metal', brow, [(.87*x,1822+(z-1822)*.88) for x,z in shield], 1, 9, 2)
+    head.pad('black', brow, 0, 1821, 48, 28, 4, 10, 6)
+    head.relief('sand_dark', brow, [(-22,1810), (-15,1827), (-6,1827), (0,1824),
+                                   (6,1827), (15,1827), (22,1810)], 7, 12, 1.5)
+    head.pad('edge', brow, 0, 1834, 32, 4, 8, 13, 1.5)
+    for s in (-1, 1):
+        head.stud(brow, s*28, 1817, 9, 3)
+        head.pad('sand', brow, s*49, 1810, 9, 29, -4, 5, 2)
 
-        def crown(u, v, d):
-            # One longitudinal tape each side of the crown centreline.
-            x = sign*(39+u+10*sin(v*1.6))
-            yz = sqrt(1-(x/(109+d))**2)
-            return x, 5+(122+d)*yz*cos(v), 1750+(125+d)*yz*sin(v)
-        head.loft('web', [[crown(u, .55+.102*i, d)
-                           for u, d in [(-10,-5), (10,-5), (10,.6), (9,2.1),
-                                        (0,2.4), (-9,2.1), (-10,.6)]] for i in range(23)])
-        for u in (-7.7, 7.7):
-            head.seam('khaki', [crown(u, .55+.102*i, 2) for i in range(23)], .83)
+
+def _nape(head):
+    # Rear cowl wraps from cup to cup. Leave a flexible gap above the collar.
+    def back(u, z, d):
+        a = u/103
+        fall = max(0., 1730-z)
+        r = sqrt(1-(max(0., z-1750)/128)**2)
+        recess = max(0., min(1., (48-abs(u))/12, (32-abs(z-1752))/13))
+        return ((109+d-.17*fall)*r*sin(a),
+                5-(122+d-.24*fall)*r*cos(a)+7*recess, z)
+
+    def cut(u):
+        return 1693+.00165*u*u
+
+    arc = range(-120,121,6)
+    for mat,depth in [('rubber',-3), ('fatigue',0)]:
+        rows = []
+        for u in arc:
+            # Drop below the flat identification plate so its edges stay clear.
+            start = cut(u)+depth
+            section = [(start,-19), (start,-3), (start+3,0), (start+9,0)]
+            if mat == 'fatigue':
+                section.extend((z,0) for z in (1728,1738,1752,1766,1774,1786,1798,
+                                               1810,1822,1832,1840,1848))
+                section.extend([(1852,-1),(1854,-3),(1854,-13),(1812,-15),(1750,-19)])
+            else:
+                section.append((start+9,-17))
+            rows.append([back(u,z,d+depth) for z,d in section])
+        head.loft(mat,rows)
+
+    # A shallow maintenance hatch surrounds the fixed factory mark.
+    cover = [(-38,1726), (-43,1733), (-43,1788), (-36,1795),
+             (36,1795), (43,1788), (43,1733), (38,1726)]
+    for mat, inset, depth in [('web',0,1.4), ('fatigue',2,3.8)]:
+        shape = [(u*(1-inset/43), 1760+(z-1760)*(1-inset/35)) for u,z in cover]
+        head.relief(mat,back,shape,-6,depth,1.6)
+    head.pad('khaki',back,0,1781,46,6,2,5,2)
+    button = plane(*back(55,1757,0), turn=pi-55/103)
+    _turned(head,'web',button,[(-4,8),(2,8),(3,7),(3,5),(-3,5)],16,True)
+    _turned(head,'sand_dark',button,[(-3,5),(3,5),(4,4)],16)
+
+    # Mirrored exhaust louvers below the hatch, with an inset dark throat.
+    for s in (-1,1):
+        for i in range(5):
+            def vent(x, v, d):
+                u = 12+i*17+x
+                return back(s*u, cut(u)+10+v+.50*x, d)
+            rim = [(-8,-1),(-6,-2),(7,-2),(8,1),(6,2),(-7,2)]
+            head.relief('sand_dark',vent,rim,-2,.7,.5)
+            head.relief('black',vent,[(x*.89,y*.8) for x,y in rim],.3,1,.2)
+            head.relief('dark',vent,[(4,-6),(10,-6),(10,-4),(4,-4)],-1,.7,.3)
+        def hinge(u,z,d):
+            return back(s*u,z,d)
+        head.relief('sand_dark',hinge,[(84,1662),(91,1657),(115,1665),(138,1724),
+                                     (130,1762),(105,1752),(96,1708)], -18, 5, 3)
+        head.relief('sand',hinge,[(89,1667),(106,1665),(125,1724),(124,1751),
+                                 (111,1747),(104,1705)], 2, 9, 2)
+        head.stud(hinge,103,1681,9,5.4)
+        for z in (1704,1712,1720):
+            head.pad('web',hinge,115,z,7,3,7,10,1)
+
+    # Padded neck guard and a T-shaped retention strap below the shell.
+    arc = range(-102,103,6)
+    for mat, depth in [('rubber',-4), ('fatigue',0)]:
+        rows = []
+        for u in arc:
+            base = 1645+.0017*u*u+depth
+            rows.append([back(u,z,d+depth) for z,d in
+                         [(base,-21),(base,-9),(base+4,-5),(base+10,-4),
+                          (cut(u)-13,-4),(cut(u)+2,-6),(cut(u)+7,-9),(cut(u)+7,-21)]])
+        head.loft(mat,rows)
+    head.pad('web',back,0,1666,34,43,-10,0,3,True)
+    head.loft('web', [[back(u,cut(u)+v,d) for v,d in
+                      [(-19,-8),(-19,-3),(-17,-1),(-6,0),(-3,-2),(-3,-10)]]
+                     for u in arc])
+    head.seam('khaki',[back(u,cut(u)-16,-1) for u in arc],.7)
+    for s in (-1,1):
+        head.seam('khaki',[back(s*14,z,0) for z in range(1648,1676,5)],.7)
+
+    # Loop fabric on the upper shell, with two notches and a centre tab.
+    head.loft('khaki', [[back(u,z,d) for z,d in
+                       [(1805,-6),(1805,1),(1807,3),(1819,3),
+                        (1840-14*abs(sin(u*pi/80))**3,3),(1842-14*abs(sin(u*pi/80))**3,1),
+                        (1842-14*abs(sin(u*pi/80))**3,-6)]] for u in range(-72,73,6)])
+    head.pad('khaki',back,0,1851,51,13,-8,2,3,True)
 
 
 def _comms(head):
@@ -106,115 +186,151 @@ def _comms(head):
                                  (128,12,1710)]], 3.2)
 
 
-def _faceplate(mask):
-    # The continuous outer visor wraps around the inner lens. Its upper
-    # gasket rolls under the brow, then behind both ears.
-    def wrap(a, f, d):
-        k = sin(a)
-        z = 1718 + (65-14*k*k)*f
-        r = d+8*f*k*k
-        return (105+r)*k, 6+(130+r-2*(2*f-1)**2)*cos(a), z
-    arcs = [1.435*i/22 for i in range(-22, 23)]
-    mask.loft('smoke', [[wrap(a, f, d) for f,d in
-                         [(0,-9), (0,0), (.04,1), (.31,1), (.62,1),
-                          (.95,1), (1,0), (1,-9), (.55,-9)]]
-                        for a in arcs])
-    mask.loft('rubber', [[wrap(a, f, d) for f,d in
-                          [(.95,-16), (.94,-2), (.95,3), (1,4),
-                           (1.07,2), (1.11,-16)]] for a in arcs])
-    mask.loft('metal', [[wrap(a, f, d) for f,d in
-                         [(.985,-4), (.985,4), (1,6), (1.04,6),
-                          (1.08,4), (1.12,-6), (1.11,-14)]] for a in arcs],
-              False)
+def _wrap(u, z, d):
+    a = u/108
+    return (108+d)*sin(a), 6+(130+d)*cos(a), z
 
-    # The chin and both cheeks share a continuous rubber bellows. Its folded
-    # underside stretches down and in to the neck seal under the hard plates.
-    def jaw(u, z, d):
-        t = max(0, abs(u)-34)
-        side = -1 if u < 0 else 1
-        x = min(34, abs(u)) + t - .0032*t*t
-        y = 139 - .42*t - .0047*t*t
-        taper = max(0, 1670-z)/46
-        return (side*(x*(1-.055*taper)+d*x/108),
-                y*(1-.024*taper)+d*y/139, z)
-    steps = [-34-6*k for k in range(20,0,-1)]+[-34,-20,0,20,34]
-    steps += [34+6*k for k in range(1,21)]
-    rows = []
-    for u in steps:
-        q = max(0, abs(u)-34)/120
-        h = 1624+23*q
-        rows.append([jaw(u, h+z, d) for z,d in
-                     [(10,-44), (-3,-34), (-4,-9), (0,0), (8,1),
-                      (67,0), (104-23*q,0), (104-23*q,-16), (58,-34)]])
-    mask.loft('rubber', rows)
 
-    # Central replaceable filter cassette and split grille. Backing plates
-    # project no farther than the nose, leaving room below the sight line.
-    nose = plane(0, 139, 1676)
-    mask.relief('sand_dark', nose,
-                [(-36,-44), (-30,-52), (30,-52), (36,-44), (36,48),
-                 (31,53), (-31,53), (-36,48)], -8, 6, 3)
-    mask.pad('dark', nose, 0, -1, 61, 95, 4, 8, 9)
-    mask.relief('sand', nose,
-                [(-28,-33), (-25,-42), (-17,-46), (17,-46), (25,-42), (28,-33),
-                 (28,40), (22,45), (-22,45), (-28,40)], 6, 11, 2)
-    for x in (-19, 19):
-        for v in (-37, 36):
-            mask.stud(nose, x, v, 11, 4)
-    mask.pad('black', nose, 0, -2, 33, 59, 10, 12, 3)
-    for z in (-25, -19, 11, 17, 23):
-        mask.pad('metal', nose, 0, z, 27, 2.8, 11, 14, 1)
-    mask.pad('sand_dark', nose, 0, -4, 30, 22, 11, 15, 2)
-    mask.pad('sand', nose, 0, 3, 32, 9, 14, 18, 1.5)
-    mask.pad('edge', nose, 0, 34, 18, 9, 10, 14, 1.5)
-    # Exhaust exits downwards under the skirt, away from the visor.
-    floor = plane(0, 118, 1621, 0, -pi/2)
-    mask.pad('black', floor, 0, 0, 49, 18, -5, 3, 5)
-    for x in range(-16, 17, 8):
-        mask.pad('metal', floor, x, 0, 3, 15, 1, 4, 1.2)
+def _window(u):
+    r = abs(u)
+    low = 1720+21*max(0., 1-(r/56)**1.45)+.25*max(0., r-56)
+    high = 1780-6*(r/112)**2-9*(r/112)**8
+    return low, high
 
-    for sign in (-1, 1):
-        # Shared crease where the folded cheek meets the flat air inlet.
-        # The stepped top edge narrows the visor towards the temples.
-        def cheek(u, v, d):
-            return jaw(sign*(34+u), 1680+v, d)
-        shell = [(0,-49), (6,-54), (47,-49), (96,-39), (110,-32), (121,-16),
-                 (124,8), (119,43), (110,61), (94,73), (69,75), (33,73), (17,69),
-                 (11,65), (3,47)]
-        mask.relief('sand', cheek, shell, -9, 5, 3, True)
-        mask.seam('rubber', [cheek(u,v,-.1) for u,v in
-                             [(2,42), (10,65), (33,73), (69,75), (94,73),
-                              (110,61), (119,43)]], 3.2)
-        # Trapezoidal expansion cover on a recessed, ventilated gasket.
-        shield = [(10,-36), (16,-44), (31,-43), (77,-34), (86,-30), (90,-21),
-                  (93,2), (78,16), (54,25), (30,14), (21,5)]
-        mask.relief('black', cheek, shield, 3, 8, 2)
-        mask.relief('sand_dark', cheek, [(50+(x-50)*.966, z*.954) for x,z in shield],
-                    6, 11, 2, True)
-        mask.relief('sand', cheek, [(50+(x-50)*.913, z*.896) for x,z in shield],
-                    9, 13, 1.6, True)
-        for u,v in [(17,-36), (51,23)]:
-            mask.pad('edge', cheek, u, v, 14, 14, 3, 14, 6)
-            mask.stud(cheek, u, v, 14, 4.1)
-        # Stamped slide and catch. The vent sits aft, behind the cover.
-        mask.pad('sand_light', cheek, 51, 15, 18, 5, 12, 15, 1)
-        mask.pad('dark', cheek, 83, -7, 23, 24, 4, 14, 3)
-        mask.pad('sand_dark', cheek, 83, -7, 21, 21, 13, 17, 2)
-        mask.pad('sand', cheek, 90, -7, 11, 18, 15, 19, 2)
-        mask.pad('rubber', cheek, 106, -3, 15, 40, 4, 7, 5)
-        for v in range(-17, 12, 7):
-            mask.pad('edge', cheek, 106, v, 13, 3, 6, 9, 1)
-        mask.stud(cheek, 102, 52, 5, 3.1)
-        mask.stud(cheek, 109, -27, 5, 3.1)
-        # A short plug connects the internal throat mic to the left cup.
-        if sign < 0:
-            mask.seam('black', [(-119, -4, 1696), (-122, 8, 1689),
-                                (-121, 21, 1685), (-114, 29, 1683),
-                                (-105, 35, 1683)], 3.8)
+
+def _visor(head):
+    # Sections across the continuous shield. Radius and bridge follow the
+    # palm contact arc. Rounded rebates isolate the glass from the armour.
+    stations = range(-112, 113, 4)
+    def lens(u, f, d):
+        low, high = _window(u)
+        return _wrap(u, low+(high-low)*f, d-2*(2*f-1)**2)
+    profile = [(0,-8), (0,0), (.04,.5), (.22,.7), (.5,.7), (.78,.7),
+               (.96,.5), (1,0), (1,-8), (.5,-8)]
+    head.loft('smoke', [[lens(u,f,d) for f,d in profile] for u in stations])
+    for edge in (0,1):
+        sign = 2*edge-1
+        for mat, w, lo, hi in [('rubber', 10, -24, 1), ('sand', 9 if edge else 6, -5, 5)]:
+            p = -2 if mat == 'rubber' else 0
+            lip = [(p,lo), (p,hi-1), (p+1,hi), (w-1,hi), (w,hi-1), (w,lo)]
+            head.loft(mat, [[_wrap(u,_window(u)[edge]+sign*v,d) for v,d in lip]
+                            for u in stations], False)
+    for s in (-1,1):
+        head.stud(_wrap, s*36, 1784, 5, 3.5)
+        head.stud(_wrap, s*96, 1777, 5, 2.7)
+        def temple(u, z, d):
+            return _wrap(s*u,z,d)
+        upright = [(101,1731), (107,1743), (105,1760), (99,1773),
+                   (120,1784), (147,1773), (148,1730), (130,1715)]
+        head.relief('sand_dark', temple, upright, -20, 2, 3)
+        head.relief('sand', temple, upright[:5]+
+                    [(132,1772), (131,1730), (121,1721)], -3, 6, 2)
+        for z in (1740,1760):
+            head.stud(temple, 120, z, 6, 4)
+    head.pad('metal', _wrap, 0, 1790, 68, 6, -17, 4, 2)
+    head.pad('sand_dark', _wrap, 0, 1789, 41, 13, -17, 7, 4)
+    head.pad('dark', _wrap, 0, 1793, 25, 8, 5, 8, 2)
+    for i in range(-2,3):
+        head.pad('edge', _wrap, i*4, 1793, 2.1, 7, 7, 9, .8)
+
+
+def _mask(u, z, d):
+    # The centre stands proud over the nose and rolls back under the chin.
+    x, y, z = _wrap(u, z, d-3)
+    ridge = min(1., max(0., (35-abs(u))/23))
+    height = max(0., min(1., (1735-z)/20, (z-1640)/52))
+    return x, y+ridge*height*13-max(0., (1685-z)*.13), z
+
+
+def _grille(head):
+    # Four columns of slanted through-slots. Each tile returns along the
+    # inside of the aperture, with a continuous dark baffle behind it.
+    square = [(-6,-5),(0,-5),(6,-5),(6,0),(6,5),(0,5),(-6,5),(-6,0)]
+    slot = [(-2,-1.2),(2,-1.2),(3,-.6),(3,.6),(2,1.2),(-2,1.2),(-3,.6),(-3,-.6)]
+    for sign in (-1,1):
+        for col in (6,18):
+            for row in range(4):
+                u, z = sign*col, 1665+10*row
+                def rim(d, k):
+                    return [_mask(u+(.86*x-sign*.5*y)*k, z+(sign*.5*x+.86*y)*k, d)
+                            for x,y in slot]
+                def tile(d):
+                    offset = 0 if sign > 0 else -2
+                    box = square[offset:]+square[:offset]
+                    return [_mask(u+x,z+y,d) for x,y in box]
+                head.loft('sand', [tile(0), rim(0,1.4), rim(-.8,1),
+                                   rim(-4,1), tile(-4)], False, True)
+
+
+def _faceplate(head):
+    # The elastomer skirt extends under both ear seals and the chin bar.
+    stations = range(-144,145,4)
+    head.loft('rubber', [[_mask(u,z,d) for z,d in
+              [(1622+abs(u)*.37,-21), (1625+abs(u)*.37,-6), (1690,-5),
+               (1730,-5), (1761,-8), (1761,-32), (1690,-30)]] for u in stations])
+    _grille(head)
+    def plate(us, bottom, top):
+        rows = []
+        for u in us:
+            a, b = bottom(u), top(u)
+            rows.append([_mask(u,z,d) for z,d in
+                         [(a,-9), (a,0), ((a+b)*.5,0), (b,0), (b,-9)]])
+        head.loft('sand', rows, False)
+
+    def lip(u):
+        return _window(u)[0]-6
+    plate(range(-24,25,4), lambda u:1700, lip)
+    plate(range(-24,25,4), lambda u:1645, lambda u:1660)
+    for s in (-1,1):
+        side = [s*i for i in range(24,93,4)]
+        head.loft('sand', [[_mask(u,z,d) for z,d in
+                  [(1645,-10),(1645,0),(1652.5,0),(1660,0),(1665,0),(1670,0),(1675,0),
+                   (1680,0),(1685,0),(1690,0),(1695,0),(1700,0),((1700+lip(u))/2,0),
+                   (lip(u),0),(lip(u),-10)]]
+                  for u in side[:4]], False)
+        plate(side[3:], lambda u:1645+(abs(u)-36)*1.25, lip)
+        def cheek(u,z,d):
+            return _mask(s*u,z,d)
+        head.relief('sand_dark', cheek, [(25,1702),(39,1714),(48,1711),(44,1701)], -4, 2, 1)
+        head.stud(cheek, 39, 1707, 2, 3.8)
+        # A swept outer guard locks the respirator to the temple. The two
+        # facets meet on a straight spine from the jaw to the ear.
+        guard = [(30,1630),(35,1651),(89,1725),(122,1738),(143,1715),
+                 (128,1673),(78,1630),(51,1623)]
+        head.relief('black', cheek, guard, -19, 3, 3)
+        head.relief('sand_dark', cheek, [(u+3,z) for u,z in guard], -2, 7, 3)
+        head.relief('sand', cheek, [(39,1635),(44,1653),(100,1728),(121,1731),
+                                   (135,1712),(119,1674),(77,1636),(54,1629)], 2, 12, 4)
+        head.relief('sand_dark', cheek, [(62,1638),(87,1681),(128,1717),
+                                        (116,1676),(81,1642)], 8, 16, 2)
+        head.stud(cheek, 81, 1651, 15, 3.5)
+        head.stud(cheek, 120, 1717, 12, 3.2)
+
+    head.relief('sand', _mask, [(-15,1705),(-19,1719),(-12,1729),(0,1732),
+                               (12,1729),(19,1719),(15,1705)], -7, 2, 2, True)
+    head.relief('sand_dark', _mask, [(-44,1625),(-34,1644),(-15,1657),(15,1657),
+                                    (34,1644),(44,1625)], -21, 6, 3)
+    head.pad('metal', _mask, 0, 1641, 24, 28, 4, 9, 4)
+    head.pad('sand', _mask, 0, 1641, 20, 23, 8, 11, 3)
+    port = plane(*_mask(0,1642,11), lean=-.26)
+    _turned(head, 'dark', port, [(-4,7),(1,7),(2,6),(2,4.5),(-4,4.5)], 16, True)
+    _turned(head, 'black', port, [(-4,5),(1,4.6)])
+    head.stud(port,0,0,.4,2.4)
+    head.loft('sand', [[_mask(u,z,d) for z,d in
+               [(1616+abs(u)*.18,-27), (1615+abs(u)*.18,7), (1620+abs(u)*.18,12),
+                (1629+min(12,max(0,abs(u)-10),.5*(64-abs(u))),14), (1632+min(12,max(0,abs(u)-10),.5*(64-abs(u))),10),
+                (1632+min(12,max(0,abs(u)-10),.5*(64-abs(u))),-12)]] for u in (-58,-42,-23,-10,0,10,23,42,58)], False)
+    for s in (-1,1):
+        head.seam('metal', [(s*87,45,1658), (s*88,39,1668), (s*97,27,1684),
+                            (s*102,22,1695)], 5, 15, (0,1,0))
+    head.seam('black', [(-119,-4,1696), (-122,8,1689), (-121,21,1685),
+                        (-114,29,1683), (-105,35,1683)], 3.8)
 
 
 def refine_helmet(head):
     _lamp(head)
     _cover(head)
+    _nape(head)
     _comms(head)
+    _visor(head)
     _faceplate(head)

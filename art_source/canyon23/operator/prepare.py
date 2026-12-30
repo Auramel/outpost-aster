@@ -21,6 +21,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(SOURCE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gloves import articulate, fit_gloves
+from fitting import arm_point
 FEED = {'Ribbon cell', 'Bullet cap', 'Brass neck', 'Rim', 'Inset', 'Stud',
         'Obsidian band', 'Joint', 'Clip tongue', 'Band backing'}
 
@@ -41,7 +42,7 @@ def physique(obj, section, side):
         # Follow the angled sleeve rather than the world axes. The deltoid,
         # biceps and forearm swell independently of the elbow and wrist.
         heights = [1.01, 1.09, 1.185, 1.263, 1.355, 1.415, 1.49, 1.595]
-        girth = np.interp(z, heights, [1., 1.16, 1.27, 1.17, 1.40, 1.38, 1.29, 1.25])
+        girth = np.interp(z, heights, [1., 1.16, 1.27, 1.17, 1.34, 1.31, 1.20, 1.16])
         axis_x = side * np.interp(z, [1.01, 1.20, 1.263, 1.47, 1.585], [.351, .295, .267, .212, .19])
         axis_y = np.interp(z, [1.01, 1.263, 1.47], [.032, -.013, 0])
         x += side * ARM_SHIFT + (x-axis_x) * (girth-1)
@@ -75,24 +76,33 @@ def skeleton():
 
     # In Blender the prepared asset faces +Y, exported as Godot -Z.
     bone('Pelvis', '', (0, 0, 1), (0, 0, 1.105))
-    bone('Spine', 'Pelvis', (0, 0, 1.105), (0, 0, 1.335))
-    bone('Chest', 'Spine', (0, 0, 1.335), (0, 0, 1.546))
-    bone('Neck', 'Chest', (0, 0, 1.546), (0, 0, 1.598))
-    bone('Head', 'Neck', (0, 0, 1.598), (0, .007, 1.851))
+    bone('Spine', 'Pelvis', (0, 0, 1.105), (0, 0, 1.220))
+    bone('Thorax', 'Spine', (0, 0, 1.220), (0, 0, 1.335))
+    bone('Chest', 'Thorax', (0, 0, 1.335), (0, 0, 1.546))
+    bone('Neck', 'Chest', (0, 0, 1.546), (0, 0, 1.576))
+    bone('Atlas', 'Neck', (0, 0, 1.576), (0, 0, 1.598))
+    bone('Head', 'Atlas', (0, 0, 1.598), (0, .007, 1.851))
     for side, s in [('R', 1), ('L', -1)]:
-        shoulder = ((.212+ARM_SHIFT)*s, 0, 1.512+SHOULDER_RISE)
-        elbow = ((.267+ARM_SHIFT)*s, -.013, 1.263)
-        wrist = ((.351+ARM_SHIFT)*s, .032, 1.01)
+        # Finger joints, hand and sleeve share the same bind-space alteration.
+        def arm_bone(name, parent, start, end):
+            bone(name, parent, arm_point(start, s), arm_point(end, s))
+
+        shoulder = arm_point(((.212+ARM_SHIFT)*s, 0, 1.512+SHOULDER_RISE), s)
+        elbow = arm_point(((.267+ARM_SHIFT)*s, -.013, 1.263), s)
+        wrist = arm_point(((.351+ARM_SHIFT)*s, .032, 1.01), s)
         hip, knee, ankle = (.107*s, 0, 1), (.146*s, .033, .578), (.1836*s, 0, .14)
-        # Keep the original shoulder, elbow and wrist anchors for full-body IK.
+        # Auxiliary joints share the hinge centres without changing the IK chains.
         roll = Vector(elbow).lerp(Vector(wrist), .53)
         bone('Clavicle'+side, 'Chest', (.038*s, .045, 1.497), shoulder)
+        bone('Scapula'+side, 'Clavicle'+side, shoulder, (.117*s, -.086, 1.391))
         bone('Upper'+side, 'Clavicle'+side, shoulder, elbow)
+        bone('Elbow'+side, 'Upper'+side, elbow, (.306*s, -.055, 1.168))
         bone('Lower'+side, 'Upper'+side, elbow, roll)
         bone('ForearmRoll'+side, 'Lower'+side, roll, wrist)
-        bone('Hand'+side, 'ForearmRoll'+side, wrist, ((.363+ARM_SHIFT)*s, .044, .88))
-        articulate(bone, side, s, ARM_SHIFT)
+        bone('Hand'+side, 'ForearmRoll'+side, wrist, arm_point(((.363+ARM_SHIFT)*s, .044, .88), s))
+        articulate(arm_bone, side, s, ARM_SHIFT)
         bone('Thigh'+side, 'Pelvis', hip, knee)
+        bone('Patella'+side, 'Thigh'+side, knee, (.151*s, .060, .505))
         bone('Shin'+side, 'Thigh'+side, knee, ankle)
         # Ground pivot 130 mm along the turned-out sole. Keep Foot's bind axes.
         bone('Foot'+side, 'Shin'+side, ankle, (.1836*s, .17, .086))
@@ -224,8 +234,8 @@ def build(path, output, operator):
                     mat.node_tree.nodes.remove(node)
     if operator:
         # One permanent outfit. Include contact shadows between all layers.
-        ambient(joined, joined)
         skin_limbs(joined)
+        ambient(joined, joined)
         rig = skeleton()
         check_rig(joined, rig)
         for part in joined:

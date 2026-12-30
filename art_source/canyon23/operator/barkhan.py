@@ -144,47 +144,12 @@ def cover():
     head.loft('cloth', [[(rx*sin(t), oy+ry*cos(t), z) for t in angles(48)]
                         for z, rx, ry, oy in rows])
 
-    def crown(a, f, d=0):
-        edge = 1750+30*cos(a)+6*cos(2*a)
-        # Compound ellipse. The low nape leaves the original stamp landing exposed.
-        edge = max(1767 if cos(a) < -.88 else 1756, edge)
-        rise = (edge-1750)/122
-        t = rise + (pi/2-.012-rise)*f
-        r = (1+.011*sin(9*a+3*f)+.006*sin(23*a+7*f))*cos(t)
-        return (106+d)*r*sin(a), 5+(119+d)*r*cos(a), 1750+(122+d)*sin(t)
-
-    brim = angles(64)
-    head.loft('fatigue', [[crown(a, k/20) for a in brim] for k in range(21)])
-    head.seam('web', [crown(a, .006, .6) for a in brim], 3.3, loop=True)
-    for i in range(6):
-        a = (i+.5)*tau/6
-        head.seam('khaki', [crown(a, k/24, .45) for k in range(24)], 1.05)
-
     # Recessed rigid seat for the existing BoneAttachment3D on Head.
     seat = plane(0, -114, 1752, pi)
     head.pad('rubber', seat, 0, 0, 82, 37, -22, .5, 7)
     head.pad('sand_dark', seat, 0, 0, 77, 33, -5, 2.2, 6)
     for s in (-1, 1):
         head.stud(seat, s*33, 0, 2.1, 2.5)
-
-    # Single wrap-around goggle with nose cutout, rubber skirt and a rolled rim.
-    def lens(a, f, d):
-        low = 1709+21*abs(sin(a))**3+19*max(0., 1-abs(a)/.36)**1.5
-        high = 1778-17*abs(sin(a))**4
-        z = low+f*(high-low)
-        return (96+d)*sin(a), 7+(119+d-5*(2*f-1)**2)*cos(a), z
-    arcs = [1.32*i/28 for i in range(-28, 29)]
-    for mat, h, width, lo, hi in [('rubber', .12, 1.07, -17, -.4),
-                                 ('sand_dark', .058, 1.035, -4, 2),
-                                 ('smoke', 0., 1., 1, 4)]:
-        path = [(a, -h) for a in arcs]+[(a, 1+h) for a in reversed(arcs)]
-        # Vertical extrusion in sections along the wrap keeps the bridge shaped.
-        head.loft(mat, [[lens(a*width, f, d) for f, d in
-                         [(-h, lo), (-h, hi), (.24, hi), (.50, hi),
-                          (.76, hi), (1+h, hi), (1+h, lo), (.5, lo)]]
-                        for a in arcs])
-        if mat == 'smoke':
-            head.seam('black', [lens(a, f, hi) for a, f in path], 2.7, loop=True)
 
     for s in (-1, 1):
         # Curved side rail, pivot, ear cushion and strain relief on the cable.
@@ -197,8 +162,8 @@ def cover():
         for side in (-1, 1):
             head.stud(rail, side*55, 0, 7, 3)
         head.seam('web', [(s*x, y, z) for x, y, z in
-                            [(92, 48, 1742), (96, 17, 1744), (95, -44, 1748),
-                             (68, -84, 1750), (33, -106, 1750)]], 2.2, 25, (0, 0, 1))
+                            [(92, 48, 1742), (96, 17, 1744), (90, -44, 1748),
+                             (68, -73, 1750)]], 2.2, 25, (0, 0, 1))
         ear = plane(s*92, -15, 1718, s*pi/2, .08)
         for mat, w, h, lo, hi in [('rubber', 86, 101, -16, 12),
                                   ('sand_dark', 77, 93, 7, 23), ('dark', 69, 84, 20, 27),
@@ -412,13 +377,15 @@ def torso():
     # A softly folded lower pocket with reinforced corners and compression tape.
     def lower(u,v,d):
         return u,143+d-.00119*u*u+.13*v,1174+v+.00045*u*u-.095*d
-    pocket(base, lower, 245, 105, 61)
+    hanging = Pattern('Cuirass', 'Thorax')
+    hanging.fit = 'suspension'
+    pocket(hanging, lower, 245, 105, 61)
     for side in (-1,1):
         def keeper(z,d,x=0):
             return lower(side*(84+.095*z+x),z,d)
         edge = [(-48,16),(-41,45),(-30,56),(-6,59),(13,58),(32,56),(47,36),(51,11)]
-        base.seam('web',[keeper(z,d) for z,d in edge],2.8,19)
-        base.seam('khaki',[keeper(z,d+2,7) for z,d in edge],1.2)
+        hanging.seam('web',[keeper(z,d) for z,d in edge],2.8,19)
+        hanging.seam('khaki',[keeper(z,d+2,7) for z,d in edge],1.2)
     # The two courses of webbing carry the upper pocket.
     for z in (1424, 1462):
         base.seam('web',[front(i*9,z,16+2*sin(pi*i/4)**2) for i in range(-10,11)],
@@ -442,7 +409,7 @@ def torso():
         base.seam('strap', [back(side*x,z,d) for x,z,d in
                  [(113,1396,17),(98,1368,24),(130,1342,24),(94,1322,24),
                   (123,1293,24),(96,1263,24),(116,1233,21),(123,1216,17)]], 2.8)
-    return base, shirt, straps, collar_cloth
+    return base, shirt, straps, collar_cloth, hanging
 
 
 def apron():
@@ -477,20 +444,23 @@ def sleeves():
         # A soft binding around a dished shoulder. The inner hem rises at
         # the neck, while the outer sleeve hangs over the upper arm.
         forearm = Pattern('LeftSleeve' if s < 0 else 'Arms', 'Lower'+suffix)
+        shoulder = Pattern('Cuirass', 'Scapula'+suffix)
+        shoulder.fit = 'cap'
         upper = Pattern('Cuirass', 'Upper'+suffix)
         def dome(t,f,d=0):
             r = sin(f*1.66)
             lift = (1-cos(t))*.5
-            z = 1464+130*cos(f*1.66)+f*(35*lift+7*sin(2*t))
-            x = 278+23*f*f+(112+d)*r*cos(t)
-            return s*x, -2+(115+d)*r*sin(t), z+d*cos(f*1.66)
+            z = 1464+122*cos(f*1.66)+f*(35*lift+7*sin(2*t))
+            x = 278+21*f*f+(101+d)*r*cos(t)
+            return s*x, -2+(103+d)*r*sin(t), z+d*cos(f*1.66)
         profile = [(i/13, 1.4*sin(i*1.77)) for i in range(1,14)]
         profile += [(1.025,-3),(1.025,-11),(.99,-16),(.74,-16),(.42,-17),(.11,-17)]
-        upper.loft('fatigue',[[dome(t,f,d) for t in angles(40)] for f,d in profile])
+        shoulder.loft('fatigue',[[dome(t,f,d) for t in angles(40)] for f,d in profile])
         for f,d,r,mat in [(1.016,-3,4.5,'web'),(.958,1,1.3,'khaki'),(.922,1,1.1,'khaki')]:
-            upper.seam(mat,[dome(t,f,d) for t in angles(48)],r,loop=True)
+            shoulder.seam(mat,[dome(t,f,d) for t in angles(48)],r,loop=True)
         for t in (-1.12,1.12):
-            upper.seam('web',[dome(t+.18*sin(i*.27),i/14,1.6) for i in range(2,15)],2.1)
+            shoulder.seam('web',[dome(t+.18*sin(i*.27),i/14,1.6) for i in range(2,15)],2.1)
+        yield shoulder
         def band(u, v, d):
             a = u/88
             r = 91+d-.0015*(v-1400)**2
@@ -520,8 +490,11 @@ def sleeves():
 
         knit = [(-12,33),(-10,37),(-7,39),(-3,39.6),(1,39),(5,40.5),
                 (9,41),(17,42),(21,40)]
-        forearm.loft('clothlight',[[wrist(t,h,r,.83) for t in angles(60)] for h,r in knit])
-        forearm.seam('leather',[wrist(t,-7,39.6) for t in angles(36)],1.9,loop=True)
+        cuff = Pattern(forearm.group, forearm.joint)
+        cuff.fit = 'cuff'
+        cuff.loft('clothlight',[[wrist(t,h,r,.83) for t in angles(60)] for h,r in knit])
+        cuff.seam('leather',[wrist(t,-7,39.6) for t in angles(36)],1.9,loop=True)
+        yield cuff
 
         # The bias-cut sleeve flares behind its cinch. Vary fold heights and
         # radii independently so the compression ridges taper into the seam.
