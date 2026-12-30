@@ -84,29 +84,39 @@ func _guards() -> void:
 	_post_guards()
 	check(guard > 0 and star > 0 and pool.track(guard)[0].is_finite() and pool.track(star)[0].is_finite(), "live native posts")
 	var strength: float = info(K.REAPER).power
+	var interval := 0
 	for right: bool in [false, true]:
 		var hp := player.hp
 		var contact := 2.5 if right else 1.5
 		var key := "SickleR" if right else "SickleL"
 		for i in 180:
 			tick()
+			interval += 1
 			if info(K.REAPER).windup > 0.:
 				break
+		if right:
+			check(absf(interval * DT - game.balance.reaper_attack_period) <= DT, "sickle cadence")
+		interval = 0
 		var first := info(K.REAPER)
 		check(first.windup > 0. and first.slash_right == right, key + " alternating windup")
 		check(absf(first.phase - (contact - .5 * first.windup / AsterBug.WINDUP_TIME)) < .001, key + " windup time")
 		_pose(K.REAPER, key, first.phase)
 		for i in 24:
 			tick()
+			interval += 1
 			if player.hp < hp:
 				break
 		var strike := info(K.REAPER)
 		check(player.hp < hp and strike.strike_left > 0., key + " contact")
 		check(absf(strike.phase - contact) < .001, key + " authored contact frame")
 		_pose(K.REAPER, key, contact)
+		check(player.alive != right, "second intact sickle kills a full-health operator")
 		var remaining := player.hp
+		interval += 8
 		tick(8)
 		check(is_equal_approx(remaining, player.hp), key + " one hit per strike")
+	player.respawn(at(0., 62.), true)
+	tick()
 	check(info(K.STARBREAKER).state == "charging" and not game.assault.supply_jammed, "charge before interruption")
 	_cut_key(K.REAPER, "armL")
 	check(is_equal_approx(info(K.REAPER).power, strength * .62), "weaker sickle")

@@ -1060,7 +1060,8 @@
 					started = true;
 					r.target = targets[target];
 					w.windup = timing.x;
-					r.delay = MAX(combat.z, timing.x + timing.y);
+					const double period = w.kind == K_REAPER ? role_types[K_REAPER].period : combat.z;
+					r.delay = MAX(period, timing.x + timing.y);
 				} else if (power > 0) {
 					r.target = 0;
 					w.strike_left = timing.y;

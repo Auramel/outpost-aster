@@ -317,14 +317,14 @@
     "tier": 1,
     "installed": true,
     "blender_m": [
-      -15.55,
-      -19.15,
+      -16.47,
+      -18.95,
       2.904
     ],
     "godot_m": [
-      -15.55,
+      -16.47,
       2.904,
-      19.15
+      18.95
     ],
     "model_node": "THRESHER_01",
     "preview_only": false,
@@ -340,14 +340,14 @@
     "tier": 1,
     "installed": true,
     "blender_m": [
-      19.82,
-      -21.45,
+      20.93,
+      -21.42,
       2.904
     ],
     "godot_m": [
-      19.82,
+      20.93,
       2.904,
-      21.45
+      21.42
     ],
     "model_node": "THRESHER_02",
     "preview_only": false,
@@ -363,14 +363,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      -28.17,
-      -14.44,
+      -29.05,
+      -13.5,
       2.904
     ],
     "godot_m": [
-      -28.17,
+      -29.05,
       2.904,
-      14.44
+      13.5
     ],
     "model_node": "THRESHER_03",
     "preview_only": true,
@@ -386,14 +386,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      32.32,
-      -17.35,
+      33.57,
+      -16.55,
       2.904
     ],
     "godot_m": [
-      32.32,
+      33.57,
       2.904,
-      17.35
+      16.55
     ],
     "model_node": "THRESHER_04",
     "preview_only": true,
@@ -409,14 +409,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      -8.82,
-      -19.89,
+      -9.62,
+      -19.86,
       2.904
     ],
     "godot_m": [
-      -8.82,
+      -9.62,
       2.904,
-      19.89
+      19.86
     ],
     "model_node": "THRESHER_05",
     "preview_only": true,
@@ -432,14 +432,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      6.35,
-      -20.78,
+      7.15,
+      -20.95,
       2.904
     ],
     "godot_m": [
-      6.35,
+      7.15,
       2.904,
-      20.78
+      20.95
     ],
     "model_node": "THRESHER_06",
     "preview_only": true,
@@ -527,14 +527,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      -22.11,
-      -17.47,
+      -23.1,
+      -17.02,
       2.904
     ],
     "godot_m": [
-      -22.11,
+      -23.1,
       2.904,
-      17.47
+      17.02
     ],
     "model_node": "THRESHER_11",
     "preview_only": true,
@@ -546,14 +546,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      13.06,
-      -21.69,
+      14.02,
+      -21.68,
       2.904
     ],
     "godot_m": [
-      13.06,
+      14.02,
       2.904,
-      21.69
+      21.68
     ],
     "model_node": "THRESHER_12",
     "preview_only": true,
@@ -565,17 +565,17 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      26.58,
-      -20.98,
+      27.75,
+      -20.28,
       2.904
     ],
     "godot_m": [
-      26.58,
+      27.75,
       2.904,
-      20.98
+      20.28
     ],
     "model_node": "THRESHER_13",
     "preview_only": true,
-    "outwork": "Outwork05"
+    "outwork": "Outwork06"
   }
 ]

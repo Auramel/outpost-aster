@@ -120,7 +120,7 @@ static func _entry(b: AsterBalance, kind: AsterBug.Kind) -> Dictionary:
 			organs = [_organ("Нога ×6", b.ram_leg_hp, armor[Zone.LEG], "Ранение замедляет ход и разбег.")]
 		Kind.SHOOTER:
 			role = "Огонь очередями"
-			summary = "Стреляет с упреждением по движущейся цели. Переждите очередь в укрытии и бейте по иглам на спине, пока жук готовит следующий залп."
+			summary = "Держит дистанцию и стреляет очередями с упреждением. Уйдите за укрытие или разбейте узел игл на спине."
 			hp = b.shooter_hp
 			speed = b.ground_speed
 			sight = b.shooter_sight
@@ -144,8 +144,9 @@ static func _entry(b: AsterBalance, kind: AsterBug.Kind) -> Dictionary:
 			match kind:
 				Kind.REAPER:
 					role = "Страж улья"
-					summary = "Охраняет участок у улья. Повреждение серповидных лап ослабляет ближнюю атаку."
-					attacks = [["Урон вблизи", _value(values.z)], ["Дальность удара", _value(2.45, "м")]]
+					summary = "Быстрый страж улья. Два удара целыми серпами убивают бойца в штатной броне. Сосредоточьте огонь на передних лапах."
+					attacks = [["Урон вблизи", _value(values.z)], ["Дальность удара", _value(2.45, "м")],
+						["Период атаки", _value(maxf(b.reaper_attack_period, AsterBug.WINDUP_TIME + AsterBug.STRIKE_TIME), "с")]]
 					organs = [_organ("Серповидная лапа", organ_hp, armor[Zone.GRIP], "Повреждение ослабляет атаку.")]
 				Kind.STARBREAKER:
 					role = "Помехи"

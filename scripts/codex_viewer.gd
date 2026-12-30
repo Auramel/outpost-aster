@@ -191,7 +191,10 @@ func _probe(cursor: Vector2) -> void:
 	var organ: AsterBug.Organ = bug._organs[contact.organ] if contact.organ >= 0 else null
 	var zone := organ.zone if organ else bug.hit_zone(contact.position, contact.normal)
 	contact_armor = bug._zone_armor[zone]
-	var info := "%s   ·   Броня %s" % [ZONES[zone], AsterUI.amount(contact_armor)]
+	var label: String = ZONES[zone]
+	if bug.kind == Kind.REAPER and zone == AsterDamage.Zone.GRIP:
+		label = "Серповидная лапа"
+	var info := "%s   ·   Броня %s" % [label, AsterUI.amount(contact_armor)]
 	if organ:
 		info += "   ·   Прочность %s HP" % AsterUI.amount(organ.max_hp)
 	_report(info, organ)
@@ -307,6 +310,7 @@ func _beetle(kind: AsterBug.Kind) -> AsterBug:
 	bug._build_shell()
 	bug._build_target()
 	if bug.rig != null:
+		bug._setup_anubis()
 		bug.rig.pose(.24)
 		return bug
 	bug._pose_jaws(.5, 0)

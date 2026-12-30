@@ -84,6 +84,8 @@ func describe(game: Node, model: AsterBug) -> Dictionary:
 			data.merge({"dig":Special.DIG_TIME, "windup":Special.THROW_TIME,
 				"range":b.catapult_range, "duel":Legacy.DUEL_RANGE})
 		K.REAPER, K.STARBREAKER:
+			if model.kind == K.REAPER:
+				data["period"] = b.reaper_attack_period
 			data.merge({"notice":b.hive_notice, "charge":b.jammer_charge,
 				"duration":b.jammer_duration, "pause":b.jammer_pause})
 		K.STORMCALLER:

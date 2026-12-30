@@ -21,7 +21,9 @@ const RELOAD := {
 	# Leave 139 ms of decay and one physics tick after the bolt returns.
 	&"shotgun": [[.227, .088, &"out"], [.72, .415, &"in"], [.928, .454, &"end"]],
 }
-# The mounted KP-12 keeps the original M75 takes and has no pouch.
+# The T-1 feed recording contains only the mechanism, never a second report.
+const MOUNTED_FEED := AsterAudio05Bank.PROFILES[&"T1"][&"mech"]
+const MOUNTED_PITCH := .78
 const MOUNTED := [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"reload_end"]]
 const BOLT_START := .12
 const BOLT_RETURN := .326
@@ -33,7 +35,7 @@ const CUES := {
 const LEVEL_DB := {
 	&"shot": -9.0, &"empty": -6.0, &"reload_out": -12., &"reload_in": -11., &"reload_end": -11.,
 	&"case": -9.0, &"bolt": -11., &"bolt_open": -11., &"pouch": -6.0, &"throw": -5.0,
-	&"cover_lift": -12., &"belt": -12., &"charge": -11.,
+	&"feed": -6., &"cover_lift": -12., &"belt": -12., &"charge": -11.,
 	&"slash": -5.0, &"stab": -5.0, &"cut_hit": -5.0, &"stab_hit": -5.0,
 }
 const SHOT_TRIM_DB := {&"shotgun": -2.5, &"sniper": -2.5, &"launcher": -2.5}
@@ -142,26 +144,31 @@ func shot(id: StringName = &"rifle", mounted := false) -> void:
 	var family: StringName = &"M75" if mounted else id
 	var variants: Array = AsterAudio05Bank.PROFILES[family][&"near"] if mounted else Personal.PROFILES[id][&"fire"]
 	var index := _variant(family, variants.size())
-	# Retain the single M75 report, trim only the build-up in dense bursts.
+	var pitch := MOUNTED_PITCH + _rng.randf_range(-.018, .018) if mounted else 1.
 	var level := float(LEVEL_DB[&"shot"]) + float(SHOT_TRIM_DB.get(family, 0.))
 	if family == &"lmg":
 		level -= minf(3.2, active * .8)
-	_start(chosen, family, &"shot", variants[index], level)
+	elif mounted:
+		level += 1.5 - minf(2.4, active * .6)
+	_start(chosen, family, &"shot", variants[index], level, pitch)
 	_started(&"shot")
 	stats.started += 1
 	stats.peak = maxi(stats.peak, mini(active + 1, SHOT_VOICES))
 	# Start the dry signal first. Room classification and capacity never gate it.
 	if acoustics != null:
-		_reflection(stats, family, index, active, level)
+		_reflection(stats, family, index, active, level, pitch)
+	if mounted:
+		var feed := _variant(&"KP12/feed", MOUNTED_FEED.size())
+		_action(&"KP12", &"feed", MOUNTED_FEED[feed], .94)
 
-func _reflection(stats: Dictionary, family: StringName, index: int, active: int, dry_level: float) -> void:
+func _reflection(stats: Dictionary, family: StringName, index: int, active: int, dry_level: float, pitch: float) -> void:
 	for voice in _wet:
 		if not voice.playing:
 			var zone := acoustics.zone(_eye.global_position, _eye)
 			var clip: AudioStreamWAV = (AsterAudio05Bank.PROFILES[family][REPLIES[zone]][index] if family == &"M75"
 				else Personal.PROFILES[family][zone][index])
 			var level := dry_level - minf(6., active * 1.5)
-			_start(voice, family, zone, clip, level)
+			_start(voice, family, zone, clip, level, pitch)
 			metrics.count(&"layers")
 			stats.layers += 1
 			return

@@ -30,8 +30,7 @@ func _burst() -> void:
 	check(releases.size() == 3 and releases[0].distance_to(releases[1]) > .01, "three separate launches")
 	tick(40)
 	check(ground.events.get("quill", 0) == 3, "cooldown")
-	# Keep the operator outside minimum range while the launcher reloads.
-	game.player.global_position = at(0, 30)
+	check(pool.track(shooter)[0].distance_to(game.player.global_position) > 10., "holds firing lane during cooldown")
 	for i in 200:
 		tick()
 		if ground.events.get("quill", 0) == 4:

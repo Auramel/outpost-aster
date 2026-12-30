@@ -251,7 +251,7 @@ func _move(delta: float) -> void:
 			state = &"front"
 	if kind == Kind.RAM and not _burrow_spent and _burrow(delta):
 		return
-	if is_tank() or (state == &"incoming" and (kind != Kind.SHOOTER or global_position.z > 119.0)) or (kind == Kind.CATAPULT and _tail_disabled) or _quills_disabled:
+	if is_tank() or (state == &"incoming" and (kind != Kind.SHOOTER or (not _player_visible and global_position.z > 119.0))) or (kind == Kind.CATAPULT and _tail_disabled) or _quills_disabled:
 		super._move(delta)
 		return
 	_action_left = maxf(0.0, _action_left - delta)
@@ -716,6 +716,10 @@ func _move_shooter(delta: float) -> void:
 				_action_left = _balance.shooter_burst_gap
 			else:
 				_finish_quill_burst()
+		return
+	if _cooldown > 0.0 and _player_visible and state in [&"incoming", &"front", &"approach", &"inside"] and _in_shooting_range(_game.player):
+		_stop(delta)
+		_turn(AsterArt.horizontal(_game.player.global_position - global_position), delta)
 		return
 	if _cooldown <= 0.0 and (state == &"incoming" or state == &"front" or state == &"approach" or state == &"inside"):
 		var enemy := _shooter_victim()

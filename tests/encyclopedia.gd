@@ -219,7 +219,7 @@ func _browse() -> void:
 			_check(book._stats_body.size.y <= book._info.size.y, "all figures fit " + entry.title)
 			if group == Group.BUGS:
 				_inspect_bug()
-				if index in [AsterBug.Kind.GROUND, AsterBug.Kind.RAM, AsterBug.Kind.SHOOTER, AsterBug.Kind.STORMCALLER]:
+				if index in [AsterBug.Kind.GROUND, AsterBug.Kind.RAM, AsterBug.Kind.SHOOTER, AsterBug.Kind.REAPER, AsterBug.Kind.STORMCALLER]:
 					await _capture(entry.key)
 				continue
 			if not product_view.has_area():
@@ -333,6 +333,16 @@ func _inspect_bug() -> void:
 		if hit:
 			break
 	_check(hit and book._aimed and "HP" in book._contact.text, "pick an organ " + book._title.text)
+	if book._index == AsterBug.Kind.REAPER:
+		var b := viewer.balance
+		var strength := b.anubis_stats[0].x * b.anubis_organ_fraction
+		var reaper := viewer._specimen as AsterBug
+		var sickles := 0
+		for organ in reaper._organs:
+			if organ.zone == AsterDamage.Zone.GRIP:
+				sickles += 1
+				_check(is_equal_approx(organ.max_hp, strength), "sickle matches combat health")
+		_check(sickles == 2, "both sickles in viewer")
 	var current := book._shot
 	var dmg := current.stat(AsterRifleTuning.Path.DAMAGE)
 	var pierce := current.stat(AsterRifleTuning.Path.PENETRATION)

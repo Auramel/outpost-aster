@@ -63,8 +63,14 @@ func _run() -> void:
 	quit(int(failed > 0))
 
 func _environment() -> void:
+	# The ninth T-3 now occupies the old open roof sample.
+	var roof := Vector3(16.64, 21., 7.)
+	var overhead := AsterArt.ray(game.get_world_3d(), roof, roof + Vector3.UP * sound.PROBE_HEIGHT, AsterArt.SOLID)
+	_check(not overhead.is_empty() and overhead.collider.global_position.is_equal_approx(game.get_node("DRAGONFLY_09").global_position),
+		"roof probe below T-3/09")
 	for sample in [[OPEN, &"canyon"], [DEPOT, &"hall"], [DECK, &"deck"],
-			[WINDOW, &"hall"], [Vector3(16.64, 21., 7.), &"canyon"], [AsterCommandLift.LANDING + Vector3.UP * 1.5, &"deck"]]:
+			[WINDOW, &"hall"], [roof, &"deck"], [roof + Vector3.LEFT * 4., &"canyon"],
+			[AsterCommandLift.LANDING + Vector3.UP * 1.5, &"deck"]]:
 		eye.global_position = sample[0]
 		await _wait(14)
 		var room := sound.zone(eye.global_position, eye)

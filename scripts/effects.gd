@@ -338,12 +338,13 @@ func _gas_wind() -> Vector3:
 	var wind := Vector3(.50, 0, -.29)
 	return wind.lerp(AsterBattleDust.STORM_WIND, daylight.storm_strength) if daylight != null else wind
 
-func rifle_gas(barrel: Burst.Barrel, origin: Vector3, direction: Vector3, aimed: bool, tail := false) -> void:
+func rifle_gas(barrel: Burst.Barrel, origin: Vector3, direction: Vector3, aimed: bool, tail := false, mounted := false) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var seen := camera != null and camera.is_position_in_frustum(origin)
 	var allowed := _gas_budget.request(false, 0.0, seen) if tail else _gas_budget.offer(barrel, 0.0, seen, aimed)
 	if allowed:
-		Gas.write(_claim_fume(true), Gas.Kind.TAIL if tail else Gas.Kind.RIFLE, origin, direction,
+		var kind := Gas.Kind.TURRET if mounted else Gas.Kind.RIFLE
+		Gas.write(_claim_fume(true), Gas.Kind.TAIL if tail else kind, origin, direction,
 			barrel.variant, aimed, _gas_wind())
 
 func operator_gas(state: Fx04Salvo, point: Vector3, axis: Vector3, clear: bool) -> void:

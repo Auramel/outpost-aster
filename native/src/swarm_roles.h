@@ -305,7 +305,7 @@
 		order.confined = r.stage == INCOMING && a.entry < a.confined;
 		switch (w.kind) {
 			case K_SHOOTER:
-				if (!role_disabled(i) && (r.stage != INCOMING || points[i].z <= 119.f)) quill_action(space, i, order, delta);
+				if (!role_disabled(i) && (r.visible || a.state == BURST || r.stage != INCOMING || points[i].z <= 119.f)) quill_action(space, i, order, delta);
 				break;
 			case K_RAM:
 				if (!a.spent) burrow(i, order, delta);

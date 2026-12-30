@@ -24,6 +24,23 @@ def clear_old_sockets(directory):
                 raise ValueError(f"Unexpected insert in {name}")
             retain(asset, name, lambda p: not socket(p))
             changed[key] = asset
+        # The outer edge of the low firing port clipped both T-1/07
+        # trajectories on the near approach. Keep the operator lip intact.
+        name = "MainWall03"
+        port = [p for p in components(asset, name) if abs(p.center[0] + 9.612) < .002
+                and abs(p.center[2] - 10.552) < .002 and p.low[1] > 7.01 and p.high[1] < 7.29]
+        if len(port) != 2:
+            raise ValueError(f"Unexpected firing port in {name}")
+        if max(p.high[1] for p in port) > 7.28:
+            def lower(p):
+                if p not in port:
+                    return True
+                if p.low[1] > 7.2:
+                    return Transform((1,1,1), (0,-.045,0))
+                scale = 1 - .045 / (p.high[1] - p.low[1])
+                return Transform((1,scale,1), (0,p.low[1] * (1-scale),0))
+            asset.set_primitives(name, replace_components(asset, name, lower))
+            changed[key] = asset
     write_assets(changed, directory)
 
 

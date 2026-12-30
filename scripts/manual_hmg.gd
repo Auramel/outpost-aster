@@ -6,7 +6,10 @@ const Config := preload("res://scripts/operator_config.gd")
 const MODEL := preload("res://assets/art/models/canyon23/operator/hmg.glb")
 const Burst := preload("res://assets/fx01/kit/burst.gd")
 const AMMO := AsterTurretTuning.Type.THRESHER
-const RETURN_TIME := .115
+const RETURN_TIME := .096
+const FLASH_TIME := .048
+const BARREL_TRAVEL := .108
+const RECEIVER_TRAVEL := .023
 const PIVOT := Vector3(0, .98, .03)
 const MUZZLE := Vector3(0, 1.06, -1.52)
 const PORT := Vector3(.144, 1.009, .415)
@@ -99,7 +102,8 @@ func setup(game: Node, player: CharacterBody3D, socket: Vector3) -> void:
 	_flash.hide()
 	_light.position = MUZZLE + Vector3.FORWARD * .1
 	_light.light_color = Color("#ffc18a")
-	_light.omni_range = 2.4
+	_light.omni_range = 3.6
+	_light.light_specular = .08
 	_light.hide()
 	gun.add_child(_light)
 
@@ -271,7 +275,7 @@ func trigger(down: bool) -> bool:
 			_player.weapon_audio.empty()
 			_empty_click = true
 		return false
-	var origin := gun.to_global(MUZZLE)
+	var origin := _sleeve.to_global(MUZZLE)
 	var direction := -camera.global_basis.z
 	var end := camera.global_position + direction * Config.HMG_RANGE
 	var hit := AsterBallistics.trace(get_world_3d(), camera.global_position, end, MASK | AsterArt.ENEMY)
@@ -290,7 +294,7 @@ func trigger(down: bool) -> bool:
 		true, false, origin, Vector3.ZERO, &"hmg")
 	_player.weapon_audio.shot(&"lmg", true)
 	_barrel.fired()
-	_flash_left = .043
+	_flash_left = FLASH_TIME
 	_start_offset = _sleeve.position.z
 	_stroke = 0.
 	if _dust_left <= 0. and _player._fire_fx_visible:
@@ -299,31 +303,41 @@ func trigger(down: bool) -> bool:
 		if not ground.is_empty() and ground.normal.y > .65:
 			_game.dust.belt_blast(ground.position)
 		_dust_left = .18
-	_flash.mesh = Burst.select(_barrel.variant)
-	_game.effects.rifle_gas(_barrel, origin, -gun.global_basis.z, true)
+	_flash.mesh = Burst.select(_barrel.variant, true)
+	if _player._fire_fx_visible:
+		_game.effects.rifle_gas(_barrel, origin, -gun.global_basis.z, true, false, true)
 	_reload_empty()
 	_animate()
 	return true
 
 
 func _animate() -> void:
-	var phase := clampf(_flash_left / .043, 0., 1.)
-	_flash.visible = _flash_left > 0. and _player._fire_fx_visible
+	var phase := clampf(_flash_left / FLASH_TIME, 0., 1.)
+	_flash.visible = phase > 0. and _player._fire_fx_visible
 	_light.visible = _flash.visible
-	_light.light_energy = phase * 3.8
-	# Slide the sleeve into the receiver. Keep the sight, bore and shot transform fixed.
-	var pull := smoothstep(0., .14, _stroke)
-	var recover := 1. - smoothstep(.16, 1., _stroke)
-	var stroke := pull * recover
-	_sleeve.position.z = lerpf(_start_offset, .087, pull) * recover
+	_light.light_energy = phase * phase * 5.8
+	_flash.scale = Vector3(2.15, 1.62, 1.83) * (.60 + phase * .40)
+	_flash.transparency = 1. - sqrt(phase)
+
+	# The barrel unlocks first. The cradle catches the receiver, then the belt indexes.
+	var pull := smoothstep(0., .17, _stroke)
+	var recover := 1. - smoothstep(.22, 1., _stroke)
+	_sleeve.position.z = lerpf(_start_offset, BARREL_TRAVEL, pull) * recover
+	var kick := smoothstep(.03, .23, _stroke) * (1. - smoothstep(.25, .68, _stroke))
+	var settle := smoothstep(.34, .51, _stroke) * (1. - smoothstep(.51, .68, _stroke))
+	var recoil := kick - .17 * settle
+	gun.rotation.x = .009 * recoil
+	gun.position = -(gun.basis * PIVOT) + Vector3.BACK * RECEIVER_TRAVEL * recoil
 	_flash.position.z = MUZZLE.z + _sleeve.position.z
 	_light.position.z = _flash.position.z - .1
-	var impulse := stroke * AsterSettings.barrage_shake if occupied else 0.
-	camera.h_offset = .0024 * sin(_stroke * 17.) * impulse
-	camera.v_offset = .0042 * cos(_stroke * 12.) * impulse
+	var shake := AsterSettings.barrage_shake if occupied else 0.
+	var side := -1. if _barrel.variant & 1 else 1.
+	camera.rotation = Vector3(.0062 * recoil, 0., side * .0024 * kick) * shake
+	camera.h_offset = side * .0032 * kick * shake
+	camera.v_offset = (.006 * kick - .0025 * settle) * shake
 	belt.visible = rounds > 0 or _pending > 0 and reload_left < .66
-	var feed := smoothstep(.06, .25, _stroke) * (1. - smoothstep(.28, .68, _stroke))
-	belt.position = Vector3(.030 * feed, .012 * feed + .004 * stroke * sin(18. * _stroke), .004 * stroke)
+	var feed := smoothstep(.12, .36, _stroke) * (1. - smoothstep(.44, .78, _stroke))
+	belt.position = Vector3(.038 * feed, .016 * feed - .009 * settle, .008 * kick)
 	_cassette.position.y = -.21 * sin(PI * reload_left / Config.HMG_RELOAD)
 	if occupied and fault.remaining > 0.:
 		var action: Vector3 = _player.view.jam_motion()
@@ -331,7 +345,7 @@ func _animate() -> void:
 		_cassette.position.y -= action.x * (.036 + .024 * fault.severity)
 		belt.position += Vector3(.055 * action.z, action.y * .024, 0)
 	if _heat:
-		_heat.emission_energy_multiplier = pow(_barrel.heat, 2.) * 1.12
+		_heat.emission_energy_multiplier = pow(_barrel.heat, 2.) * 1.62
 
 
 func _physics_process(delta: float) -> void:
@@ -362,7 +376,7 @@ func _physics_process(delta: float) -> void:
 	_stroke = minf(1., _stroke + delta / RETURN_TIME)
 	_flash_left = maxf(0., _flash_left - delta)
 	if _barrel.tick(delta) and supported and _player._fire_fx_visible:
-		_game.effects.rifle_gas(_barrel, gun.to_global(MUZZLE), -gun.global_basis.z, true, true)
+		_game.effects.rifle_gas(_barrel, _sleeve.to_global(MUZZLE), -gun.global_basis.z, true, true)
 	if reload_left > 0.:
 		var previous := 1. - reload_left / Config.HMG_RELOAD
 		reload_left = maxf(0., reload_left - delta)

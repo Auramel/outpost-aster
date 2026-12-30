@@ -171,15 +171,19 @@ func _mounted(gun: HMG) -> void:
 	AsterSettings.barrage_shake = 1.
 	var bore := gun.gun.global_transform
 	_check(gun.trigger(true), "KP-12 live")
-	gun._physics_process(.05)
+	_check(gun._flash.mesh == gun.Burst.select(gun._barrel.variant, true), "KP-12 heavy muzzle flash")
+	gun._physics_process(.02)
+	_check((gun.gun.transform * gun.PIVOT).z > .015 and gun.camera.rotation.x > .004
+		and gun._flash.global_position.is_equal_approx(gun._sleeve.to_global(gun.MUZZLE)), "receiver kick and muzzle alignment")
+	gun._physics_process(.03)
 	_check(not gun._flash.visible and gun._sleeve.position.z > .02 and gun.belt.position.length() > .005, "recovery separate from flash")
-	_check(gun.gun.global_transform.is_equal_approx(bore) and absf(gun.camera.v_offset) > .00001, "local vibration only")
+	_check(absf(gun.camera.v_offset) > .00001, "damped return")
 	AsterSettings.barrage_shake = 0.
 	gun._physics_process(.01)
-	_check(gun.camera.h_offset == 0. and gun.camera.v_offset == 0., "shake disabled")
+	_check(gun.camera.h_offset == 0. and gun.camera.v_offset == 0. and gun.camera.rotation.is_zero_approx(), "shake disabled")
 	AsterSettings.barrage_shake = shake
 	gun._physics_process(.15)
-	_check(gun._sleeve.position.z == 0. and gun.belt.position.is_zero_approx(), "mechanism returns")
+	_check(gun.gun.global_transform.is_equal_approx(bore) and gun._sleeve.position.z == 0. and gun.belt.position.is_zero_approx(), "mechanism returns")
 	var initial: int = gun.rounds
 	gun._timer = 0.
 	for frame in 60:

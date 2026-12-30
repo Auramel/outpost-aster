@@ -21,7 +21,7 @@ static func entries(b: AsterBalance, game: Node) -> Array:
 			["Протереть визор", "%s / %s" % [AsterSettings.binding_name(&"wipe"), AsterSettings.binding_name(&"wipe_alt")]],
 			["Жест «шака»", AsterSettings.binding_name(&"gesture")]]},
 		{"key": &"hmg", "tab": -1, "title": Products.ROWS.hmg.role, "role": "Стационарная установка",
-		 "summary": "Займите свободную установку на галерее или палубе дронов. Пулемёт заряжен. Курьер пополняет резерв патронами %s. Клавиша %s меняет ленту." % [Products.code(&"thresher"), AsterSettings.binding_name(&"reload")],
+		 "summary": "Тяжёлый пулемёт с откатом ствола. Станок гасит отдачу между выстрелами. Установки на галерее и палубе дронов заряжены. Курьер пополняет резерв патронами %s. Клавиша %s меняет ленту." % [Products.code(&"thresher"), AsterSettings.binding_name(&"reload")],
 		 "stats": [["Урон", AsterUI.amount(Operator.HMG_DAMAGE)], ["Пробитие", AsterUI.amount(Operator.HMG_PENETRATION)],
 			["Темп, выстр./с", AsterUI.amount(Operator.HMG_RATE)], ["Дальность", "%d м" % Operator.HMG_RANGE]],
 		 "details": [["Лента / резерв", "%d / %s" % [Operator.HMG_CAPACITY, AsterUI.count(Operator.HMG_RESERVE)]], ["Перезарядка", "%s с" % AsterUI.amount(Operator.HMG_RELOAD)],

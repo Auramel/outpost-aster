@@ -337,8 +337,10 @@ func _foley() -> void:
 	_check(_mechanism(&"belt") != null, "M75 lays the belt as the box approaches its seat")
 	audio.stop_all()
 	audio.shot(&"lmg",true)
-	_check(audio._shots.any(func(v): return v.playing and v.stream in AsterAudio05Bank.PROFILES[&"M75"][&"near"]),
+	_check(audio._shots.any(func(v): return v.playing and v.pitch_scale < .81 and v.stream in AsterAudio05Bank.PROFILES[&"M75"][&"near"]),
 		"KP-12 independent shot family")
+	_check(_mechanism(&"feed") != null and _mechanism(&"feed").stream in AsterAudio05Bank.PROFILES[&"T1"][&"mech"],
+		"KP-12 separate feed contact")
 	audio.mounted_reload(0.,.23)
 	_check(_mechanism(&"reload_out") == null, "KP-12 independent cassette timing")
 	audio.mounted_reload(.23,1.)

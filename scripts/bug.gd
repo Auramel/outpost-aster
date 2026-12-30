@@ -1196,7 +1196,8 @@ func _hit(target_node: Node) -> void:
 		return
 	_attack_target = target_node
 	_windup_left = WINDUP_TIME
-	_attack = maxf(_balance.bug_attack_period, WINDUP_TIME + STRIKE_TIME)
+	var period := _balance.reaper_attack_period if kind == Kind.REAPER else _balance.bug_attack_period
+	_attack = maxf(period, WINDUP_TIME + STRIKE_TIME)
 
 func _apply_strike(target_node: Node, power: float) -> void:
 	target_node.damage(power, _balance.melee_penetration)

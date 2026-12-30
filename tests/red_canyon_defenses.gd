@@ -91,6 +91,13 @@ func _start() -> void:
 	var longest := 0.
 	for wing: Array in lower:
 		wing.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x)
+		var flight: Array = AsterCanyonFortress.FORTRESS_STAIR_FLIGHTS[0 if wing[0].x < 0. else 1]
+		var foot := AsterRedCanyon.authored(flight[0])
+		var landing := Transform3D(Basis.IDENTITY, Vector3(foot.x, foot.y + .05, foot.z + .85))
+		for side: float in [-1., 1.]:
+			_check(not game.player.test_move(landing, Vector3.RIGHT * side * 1.86), "operator clears stair on side " + str(side))
+		for point: Vector3 in wing:
+			_check(absf(point.x - foot.x) > 3.3, "bearing clear of stair landing " + str(point))
 		for index in range(1, wing.size()):
 			var gap: float = wing[index].distance_to(wing[index - 1])
 			shortest = minf(shortest, gap)

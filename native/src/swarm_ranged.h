@@ -54,7 +54,18 @@
 		const auto &t = role_types[K_SHOOTER];
 		const Route &r = routes[i];
 		if (a.state != BURST) {
-			if (a.cooldown > 0 || (r.stage != INCOMING && r.stage != FRONT && r.stage != APPROACH && r.stage != INSIDE)) return;
+			if (r.stage != INCOMING && r.stage != FRONT && r.stage != APPROACH && r.stage != INSIDE) return;
+			if (a.cooldown > 0) {
+				// Hold a clear firing lane between volleys. Close in if cover breaks the shot.
+				if (r.visible && !role_scene.empty()) {
+					const auto &player_target = role_scene[0];
+					if (player_target.live && quill_clear(space, player_target, role_socket(i), player_target.aim)) {
+						order.engaged = true;
+						order.facing = flat(player_target.aim - points[i]);
+					}
+				}
+				return;
+			}
 			const auto *victim = shooter_victim(space, i, role_socket(i));
 			if (!victim) {
 				a.cooldown = .18;

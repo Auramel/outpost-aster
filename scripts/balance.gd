@@ -217,12 +217,13 @@ var front_weights := {
 
 @export_group("Виды Анубиса")
 @export var anubis_enabled := true
+@export var reaper_attack_period := .54
 @export var anubis_start := 180.
 @export var anubis_ground_share := .115
 @export var thunderwing_share := .08
 # Health, travel speed, contact / egg damage. Ordered by Kind.REAPER onward.
 @export var anubis_stats := PackedVector3Array([
-	Vector3(410, 6.4, 33), Vector3(540, 2.2, 14),
+	Vector3(1800, 10.6, 62), Vector3(540, 2.2, 14),
 	Vector3(390, 8.3, 21), Vector3(360, 3.85, 16)
 ])
 @export var anubis_rewards: Array[Vector2i] = [
