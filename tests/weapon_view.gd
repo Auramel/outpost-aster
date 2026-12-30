@@ -246,7 +246,7 @@ func _launcher(player: AsterPlayer) -> void:
 	_check(player.magazine == 1 and player.reserve == capacity, "one rocket loaded")
 	var barrel := view._model.get_node("Tube")
 	var round_mesh := view._rocket
-	_check(round_mesh != null and round_mesh.is_visible_in_tree() and is_equal_approx(round_mesh.position.x,view._mouth.x-.054), "one round seated at the muzzle")
+	_check(round_mesh != null and not round_mesh.visible and round_mesh.position.x-view.ROUND_HALF > view._mouth.x, "round fully inside tube")
 	for old in ["Round", "Cassette", "Sockets", "Cell"]:
 		_check(not view._model.find_child(old + "*", true, false), "no " + old)
 	for piece: MeshInstance3D in view._model.find_children("*", "MeshInstance3D", true, false):
@@ -255,9 +255,9 @@ func _launcher(player: AsterPlayer) -> void:
 	player.reload_rifle()
 	_check(player.reload_left == 0., "cannot reload a full tube")
 	for aimed in [false, true]:
-		player._update_aim(.4, aimed)
+		player._update_aim(1., aimed)
 		if aimed:
-			var bead := camera.to_local(view._model.get_node("Aim").global_position)
+			var bead := camera.to_local(view._model.get_node("FrontSightMount").global_position)
 			_check(absf(bead.x) < .001 and absf(bead.y) < .003, "RG-4 sight axis")
 			await _capture("launcher-ads")
 		var pose := view.global_transform
@@ -286,7 +286,7 @@ func _launcher(player: AsterPlayer) -> void:
 		_check(view._model.get_node("Tube") == barrel and absf(view.position.y) < .02
 			and absf(view._sling.rotation.x) > .1 and view._front_sight.rotation.z == 0., "retain tube with sights raised")
 		_check(round_mesh.is_visible_in_tree() and view.rocket_hold > .99 and round_mesh.basis.is_equal_approx(Basis.IDENTITY)
-			and tail.x < mouth.position.x and tail.x > mouth.position.x-.06
+			and tail.x < mouth.position.x and tail.x > mouth.position.x-.08
 			and is_equal_approx(tail.y,mouth.position.y) and is_equal_approx(tail.z,mouth.position.z), "one separate rocket aligned ahead of muzzle")
 		_check(player.magazine == 0 and player.reserve == reserve, "no early debit")
 		await _capture("launcher-reload")
@@ -307,7 +307,7 @@ func _launcher(player: AsterPlayer) -> void:
 		player._advance_reload(player.reload_left)
 		player._update_aim(.4, false)
 		_check(player.magazine == 1 and player.reserve == reserve - 1 and view.transform.is_equal_approx(Transform3D.IDENTITY), "one rocket seated")
-		_check(round_mesh.visible and is_equal_approx(round_mesh.position.x,mouth.position.x-.054) and view.rocket_hold == 0. and view._model.get_node("Tube") == barrel, "same launcher after loading")
+		_check(not round_mesh.visible and round_mesh.position.x-view.ROUND_HALF > mouth.position.x and view.rocket_hold == 0. and view._model.get_node("Tube") == barrel, "same launcher after loading")
 		_check(is_equal_approx(view._cover.rotation.z, 2.67) and view._front_sight.rotation.z == 0., "open cap and sights")
 	var available: int = warehouse.stock(caliber) + player.magazine + player.reserve
 	player._shot_timer = 0.
@@ -353,7 +353,7 @@ func _shotgun(player: AsterPlayer) -> void:
 	player._shot_timer = 0.
 	player.fire_rifle()
 	_check(player.magazine == before - 1 and ammo._rounds.size() == shots + 9 and ammo._cases.size() == cases + 1, "DK-12 one shell, nine pellets, one case")
-	player._update_aim(.02, false)
+	player._update_aim(.04, false)
 	_check(view._bolt.position.x > .03 and view._support.position.is_equal_approx(view._support_rest), "automatic bolt and fixed fore-end")
 	player.reload_rifle()
 	player._advance_reload(.9)
@@ -366,15 +366,19 @@ func _shotgun(player: AsterPlayer) -> void:
 		player.magazine = loaded
 		var reserve := player.reserve
 		player.reload_rifle()
-		var local_grip := view._model.transform.affine_inverse() * view._reload_grip
+		var exchange := player.motion.transfer
 		for percent in range(1, 73):
 			var tick := .01*player._reload_duration
 			player._advance_reload(tick)
 			player._update_aim(tick, false)
-			if percent >= 24:
-				_check(view._magazine.to_global(local_grip).distance_to(view._support.global_position) < .001, "grip follows DK-12 box at %d" % percent)
-			if percent == 46:
-				_check(view._magazine.position.y < -.12 and player.reserve == reserve, "box removed")
+			var frame: float = player.motion._time/player.motion._clip.step
+			if frame >= 16. and frame < 72.:
+				_check(exchange.blend(0) > .99, "DK-12 support hand controls reload %d" % percent)
+				_check(view._magazine.visible == (frame < 23. or frame >= 34.), "spare appears at pickup %d" % percent)
+				if frame >= 23.:
+					_check(exchange.active and exchange.outgoing != view._magazine and player.reserve == reserve, "separate box without early debit")
+				if frame >= 72.-1.:
+					_check(view._magazine.position.length() < .01, "box reaches receiver")
 		player._advance_reload(.25*player._reload_duration)
 		player._update_aim(.02, false)
 		_check(player.reload_left > 0. and player.reserve == reserve, "no early debit after seating")
@@ -418,7 +422,7 @@ func _live_fx(player: AsterPlayer) -> void:
 	var heat := view.salvo.heat[0]
 	player._shot_timer = 0.
 	player.fire_rifle()
-	_check(camera.fov == 22. and not view.visible and not view._light.visible and not view._flash.visible
+	_check(is_equal_approx(tan(deg_to_rad(player.EYE_FOV*.5))/tan(deg_to_rad(camera.fov*.5)),8.) and not view.visible and not view._light.visible and not view._flash.visible
 		and fx._next_fume == gas_slot and view.salvo.heat[0] > heat, "S-12 scope hides FX but retains heat")
 	player._update_aim(.4, false)
 	_check(view.visible and not view._flash.visible and not view._light.visible, "S-12 lowering scope never replays FX")

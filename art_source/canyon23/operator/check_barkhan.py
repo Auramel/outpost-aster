@@ -128,6 +128,18 @@ def check_skin(doc, meshes, binary):
     # Simulate a 30-degree heel raise around the sole hinge with the toe
     # planted. Catch missing tread weights and mirrored pivots on actual GLB.
     contact, support, rigid = Counter(), Counter(), Counter()
+    # Two fitments share the same single lamp material. Only a centred
+    # lens in the low-profile front pocket gets the extra bezel clearance.
+    emitter, = [p for p in meshes['Helmet']['primitives']
+                if doc['materials'][p['material']]['name'] == 'visor']
+    lens = rows(emitter['attributes']['POSITION'])
+    assert lens
+    forehead = all(abs(x) < .010 and 1.808 < y < 1.828 and -.129 < z < -.120
+                   for x,y,z in lens)
+    if forehead:
+        assert max(x for x,y,z in lens) > .009 and min(x for x,y,z in lens) < -.009
+        assert all(joints[j[0]] == 'Head' and w[0] > .999 for j,w in zip(
+            rows(emitter['attributes']['JOINTS_0']), rows(emitter['attributes']['WEIGHTS_0'])))
     for part,mesh in meshes.items():
         used = set()
         for p in mesh['primitives']:
@@ -138,8 +150,12 @@ def check_skin(doc, meshes, binary):
             material = doc['materials'][p['material']]['name']
             if part == 'Helmet':
                 # Allow the visor latch and flush keeper, with no projecting NVG pods.
-                assert all(y < 1.88 and (y <= 1.799 or z > -.132)
-                           and (y <= 1.82 or z > -.119) for x,y,z in positions)
+                def within_shell(x,y,z):
+                    bezel = (forehead and abs(x) < .027 and 1.804 < y < 1.836
+                             and -.133 < z <= -.119)
+                    return y < 1.88 and (bezel or ((y <= 1.799 or z > -.132)
+                                                   and (y <= 1.82 or z > -.119)))
+                assert all(within_shell(*v) for v in positions)
                 if material == 'fatigue':
                     # The camouflaged shell spans both sides of the neck guard
                     # and leaves space above the soft collar.
@@ -157,7 +173,7 @@ def check_skin(doc, meshes, binary):
                         assert any(x*sign > .085 for x,y,z in positions)
                         assert any(x*sign > .043 and y < 1.723 for x,y,z in positions)
                 if material == 'visor':
-                    assert all(x < -.11 for x,y,z in positions), 'only left lamp emits'
+                    assert forehead or all(x < -.11 for x,y,z in positions), 'unexpected lamp position'
             for index,(ix,w) in enumerate(zip(ids,weights)):
                 assert min(w)>=0 and abs(sum(w)-1)<1e-4
                 active = [joints[i] for i,value in zip(ix,w) if value > .01]

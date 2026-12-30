@@ -8,6 +8,19 @@ const Stroke := preload("res://scripts/visor_stroke.gd")
 const Kind := preload("res://scripts/weapon_tuning.gd").Kind
 const LEGS_LAYER := 1 << 14
 const SLEEVE_LAYER := 1 << 13
+# KZ-05 wrist-to-elbow directions measured at rest, in the slot frame.
+const SUPPORT_LOW := [Vector3(-.412,-.638,.651),Vector3(-.455,-.757,.468),Vector3(-.5,-.84,.213),
+	Vector3(-.689,-.601,.404),Vector3(-.517,-.722,.46)]
+const SUPPORT_HIGH := [Vector3(-.455,-.793,.404),Vector3(-.431,-.711,.556),Vector3(-.485,-.781,-.394),
+	Vector3(-.652,-.694,.305),Vector3(-.609,-.681,.407)]
+const SUPPORT_PIP := [
+	Vector4(26.,57.,44.,29.), Vector4(77.,75.,57.,33.), Vector4(58.,67.,80.,81.),
+	Vector4(64.,67.,59.,46.), Vector4(42.,64.,52.,58.)
+]
+const FIRING_PIP := [
+	Vector4(31.,97.,84.,55.), Vector4(63.,89.,84.,95.), Vector4(43.,101.,99.,91.),
+	Vector4(34.,82.,69.,51.), Vector4(36.,72.,76.,65.)
+]
 const DIGITS := ["Index", "Middle", "Ring", "Little"]
 
 var model: Node3D
@@ -22,7 +35,13 @@ var _bones := {}
 var _rest := {}
 var _head := Transform3D.IDENTITY
 var _carrier := Transform3D.IDENTITY
+var _support_load := 0.
 var _pose_delta := 0.
+var _previous_hand: Array[Transform3D] = [Transform3D.IDENTITY,Transform3D.IDENTITY]
+var _previous_socket := [Vector3.ZERO,Vector3.ZERO]
+var _previous_elbow := [Vector3.ZERO,Vector3.ZERO]
+var _exchanging := false
+var _lifting_box := false
 var _roll: Array[float] = [INF, INF]
 # Hinge twist around each limb, L/R arms then L/R legs.
 var _hinge_twist: Array[float] = [INF, INF, INF, INF]
@@ -118,9 +137,42 @@ static func _relax(rig: Skeleton3D, key: String, axis: Vector3, angle: float) ->
 	rig.set_bone_pose_rotation(i, bind * Quaternion(local, angle))
 
 
+static func _desert(figure: Node3D) -> void:
+	var dyes := {
+		"OA_sandcloth": Color("#d3b590"), "web": Color("#c7ab8a"), "OA_thread": Color("#e6cca7"),
+		"OA_edge": Color("#bfaa92"), "OA_hook": Color("#c7ab8a"), "OA_polymer": Color("#e8d0b1"),
+		"sand": Color("#d7c6ad"), "sand_dark": Color("#cdb89d")
+	}
+	var materials := {}
+	for mesh: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var base := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+			if not base:
+				continue
+			var key := base.resource_name
+			if not materials.has(base):
+				if key in ["fatigue", "OA_shell_camo"]:
+					var print_material := ShaderMaterial.new()
+					print_material.shader = preload("res://scripts/desert.gdshader")
+					print_material.set_shader_parameter("print_map",base.albedo_texture)
+					print_material.set_shader_parameter("weave",base.normal_texture)
+					print_material.set_shader_parameter("orm",base.roughness_texture)
+					print_material.set_shader_parameter("relief",base.normal_scale)
+					print_material.set_shader_parameter("cloth",base.ao_enabled)
+					materials[base] = print_material
+				elif dyes.has(key):
+					var dyed := base.duplicate() as StandardMaterial3D
+					dyed.albedo_color *= dyes[key]
+					materials[base] = dyed
+				else:
+					continue
+			mesh.set_surface_override_material(i,materials[base])
+
+
 static func preview(parent: Node3D, display := true) -> Node3D:
 	var figure := MODEL.instantiate() as Node3D
 	figure.scale = Vector3.ONE * Config.BODY_SCALE
+	_desert(figure)
 	parent.add_child(figure)
 	var rig: Skeleton3D = figure.find_children("*", "Skeleton3D", true, false)[0]
 	preload("res://scripts/factory_marks.gd").helmet(rig)
@@ -181,6 +233,7 @@ func reset() -> void:
 	_stance = 0.
 	_bracing = 0.
 	_roll.fill(INF)
+	_previous_elbow.fill(Vector3.ZERO)
 	_hinge_twist.fill(INF)
 	wipe_progress = 0.
 	prone_amount = 0.
@@ -586,6 +639,10 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 	if player.eye.current and not player.mounted and not player.view.remote:
 		pelvis.z += (.33 - .12*down)*brace_load + .205*prone*down
 	pelvis.y += .035*brace_load
+	var rest_load: float = player.bipod._seat*(1.-prone)*(1.-crouch)
+	pelvis.y -= rest_load*clampf(player.STAND_EYE-player.eye.position.y,.05,.31)
+	pelvis.z += .065*rest_load
+	lean -= .091*rest_load
 	# One stride drives weight transfer, counter-rotation and the slower
 	# head response. Left contact is phase zero, forward is -Z.
 	var travel_weight := _pace * (1. - _airborne)
@@ -643,7 +700,6 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 	var ribs: Vector3 = back + thoracic * (_rest.Chest.origin - _rest.Thorax.origin)
 	_pose("Chest", ribs, chest)
 	_carrier = Transform3D(chest, ribs - chest * _rest.Chest.origin)
-	player.view.exchange.pose(player, skeleton.global_transform * _carrier)
 	var cervical: Vector3 = _carrier * _rest.Neck.origin
 	var look := clampf(player.eye.rotation.x - .035*crouch - .114*pocket*(1. - sight), -.8, .83)
 	# Keep the eye on its target through a step. Duck under the helmet on
@@ -785,14 +841,17 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 	var effort: float = _pace * (1.-prone_amount) * (1.-player.aim_amount)
 	pole += Vector3(.18*sign_side*_sprint, .12*wave, -.23*wave + .24*_sprint) * effort
 	var action := 0.
-	var grasp := 0.
+	var channel := 0 if left else 1
+	var handheld: bool = player.tool == 1 and not player.mounted and not player.view.remote
+	var free_hand: float = player.motion.weight(channel) * (1.-brace() if left else 1.) if handheld else 0.
 	var thumb_fan := 0.
+	var elbow := Vector3.ZERO
 	var trigger: Node3D
 	var aim := skeleton.global_basis.orthonormalized().transposed()
 	var kind: int = player.weapons.item(player.tool)
 	var raise_tube := 0.
 	if not left and kind == Kind.LAUNCHER and player.reload_left > 0. and not player.mounted:
-		raise_tube = player.weapon_view.tube_turn(1. - player.reload_left / player._reload_duration)
+		raise_tube = player._reload_tilt(1. - player.reload_left / player._reload_duration)
 	if grip.is_finite():
 		var frame: Node3D = player._weapon_slot
 		if player.mounted:
@@ -853,13 +912,17 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 					thumb_pose = Vector3(-.972,2.142,-.962)
 					pole.x -= .31
 				Kind.SHOTGUN:
-					direction = Vector3(.95,.11,-.34)
-					fingers = Vector4(.71,.81,.82,.77)
+					direction = Vector3(.866,.027,-.50)
+					face = Vector3(.32,1.,.04)
+					seat_offset = Vector3(.001,-.001,.006)
+					fingers = Vector4(.71,.81,.82,.82)
 					thumb_fan = -.195
 					thumb = .56
 					gap = .026
 				Kind.SNIPER:
-					direction = Vector3(.72,.12,-.68)
+					direction = Vector3(.76,.035,-.65)
+					face = Vector3(.275,.967,.1)
+					seat_offset = Vector3(.002,.003,.006)
 					pole.x += .17
 					fingers = Vector4(.58,.68,.74,.8)
 					thumb = .4
@@ -871,26 +934,13 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 					thumb_fan = .58
 					fingers = Vector4(.69,.78,.75,.63)
 					pole = Vector3(-.44,-1.36,-.22)
-			var box: float = player.carbine_grasp if kind == Kind.RIFLE else player.weapon_view.magazine_grasp
-			var bolt: float = player.weapon_view.bolt_grasp if kind != Kind.RIFLE else 0.
-			if kind == Kind.RIFLE and player.reload_left > 0.:
-				var phase: float = 1. - player.reload_left / player._reload_duration
-				bolt = player.weapon_view.handle_hold(phase,player.magazine > 0,&"rifle")
-			if jam_progress > 0.:
-				bolt = maxf(bolt, player.view.jam_motion().x)
 			var guide: float = player.bipod.grip
-			action = maxf(maxf(box, bolt), guide)
-			grasp = box
+			action = maxf(guide, player.view.jam_motion().x if jam_progress > 0. else 0.)
 			var hold := _hand_basis(direction, face, inward)
-			hold = hold.slerp(_hand_basis(Vector3(.18,.48,-1.), Vector3.RIGHT, inward), bolt)
 			hold = hold.slerp(_hand_basis(Vector3(.47,.4,-1.), Vector3(.94,.33,0.), inward), guide)
 			direction = hold * Vector3.DOWN
 			face = hold * inward
-			fingers = fingers.lerp(Vector4(.87,.86,.55,.49), bolt)
 			fingers *= 1. - .31*sin(PI*action)
-			thumb = lerpf(thumb, 1.08, bolt)
-			gap = lerpf(gap, .012, maxf(box,bolt))
-			depth = lerpf(depth, .093, bolt)
 		elif kind == Kind.KNIFE:
 			direction = Vector3(.08,-.35,-1.)
 			fingers = Vector4(.81,.96,1.02,1.03)
@@ -942,114 +992,50 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 		wrist = handle - palm * (Vector3.DOWN*depth + inward*gap)
 		if not player.mounted and player.tool != player.BINOCULAR_SLOT:
 			wrist += weapon * seat_offset * (1. - action)
-			if not left and kind == Kind.LMG and player.reload_left > 0.:
-				var lid: float = player.weapon_view.cover_grasp
-				var links: float = player.weapon_view.feed_grasp
-				if lid + links > 0.:
-					# The right hand releases the grip while the left takes
-					# the weight. Follow the cover, not the sight line.
-					var cover: Node3D = player.weapon_view._feed_cover
-					var weight := minf(1.,lid+links)
-					var pressure := links/(lid+links)
-					var latch := skeleton.to_local(cover.to_global(Vector3(.233,.016,-.026)))
-					var belt: Node3D = player.weapon_view._belt
-					var feed := skeleton.to_local(belt.to_global(Vector3(.017,.014,.006)))
-					var target := latch.lerp(feed,pressure)
-					var shape := weapon * _hand_basis(Vector3(-.69,.13,-.76),Vector3(-.22,-1.,.04),inward)
-					var clear := sin(PI*weight)
-					wrist = wrist.lerp(target-shape*(Vector3.DOWN*.103+inward*.033),weight)
-					wrist += weapon*Vector3(.095,.046,.017)*clear
-					palm = palm.slerp(shape,weight)
-					fingers = fingers.lerp(Vector4(.43,.48,.5,.49),weight)*(1.-.56*clear)
-					thumb = lerpf(thumb,.53,weight)
-					pole += Vector3(.66,.27,.12)*weight
-					action = weight
-					trigger = null
-			if not left and kind == Kind.SNIPER and player.weapon_view.right_bolt > 0.:
-				# Release the trigger, arc around the optic, cup the moving knob.
-				var weight: float = player.weapon_view.right_bolt
-				var mechanism: Node3D = player.weapon_view._bolt
-				var knob := skeleton.to_local(mechanism.to_global(player.weapon_view._bolt_grip))
-				var over := weapon * _hand_basis(Vector3(-.48,.06,-1.),Vector3(-1.,-.55,.08),inward)
-				var lift := sin(PI*weight)
-				var knob_wrist := knob - over*(Vector3.DOWN*.095+inward*.026)
-				wrist = wrist.lerp(knob_wrist,weight) + weapon*Vector3(.059,.025,.023)*lift
-				palm = palm.slerp(over,weight)
-				fingers = fingers.lerp(Vector4(.89,.94,.88,.79),weight)*(1.-.53*lift)
-				thumb = lerpf(thumb,.58,weight)
-				pole += Vector3(.37,.16,.03)*weight
-				trigger = null
 			if kind == Kind.LAUNCHER:
 				var tube: Node3D = player.weapon_view._model.get_node("Tube")
-				var seat := Vector3(-.192,-.094,.106) if left else Vector3(.092,-.036,-.089)
+				var seat := Vector3(-.112,-.094,.106) if left else Vector3(.092,-.04,-.096)
 				wrist = skeleton.to_local(tube.to_global(seat))
-				if left and player.weapon_view.rocket_hold > 0.:
-					# Keep the grip ahead of the open rim throughout the feed.
-					# Rotate hand and seat as a single unit about the round.
+			if handheld:
+				elbow = weapon * player.motion.elbows[channel]
+			var carry: float = player.motion.transfer.blend(channel)
+			if carry > 0.:
+				elbow = elbow.lerp(aim * player.global_basis * Vector3(.11*sign_side,-.18,.16),carry)
+			if free_hand > 0.:
+				var recorded: Transform3D = player.motion.hand(channel)
+				var target := skeleton.to_local(frame.to_global(recorded.origin))
+				var turn := weapon * recorded.basis
+				if left and kind == Kind.LAUNCHER and player.motion.loading:
 					var round_node: Node3D = player.weapon_view._rocket
-					var follow: float = player.weapon_view.rocket_hold
-					var spin := Basis(Vector3.RIGHT, .46)
-					var grip_basis := aim * round_node.global_basis.orthonormalized()*spin
-					var cradle := _hand_basis(Vector3(-.06,.02,-1.),Vector3.UP,inward)
-					var offset := Vector3(-.005,-.067,.125)
-					var target := skeleton.to_local(round_node.to_global(spin*offset))
-					var arc := Vector3(0.,-.079,.089)
-					wrist = wrist.lerp(target,follow) + grip_basis*arc*sin(PI*follow)
-					palm = palm.slerp(grip_basis*cradle,follow)
-					fingers = fingers.lerp(Vector4(.84,.91,.83,.62),follow)*(1.-.6*sin(PI*follow))
-					var phase: float = 1. - player.reload_left / player._reload_duration
-					var opening := smoothstep(.045,.100,phase)*(1.-smoothstep(.131,.219,phase))
-					opening += smoothstep(.621,.689,phase)*(1.-smoothstep(.797,.938,phase))
-					fingers *= 1. - .74*opening
-					thumb = lerpf(thumb,.35,follow)
-					thumb_fan = lerpf(thumb_fan,.45,follow)
-					pole += Vector3(-.43,.04,.16)*follow
-					action = follow
-			elif grasp > 0.:
-				# Author the closed hand in actual mesh space. Magazines face
-				# -X, with +Z on the support side. This preserves the contact
-				# through the roll and tilt of the item in both cameras.
-				var mag: Node3D = player._rifle_magazine.get_node("MagazineMesh") if kind == Kind.RIFLE else player.weapon_view._magazine
-				var seat := Vector3(-.083,-.137,.054)
-				var reach_axis := Vector3(-.85,.53,0.)
-				var pressure := Vector3.FORWARD
-				var curl := Vector4(.862,.947,.90,.70)
-				var thumb_curl := .80
-				thumb_fan = .68*grasp
-				match kind:
-					Kind.SHOTGUN:
-						seat = Vector3(-.023,-.110,.052)
-						reach_axis = Vector3(-1.,.22,0.)
-						thumb_fan = .43*grasp
-						curl = Vector4(.87,.95,.87,.65)
-					Kind.SNIPER:
-						seat = Vector3(-.138,-.114,.106)
-						reach_axis = Vector3.FORWARD
-						pressure = Vector3.UP
-						curl = Vector4(.82,.87,.78,.70)
-						thumb_curl = .08
-						thumb_fan = -.045*grasp
-					Kind.LMG:
-						seat = Vector3(-.151,-.226,.084)
-						reach_axis = Vector3.FORWARD
-						pressure = Vector3.UP
-						curl = Vector4(.76,.80,.72,.56)
-						thumb_curl = .12
-						thumb_fan = .91*grasp
-				var held: Transform3D = player.view.exchange.hand if player.view.exchange.active else mag.global_transform
-				var grip_basis := aim * held.basis.orthonormalized()
-				var contact := grasp
-				var target := skeleton.to_local(held * seat)
-				# Approach on the outside, then close the hand. Release first
-				# before sweeping clear of the receiver en route to the bolt.
-				var arc := 4.*contact*(1.-contact)
-				wrist = wrist.lerp(target,contact)+grip_basis*Vector3(0.,-.055,.067)*arc
-				palm = palm.slerp(grip_basis*_hand_basis(reach_axis,pressure,inward),contact)
-				fingers = fingers.lerp(curl,smoothstep(.35,1.,grasp))
-				thumb = lerpf(thumb,thumb_curl,contact)
-				var opening: float = player.view.exchange.release
-				fingers *= 1. - .68*opening
-				thumb *= 1. - .62*opening
+					var push: float = player.weapon_view.push
+					var press_basis := Basis(Vector3.BACK,-PI*.5*push)*Basis(Vector3.RIGHT,.46)
+					var grip_basis := aim * round_node.global_basis.orthonormalized()*press_basis
+					var hold: float = player.motion.cradle()
+					var support := Vector3.LEFT*.132*push + press_basis*Vector3(-.005,-.067,.125)
+					target = target.lerp(skeleton.to_local(round_node.to_global(support)),hold)
+					turn = turn.slerp(grip_basis*_hand_basis(Vector3(-.06,.02,-1.),Vector3.UP,inward),hold)
+					fingers = fingers.lerp(Vector4(.84,.91,.83,.62)*(1.-push*.73),hold)
+					thumb = lerpf(thumb,.35,hold)
+					thumb_fan += .45*hold
+				if not left and kind == Kind.LMG and player.motion.loading:
+					var feed: RefCounted = player.weapon_view.feed
+					var contact := skeleton.to_local(player.weapon_view._model.to_global(feed.palm))
+					target = target.lerp(contact,feed.grip)
+				wrist = wrist.lerp(target,free_hand)
+				palm = palm.slerp(turn,free_hand)
+				action = maxf(action,free_hand)
+				if not left:
+					trigger = null
+	# Keep the original curve at the contact patch. Share the difference
+	# with the base and end joints, unweighting on release.
+	if grip.is_finite() and kind >= 0 and kind < SUPPORT_PIP.size():
+		var ref: Vector4 = SUPPORT_PIP[kind] if left else FIRING_PIP[kind]
+		var flex := ref*(PI/180.) - (1.12*fingers + middle)
+		var weight := .23 if kind in [Kind.LMG, Kind.RIFLE] else .35
+		if kind == Kind.LAUNCHER:
+			weight = .0
+		middle += flex*weight
+		knuckle -= flex*(weight*.49)
 	var wipe := wipe_progress
 	var gesture: float = player.gesture_progress
 	if left and not player.mounted and (wipe > 0. or gesture > 0.):
@@ -1091,7 +1077,8 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 			fingers = fingers.lerp(Vector4(1.13,1.18,1.15,-.12), spread)
 			thumb = lerpf(thumb, .79, spread)
 		action = lift
-		wrist = wrist.lerp(target - turn*Vector3.DOWN*.099, lift)
+		var reach: Vector3 = _rest.MiddleL.origin-_rest.HandL.origin if wipe>0. and eye.current else Vector3.DOWN*.099
+		wrist = wrist.lerp(target - turn*reach, lift)
 		wrist += aim * eye.global_basis * Vector3(-.069,-.067,-.067)*sin(PI*lift)
 		palm = palm.slerp(turn, lift)
 	var prone := smoothstep(.44, .98, prone_amount)
@@ -1159,7 +1146,7 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 	if kind == Kind.LAUNCHER:
 		loading = player.weapon_view.rocket_hold if left else .84-.608*raise_tube
 	elif left and grip.is_finite() and player.reload_left > 0.:
-		loading = maxf(grasp,action)
+		loading = action
 	if loading > 0. and not player.mounted:
 		var arm_axis := shoulder.direction_to(wrist)
 		var behind := (palm*Vector3.UP).slide(arm_axis)
@@ -1180,6 +1167,54 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 		var support := _prone_surface(player, point)
 		normal = Vector3(support.x, support.y, support.z)
 		elbow_pad += normal.dot(Vector3(point.x, support.w, point.z))
+	if (left or free_hand > 0.) and not elbow.is_zero_approx():
+		# Pick the point nearest the reference on the two-bone bend circle.
+		# Release that bias as the hand moves onto the floor or the magazine.
+		var target_elbow := wrist + elbow - shoulder
+		var amount := (1.-prone)*maxf(free_hand, (1.-action)*(1.-_sprint)*(1.-.7*_pace) if left else 0.)
+		if target_elbow.length_squared() > .001:
+			pole = pole.lerp(target_elbow.normalized(), .77 * amount)
+	if left and kind==Kind.LAUNCHER and not player.view.third and player._draw_left>0.:
+		# Keep the sleeve below the eye while the tube crosses the chest.
+		var draw := smoothstep(.08,.38,player._draw_left)
+		var below: Vector3 = aim * player.eye.global_basis * Vector3(-.64,-1.,-.39)
+		pole = pole.lerp(below,draw)
+	_support_load = 0.
+	if left and kind>=0 and kind<SUPPORT_LOW.size() and not player.mounted:
+		var carry := (1.-action)*(1.-prone)*(1.-_sprint)
+		if player.reload_left>0.:
+			carry *= 1.-player._reload_tilt(1.-player.reload_left/player._reload_duration)
+		carry *= 1.-smoothstep(0.,.16,player._draw_left)
+		if player.view.third:
+			carry *= .48
+		_support_load = carry
+		if carry>0.:
+			# Work back from the grip. Allow the shoulder to rotate around the
+			# clavicle so a step or a turn is absorbed behind the forearm.
+			var blend := smoothstep(0.,1.,player.bipod.sight(player.aim_amount))
+			var direction: Vector3 = SUPPORT_LOW[kind].lerp(SUPPORT_HIGH[kind],blend).normalized()
+			direction = aim * player._weapon_slot.global_basis.orthonormalized() * direction
+			var goal: Vector3 = wrist + direction * _rest.HandL.origin.distance_to(_rest.LowerL.origin)
+			var socket: Vector3 = _carrier * _rest.ClavicleL.origin
+			var collar: float = _rest.UpperL.origin.distance_to(_rest.ClavicleL.origin)
+			var arm: float = _rest.UpperL.origin.distance_to(_rest.LowerL.origin)
+			var span := maxf(.001,socket.distance_to(goal))
+			var along := clampf((span*span+collar*collar-arm*arm)/(2.*span),-.999*collar,.999*collar)
+			var line := socket.direction_to(goal)
+			var lateral := (shoulder-socket).slide(line).normalized()
+			var seat := socket+line*along+lateral*sqrt(collar*collar-along*along)
+			shoulder = shoulder.lerp(seat,carry)
+			pole = pole.normalized().lerp(direction,carry)
+	_lifting_box = kind == Kind.LMG and left
+	_exchanging = handheld and player.reload_left>0. and _pose_delta>0. and not _previous_elbow[channel].is_zero_approx()
+	if _exchanging:
+		# The arsenal compresses the source clips into its own reload times.
+		# Bound the free arm in torso space so turning never drags the gun.
+		var previous := _previous_hand[channel]
+		var speed := 2.84 if kind==Kind.SNIPER else 3.48
+		if left and (kind == Kind.LMG or kind == Kind.SNIPER):
+			speed = 2.32
+		wrist = previous.origin.move_toward(wrist,speed*_pose_delta)
 	_chain("Upper" + suffix, "Lower" + suffix, "Hand" + suffix, shoulder, wrist,
 		pole, palm, press, elbow_pad, normal)
 	# Distribute the bend between knuckles and middle joints. Release
@@ -1191,7 +1226,7 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 		_curl(digit, axis, -sign_side*(.76*bend+knuckle[i]*contact_weight), -.43*spread if i == 3 else 0.)
 		_curl("Pip" + digit, axis, -sign_side*(1.12*bend+middle[i]*contact_weight))
 		_curl("Tip" + digit, axis, -.62*sign_side*bend)
-	var thumb_spread := thumb_fan*(1.-action if grasp == 0. else 1.)
+	var thumb_spread := thumb_fan*(1.-action)
 	if left and kind == Kind.LAUNCHER:
 		thumb_spread += .35 * player.weapon_view.rocket_hold
 	var base_thumb := thumb
@@ -1202,8 +1237,34 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 		thumb_spread += thumb_pose.z*contact_weight
 	_curl("Thumb" + suffix, Vector3.UP, -.64*sign_side*base_thumb, .85*spread + thumb_spread)
 	_curl("TipThumb" + suffix, axis, -.66*sign_side*end_thumb)
+	if free_hand > 0.:
+		var amount := free_hand
+		if left and kind == Kind.LAUNCHER and player.motion.loading:
+			amount *= 1.-player.motion.cradle()
+		player.motion.fingers(skeleton,_bones,channel,amount,-sign_side*axis)
+		if not left and kind==Kind.LMG and player.motion.loading:
+			_grasp_belt(player.weapon_view.feed,axis)
 	if trigger:
 		_trigger(trigger, palm, inward, player.trigger_pull, kind == Kind.LAUNCHER)
+
+
+func _grasp_belt(feed: RefCounted, axis: Vector3) -> void:
+	var pinch: float = feed.pinch
+	if pinch <= 0.:
+		return
+	for digit in DIGITS:
+		for j in 3:
+			var key: String = ["","Pip","Tip"][j]+digit+"R"
+			var bone: int = _bones[key]
+			var pose := skeleton.get_bone_pose_rotation(bone)
+			_curl(key,axis,-[.68,1.08,.54][j])
+			skeleton.set_bone_pose_rotation(bone,pose.slerp(skeleton.get_bone_pose_rotation(bone),pinch))
+	var thumb := skeleton.get_bone_global_pose(_bones.ThumbR)
+	var tip := skeleton.get_bone_global_pose(_bones.TipThumbR)
+	var contact := skeleton.to_local(feed.lead.to_global(Vector3(0,0,.039)))
+	var rotation := Quaternion(thumb.origin.direction_to(tip.origin),thumb.origin.direction_to(contact))
+	thumb.basis = Basis(Quaternion.IDENTITY.slerp(rotation,pinch))*thumb.basis
+	skeleton.set_bone_global_pose(_bones.ThumbR,thumb)
 
 
 # Solve from the knuckle to the distal pad. Keep the end joint gently
@@ -1216,7 +1277,9 @@ func _trigger(marker: Node3D, palm: Basis, inward: Vector3, pull: float, top: bo
 	var normal := palm * Vector3.DOWN
 	if top:
 		normal = skeleton.global_basis.orthonormalized().transposed() * marker.global_basis.y.normalized()
-	var target := skeleton.to_local(marker.global_position) + normal * .009
+	var target := skeleton.to_local(marker.global_position) + normal * (.006 if top else .009)
+	if top:
+		target += skeleton.global_basis.orthonormalized().transposed() * marker.global_basis.z.normalized() * -.004
 	var axis := base.direction_to(target)
 	var outward := -(palm*inward).slide(axis)
 	if axis.is_zero_approx() or outward.is_zero_approx():
@@ -1269,9 +1332,22 @@ func _clavicle(suffix: String, desired: Vector3, wrist: Vector3, reach: float) -
 	var angle := rest_dir.angle_to(toward)
 	if angle > .93:
 		toward = rest_dir.slerp(toward, .93/angle)
+	var side := 0 if suffix=="L" else 1
+	if _exchanging and _lifting_box:
+		var old := start.direction_to(_previous_socket[side])
+		var sweep := old.angle_to(toward)
+		if sweep>_pose_delta*8.:
+			toward = old.slerp(toward,_pose_delta*8.)
 	var turn := Basis(Quaternion(rest_dir, toward)) * _carrier.basis
+	if _support_load>0. and absf(wrist.y-start.y)>.28 and prone_amount == 0.:
+		# Slide the shoulder girdle the last few centimetres on a steep look.
+		# The arm keeps its lengths and the palm stays on the foregrip.
+		var socket := start + turn * bind
+		var excess := maxf(0.,socket.distance_to(wrist)-reach)
+		start += socket.direction_to(wrist)*maxf(0.,excess-.004)*_support_load
 	_pose(key, start, turn)
-	return start + turn * bind
+	_previous_socket[side] = start + turn * bind
+	return _previous_socket[side]
 
 
 # Carry the elbow frame down the arm, then extract only the axial part
@@ -1282,6 +1358,7 @@ func _forearm(suffix: String, elbow: Vector3, end: Vector3, rest: Vector3, upper
 	var relative := (palm * swing.transposed()).get_rotation_quaternion()
 	var axial := Vector3(relative.x, relative.y, relative.z).dot(axis)
 	var angle := wrapf(2.*atan2(axial,relative.w), -PI, PI)
+	var palm_roll := angle
 	var i := 0 if suffix == "L" else 1
 	# Keep the winding continuous when the hand turns past 180 degrees
 	# during a wipe or a magazine change. A resample must not advance it.
@@ -1292,6 +1369,10 @@ func _forearm(suffix: String, elbow: Vector3, end: Vector3, rest: Vector3, upper
 	_roll[i] = clampf(angle,-1.82,1.82)
 	var proximal := Basis(axis, .18*_roll[i]) * swing
 	var distal := Basis(axis, .87*_roll[i]) * swing
+	if _support_load>0.:
+		var twist := angle_difference(.87*_roll[i],palm_roll)*_support_load
+		distal = Basis(axis,twist)*distal
+		proximal = Basis(axis,twist*.42)*proximal
 	var key := "ForearmRoll" + suffix
 	_pose("Elbow"+suffix, elbow, upper.slerp(proximal, .50))
 	_pose("Lower"+suffix, elbow, proximal)
@@ -1373,13 +1454,34 @@ func _chain(upper: String, lower: String, tip: String, base: Vector3, target: Ve
 				var excess := absf(pad - center.dot(normal)) - vertical
 				pressure *= 1. - smoothstep(.022,.11,excess)
 			across = across.slerp(contact, pressure).normalized()
-	var joint := center + across * radius
-	var end := base + axis * distance
 	var suffix := upper.right(1)
 	var side := 0 if suffix == "L" else 1
+	if arm and _exchanging and radius > .001:
+		# Stay on the elbow circle when the recorded pole crosses the arm.
+		var old: Vector3 = _previous_elbow[side]
+		var radial := (old-center).slide(axis)
+		if radial.length() > .001:
+			var start := radial.normalized()
+			var arc := start.signed_angle_to(across,axis)
+			var allowance := (4.65*_pose_delta)**2 - old.distance_squared_to(center+start*radius)
+			var angle := acos(clampf(1.-maxf(0.,allowance)/(2.*radius*radial.length()),-1.,1.))
+			across = start.rotated(axis,clampf(arc,-angle,angle))
+	var joint := center + across * radius
+	var end := base + axis * distance
 	var proximal := base.direction_to(joint)
 	var distal := joint.direction_to(end)
 	if arm:
+		if _exchanging:
+			var middle: Vector3 = tip_rotation*(_rest["Middle"+suffix].origin-t.origin)
+			var bend := distal.angle_to(middle)
+			if bend > 1.24:
+				tip_rotation = Basis(middle.cross(distal).normalized(),bend-1.24)*tip_rotation
+			var last := _previous_hand[side].basis
+			var angle := last.get_rotation_quaternion().angle_to(tip_rotation.get_rotation_quaternion())
+			if angle > _pose_delta*15.:
+				tip_rotation = last.slerp(tip_rotation,_pose_delta*15./angle)
+		_previous_hand[side] = Transform3D(tip_rotation,end)
+		_previous_elbow[side] = joint
 		# In prone the upper arm points opposite the longitudinal back
 		# axis. Swinging directly from the chest then flips near pi.
 		var reference := _carrier.basis.slerp(Basis.IDENTITY, smoothstep(.12, .87, prone_amount))

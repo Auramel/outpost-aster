@@ -32,13 +32,14 @@ const ORBIT_PITCH_MAX := .60
 const ORBIT_FOCUS := .61
 const BODY_SCALE := .90
 const BODY_LAYER := 1 << 18
-const BIPOD_SET := .36
-const BIPOD_LIFT := .32
+const BIPOD_SET := .74
+const BIPOD_LIFT := .54
 const BIPOD_YAW := 32.0
 const BIPOD_DOWN := 20.0
 const BIPOD_UP := 24.0
-const BIPOD_HALF_WIDTH := .18
-const BIPOD_MAX_LENGTH := 1.02
+const BIPOD_HALF_WIDTH := .12
+const BIPOD_LENGTH := .465
+const BIPOD_TOE := .052
 
 # Red Canyon gallery and flight deck, facing the approaches (+Z).
 const HMG_SOCKETS := [

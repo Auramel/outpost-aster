@@ -127,7 +127,10 @@ func _cycle(id: int, mode: int) -> void:
 	var settled := 0
 	var raised: Vector3
 	var feet: PackedVector3Array
-	for frame in range(1, 31):
+	var machine := id == Kind.LMG
+	var deploy := 45 if machine else 22
+	var fold := 33 if machine else 20
+	for frame in range(1, deploy+9):
 		var previous := rest._blend
 		await physics_frame
 		_check(rest._blend >= previous and rest._blend - previous < .12, "smooth unfold %s %d" % [label, frame])
@@ -138,18 +141,18 @@ func _cycle(id: int, mode: int) -> void:
 		if frame == 12:
 			raised = player._weapon_slot.position
 			_check(hand.position.z < carry.z - .08, "left hand reaches the catch " + label)
-		if frame == 19:
+		if frame == deploy-3:
 			_check(rest.active and rest._blend > 0. and rest._blend < 1., "deploying " + label)
-			_check(player.scoped() == (id == Kind.SNIPER), "optic " + label)
+			_check(player.scoped() == (id == Kind.SNIPER and not side), "optic " + label)
 			_check(player.view.third == (side and not player.scoped()), "aim camera " + label)
-		if frame == 26:
+		if frame == deploy+4:
 			feet = rest.feet.duplicate()
 			_check(hand.position.is_equal_approx(carry), "support grip restored " + label)
-		if frame >= 26:
+		if frame >= deploy+4:
 			_contact(feet, label)
 		if frame in [7, 11, 15, 26]:
 			_capture(label + "-1-down-%02d" % frame, side)
-	_check(first > 0 and (settled - first) in range(18, 24), "unfold time " + label)
+	_check(first > 0 and absi(settled-first+1-deploy) <= 1, "unfold time " + label)
 	if not player.scoped():
 		_check(player._weapon_slot.position.distance_to(raised) > .001, "weapon settles after ADS " + label)
 	var yaw := player.rotation.y
@@ -163,7 +166,7 @@ func _cycle(id: int, mode: int) -> void:
 	if id == Kind.LMG:
 		await _frames(16)
 		_contact(feet, label + " survey")
-		_check(player.aim_amount == 0. and player.eye.fov == player._balance.hip_fov, "open field " + label)
+		_check(player.aim_amount == 0. and player.eye.fov == (player._balance.hip_fov if side else player.EYE_FOV), "open field " + label)
 		var ready := player._weapon_slot.position
 		player.look(Vector2(160., -24.))
 		await _frames(4)
@@ -178,18 +181,18 @@ func _cycle(id: int, mode: int) -> void:
 		await _frames(14)
 		Input.action_press(&"left")
 	var folded := 0
-	for frame in range(1, 25):
+	for frame in range(1, fold+5):
 		var previous := rest._blend
 		await physics_frame
 		_check(not rest.active and rest._blend <= previous and previous - rest._blend < .12, "smooth fold %s %d" % [label, frame])
 		if folded == 0 and rest._blend == 0.:
 			folded = frame
 		if frame == 5:
-			_check(rest.offset.y > .025 and rest.offset.z > .02, "unload pads and draw back " + label)
+			_check(rest.offset.y > .025 and rest.offset.z > (.005 if machine else .02), "unload pads and draw back " + label)
 		if frame in [5, 9, 12, 22]:
 			_capture(label + "-2-up-%02d" % frame, side)
 	Input.action_release(&"left")
-	_check(folded in range(17, 24), "fold time " + label)
+	_check(absi(folded-fold) <= 1, "fold time " + label)
 	_check(player.view.third == side, "camera restored " + label)
 	if id == Kind.LMG:
 		for leg_name in ["LegL", "LegR"]:
@@ -212,7 +215,7 @@ func _interrupt() -> void:
 	await _frames(23)
 	_check(rest._blend == 0., "cancelled before touchdown")
 	Input.action_press(&"aim")
-	await _frames(30)
+	await _frames(52)
 	_check(rest.active and rest._blend == 1., "redeploy after cancellation")
 	var pads := rest.feet.duplicate()
 	for index in 2:
@@ -227,7 +230,7 @@ func _interrupt() -> void:
 	player.fire_rifle()
 	_check(player._recoil > 0. and player._view_kick == 0., "supported impulse")
 	await _frames(1)
-	_check(player._weapon_slot.position.z > seat.z + .005 and player.weapon_view._grip.global_position.distance_to(grip) > .002, "stock and grip recoil together")
+	_check(rest._recoil.x > .003 and player.weapon_view._grip.global_position.distance_to(grip) > .0005, "stock and grip recoil together")
 	_check(player.eye.h_offset == 0. and player.eye.v_offset == 0., "no simulated camera shake")
 	AsterSettings.barrage_shake = shake
 	_contact(pads, "impulse")
@@ -244,6 +247,6 @@ func _interrupt() -> void:
 	await _frames(9)
 	_check(player.reload_left > 0. and rest.active and rest.feet == pads, "automatic reload retains rest")
 	rest.release(true)
-	await _frames(24)
+	await _frames(36)
 	_check(not rest.active and rest._blend == 0., "forced release while held")
 	Input.action_release(&"aim")

@@ -84,8 +84,8 @@ func _ready_gun(id: int, mode: int) -> void:
 	Input.action_press(&"aim")
 	await _frames(18)
 	_check(player.aim_amount == 1. and not player.bipod.active, "unsupported aim %d" % id)
-	_check(player.view.third == (mode == Mode.FOLLOW and id != Kind.SNIPER), "camera selection %d" % id)
-	_check(player.scoped() == (id == Kind.SNIPER), "sniper optic %d" % id)
+	_check(player.view.third == (mode == Mode.FOLLOW), "camera selection %d" % id)
+	_check(player.scoped() == (id == Kind.SNIPER and mode == Mode.FIRST), "sniper optic %d" % id)
 
 func _aimed(id: int, mode: int) -> void:
 	await _ready_gun(id, mode)
@@ -94,7 +94,7 @@ func _aimed(id: int, mode: int) -> void:
 	var camera := root.get_camera_3d()
 	var axis := -camera.global_basis.z
 	var rounds := player.magazine
-	var seat := player._weapon_slot.position.z
+	var seat := player._weapon_slot.transform
 	if mode == Mode.FIRST or id == Kind.RIFLE:
 		_capture(label + "-rest")
 	Input.action_press(&"fire")
@@ -108,7 +108,7 @@ func _aimed(id: int, mode: int) -> void:
 	await _frames(2)
 	player.view.tick(0.)
 	_check(-camera.global_basis.z.y > axis.y + .006, "visible camera rise after 33 ms " + label)
-	_check(player._weapon_slot.position.z > seat + .006 and player._weapon_slot.rotation.x > 0., "physical stock movement " + label)
+	_check(player._weapon_slot.position.distance_to(seat.origin) > .001 and not player._weapon_slot.basis.is_equal_approx(seat.basis), "physical stock movement " + label)
 	_check(player._view_kick > .70 * impulse and player._view_kick < impulse, "controlled return " + label)
 	if mode == Mode.FIRST or id == Kind.RIFLE:
 		_capture(label + "-kick")

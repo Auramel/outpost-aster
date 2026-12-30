@@ -5,11 +5,29 @@ const MASK := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.OPERATOR_BARRIER | Ast
 const EYE_GRIP := Transform3D(Basis(Vector3(.515,0,0), Vector3(0,.515,0), Vector3(0,0,.515)), Vector3.ZERO)
 const WORLD_GRIP := Transform3D(EYE_GRIP.basis, Vector3(-.018, -.023, .074))
 
+# First-person mount in slot coordinates. The world stock stays seated on the shoulder.
+# Order matches Kind: A-02, SV-12, RG-4, M-75, DK-12.
+const REST := [
+	Vector3(.246,-.273,-.46),
+	Vector3(.157,-.179,-.15),
+	Vector3(.255,-.179,-.529),
+	Vector3(.224,-.263,-.152),
+	Vector3(.176,-.195,-.258)
+]
+const CANT := [
+	Vector3(.111,.104,.019),
+	Vector3(.011,.013,.013),
+	Vector3(.078,.039,-.115),
+	Vector3(.114,.1,.047),
+	Vector3(.006,.045,.02)
+]
+const RELIEF := [.191,.232,.021,.34,.235]
+
 enum Mode { FIRST, FOLLOW, FREE }
 
 var chase := Camera3D.new()
 var body := preload("res://scripts/operator_body.gd").new()
-var exchange := preload("res://scripts/magazine_exchange.gd").new()
+var exchange: RefCounted
 var third := false
 var mode := Mode.FIRST
 var requested: bool:
@@ -31,6 +49,7 @@ var _player: CharacterBody3D
 
 func setup(player: CharacterBody3D) -> void:
 	_player = player
+	exchange = player.motion.transfer
 	chase.name = "Shoulder"
 	chase.near = .055
 	# A uniform scale about the pupil preserves the original projection,
@@ -71,9 +90,9 @@ func select(next: Mode) -> void:
 		_pitch = Config.ORBIT_PITCH
 		_player.interaction.cancel()
 		_player._binocular_step = 0
-		if not supported:
+		if not supported and _player.tool != 1:
 			_player.clear_aim()
-	if not supported and (next == Mode.FREE or inspecting):
+	if not supported and _player.tool != 1 and (next == Mode.FREE or inspecting):
 		_player.bipod.release(true)
 	mode = next
 	tick(0.)
@@ -89,7 +108,7 @@ func handle_input(firing: bool, aiming: bool) -> void:
 		select(Mode.FREE)
 	elif Input.is_action_just_pressed(&"view"):
 		toggle()
-	if (was_inspecting or inspecting) and (firing or aiming):
+	if ((was_inspecting and not inspecting) or (inspecting and _player.tool != 1)) and (firing or aiming):
 		# Also guard against a click and a view key arriving on the same tick.
 		_player.suppress_held_fire()
 		if inspecting:
@@ -144,16 +163,22 @@ func tick(delta: float) -> void:
 	# A raised optic uses the original eye, as does a passage narrower
 	# than the camera. No extra shot or interaction ray starts at the boom.
 	var present: bool = requested and not remote and not _player.mounted and not _player.binoculars_raised()
-	if present and not _player.scoped():
+	if present:
 		present = _boom(delta)
 	else:
 		present = false
 	_change(present)
 	# Hide the arms together with the weapon behind a full-screen scope.
-	if _player.scoped() or _player.binoculars_raised():
-		_player.eye.cull_mask &= ~body.SLEEVE_LAYER
+	# The optical housing replaces only the weapon geometry. Gas and
+	# muzzle light keep the original world transforms and effect clocks.
+	if _player.through_optic():
+		_player.eye.cull_mask &= ~AsterModels.VIEWMODEL_LAYER
 	else:
-		_player.eye.cull_mask |= body.SLEEVE_LAYER
+		_player.eye.cull_mask |= AsterModels.VIEWMODEL_LAYER
+	if _player.through_optic() or _player.binoculars_raised():
+		_player.eye.cull_mask &= ~(body.SLEEVE_LAYER | body.LEGS_LAYER)
+	else:
+		_player.eye.cull_mask |= body.SLEEVE_LAYER | body.LEGS_LAYER
 	if body.model == null:
 		body.setup(_player)
 	body.model.show()
@@ -330,11 +355,15 @@ func _boom(delta: float) -> bool:
 	if _player.prone and not space.intersect_shape(_sweep, 1).is_empty():
 		_reach = 0.
 		return false
-	var motion := eye.global_basis * Config.CHASE_ARM.lerp(Config.AIM_ARM, _player.aim_amount)
+	var aim := smoothstep(0.,1.,_player.aim_amount)
+	var motion := eye.global_basis * Config.CHASE_ARM.lerp(Config.AIM_ARM, aim)
 	var focus := _player.global_position.lerp(eye.global_position, Config.ORBIT_FOCUS)
 	if inspecting:
-		var arm := Basis.from_euler(Vector3(_pitch, _yaw, 0.)).z * Config.ORBIT_DISTANCE
-		motion = focus + arm - eye.global_position
+		var pitch := lerpf(_pitch,eye.rotation.x,aim)
+		var yaw := lerp_angle(_yaw,_player.global_rotation.y,aim)
+		var arm := Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
+		focus = focus.lerp(eye.global_position,aim)
+		motion = focus + arm*Vector3(0,0,Config.ORBIT_DISTANCE).lerp(Config.AIM_ARM,aim) - eye.global_position
 	_sweep.motion = motion
 	var safe := space.cast_motion(_sweep)
 	var reach := safe[0] * motion.length() if not safe.is_empty() else 0.
@@ -348,7 +377,7 @@ func _boom(delta: float) -> bool:
 	if not space.intersect_shape(_sweep, 1).is_empty():
 		return false
 	chase.far = eye.far
-	if inspecting:
+	if inspecting and aim <= 0.:
 		chase.global_transform = Transform3D(Basis.looking_at(point.direction_to(focus), Vector3.UP), point)
 		chase.fov = Config.ORBIT_FOV
 		return true
@@ -361,4 +390,8 @@ func _boom(delta: float) -> bool:
 		target = hit.position
 	chase.global_transform = Transform3D(Basis.looking_at(point.direction_to(target), eye.global_basis.y), point)
 	chase.fov = eye.fov
+	if inspecting:
+		var orbit_basis := Basis(Vector3.UP,_yaw)*Basis(Vector3.RIGHT,_pitch)
+		chase.global_basis = orbit_basis.slerp(chase.global_basis,aim)
+		chase.fov = lerpf(Config.ORBIT_FOV,eye.fov,aim)
 	return true

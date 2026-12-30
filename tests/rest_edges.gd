@@ -73,7 +73,7 @@ func _service(kind: int) -> void:
 	var key: String = Catalog.IDS[kind]
 	await _prepare(kind, Mode.FIRST)
 	Input.action_press(&"aim")
-	await _frames(32)
+	await _frames(ceili(player.Config.BIPOD_SET*60.)+2)
 	var rest := player.bipod
 	var pads := rest.feet.duplicate()
 	_contact(pads, key)
@@ -87,20 +87,20 @@ func _service(kind: int) -> void:
 	for mode in [Mode.FOLLOW, Mode.FIRST, Mode.FOLLOW]:
 		player.view.select(mode)
 		await _frames(4)
-		_check(player.view.third == (mode == Mode.FOLLOW and kind != Kind.SNIPER), key + " scoped or follow camera")
+		_check(player.view.third == (mode == Mode.FOLLOW), key + " scoped or follow camera")
 		_contact(pads, key + " camera switch")
 	_check(rest.active and rest._blend == 1., key + " no fold across F1/F2")
 	player.fault.severity = 3
 	Input.action_press(&"reload")
 	await _frames(2)
 	Input.action_release(&"reload")
-	await _frames(25)
+	await _frames(ceili(player.Config.BIPOD_LIFT*60.)+2)
 	_check(player.fault.remaining > 0. and not rest.active and rest._blend == 0., key + " heavy jam releases")
 	Input.action_release(&"aim")
 	await _frames(174)
 	_check(player.fault.severity == 0, key + " heavy jam cleared")
 	Input.action_press(&"aim")
-	await _frames(32)
+	await _frames(ceili(player.Config.BIPOD_SET*60.)+2)
 	_check(rest.active and rest.feet.size() == 2, key + " redeploy after heavy jam")
 	Input.action_release(&"aim")
 	await _frames(25)
@@ -132,7 +132,7 @@ func _parapet() -> void:
 	Input.action_release(&"aim")
 	await _frames(50)
 	Input.action_press(&"aim")
-	await _frames(30)
+	await _frames(ceili(player.Config.BIPOD_SET*60.)+2)
 	var supported := await _burst(target, true)
 	_check(supported < free * .5, "lower climb from same firing point")
 	panel.queue_free()
@@ -194,7 +194,7 @@ func _parapet() -> void:
 	var ledge := AsterArt.collider(game,Vector3(1.,.22,.3),Vector3(player.global_position.x,17.21,8.011),AsterArt.SOLID)
 	await _frames(3)
 	Input.action_press(&"aim")
-	await _frames(32)
+	await _frames(ceili(player.Config.BIPOD_SET*60.)+2)
 	_contact(rest.feet.duplicate(), "raised parapet standing")
 	player.set_tool(2)
 	await _frames(2)
@@ -207,7 +207,11 @@ func _parapet() -> void:
 
 func _burst(target: Vector3, supported: bool) -> float:
 	_check(player.bipod.active == supported and player.aim_amount == 1., "burst stance")
-	_check((player.eye.global_position - player.eye.global_basis.z * 50.).distance_to(target) < .01, "same target without compensation")
+	# The stock moves the eye to the rigid pivot. Compare recoil relative
+	# to the sight line after seating instead of the previous eye height.
+	var axis := -player.eye.global_basis.z
+	_check(absf(axis.y-sin(-.06)) < .001,"same pitch without compensation")
+	target = player.eye.global_position + axis*((target.z-player.eye.global_position.z)/axis.z)
 	seed(723)
 	var count := player.magazine
 	var height := 0.

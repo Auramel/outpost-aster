@@ -106,6 +106,10 @@ var _wound_strength := 0.0
 var _exposure := PanelContainer.new()
 var _weather: Label
 var _thermal_view := ColorRect.new()
+var _optic := ColorRect.new()
+var _scope := ShaderMaterial.new()
+var _reflex := ShaderMaterial.new()
+var _compact := ShaderMaterial.new()
 var _thermal_target := ShaderMaterial.new()
 var _thermal_signatures := false
 var _binocular_mask: ColorRect
@@ -184,6 +188,16 @@ func _ready() -> void:
 	_thermal_view.hide()
 	add_child(_thermal_view)
 	_thermal_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scope.shader = preload("res://scripts/sniper_optic.gdshader")
+	_reflex.shader = preload("res://scripts/reflex.gdshader")
+	_reflex.set_shader_parameter("housing",preload("res://assets/optics/reflex.png"))
+	_compact.shader = preload("res://scripts/rest_optic.gdshader")
+	_compact.set_shader_parameter("housing",preload("res://assets/optics/compact.png"))
+	_optic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_optic.show_behind_parent = true
+	_optic.hide()
+	add_child(_optic)
+	_optic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_binocular_mask = ColorRect.new()
 	var lens := ShaderMaterial.new()
 	lens.shader = preload("res://assets/art/binoculars.gdshader")
@@ -741,15 +755,33 @@ func _process(delta: float) -> void:
 		_update()
 	var player: AsterPlayer = game.player
 	sync_thermal()
+	_sync_optic(player)
 	_binocular_mask.visible = player.alive and not player.mounted and not player.view.remote and player.binoculars_raised() and not (game.paused or game.lost or game.tuning_open)
 	_visor.visible = player.alive and not (game.paused or game.lost or game.tuning_open) \
-		and not (player.view.third or player.view.remote or player.mounted or player.scoped() or player.binoculars_raised())
+		and not (player.view.third or player.view.remote or player.mounted or player.through_optic() or player.binoculars_raised())
 	if _visor.visible:
 		_visor.update_fit(player, 1. - game.daylight.sky_brightness, delta)
 	if _binocular_mask.visible:
 		_sync_eyepiece()
 	_reticle_gap = lerpf(_reticle_gap, player.reticle_gap(), 1.0 - exp(-22.0 * delta))
 	queue_redraw()
+
+func _sync_optic(player: AsterPlayer) -> void:
+	var sniper := player.weapons.primary == player.Kind.SNIPER
+	_optic.visible = player.alive and player.tool == 1 and not (game.paused or game.lost or game.tuning_open) \
+		and not (player.view.third or player.view.remote or player.mounted) and (player.through_optic() or (sniper and player.zoom > 0.))
+	if not _optic.visible:
+		return
+	if sniper:
+		_optic.material = _scope
+		_scope.set_shader_parameter("kick",player._view_kick)
+	else:
+		_optic.material = _reflex if player.weapons.primary == player.Kind.RIFLE else _compact
+		var kick := Vector2(0.,player._view_kick*.65)
+		kick += Vector2(player.bipod._recoil.y,-player.bipod._recoil.x)
+		_optic.material.set_shader_parameter("kick",kick)
+	_optic.material.set_shader_parameter("zoom",player.zoom)
+
 
 # The helmet, emplacement and remote screens share the live enemy meshes.
 # Handing off the camera must not let the hidden HUD clear their heat signatures.
@@ -943,7 +975,7 @@ func _draw() -> void:
 	if not player.alive:
 		return
 	var middle := size * 0.5
-	if player.view.remote or player.view.inspecting:
+	if player.view.remote or (player.view.inspecting and player.aim_amount < .86):
 		return
 	if player.mounted:
 		draw_circle(middle, 4., Color("#080e14"))
@@ -959,12 +991,14 @@ func _draw() -> void:
 		if player.binoculars_raised():
 			_draw_binocular_reticle(middle)
 		return
-	if player.scoped():
-		_draw_scope(middle)
+	if _optic.visible or (player.tool == 1 and player.weapons.primary == player.Kind.LAUNCHER and not player.view.third and player.aim_amount > .45):
+		if player.hit_flash > 0.:
+			_draw_hit_marker(middle, player.hit_armored)
+		return
 	var tone := ACTIVE if player.tool == 2 else INK
 	if player.hit_flash > 0.0:
 		_draw_hit_marker(middle, player.hit_armored)
-	elif player.aim_amount < 0.92 and not player.scoped():
+	elif player.aim_amount < 0.92 and not player.through_optic():
 		var fade := 0.93 * (1.0 - smoothstep(0.1, 0.92, player.aim_amount))
 		var gap := lerpf(_reticle_gap, 4.0, player.aim_amount)
 		for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -991,21 +1025,6 @@ func _draw_hit_marker(middle: Vector2, armored: bool, unit := 1.) -> void:
 		var step := direction * unit
 		draw_line(middle + step * 5, middle + step * 14, outline, width * unit, true)
 		draw_line(middle + step * 6, middle + step * 13, MUTED if armored else AMBER, 2.6 * unit, true)
-
-func _draw_scope(center: Vector2) -> void:
-	var radius := size.y * .46
-	var edge := Color(.015, .02, .026, .96)
-	var width := size.length() * .5
-	draw_arc(center, radius + width * .5, 0, TAU, 192, edge, width, true)
-	draw_arc(center, radius - 4, 0, TAU, 192, Color("#435154"), 2, true)
-	for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-		draw_line(center + direction * 7., center + direction * radius, edge, 1.8, true)
-		draw_line(center + direction * radius * .59, center + direction * radius, edge, 5., true)
-		for index in range(1, 8):
-			var tick := center + direction * radius * index * .07
-			var offset := direction.orthogonal() * (9. if index % 2 == 0 else 4.)
-			draw_line(tick - offset, tick + offset, edge, 1.8, true)
-	draw_circle(center, 2.8, AMBER)
 
 func _draw_window_mark(middle: Vector2, alpha: float, compact: bool, bottom: float) -> void:
 	# ADS-Mark.svg in logical canvas units, including its four 14/36 rad gaps.

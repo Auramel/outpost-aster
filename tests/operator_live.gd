@@ -141,23 +141,30 @@ func _check_views() -> void:
 	await _capture("02-orbit")
 	Input.action_press(&"fire")
 	await _frames(9)
-	_check(not view.inspecting and view.third and rounds == player.magazine and not player._firing_visual, "exit orbit without shooting")
+	_check(view.orbiting and player.magazine < rounds and view.chase.global_basis.z.dot(direction.z) < -.45, "shoot forward without rotating the orbit")
 	Input.action_release(&"fire")
 	await _frames()
 	await _view_key(KEY_F3)
 	Input.action_press(&"aim")
-	await _frames(4)
-	_check(not view.inspecting and view.third and player.aim_amount > 0., "aim restores shoulder camera")
+	await _frames(14)
+	_check(view.orbiting and view.chase.global_basis.z.dot(direction.z) > .98 and player.aim_amount == 1., "aim from the shoulder within F3")
 	Input.action_release(&"aim")
 	await _frames(14)
+	_check(view.orbiting and view.chase.global_basis.z.dot(direction.z) < -.45,"release restores orbit")
+	rounds = player.magazine
 	await _view_key(KEY_F1)
 	_check(player.eye.current and not view.requested and view.body.model.visible
 		and (player.eye.cull_mask & Config.BODY_LAYER) == 0, "F1 retains legs and hides helmet")
 	await _view_key(KEY_F1)
 	_check(player.eye.current and not view.requested, "F1 does not toggle")
 	await _view_key(KEY_F3)
+	# Inject both actions on the same physics tick. Buffered key events
+	# arrive a tick later than action_press and would fire in free view.
+	await process_frame
 	Input.action_press(&"fire")
-	await _view_key(KEY_F2)
+	Input.action_press(&"view_follow")
+	await _frames(2)
+	Input.action_release(&"view_follow")
 	_check(view.chase.current and view.third and not view.inspecting, "F2 restores shoulder from orbit")
 	_check(rounds == player.magazine, "simultaneous click and F2 leave the magazine untouched")
 	Input.action_release(&"fire")
@@ -398,7 +405,7 @@ func _body() -> void:
 	await _frames(65)
 	for kind in [Kind.SNIPER, Kind.SHOTGUN, Kind.LAUNCHER, Kind.LMG, Kind.RIFLE]:
 		player.weapons.issue(kind)
-		await _frames()
+		await _frames(ceili(player.motion.draw_time*60.)+2)
 		player.view.tick(.1)
 		_check(player.weapons.primary == kind and player.view.third, "third person primary %d" % kind)
 		_check_trigger()
@@ -502,7 +509,7 @@ func _rests() -> void:
 	Input.action_press(&"crouch")
 	await _frames(29)
 	Input.action_press(&"aim")
-	await _frames(32)
+	await _frames(ceili(Config.BIPOD_SET*60.)+2)
 	_check(player.bipod.active and player.bipod.feet.size() == 2, "crouched at gallery parapet")
 	Input.action_release(&"crouch")
 	Input.action_release(&"aim")
@@ -520,7 +527,7 @@ func _rests() -> void:
 		await _warp(Vector3(-14.5, 7.0117, 6.75))
 		await _frames(20)
 		Input.action_press(&"aim")
-		await _frames(26)  # Sample ballistics after the stock has settled.
+		await _frames(ceili(Config.BIPOD_SET*60.)+2)  # Sample after the stock settles.
 		var capable: bool = kind in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]
 		_check(player.bipod.active == capable, "terrace support eligibility %d" % kind)
 		if capable:

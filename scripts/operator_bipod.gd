@@ -4,7 +4,8 @@ const Config := preload("res://scripts/operator_config.gd")
 const Kind := preload("res://scripts/weapon_tuning.gd").Kind
 const MASK := AsterArt.SOLID | AsterArt.OPERATOR_BARRIER
 const SEATS := {Kind.RIFLE: -.62, Kind.SNIPER: -.75, Kind.LMG: -.655}
-const TOUCHDOWN := .77
+const TOUCHDOWN := .72
+const PAD := .0125
 const RUBBER := Color("#21242a")
 const STEEL := Color("#545b60")
 const COLLAR := Color("#393e42")
@@ -21,7 +22,15 @@ var _trusses: Array[Node3D] = []
 var _folded: Array[Transform3D] = []
 var _hinges: Array[Vector3] = []
 var _rests: Array[Vector3] = []
-var _targets := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _pivot := Vector3.ZERO
+var _stand := Basis.IDENTITY
+var _seat := 0.
+var _radius := 0.
+var _spread := 0.
+var _scale := 1.
+var _recoil := Vector2.ZERO
+var _age := 1.
+var _shot := 0
 var active := false
 var feet := PackedVector3Array()
 var root := Node3D.new()
@@ -48,15 +57,26 @@ func setup(slot: Node3D) -> void:
 		var leg := Node3D.new()
 		root.add_child(leg)
 		_legs.append(leg)
-		AsterArt.primitive(leg, "cylinder", Vector3(.023, .99, .023), Vector3.DOWN * .5, STEEL)
-		AsterArt.primitive(leg, "cylinder", Vector3(.032, .53, .032), Vector3.DOWN * .285, RUBBER)
-		AsterArt.primitive(leg, "cylinder", Vector3(.036, .064, .036), Vector3.DOWN * .554, COLLAR)
+		# Pick the matching fixed-length steel lower piece once per weapon.
+		for kind in [Kind.RIFLE,Kind.LMG,Kind.SNIPER]:
+			var tube := Node3D.new()
+			leg.add_child(tube)
+			tube.name = str(kind)
+			tube.hide()
+			var length := Config.BIPOD_LENGTH
+			if kind==Kind.LMG:
+				length -= .2454713
+			elif kind==Kind.SNIPER:
+				length -= .3459716
+			AsterArt.primitive(tube, "cylinder", Vector3(.023,length,.023), Vector3.DOWN*length*.5, STEEL)
+			AsterArt.primitive(tube, "cylinder", Vector3(.032,length*.52,.032), Vector3.DOWN*length*.26, RUBBER)
+			AsterArt.primitive(tube, "cylinder", Vector3(.036,.024,.036), Vector3.DOWN*length*.52, COLLAR)
 		var pin := AsterArt.primitive(root, "cylinder", Vector3(.039, .026, .039), Vector3(.048 * side, 0, 0), COLLAR)
 		pin.rotation.z = PI / 2
 		_mount.append(pin)
-		_shoes.append(AsterArt.box(root, Vector3(.057, .025, .058), Vector3.ZERO, RUBBER))
+		_shoes.append(AsterArt.box(root, Vector3(.057, .025/.515, .058), Vector3.ZERO, RUBBER))
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		mesh.layers = AsterModels.VIEWMODEL_LAYER
+		mesh.layers = 1 << 19
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.hide()
 
@@ -74,6 +94,9 @@ func reset() -> void:
 	release(true)
 	_blend = 0.
 	_lift_from = 0.
+	_seat = 0.
+	_recoil = Vector2.ZERO
+	_age = 1.
 	_recover = 0.
 	_present = false
 	offset = Vector3.ZERO
@@ -86,15 +109,25 @@ func reset() -> void:
 func constrain(player: CharacterBody3D) -> void:
 	if active:
 		var limit := deg_to_rad(Config.BIPOD_YAW)
-		player.rotation.y = _yaw + clampf(angle_difference(_yaw, player.rotation.y), -limit, limit)
-		player.eye.rotation.x = clampf(player.eye.rotation.x, _pitch - deg_to_rad(Config.BIPOD_DOWN),
-			_pitch + deg_to_rad(Config.BIPOD_UP))
+		var yaw := _yaw + clampf(angle_difference(_yaw,player.rotation.y),-limit,limit)
+		var pitch := clampf(player.eye.rotation.x,maxf(-.34,_pitch-deg_to_rad(Config.BIPOD_DOWN)),
+			minf(.22,_pitch+deg_to_rad(Config.BIPOD_UP)))
+		player.basis = Basis(Vector3.UP,yaw)
+		player.eye.basis = Basis(Vector3.RIGHT,pitch)
 
 
 # Follow the pads through the approach. Only the M-75 can stay on its
-# feet off sights, and only after both legs have finished extending.
+# feet off sights, and only after both legs have rotated into place.
 func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, aim: float) -> void:
 	var kind: int = player.weapons.primary
+	_age += delta
+	_recoil = Vector2.ZERO
+	if active and _age<.135:
+		var punch := smoothstep(0.,.019,_age)*(1.-smoothstep(.019,.085,_age))
+		var settle := smoothstep(.042,.083,_age)*(1.-smoothstep(.083,.135,_age))
+		if kind==Kind.LMG:
+			_recoil = Vector2(.0038*punch-.00065*settle,.0013*punch*sin(_shot*2.39))
+		player._set_view_kick(.00185*punch-.00034*settle)
 	_hint_time -= delta
 	_near_timer -= delta
 	if _hint_time <= 0. or moving or player.tool != 1 or not SEATS.has(kind):
@@ -124,7 +157,7 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 		release(aiming and (moving or _held or active or unseated))
 	elif absf(player.eye.position.y - height) > .035 or (belt and player.fault.severity == 3):
 		_delay = 0.
-	elif not _tracking and not _held:
+	elif not _tracking and not _held and (_blend<=0. or (_kind==kind and not belt)):
 		_delay -= delta
 		if _delay <= 0.:
 			_delay = .18
@@ -133,14 +166,20 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 			# reach while the operator is already looking through the glass.
 			if _tracking:
 				_height = height
+				_lift_from = 0.
 				_present = _present or player.aim_amount < .65
-	_blend = move_toward(_blend, 1. if _tracking else 0., delta / (Config.BIPOD_SET if _tracking else Config.BIPOD_LIFT))
-	if _tracking and not active and aim > .65 and (not belt or _blend >= TOUCHDOWN):
+	var seconds := Config.BIPOD_SET if _tracking else Config.BIPOD_LIFT
+	if not belt:
+		seconds = .36 if _tracking else .32
+	_blend = move_toward(_blend, 1. if _tracking else 0., delta / seconds)
+	_seat = smoothstep(.42,TOUCHDOWN,_blend)
+	if not _tracking and _lift_from>=TOUCHDOWN:
+		_seat = smoothstep(_lift_from-.32,_lift_from,_blend)
+	if _tracking and not active and aim > .65 and _blend >= TOUCHDOWN:
 		player._recoil = 0.
 		player._set_view_kick(0.)
-		_yaw = player.rotation.y
-		_pitch = player.eye.rotation.x
 		active = true
+		constrain(player)
 	if _blend == 0.:
 		_present = false
 		_recover = 0.
@@ -152,16 +191,25 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 		_present = true
 	# On a sidestep keep looking down the sights while the legs retract.
 	_recover = move_toward(_recover, 1. if not _tracking and aiming and not player.reload_left else 0., delta * 8.)
-	_pose(player.reload_left > 0.)
 	if belt:
-		# Take the cheek off the stock without dropping the receiver into
-		# the parapet. Retract this support as the operator walks away.
-		offset += Vector3(-.205, .103, -.04) * smoothstep(.3, TOUCHDOWN, _blend) * (1. - smoothstep(0., 1., player.aim_amount))
+		_machine_pose(player.reload_left>0.)
+	else:
+		_pose(player.reload_left>0.)
+
+
+func _machine_pose(reloading: bool) -> void:
+	var lift := smoothstep(.01,.36,_blend)*(1.-smoothstep(.46,TOUCHDOWN,_blend))
+	var reach := smoothstep(.12,.34,_blend)*(1.-smoothstep(.56,.74,_blend))
+	if not _tracking and _lift_from>=TOUCHDOWN:
+		var phase := _lift_from-_blend
+		lift = smoothstep(0.,.32,phase)*smoothstep(0.,.52,_blend)
+		reach = smoothstep(.01,.23,phase)*smoothstep(.14,.46,_blend)
+	grip = 0. if reloading else reach
+	offset = Vector3(.032,.068,.015)*lift
+	tilt = Vector3(.149,.113,-.199)*lift
 
 
 func _pose(reloading: bool) -> void:
-	# Roll the fore-end out to work the catch, drive it forward, then
-	# load the springs against the pads and let the stock settle once.
 	var load_up := smoothstep(.08, .45, _blend) * (1. - smoothstep(.49, .85, _blend))
 	var settle := smoothstep(.73, .85, _blend) * (1. - smoothstep(.85, 1., _blend))
 	var draw := smoothstep(.04, .34, _blend) * (1. - smoothstep(.40, .79, _blend))
@@ -169,37 +217,31 @@ func _pose(reloading: bool) -> void:
 	# Lift off the rest before drawing the stock back. An interrupted
 	# deployment starts its pickup at the current phase, without a jump.
 	var lift := smoothstep(0., .20, _lift_from - _blend) * smoothstep(.19, .67, _blend) if not _tracking else 0.
-	if not _tracking and _kind == Kind.LMG and _lift_from >= TOUCHDOWN:
-		load_up = 0.
-		settle = 0.
-		draw = 0.
-		reach = 0.
 	grip = 0. if reloading else maxf(reach, lift * .55)
 	var weight := 1. - _recover if _present else 0.
 	offset = Vector3(.047 * load_up, .042 * load_up - .012 * settle + .052 * lift,
 		.055 * draw - .038 * reach + .072 * lift) * weight
 	tilt = Vector3(.068 * load_up - .016 * settle + .045 * lift,
 		-.032 * draw, -.22 * load_up + .085 * lift) * weight
-	if _kind == Kind.LMG:
-		# Clear the near lip first, then let the support elbow come down
-		# before the sight crosses the centre of the helmet.
-		var clear := load_up * (1. - smoothstep(.34, .57, _blend))
-		offset += Vector3(.024 * load_up, .08 * clear - .025 * load_up - .026 * settle, -.034 * reach) * weight
-		tilt += Vector3(.104 * clear - .052 * load_up - .028 * settle, 0., .045 * load_up) * weight
 
 
 func sight(aim: float) -> float:
-	if not _present or (_kind == Kind.LMG and not _tracking and _lift_from >= TOUCHDOWN):
+	if _kind==Kind.LMG and _blend>0.:
+		if not _tracking and _lift_from>=TOUCHDOWN:
+			return aim*(1.-smoothstep(.06,.53,_blend)*(1.-_seat))
+		return aim*smoothstep(.72,1.,_blend)
+	if not _present:
 		return aim
-	# Keep the muzzle and hand in view until the cheek meets the stock.
-	var raised := smoothstep(.07, .88, _blend)
-	if _kind == Kind.LMG and active:
-		raised = minf(raised, aim)
-	return lerpf(raised, aim, _recover)
+	return lerpf(smoothstep(.07,.88,_blend),aim,_recover)
+
+
+func impulse() -> void:
+	_age = 0.
+	_shot += 1
 
 
 func guide(hand: MeshInstance3D) -> void:
-	if grip > 0.:
+	if grip > 0. and _kind!=Kind.LMG:
 		hand.position += grip * Vector3(-.037, .025, -.104)
 		hand.rotation += grip * Vector3(-.24, -.1, .34)
 
@@ -236,8 +278,8 @@ func _bind_trusses(model: Node3D, kind: int) -> void:
 func solve(player: CharacterBody3D) -> void:
 	var kind: int = player.weapons.primary
 	var strut := kind == Kind.LMG or kind == Kind.SNIPER
-	root.visible = player.tool == 1 and SEATS.has(kind) and not player.scoped() and _blend > 0.
-	if not _tracking and _blend <= 0.:
+	root.visible = player.tool == 1 and SEATS.has(kind) and not player.through_optic() and (strut or _blend>0.)
+	if not strut and not _tracking and _blend <= 0.:
 		if not _trusses.is_empty():
 			_fold_trusses()
 		return
@@ -253,57 +295,72 @@ func solve(player: CharacterBody3D) -> void:
 			_fold_trusses()
 		root.position = Vector3(0, -.048 + player._rifle_visual.position.y, SEATS[kind])
 	for part in _mount:
-		part.visible = not strut
+		part.visible = not strut or _blend>0.
 	if active and (player.global_position.distance_to(_anchor) > .05 or kind != _kind or not _intact(player)):
 		release(true)
-	var flat := root.global_basis.orthonormalized().inverse() * Basis(Vector3.UP, player.rotation.y)
+	var slot: Node3D = player._weapon_slot
+	# Seat the centre bearing. The camera follows the stock, while the
+	# sight and receiver can pan and pitch above the stationary yoke.
+	if _seat>0.:
+		var joint := root.global_position
+		var goal := _pivot
+		if not _tracking:
+			goal += player.global_position-_anchor
+		player.eye.global_position += (goal-joint)*_seat
+		if not _recoil.is_zero_approx():
+			var centre := root.global_position
+			slot.basis = Basis.from_euler(Vector3(_recoil.x,_recoil.y,0))*slot.basis
+			slot.global_position += centre-root.global_position
+	_place_legs(player,kind,strut)
+
+
+func follow_eye(player: CharacterBody3D) -> void:
+	# The recoil transform is already applied to the receiver this tick.
+	player.eye.global_position += _pivot-root.global_position
+	_place_legs(player,_kind,not _trusses.is_empty())
+
+
+func _place_legs(player: CharacterBody3D, kind: int, strut: bool) -> void:
+	var fixed := (root.global_basis.orthonormalized().transposed()*_stand).orthonormalized()
+	var swing := smoothstep(.28,.61,_blend)
+	if not _tracking and _lift_from>=TOUCHDOWN:
+		swing = smoothstep(.19,.62,_blend)
+	var lock := Basis.IDENTITY.slerp(fixed,_seat)
+	for i in _mount.size():
+		var part := _mount[i]
+		part.basis = lock
+		if i>0:
+			part.position = lock*Vector3(-.048 if i==1 else .048,0,0)
+			part.basis *= Basis(Vector3.BACK,PI*.5)
 	for i in 2:
-		var side := -1. if i == 0 else 1.
-		var hinge := _hinges[i] if strut else Vector3(side * .043, 0, 0)
-		var rest := _rests[i] if strut else Vector3(hinge.x * .21, -.029, -.295)
-		if _tracking:
-			_targets[i] = root.to_local(feet[i] + Vector3.UP * .0125) - hinge
-		var axis := rest
-		var swing := smoothstep(.16 + .025 * i, .67 + .025 * i, _blend)
-		if swing > 0.:
-			# Swing through an arc while short. Extend only after clearing
-			# the handguard. Keep the last local direction when walking away.
-			var target: Vector3 = _targets[i]
-			var extension := smoothstep(.43, TOUCHDOWN, _blend)
-			var length := lerpf(minf(rest.length(), target.length()), target.length(), extension)
-			length = lerpf(rest.length(), length, swing)
-			axis = rest.normalized().slerp(target.normalized(), swing) * length
-		var shoe := hinge + axis
-		var start := hinge
+		var side := -1. if i==0 else 1.
+		var hinge := _hinges[i] if strut else Vector3(side*.043,0,0)
+		var rest := _rests[i] if strut else Vector3(hinge.x*.21,-.029,-.295)
+		var axis := Vector3(side*_spread,-_radius,-Config.BIPOD_TOE/_scale) if _blend>0. else Vector3.DOWN
+		var turn := Basis(Quaternion(rest.normalized(),axis.normalized()))
+		var rotation := lock * Basis.IDENTITY.slerp(turn,swing)
+		var joint := lock*hinge
+		var direction := rotation*rest.normalized()
+		var toe := joint+direction*Config.BIPOD_LENGTH
+		var start := joint
 		if strut:
-			start = _swing_truss(player.weapon_view._model, i, hinge, rest, axis)
+			var model: Node3D = player.weapon_view._model
+			var mount := model.transform.affine_inverse()*(root.position+hinge)
+			var moved := model.transform.affine_inverse()*(root.position+joint)
+			var basis := model.basis.inverse()*rotation*model.basis
+			_trusses[i].transform = Transform3D(basis,moved-basis*mount)*_folded[i]
+			start += direction*rest.length()
 		var leg := _legs[i]
-		var distance := start.distance_to(shoe)
-		leg.visible = distance > .001
-		if leg.visible:
-			leg.transform = Transform3D(Basis(Quaternion(Vector3.DOWN, start.direction_to(shoe)))
-				* Basis.from_scale(Vector3(1, distance, 1)), start)
+		leg.transform = Transform3D(Basis(Quaternion(Vector3.DOWN,direction)),start)
+		for tube in leg.get_children():
+			tube.visible = tube.name==str(kind)
 		var pad := _shoes[i]
-		pad.position = shoe
-		pad.visible = not strut or swing > 0.
-		pad.basis = Basis.IDENTITY.slerp(flat, swing)
-
-
-func _swing_truss(model: Node3D, i: int, hinge: Vector3, rest: Vector3, axis: Vector3) -> Vector3:
-	var truss := _trusses[i]
-	if _blend <= .16:
-		truss.transform = _folded[i]
-		return hinge + rest
-	var mount := model.transform.affine_inverse() * (root.position + hinge)
-	var from := model.basis.inverse() * rest
-	var to := model.basis.inverse() * axis
-	var turn := Basis(Quaternion(from.normalized(), to.normalized()))
-	# Slide the inner section into the jacket on shallow rests.
-	var ratio := minf(1., to.length() / from.length())
-	var frame := Basis.looking_at(from.normalized())
-	var basis := turn * frame * Basis.from_scale(Vector3(1, 1, ratio)) * frame.transposed()
-	truss.transform = Transform3D(basis, mount - basis * mount) * _folded[i]
-	return hinge + axis.normalized() * minf(rest.length(), axis.length())
+		pad.position = toe
+		pad.basis = lock * Basis(Vector3.RIGHT,PI*.5*(1.-swing))
+	if kind==Kind.LMG and grip>0.:
+		var hand: Node3D = player.weapon_view._support
+		var catch := root.to_global((lock*_hinges[0]).lerp(_shoes[0].position,.49))
+		hand.global_position = hand.global_position.lerp(catch,grip)
 
 
 func _notice(reason: String) -> void:
@@ -316,10 +373,13 @@ func _find_support(player: CharacterBody3D) -> void:
 func _clear(player: CharacterBody3D, eye: Vector3) -> bool:
 	var tip: Vector3 = player.MUZZLE if player.weapons.primary == Kind.RIFLE else player.weapon_view.tip
 	var aim: Vector3 = player.AIM_POSITION if player.weapons.primary == Kind.RIFLE else player.weapon_view.ads
-	var end: Vector3 = eye + player.eye.global_basis * (aim + tip + Vector3.DOWN * .025)
+	var end: Vector3 = eye+player.eye.global_basis*(aim+tip+Vector3.DOWN*.025)*player.view.carry.scale.x
+	if active:
+		end = _pivot + player._weapon_slot.global_basis*(tip-root.position+Vector3.DOWN*.025)
+		eye = _pivot
 	var world := player.get_world_3d()
-	return AsterArt.ray(world, eye, end, player.WEAPON_COVER).is_empty() and AsterArt.ray(
-		world, eye, eye - player.eye.global_basis.z * 1.85, player.WEAPON_COVER).is_empty()
+	return AsterArt.ray(world,eye,end,MASK).is_empty() and AsterArt.ray(
+		world,eye,eye-player.eye.global_basis.z*1.85,player.WEAPON_COVER).is_empty()
 
 func _probe(player: CharacterBody3D, engage: bool) -> void:
 	var eye: Vector3 = player.eye.global_position if player.prone or player.weapons.primary == Kind.LMG else player.global_position + Vector3.UP * player.PRONE_EYE
@@ -331,9 +391,11 @@ func _probe(player: CharacterBody3D, engage: bool) -> void:
 	var forward := -player.global_basis.z
 	var step := player.global_basis.x * Config.BIPOD_HALF_WIDTH
 	var kind: int = player.weapons.primary
-	var reach := .96 if kind == Kind.RIFLE else 1.02 if kind == Kind.SNIPER else .93
+	var reach := .96 if kind==Kind.RIFLE else .93 if not player.prone else .81
+	if absf(player.eye.rotation.x)>.34 or player.eye.rotation.x>.22:
+		return
 	var single := false
-	for distance: float in [reach, reach - .135, reach - .265, reach + .08]:
+	for distance: float in [reach,reach-.075,reach+.075,.81,.69,1.02]:
 		var pads := PackedVector3Array()
 		for side: float in [-1.,1.]:
 			var top := eye + forward * distance + step * side
@@ -347,12 +409,23 @@ func _probe(player: CharacterBody3D, engage: bool) -> void:
 				continue
 			pads.append(point)
 		single = single or pads.size() == 1
-		if pads.size() != 2 or absf(pads[0].y - pads[1].y) > .16:
+		if pads.size() != 2 or absf(pads[0].y - pads[1].y) > .003:
 			continue
 		if not engage:
 			_notice("Упор доступен" if player.prone else "Лечь для упора")
 			return
 		feet = pads
+		_scale = player.view.carry.scale.x
+		var width := .043
+		if kind!=Kind.RIFLE:
+			_bind_trusses(player.weapon_view._model,kind)
+			width = absf(_hinges[0].x)
+		_spread = Config.BIPOD_HALF_WIDTH/_scale-width
+		_radius = sqrt(Config.BIPOD_LENGTH**2-_spread**2-(Config.BIPOD_TOE/_scale)**2)
+		_stand = player.global_basis.orthonormalized()
+		_pivot = (pads[0]+pads[1])*.5-forward*Config.BIPOD_TOE+Vector3.UP*(_radius*_scale+PAD)
+		_yaw = player.rotation.y
+		_pitch = player.eye.rotation.x
 		_anchor = player.global_position
 		_kind = kind
 		_tracking = true
@@ -367,16 +440,8 @@ func _intact(player: CharacterBody3D) -> bool:
 	if not _clear(player, player.eye.global_position):
 		_notice("Ствол закрыт")
 		return false
-	# Test the same physical hinge on both cameras. The eye differs only
-	# by the offset needed to keep the optical axis on the reticle.
-	var frame: Transform3D = root.global_transform
-	if not player.view.third:
-		frame.origin += player.eye.global_basis * player.view.WORLD_GRIP.origin
-	for i in 2:
-		var foot := feet[i]
-		var side := -1. if i == 0 else 1.
-		var joint := frame * (_hinges[i] if not _hinges.is_empty() else Vector3(side * .043, 0, 0))
-		if not _contact(world, foot) or joint.distance_to(foot) > Config.BIPOD_MAX_LENGTH or joint.y <= foot.y + .065:
+	for foot in feet:
+		if not _contact(world,foot):
 			return false
 	return true
 

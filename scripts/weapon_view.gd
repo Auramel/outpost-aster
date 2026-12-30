@@ -40,6 +40,10 @@ var magazine_grasp := 0.
 var _trigger: Node3D
 var _trigger_rest: Basis
 var pad: Node3D
+var feed: RefCounted
+var post := Vector3.ZERO
+var _lip := Vector3.ZERO
+var push := 0.
 var _belt: Node3D
 var _feed_rest: Vector3
 var _bolt: Node3D
@@ -80,7 +84,7 @@ func _build() -> void:
 	Burst.prepare()
 	Fx04Flare.prepare(Burst.ATLAS)
 	_flash = AsterEffects.rifle_flash(self, Vector3.ZERO)
-	_flash.layers = LAYER
+	_flash.layers = AsterModels.VIEWMODEL_LAYER | 1
 	_light = OmniLight3D.new()
 	_light.light_color = Color("#ffc18a")
 	_light.omni_range = 1.65
@@ -100,7 +104,11 @@ func _assembly(id: StringName) -> Node3D:
 		var art := scene.instantiate() as Node3D
 		if id in [&"knife", &"frag", &"pulse"]:
 			preload("res://scripts/factory_marks.gd").weapon(art, id)
+		if id == &"lmg":
+			feed = preload("res://scripts/pkm_feed.gd").new()
+			feed.setup(art)
 		if id == &"launcher":
+			preload("res://scripts/launcher_sight.gd").new().setup(art)
 			_rocket = (load(MODEL % "rg4_load") as PackedScene).instantiate() as Node3D
 			_rocket.name = "LoadingRocket"
 			_rocket.hide()
@@ -132,9 +140,11 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 	if _model:
 		if _key == &"launcher":
 			_age = INF
-			_launcher(1.)
+			_rocket.hide()
+			rocket_hold = 0.
 		elif _magazine:
-			_magazine.transform = Transform3D.IDENTITY
+			if not _feed_cover:
+				_magazine.transform = Transform3D.IDENTITY
 			_bolt.transform = Transform3D.IDENTITY
 			if _feed_cover:
 				_feed_cover.rotation.z = 0.
@@ -142,6 +152,7 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 				cover_grasp = 0.
 				feed_grasp = 0.
 		_model.hide()
+		_model = null
 		_flash.hide()
 	transform = Transform3D.IDENTITY
 	_key = id
@@ -185,6 +196,7 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 			_model.transform = Transform3D(FORWARD.scaled(Vector3.ONE * LAUNCHER_SCALE), Vector3(0, -.06, .018))
 			hip = Vector3(.258, -.186, -.327)
 			ads = Vector3(0, 0, -.425)
+			post = _anchor("FrontSightMount")
 			_cover = _model.get_node("Cover")
 			_sling = _model.get_node("Sling")
 			_front_sight = _model.get_node("FrontSight")
@@ -223,6 +235,12 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 				_reload_grip = _anchor("BoxGrip") + Vector3.LEFT * .046
 			else:
 				_reload_grip = _anchor("MagSeat") + Vector3(-.068, -.045 if id == &"sniper" else -.117, 0)
+		if id == &"shotgun":
+			_support_rest.z -= .028
+		if id in [&"shotgun", &"sniper"]:
+			var box := (_magazine as MeshInstance3D).get_aabb()
+			_lip = _model.transform * Vector3(box.get_center().x,box.end.y,box.get_center().z)
+		_support.position = _support_rest
 		if not _salvos.has(id):
 			var state := Fx04Salvo.new(id)
 			state.mount(Heat, _model.find_child("Body", true, false) as MeshInstance3D)
@@ -231,7 +249,8 @@ func equip(id: StringName, _tuning: AsterTuning = null) -> void:
 		salvo.set_view(_fire_fx_visible, _moonlight)
 	_flash.position = tip
 	_flash.hide()
-	animate(0.0, 0.0, 1.0)
+	if not salvo:
+		animate(0.0, 0.0, 1.0)
 
 func _anchor(path: NodePath) -> Vector3:
 	return _model.transform * (_model.get_node(path) as Node3D).position
@@ -302,7 +321,7 @@ func advance_fx(delta: float) -> void:
 		Fx04Flare.sync(salvo, _flash, _light)
 
 func animate(delta: float, blend: float, progress: float, advance_clock := true,
-		bipod: RefCounted = null, tactical := false, jam := Vector3.ZERO) -> void:
+		bipod: RefCounted = null, tactical := false, jam := Vector3.ZERO, motion: RefCounted = null) -> void:
 	if advance_clock:
 		advance_fx(delta)
 	if _key == &"":
@@ -315,7 +334,9 @@ func animate(delta: float, blend: float, progress: float, advance_clock := true,
 		&"frag", &"pulse":
 			_throw()
 		_:
-			if _key == &"launcher":
+			if motion:
+				_sample(motion,tactical)
+			elif _key == &"launcher":
 				_launcher(progress, tactical)
 			else:
 				_action(progress, tactical)
@@ -528,3 +549,47 @@ func _throw() -> void:
 	var withdraw := smoothstep(.24, .52, _age)
 	position = Vector3(.085, .06, .132) * wind + Vector3(-.175, .152, -.253) * cast + Vector3(.06, -.344, .018) * withdraw
 	rotation = Vector3(.69, -.24, -.36) * wind + Vector3(-.52, .26, .18) * cast
+
+
+func _sample(motion: RefCounted, loaded: bool) -> void:
+	_support.rotation = Vector3.ZERO
+	_support.position = _support_rest
+	var path: Transform3D = motion.magazine
+	var action: Vector3 = motion.action
+	if _key == &"launcher":
+		_cover.rotation.z = 2.67
+		rocket_hold = motion.weight(0) if motion.loading else 0.
+		_sling.rotation.x = .18*sin(PI*motion._time/motion._clip.length) if motion.loading else 0.
+		_round_path(motion,path,loaded)
+		return
+	if _belt:
+		feed.pose(motion,loaded,motion._clip == motion._library.get_animation(&"shots"))
+	else:
+		# Imported magazines share the receiver origin. Rotate at the feed lip.
+		path.origin += _lip-path.basis*_lip
+		_magazine.transform = _model.transform.affine_inverse()*path*_model.transform
+	var pivot := Vector3(0.,.027,0.)
+	var turn := Basis(Vector3.RIGHT,action.y)
+	_bolt.transform = Transform3D(turn,pivot-turn*pivot+Vector3.RIGHT*.073*action.x)
+	if _feed_cover:
+		_feed_cover.rotation.z = action.z
+		var hinge := _feed_cover.position
+		_bridge.transform = Transform3D(_feed_cover.basis,hinge-_feed_cover.basis*hinge)*_bridge_rest
+
+
+func _round_path(motion: RefCounted, path: Transform3D, loaded: bool) -> void:
+	if not motion.loading:
+		_rocket.hide()
+		_rocket.transform = Transform3D(Basis.IDENTITY,_mouth + Vector3.RIGHT*(.151 if loaded else 0.))
+		push = 0.
+		return
+	var frame: float = motion._time/motion._clip.step
+	_rocket.visible = frame >= 32. and frame < 89.
+	# Follow the original lift, then use the length of the RG-4 round.
+	var align := smoothstep(40.,53.,frame)
+	var advance := smoothstep(44.,89.,frame)
+	var offset := Vector3(-.104,0,0) + _model.basis.inverse()*path.origin*.435
+	var stroke := Vector3(lerpf(-.274,.151,advance),0,0)
+	var turn := FORWARD.transposed()*path.basis*FORWARD
+	_rocket.transform = Transform3D(turn.slerp(Basis.IDENTITY,align),_mouth+offset.lerp(stroke,align))
+	push = smoothstep(-.128,.128,stroke.x)

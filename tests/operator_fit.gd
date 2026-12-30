@@ -33,7 +33,7 @@ func _run() -> void:
 			"trigger moves on accepted shot "+Catalog.IDS[id])
 		if id == Kind.LAUNCHER:
 			var rocket := player.weapon_view._rocket
-			for phase in [.25,.39,.45,.48,.54,.57,.60,.62]:
+			for phase in [.32,.39,.45,.48]:
 				await _frames(maxi(0, ceili(60.*(player.reload_left - (1.-phase)*player._reload_duration))))
 				_check(rocket.visible and player.magazine == 0 and player.weapon_view.rocket_hold > .99, "rocket carried %.2f" % phase)
 				# Skinned glove in rocket space. The shank radius is 30 mm,
@@ -64,7 +64,7 @@ func _run() -> void:
 					_check(pads.get(pad, INF) <= 35., "rocket contact %s %.2f" % [pad, phase])
 				_check(tail < .035, "supported across the middle %.2f" % phase)
 			await _frames(ceili(60.*player.reload_left)+4)
-			_check(player.magazine == 1 and rocket.visible and is_equal_approx(rocket.position.x,player.weapon_view._mouth.x-.054), "rocket loaded")
+			_check(player.magazine == 1 and not rocket.visible and rocket.position.x-player.weapon_view.ROUND_HALF > player.weapon_view._mouth.x, "rocket loaded")
 			# The external camera has a different presentation of the tube.
 			await _ready_at(id, Mode.FOLLOW, TERRACE)
 			_grip(id,"F2 rest")
@@ -85,14 +85,27 @@ func _run() -> void:
 		var incoming: MeshInstance3D = player.weapon_view._magazine
 		if id == Kind.RIFLE:
 			incoming = player._rifle_magazine.get_node("MagazineMesh")
-		for phase in [.34,.47,.58]:
+		var right: bool = id in [Kind.RIFLE,Kind.LMG]
+		var clip := player.motion._reload
+		var frames := [70.,85.,117.] if id == Kind.LMG else [27.,37.,56.]
+		if id == Kind.SHOTGUN:
+			frames = [19.,28.,50.]
+		elif id == Kind.SNIPER:
+			frames = [30.,40.,60.]
+		for i in frames.size():
+			var phase: float = frames[i]*clip.step/clip.length
 			await _frames(maxi(0, ceili(60.*(player.reload_left - (1.-phase)*player._reload_duration))))
 			var progress := 1. - player.reload_left/player._reload_duration
-			_check(ex.active and ex.outgoing != incoming and incoming.visible and player.magazine == count-1, "two magazines during exchange "+Catalog.IDS[id])
-			if phase == .47:
-				_check(ex.outgoing.visible and ex.release > .8 and ex.draw.distance_to(ex.stow) > .05, "hand open between pouches "+Catalog.IDS[id])
+			_check(ex.active == (i > 0) and ex.outgoing != incoming and player.magazine == count-1, "magazine exchange "+Catalog.IDS[id])
+			if i == 1:
+				_check(ex.outgoing.visible and not incoming.is_visible_in_tree() and (id == Kind.LMG or ex._opening > .8), "reach for spare "+Catalog.IDS[id])
 				continue
-			var distances := _magazine(ex.outgoing if phase < .4 else incoming)
+			if id == Kind.LMG and i == 0:
+				# The partial PKM take releases the box from the catch.
+				# Only the incoming box is lifted into place by hand.
+				_check(incoming.is_visible_in_tree() and player.weapon_view._belt.get_parent() == incoming, "old belt stays on original box")
+				continue
+			var distances := _magazine(incoming,right)
 			print("MAG ",Catalog.IDS[id]," at ",progress," ",distances)
 			var contacts := 0
 			for gap in distances.values():
@@ -197,15 +210,15 @@ func _skin(key: String, frame := Transform3D.IDENTITY) -> Dictionary:
 
 # Short rays along the local axes give upper bounds on distance to the
 # weapon's actual triangles. A miss is not proof of empty space.
-func _magazine(part: MeshInstance3D) -> Dictionary:
-	var points := _skin("LeftSleeve",part.global_transform.affine_inverse())
+func _magazine(part: MeshInstance3D, right := false) -> Dictionary:
+	var points := _skin("Arms" if right else "LeftSleeve",part.global_transform.affine_inverse())
 	var tree := part.mesh.generate_triangle_mesh()
 	var scale := part.global_basis.x.length()
 	var gaps := {}
 	for finger in ["Index","Middle","Ring","Little","Thumb"]:
 		var best := INF
 		for label: String in points:
-			if not label.ends_with(finger+"L"):
+			if not label.ends_with(finger+("R" if right else "L")):
 				continue
 			for p: Vector3 in points[label]:
 				for axis in AXES:

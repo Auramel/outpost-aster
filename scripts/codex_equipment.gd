@@ -13,7 +13,7 @@ const Mine = preload("res://scripts/mine_model.gd")
 static func entries(b: AsterBalance, game: Node) -> Array:
 	var result := [
 		{"key": &"operator", "tab": -1, "title": Products.ROWS.operator.role, "role": "Снаряжение",
-		 "summary": "Тепловизор встроен в визор. Фонарь на шлеме доступен с начала боя. В бурю укройтесь под крышей, чтобы остановить потерю здоровья.",
+		 "summary": "«Бархан» в пустынной расцветке. Тепловизор встроен в визор, фонарь на лбу. В бурю укройтесь под крышей, чтобы не терять здоровье.",
 		 "stats": [["Здоровье", "%s HP" % AsterUI.amount(b.player_hp)], ["Броня", AsterUI.amount(b.player_armor)],
 			["Урон бури в минуту", "%s HP" % AsterUI.amount(Operator.STORM_DPS * 60.)]],
 		 "details": [["Тепловизор", AsterSettings.binding_name(&"thermal")],

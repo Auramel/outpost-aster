@@ -1,135 +1,166 @@
 extends RefCounted
-# Presentation only. Each magazine has its own continuous path. The player
-# controller remains the sole owner of rounds, reload time and cancellation.
-const Kind = preload("res://scripts/weapon_tuning.gd").Kind
-var _used := {}
-var outgoing: Node3D
-var hand := Transform3D.IDENTITY
-var release := 0.
-var active := false
-var stow := Vector3.ZERO
-var draw := Vector3.ZERO
-var _drop := Transform3D.IDENTITY
-var _falling := false
+
+const Kind := preload("res://scripts/weapon_tuning.gd").Kind
+# STCS source frames for the grip, pull, release, pickup, lift, approach,
+# seating and return to the original hand track. Empty L96 opens the bolt first.
+const RIFLE := [17.,23.,31.,43.,47.,60.,71.,79.]
+const SHOTGUN := [11.,16.,23.,34.,39.,55.,72.,80.]
+const SNIPER := [14.,25.,36.,44.,48.,66.,75.,84.]
+
+
+var active: bool:
+	get: return _detached
+var outgoing: MeshInstance3D
+var _loose := {}
+var _fall := Transform3D.IDENTITY
+var _velocity := Vector3.ZERO
+var _detached := false
+var _side := -1
+var _target := Transform3D.IDENTITY
+var _mix := 0.
+var _opening := 0.
+var _grip_time := 0.
+var _reach := 0.
+var _spare: Node3D
 
 
 func reset() -> void:
-	if active:
+	if outgoing:
 		outgoing.hide()
-	active = false
-	release = 0.
-	_falling = false
+	if _spare:
+		_spare.show()
+		_spare = null
+	_detached = false
+	_side = -1
+	_mix = 0.
+	_opening = 0.
 
 
-func _spare(part: MeshInstance3D, kind: int) -> MeshInstance3D:
-	if not _used.has(kind):
-		# Share the mesh, factory finish and installed geometry with the live item.
-		var old := part.duplicate(0) as MeshInstance3D
-		old.name = "SpentMagazine"
-		part.get_parent().add_child(old)
-		_used[kind] = old
-	var node: MeshInstance3D = _used[kind]
-	node.material_overlay = part.material_overlay
-	return node
+func _drop(player: CharacterBody3D, kind: int, elapsed: float) -> void:
+	if not _detached:
+		var mesh: MeshInstance3D = player._rifle_magazine.get_node("MagazineMesh") if kind==Kind.RIFLE else player.weapon_view._magazine
+		if not _loose.has(kind):
+			var copy := mesh.duplicate(0) as MeshInstance3D
+			copy.name = "Spent" + str(kind)
+			player.add_child(copy)
+			copy.top_level = true
+			_loose[kind] = copy
+		outgoing = _loose[kind]
+		if kind==Kind.LMG:
+			var belt: Node3D = outgoing.get_node("Belt")
+			belt.visible = player.magazine > 0
+			for part: Node3D in belt.get_children():
+				var source: Node3D = player.weapon_view._belt.get_node(NodePath(part.name))
+				part.transform = source.transform
+				part.visible = source.visible
+			for part in ["box_cover","lock"]:
+				outgoing.get_node(part).transform = mesh.get_node(part).transform
+		outgoing.show()
+		_fall = mesh.global_transform
+		_velocity = player.velocity + player.global_basis*Vector3(.54 if _side==1 else -.54,-.84,-.35)
+		_detached = true
+	var falling := _fall
+	falling.origin += _velocity*elapsed + Vector3.DOWN*4.905*elapsed*elapsed
+	falling.basis = falling.basis.rotated(_fall.basis.x.normalized(),elapsed*3.6)
+	outgoing.global_transform = falling
+	outgoing.visible = falling.origin.y > player.global_position.y-.13
 
 
-func _pouch(chest: Transform3D, slot: Vector3, receiver: Basis, size: float) -> Transform3D:
-	# Leave the mouth of the pouch exposed. The feed end points up and the
-	# floorplate settles behind the retention webbing.
-	return Transform3D(chest.basis.orthonormalized()*receiver.scaled(Vector3.ONE*size), chest*slot)
+func _arc(a: Transform3D, b: Transform3D, t: float, bend: Vector3) -> Transform3D:
+	var path := a.interpolate_with(b,t)
+	path.origin += bend*(4.*t*(1.-t))
+	return path
 
 
-func _arc(a: Transform3D, b: Transform3D, t: float, lift: Vector3, roll: float) -> Transform3D:
-	var travel := a.interpolate_with(b,t)
-	var bend := sin(PI*t)
-	travel.origin += lift*bend
-	travel.basis = travel.basis.rotated(travel.basis.z.normalized(),roll*bend)
-	return travel
+func _profile(kind: int) -> Array:
+	match kind:
+		Kind.RIFLE: return RIFLE
+		Kind.SHOTGUN: return SHOTGUN
+		_: return SNIPER
 
 
-# Called after the chest and weapon have been posed, before left arm IK.
-func pose(player: CharacterBody3D, chest: Transform3D) -> void:
+func apply(player: CharacterBody3D) -> void:
+	var motion: RefCounted = player.motion
 	var kind: int = player.weapons.primary
-	if player.tool != 1 or player.reload_left <= 0. or player.mounted or player.view.remote or kind == Kind.LAUNCHER:
+	if not motion.loading or kind == Kind.LAUNCHER:
 		reset()
 		return
-	var t: float = 1. - player.reload_left/player._reload_duration
-	if t < .21 or t >= .74:
-		reset()
+	var empty: bool = player.magazine == 0
+	if kind==Kind.LMG:
+		# The two PKM takes exchange boxes at different source frames.
+		var frame: float = motion._time/motion._clip.step
+		var release := 97. if empty else 76.
+		_side = 1
+		if frame >= release:
+			_drop(player,kind,(frame-release)*motion._clip.step*player._reload_duration/motion._clip.length)
+			_spare = player.weapon_view._magazine
+			_spare.visible = frame >= (128. if empty else 99.)
 		return
-	var retained: bool = player.magazine > 0
-	var rifle := kind == Kind.RIFLE
-	var heavy := kind == Kind.LMG
-	var live: Node3D = player._rifle_magazine if rifle else player.weapon_view._magazine
-	var mesh := live.get_node("MagazineMesh") as MeshInstance3D if rifle else live as MeshInstance3D
-	var parent := live.get_parent_node_3d()
-	var seat := Transform3D(Basis.IDENTITY,player.MAGAZINE_SEAT) if rifle else Transform3D.IDENTITY
-	var origin := parent.global_transform * seat
-	var size := origin.basis.x.length()
-	var axis := origin.basis.orthonormalized()
-	var offset := mesh.transform if rifle else Transform3D.IDENTITY
-	var basis := Basis.IDENTITY if rifle else Basis(Vector3.UP,-PI*.5)
-	var depth := .124 if rifle else (.171 if heavy else (.098 if kind == Kind.SNIPER else .118))
-	var dir := chest.basis.orthonormalized()
-	var low: float = player.view.body.prone_amount
-	# In prone, use the outer carrier edge instead of pushing through the floor.
-	var left := Vector3(-.078,1.412,-.178).lerp(Vector3(-.246,1.326,-.095),low)
-	var middle := Vector3(.003,1.410,-.178).lerp(Vector3(-.161,1.305,-.114),low)
-	if heavy:
-		left = Vector3(-.27,1.126,-.142).lerp(Vector3(-.302,1.29,-.075),low)
-		middle = Vector3(-.208,1.172,-.207).lerp(Vector3(-.278,1.31,-.134),low)
-	elif not rifle:
-		middle -= Vector3(0.,.04,.032)
-		left -= Vector3(.02,.04,.038)
-	var a := _pouch(chest,middle,Basis(Vector3.UP,-.14)*basis,size)
-	var b := _pouch(chest,left,Basis(Vector3.UP,.23)*basis,size)
-	# Imported box magazines share the weapon origin. Locate the feed lip,
-	# not that origin, at the edge of the pouch.
-	if not rifle:
-		var box := mesh.get_aabb()
-		var lip := Vector3(box.get_center().x,box.end.y,box.get_center().z)
-		a.origin -= a.basis*lip
-		b.origin -= b.basis*lip
-	else:
-		depth += player.rifle_tuning.magazine_draw_extension()
-	stow = chest*middle
-	draw = chest*left
-	var midway := origin
-	midway.origin += axis*Vector3(0.,-depth,0.)
-	var curve := dir*Vector3(-.065,.047,-.066)
-	var remove := smoothstep(.227,.324,t)
-	var away := origin.interpolate_with(midway,remove)
-	var pick := smoothstep(.505,.657,t)
-	var fresh := _arc(b,midway,pick,dir*Vector3(-.060,.100,-.103),-.30)
-	fresh = fresh.interpolate_with(origin,smoothstep(.639,.72,t))
-	# Hold the used magazine by its side until it is stowed. For empty
-	# reloads the same piece falls independently in world space.
-	if retained:
-		away = _arc(away,a,smoothstep(.317,.433,t),curve,.36)
-		away.origin -= dir.y*.034*smoothstep(.435,.513,t)
-	else:
-		if not _falling and t >= .317:
-			_falling = true
-			_drop = midway
-		if _falling:
-			var seconds: float = maxf(0.,t-.317)*player._reload_duration
-			away = _drop
-			away.origin += dir*Vector3(-.51,0.,-.19)*seconds + Vector3.DOWN*seconds*(.73+4.905*seconds)
-			away.basis = away.basis.rotated(dir.x,-4.7*seconds).rotated(dir.z,2.1*seconds)
-	if not active:
-		outgoing = _spare(mesh,kind)
-		if heavy:
-			var links := outgoing.get_node_or_null("Belt") as Node3D
-			if links:
-				links.visible = retained
-		active = true
-	# For the carbine the mesh is below the moving seat. Compensate for
-	# the shared parent so the two magazines can move independently.
-	live.global_transform = fresh
-	outgoing.global_transform = away*offset
-	outgoing.visible = t < (.518 if retained else .714) and away.origin.y > player.global_position.y+.065
-	var cross := smoothstep(.429,.513,t) if retained else smoothstep(.306,.449,t)
-	release = sin(PI*cross)
-	hand = _arc(away if retained else origin.interpolate_with(midway,remove),fresh,cross,dir*Vector3(-.038,.029,-.070),-.23)*offset
-	if not rifle:
-		player.weapon_view._support.global_position = hand * (parent.transform.affine_inverse()*player.weapon_view._reload_grip)
+	var keys := _profile(kind)
+	var delay := 24. if empty and kind==Kind.SNIPER else 0.
+	var step: float = motion._clip.step
+	var frame: float = motion._time/step-delay
+	var sniper := kind==Kind.SNIPER
+	var rifle := kind==Kind.RIFLE
+	_side = 1 if rifle else 0
+	var sign_side := 1. if _side else -1.
+	var slot: Node3D = player._weapon_slot
+	var lip: Vector3 = player.MAGAZINE_SEAT if rifle else player.weapon_view._lip
+	var seat := Transform3D(Basis.IDENTITY,lip)
+	var grasp := Vector3(.093,-.304,.038) if rifle else Vector3(-.092,-.198,.071)
+	if sniper:
+		grasp = Vector3(-.067,-.127,.124)
+	var depth := .154 if sniper else .248
+	var grip := Transform3D(Basis.IDENTITY,grasp)
+	_grip_time = (keys[1]-2.+delay)*step
+	var track: int = motion._first + _side*17
+	grip.basis = Basis(motion._clip.rotation_track_interpolate(track+1,_grip_time))
+	_mix = smoothstep(keys[0]-6.,keys[0],frame)*(1.-smoothstep(keys[6]+1.,keys[7],frame))
+	_reach = smoothstep(keys[2],keys[3],frame)
+	_opening = sin(PI*_reach)
+	# Pull clear of the receiver. The released piece keeps its world position
+	# and velocity even as the arm and the weapon move back towards the chest.
+	var pull := smoothstep(keys[1],keys[2],frame)
+	var extracted := Transform3D(Basis(Vector3.RIGHT,.12 if not sniper else .025),
+		lip+Vector3(.044*sign_side,-depth,-.042))
+	var live := seat.interpolate_with(extracted,pull)
+	_target = live*grip
+	if frame >= keys[2]:
+		_drop(player,kind,(frame-keys[2])*step*player._reload_duration/motion._clip.length)
+		_spare = player._rifle_magazine if rifle else player.weapon_view._magazine
+		_spare.visible = frame >= keys[3]
+		var prone: float = player.view.body.prone_amount
+		var place := Vector3(.145*sign_side,-.39,-.205)
+		place += Vector3(.113*sign_side,.174,-.046)*prone
+		var belt: Transform3D = player.eye.global_transform
+		belt.origin = player.eye.global_position+player.global_basis*place
+		belt.basis = player.global_basis * Basis(Vector3.UP,-.22*sign_side)
+		var pouch := slot.global_transform.affine_inverse()*belt
+		pouch.basis = pouch.basis.orthonormalized()
+		var out := smoothstep(keys[4],keys[5],frame)
+		var bend := player.global_basis*Vector3(.062*sign_side,.051,-.071)
+		var arc := slot.global_basis.inverse()*bend
+		# Keep the new magazine down until the free palm actually reaches it.
+		live = _arc(pouch,extracted,out,arc)
+		if frame >= keys[5]:
+			var insert := smoothstep(keys[5],keys[6],frame)
+			live = extracted.interpolate_with(seat,insert)
+		_target = _arc(extracted*grip,live*grip,_reach,arc*.62)
+	if frame<keys[0] or frame>keys[6]:
+		live = seat
+	motion.magazine = Transform3D(live.basis,live.origin-lip)
+
+
+func blend(side: int) -> float:
+	return _mix if side==_side else 0.
+
+
+func palm(side: int, recorded: Transform3D) -> Transform3D:
+	return recorded.interpolate_with(_target,blend(side))
+
+
+func bend(clip: Animation, track: int, side: int, recorded: Quaternion) -> Quaternion:
+	if side!=_side or _mix<=0.:
+		return recorded
+	var pose := clip.rotation_track_interpolate(track,_grip_time)
+	return recorded.slerp(pose,_mix*(1.-.78*_opening))

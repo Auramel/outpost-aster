@@ -1,7 +1,7 @@
 class_name AsterPlayer
 extends CharacterBody3D
 
-const CARRY_RELIEF := Vector3(-.026,.024,.057)
+const EYE_FOV := 56.
 const HIP_POSITION := Vector3(0.309, -0.326, -0.57)
 const REPAIR_POSITION := Vector3(0.30, -0.30, -0.53)
 const FIRING_GRIP := Vector3(0.025, -0.135, 0.060)
@@ -44,6 +44,9 @@ const HMG := preload("res://scripts/manual_hmg.gd")
 var emplacements: Array[Node3D] = []
 var mounted: Node3D
 var view := preload("res://scripts/operator_view.gd").new()
+var motion := preload("res://scripts/weapon_motion.gd").new()
+var shot_age := INF
+var zoom := 0.
 var bipod := preload("res://scripts/operator_bipod.gd").new()
 var weather := preload("res://scripts/operator_weather.gd").new()
 var eye := Camera3D.new()
@@ -213,6 +216,7 @@ func _build_tools() -> void:
 	_rifle_visual.add_child(_rifle_magazine)
 	rifle_tuning.setup(_balance)
 	weapons.setup(self, _game)
+	motion.equip(weapons.primary)
 	_weapon_slot.add_child(weapon_view)
 	weapon_view.hide()
 	_carbine.attach(_rifle_visual, _rifle_magazine, _bolt, rifle_tuning)
@@ -237,7 +241,7 @@ func _build_tools() -> void:
 	Burst.prepare()
 	_gun_flash = AsterEffects.rifle_flash(_carbine.muzzle_offset, MUZZLE)
 	_gun_flash.mesh = Burst.select(0)
-	_gun_flash.layers = AsterModels.VIEWMODEL_LAYER
+	_gun_flash.layers = AsterModels.VIEWMODEL_LAYER | 1
 	_gun_flash.hide()
 	_flash_light = OmniLight3D.new()
 	_flash_light.position = MUZZLE + Vector3.FORWARD * .14
@@ -309,29 +313,31 @@ func look(relative: Vector2) -> void:
 	if mounted:
 		mounted.look(relative, sensitivity)
 		return
-	if view.inspecting:
+	if view.inspecting and aim_amount < .9:
 		view.orbit(relative, sensitivity)
 		return
 	var scale := sensitivity * lerpf(1.0, _balance.aim_sensitivity_factor, aim_amount)
 	if tool == BINOCULAR_SLOT:
 		scale /= binocular_magnification()
 	elif tool == 1 and weapons.primary == Kind.SNIPER:
-		scale *= lerpf(1.0, Catalog.SCOPE_FOV / _balance.aim_fov, aim_amount)
+		if not view.third:
+			scale = sensitivity*tan(deg_to_rad(eye.fov*.5))/tan(deg_to_rad(EYE_FOV*.5))
 	var old := global_transform
 	rotate_y(-relative.x * scale)
 	eye.rotation.x = clampf(eye.rotation.x - relative.y * scale, -1.51, 1.51)
 	bipod.constrain(self)
-	if prone:
+	if prone or bipod.active:
 		var target := global_transform
 		var pivot := bipod.active and bipod.feet.size() == 2
 		if pivot:
-			var joint := (bipod.feet[0] + bipod.feet[1]) * .5
+			var joint := bipod._pivot
 			target.origin += joint - target * (old.affine_inverse() * joint)
 		global_transform = old
-		if _turn_clear(old, target):
+		if (_turn_clear(old, target) if prone else not test_move(old,target.origin-old.origin)):
 			global_transform = target
 			if pivot:
 				bipod._anchor = global_position
+				bipod.follow_eye(self)
 
 func move_speed() -> float:
 	if prone:
@@ -422,6 +428,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		axis = Input.get_vector(&"left", &"right", &"forward", &"back")
 		_update_stance(axis, firing or aiming)
+	eye.position.x = 0.
+	eye.position.z = 0.
 	view.body.advance_stance(self, delta)
 	var direction := global_basis * Vector3(axis.x, 0, axis.y)
 	var speed := move_speed()
@@ -539,8 +547,6 @@ func _physics_process(delta: float) -> void:
 	var moving := axis != Vector2.ZERO or Input.is_action_just_pressed(&"jump")
 	bipod.prepare(self, delta, aiming, moving, aim_amount + delta / AIM_TRANSITION if ads else 0.)
 	_update_aim(delta, ads, false)
-	if scoped() and view.third:
-		view.tick(0.)
 	bipod.solve(self)
 	if tool == 2 and (not firing or _await_fire_release):
 		_game.effects.gear.release()
@@ -644,7 +650,7 @@ func _set_trigger(value: float) -> void:
 func firing_transform() -> Transform3D:
 	# Compose the original scene chain from its root, in the engine's order.
 	# Applying the same matrices in reverse to a point can perturb a distant hit.
-	return _weapon_slot.global_transform if view.third else eye.global_transform * _weapon_slot.transform
+	return _weapon_slot.global_transform if view.third or bipod.active else eye.global_transform * _weapon_slot.transform
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
@@ -711,12 +717,27 @@ func window_lower_edge() -> float:
 	return _carbine.lower_edge(eye)
 
 func scoped() -> bool:
-	return tool == 1 and reload_left <= 0. and weapons.primary == Kind.SNIPER and smoothstep(0.0, 1.0, bipod.sight(aim_amount)) > .85
+	return weapons.primary == Kind.SNIPER and through_optic()
+
+func through_optic() -> bool:
+	return tool == 1 and not view.third and not mounted and not view.remote and zoom > .18
 
 func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	if advance_clock:
 		weapon_view.advance_fx(delta)
 	_draw_left = maxf(0., _draw_left - delta)
+	zoom = 0.
+	if tool == 1:
+		shot_age += delta
+		var speed := 1. / AIM_TRANSITION
+		if not view.third and aiming:
+			if weapons.primary == Kind.SNIPER:
+				speed = 3.4
+			elif weapons.primary == Kind.LMG:
+				speed = 4.6
+		aim_amount = move_toward(aim_amount,1. if aiming else 0.,delta*speed)
+		_primary_pose(delta)
+		return
 	var draw := smoothstep(.0, .24, _draw_left)
 	if tool == BINOCULAR_SLOT:
 		if _binocular_step == 0:
@@ -736,39 +757,52 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	pose.y += _recoil * .22 * sway
 	pose.y += .017 * effort.breath * sin(effort.phase) * sway
 	pose.z += _recoil * lerpf(1.0, 0.52, blend)
-	var progress := 1.0 - clampf(reload_left / _reload_duration, 0.0, 1.0)
-	var inspection := _pose_reload(progress) if not custom else _reload_tilt(progress)
-	if bipod.active:
-		inspection *= .32 if weapons.primary == Kind.LMG else .1
 	var rotation := Vector3(_recoil * .41, 0, _recoil * .12)
-	if tool == 1 and inspection > 0. and weapons.primary != Kind.LAUNCHER:
-		var transfer := view.presentation(weapons.primary, progress, magazine > 0)
-		pose += inspection * transfer.origin
-		rotation += inspection * transfer.basis.get_euler()
-	if tool == 1 and weapons.primary == Kind.LAUNCHER:
-		# The shoulder saddle lies to the right of the helmet in the world view.
-		# Keep the eye camera sight axis and the loading presentation independent.
-		if view.third:
-			pose += Vector3(.117+.255*blend,.014-.022*blend,-.148+.09*blend)
-		else:
-			pose += Vector3(.052,-.015,-.105)*(1.-blend)
-		# Swing the mouth left and up. Keep the rear of the tube on
-		# the right of the helmet while the free hand brings in a round.
-		if reload_left > 0.:
-			var turn: float = weapon_view.tube_turn(progress)
-			# Start the shoulder return as the support hand opens.
-			inspection = smoothstep(0.,.21,progress)*(1.-smoothstep(.670,1.,progress))
-			var meet := smoothstep(.212,.45,progress)*(1.-smoothstep(.695,.85,progress))
-			var stop := sin(PI*smoothstep(.55,.685,progress))
-			var center: Vector3 = weapon_view.LOAD_CENTER + Vector3(.009*stop,.012*meet-.006*stop,.023*stop)
-			if view.third:
-				center += Vector3(.026,-.018,-.133)
-			center.y += view.body.prone_amount*.117
-			pose = pose.lerp(center, inspection) + Vector3(.118,.242,-.078)*sin(PI*turn)
-			rotation = rotation.lerp(weapon_view.LOAD_TURN+Vector3(.034*meet,-.035*stop,.034*meet), turn)
 	if draw > 0.:
 		pose += Vector3(.06, -.275, .08) * draw
 		rotation += Vector3(-.26, -.05, -.32) * draw
+	var handling := view.handling(blend,draw,0.)
+	_place_tool(pose+handling.origin,rotation+handling.basis.get_euler(),delta)
+	if custom:
+		weapon_view.animate(delta,blend,1.,false)
+	eye.fov = _balance.hip_fov + _sprint_blend*5.
+
+
+func _primary_pose(delta: float) -> void:
+	var sight := bipod.sight(aim_amount)
+	var blend := smoothstep(0., 1., sight)
+	var kind := weapons.primary
+	if kind==Kind.SNIPER and not view.third:
+		blend = smoothstep(0.,.67,sight)
+	var hip := HIP_POSITION if kind == Kind.RIFLE else weapon_view.hip
+	var ads := AIM_POSITION if kind == Kind.RIFLE else weapon_view.ads
+	var pose := hip.lerp(ads,blend)
+	var rotation := Vector3.ZERO
+	zoom = 0.
+	eye.near = lerpf(.025,.146,bipod._seat)
+	eye.fov = lerpf(_balance.hip_fov if view.third else EYE_FOV,48.,blend)
+	if not view.third:
+		if kind==Kind.SNIPER:
+			zoom = smoothstep(.47,1.,minf(sight,aim_amount))
+			var lens := rad_to_deg(2.*atan(tan(deg_to_rad(EYE_FOV*.5))/Catalog.SNIPER_POWER))
+			eye.fov = lerpf(lerpf(EYE_FOV,37.,blend),lens,zoom)
+		elif kind==Kind.LAUNCHER:
+			var field := rad_to_deg(2.*atan(tan(deg_to_rad(EYE_FOV*.5))/Catalog.LAUNCHER_POWER))
+			eye.fov = lerpf(EYE_FOV,field,blend)
+		elif kind==Kind.RIFLE:
+			zoom = smoothstep(.55,1.,minf(sight,aim_amount))
+		elif kind==Kind.LMG:
+			zoom = smoothstep(.54,1.,minf(sight,aim_amount))
+			var lens := rad_to_deg(2.*atan(tan(deg_to_rad(EYE_FOV*.5))/Catalog.LMG_POWER))
+			eye.fov = lerpf(eye.fov,lens,zoom)
+		var ready := (1.-blend)*(1.-bipod._blend)
+		pose += (view.REST[kind] - hip) * ready
+		rotation += view.CANT[kind] * ready
+		pose.z += view.RELIEF[kind]*blend*(1.-bipod._blend)
+	elif kind == Kind.LAUNCHER:
+		pose += Vector3(.117+.255*blend,.014-.022*blend,-.148+.09*blend)
+	if kind==Kind.LMG:
+		pose += Vector3(-.263,.043,-.055)*bipod._seat*(1.-blend)
 	var jam := Vector3.ZERO
 	if tool == 1 and view.body.jam_progress > 0.:
 		jam = view.jam_motion()
@@ -778,54 +812,73 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 			var brace := smoothstep(.34, .52, view.body.jam_progress) * (1. - smoothstep(.65, .82, view.body.jam_progress))
 			pose.y -= .387 * brace
 			rotation.x -= .57 * brace
-	var handling := view.handling(blend, draw, inspection)
-	pose += handling.origin
-	rotation += handling.basis.get_euler()
-	if tool == 1 and weapons.primary == Kind.RIFLE:
-		# Let the receiver travel back on the shoulder. Limit the vertical
-		# arc at the glass independently of the camera kick and shot cone.
-		rotation.x -= _recoil * .17 * blend
-	_place_tool(pose + bipod.offset, rotation + bipod.tilt, delta)
-	if not view.third:
-		# Eye relief is a presentation offset. The full muzzle sweep and
-		# firing_transform still use the authored mount in gameplay space.
-		var relief := Vector3.ZERO
-		if tool == 1 and weapons.primary == Kind.RIFLE:
-			var ready := (1.-inspection) * (1.-draw) * (1.-_weapon_retract) * (1.-bipod._blend)
-			var low := (1.-blend) * (1.-view.body._sprint)
-			relief = Vector3(CARRY_RELIEF.x*low,CARRY_RELIEF.y*low,CARRY_RELIEF.z+.021*blend) * ready
-		view.carry.position = relief
-	if not custom:
+	var sampled := motion.sample(self,delta,blend)
+	var weight := 1.-bipod._blend
+	if view.body.wipe_progress > 0. or gesture_progress > 0.:
+		var low := maxf(view.body.wipe_progress,gesture_progress)
+		pose.y -= .16*smoothstep(.02,.23,low)*(1.-smoothstep(.72,.99,low))
+	if view.third and kind != Kind.LAUNCHER:
+		# The world stock is behind the first-person mount. Keep the rear
+		# grip ahead of the chest as the sprint leans the whole rig forward.
+		var run := view.body._sprint
+		var forward := -.46 if kind == Kind.RIFLE else -.31
+		pose += Vector3(.085,-.14,forward)*(run+.57*view._jog*(1.-run))*(1.-blend)
+	var base := Transform3D(Basis.from_euler(rotation+bipod.tilt),pose+bipod.offset)
+	if motion.loading:
+		var t := 1.-reload_left/_reload_duration
+		var envelope := smoothstep(0.,.135,t)*smoothstep(0.,.145,1.-t)
+		var offset: Vector3 = motion.PRESENT[kind]
+		if view.third:
+			offset *= Vector3(.45,.32,.6)
+		base.origin += offset*envelope*weight
+		if not view.third and (kind == Kind.SNIPER or kind == Kind.SHOTGUN):
+			# The longer stocks need clearance to the right of the eye.
+			var turn := Basis(Vector3.UP,(.33 if kind == Kind.SNIPER else .15)*envelope*weight)
+			base.basis = turn*base.basis
+	_weapon_slot.transform = base * Transform3D.IDENTITY.interpolate_with(sampled,weight)
+	if kind==Kind.LAUNCHER and not view.third:
+		if not motion.loading:
+			var post := _weapon_slot.transform*weapon_view.post
+			var align := smoothstep(.6,1.,blend)*smoothstep(0.,motion.shot_time,shot_age)
+			_weapon_slot.position -= Vector3(post.x,post.y,0)*align
+		# Let the empty tube settle below the flight path after launch.
+		var dip := smoothstep(0.,.078,shot_age)*(1.-smoothstep(.27,.79,shot_age))
+		var settle := Basis(Vector3.RIGHT,-.096*dip*blend)
+		_weapon_slot.transform = Transform3D(settle,Vector3.ZERO)*_weapon_slot.transform
+	if kind==Kind.LMG and motion.loading and not view.third:
+		var frame: float = motion._time/motion._clip.step
+		var stage := frame if magazine else frame-25.
+		var show := smoothstep(82.,109.,stage)*(1.-smoothstep(198.,221.,stage))*weight
+		var pivot := weapon_view._model.transform * Vector3(-.15,.053,0)
+		var point := _weapon_slot.transform * pivot
+		var offset := Vector3(-.122,-.056,.122)
+		var turn := Basis(Vector3.RIGHT,-.285*show)*Basis(Vector3.UP,-.25*show)*Basis(Vector3.BACK,.08*show)
+		_weapon_slot.basis = turn*_weapon_slot.basis
+		_weapon_slot.position = point+offset*show-_weapon_slot.basis*pivot
+	_place_tool(_weapon_slot.position,_weapon_slot.rotation,delta)
+	motion.transfer.apply(self)
+	if kind == Kind.RIFLE:
+		_rifle_visual.position.y = (_carbine.optic_lift(SIGHT_HEIGHT)-.12*smoothstep(.08,.45,_weapon_retract))*blend
+		_rifle_magazine.transform = motion.magazine
+		_rifle_magazine.position += MAGAZINE_SEAT
+		_bolt.position.z = BOLT_SEAT.z + motion.action.x*.092
+		_support_hand.transform = Transform3D(Basis(Vector3.RIGHT,.40),SUPPORT_GRIP)
 		bipod.guide(_support_hand)
 		if jam.x > 0.:
-			_support_hand.position = _support_hand.position.lerp(BOLT_SEAT + Vector3(-.08, 0., jam.y*.022), jam.x)
+			_support_hand.position = _support_hand.position.lerp(BOLT_SEAT + Vector3(-.08,0.,jam.y*.022),jam.x)
 			_support_hand.rotation.z += .83 * jam.x
 			_bolt.position.z = BOLT_SEAT.z + jam.y*.022
-	if custom:
+	else:
 		if weapon_view.visible and scoped():
 			_game.effects.clear_operator_gas()
 		weapon_view.visible = not scoped()
 		var previous_age := weapon_view._age
-		weapon_view.animate(delta, blend, progress, false, bipod, magazine > 0, jam)
-		if tool == 1:
-			weapon_audio.cycle(Catalog.IDS[weapons.primary], previous_age, weapon_view._age)
+		weapon_view.animate(delta, blend, 1.-reload_left/_reload_duration, false, bipod, magazine > 0, jam, motion)
+		weapon_audio.cycle(Catalog.IDS[weapons.primary], previous_age, weapon_view._age)
 		var permitted := _fire_fx_visible and alive and weapon_view.visible
 		if permitted and weapon_view.salvo != null and weapon_view.salvo.visible:
 			permitted = AsterArt.ray(get_world_3d(), eye.global_position, weapon_view._flash.global_position, WEAPON_COVER).is_empty()
 		weapon_view.set_fire_fx_visible(permitted, _game.daylight.sky_brightness)
-	# Offset only the presentation rig. The camera and gameplay coordinates stay put.
-	var lift := CARBINE_SIGHT_LIFT
-	var rank := roundi(rifle_tuning.visual_rank(RiflePath.ACCURACY))
-	if rank == 2:
-		lift = .036
-	elif rank >= AsterCarbineModel.WINDOW_RANK:
-		lift = _carbine.optic_lift(SIGHT_HEIGHT)
-		lift -= .12 * smoothstep(.08, .45, _weapon_retract)
-	_rifle_visual.position.y = lift * blend if tool == 1 else 0.0
-	var aimed_fov := Catalog.SCOPE_FOV if weapons.primary == Kind.SNIPER else _balance.aim_fov
-	var fov := lerpf(_balance.hip_fov + _sprint_blend * 5.0, aimed_fov, aim_amount if reload_left > 0. and bipod.active else blend)
-	if eye.fov != fov:
-		eye.fov = fov
 
 func _place_tool(pose: Vector3, rotation: Vector3, delta: float) -> void:
 	var tip := (MUZZLE if tool == 1 else REPAIR_TIP) + TOOL_TIP_MARGIN
@@ -859,7 +912,7 @@ func _tool_clear_fraction(local_tip: Vector3) -> float:
 	_weapon_sweep.transform = Transform3D(Basis.IDENTITY, eye.global_position)
 	# Sweep to the same muzzle used by firing_transform(). Only F2/F3
 	# use the scaled shoulder mount for both collision and ballistics.
-	var end := view.carry.transform * local_tip if view.third else local_tip
+	var end := view.carry.transform * local_tip if view.third or bipod.active else local_tip
 	_weapon_sweep.motion = eye.global_basis * end
 	var fractions := get_world_3d().direct_space_state.cast_motion(_weapon_sweep)
 	return fractions[0] if not fractions.is_empty() else 1.0
@@ -906,10 +959,17 @@ func barrage_jolt(strength: float) -> void:
 	_jolt_phase = 0.0
 
 func clear_aim() -> void:
+	zoom = 0.
+	eye.near = .055
+	motion.transfer.reset()
+	eye.position.x = 0.
+	eye.position.z = 0.
+	view.carry.show()
+	shot_age = INF
 	_draw_left = 0.
 	bipod.reset()
 	if not view.third:
-		view.carry.position = CARRY_RELIEF if tool == 1 and weapons.primary == Kind.RIFLE else Vector3.ZERO
+		view.carry.position = Vector3.ZERO
 	_set_view_kick(0.0)
 	_jolt = 0.0
 	eye.h_offset = 0.0
@@ -930,6 +990,10 @@ func clear_aim() -> void:
 	_weapon_slot.rotation = Vector3.ZERO
 	_rifle_visual.position.y = 0.0
 	_pose_reload(1.0)
+	if tool == 1 and not view.third:
+		eye.fov = EYE_FOV
+		_weapon_slot.position = view.REST[weapons.primary]
+		_weapon_slot.rotation = view.CANT[weapons.primary]
 
 func _build_binoculars() -> void:
 	_binoculars = Node3D.new()
@@ -957,7 +1021,7 @@ func set_tool(slot: int, exchange := false) -> void:
 		_game.notify("%s · Купите гранату у стойки на складе" % Catalog.NAMES[weapons.item(slot)])
 		return
 	if slot != tool or exchange:
-		view.exchange.reset()
+		motion.equip(weapons.primary)
 		for mechanism: Fault in feed_faults:
 			mechanism.cancel()
 		_game.effects.gear.release()
@@ -978,7 +1042,7 @@ func set_tool(slot: int, exchange := false) -> void:
 		_firing_visual = 0.0
 		set_fire_fx_visible(_fire_fx_visible)
 		clear_aim()
-		_draw_left = .24
+		_draw_left = motion.draw_time if tool == 1 else .24
 		view.body.jam_progress = 0.
 		_cancel_wipe()
 		view.body.wipe_progress = 0.
@@ -1008,6 +1072,7 @@ func reload_rifle() -> void:
 		_reload_capacity = capacity
 		_reload_duration = _balance.rifle_reload if weapons.primary == Kind.RIFLE else Catalog.RELOAD[weapons.primary]
 		reload_left = _reload_duration
+		motion.reload_time(magazine==0)
 		if weapons.has_ammo_upgrade(weapons.primary):
 			weapon_view.mark_load(weapons.primary, _rifle_magazine)
 		weapon_audio.release_trigger()
@@ -1041,6 +1106,8 @@ func fire_rifle() -> void:
 	_cancel_wipe()
 	_set_trigger(1.)
 	magazine -= 1
+	_draw_left = 0.
+	shot_age = 0.
 	if weapons.primary == Kind.RIFLE:
 		_fire_carbine()
 	else:
@@ -1053,6 +1120,7 @@ func fire_rifle() -> void:
 		# The stock still compresses against the shoulder. Keep the eye on target.
 		if weapons.primary == Kind.LMG:
 			_recoil = .036 * kick_scale
+			bipod.impulse()
 		return
 	var kick := lerpf(.022, Catalog.ADS_KICK, aim_amount)
 	var limit := lerpf(.046, Catalog.ADS_LIMIT, aim_amount)
@@ -1194,6 +1262,7 @@ func damage(amount: float, penetration := 0.0, show_flash := true) -> void:
 		_game.player_died()
 
 func respawn(spawn: Vector3, initial := false) -> void:
+	motion.equip(weapons.primary)
 	if mounted:
 		mounted.leave()
 	weather.reset()

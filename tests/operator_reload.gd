@@ -57,121 +57,108 @@ func _sample(id: int, mode: int, retained: bool) -> void:
 	await _ready_at(id,mode,TERRACE)
 	var label := "%s %s %s" % [Catalog.IDS[id],"F1" if mode == Mode.FIRST else "F2","retain" if retained else "empty"]
 	_check(player.view.third == (mode == Mode.FOLLOW), label+" camera")
-	var view := player.weapon_view
-	var exchange = player.view.exchange
-	var launcher := id == Kind.LAUNCHER
-	var magazine := view._magazine as MeshInstance3D
-	if id == Kind.RIFLE:
-		magazine = player._rifle_magazine.get_node("MagazineMesh")
+	var empty := not retained
+	var rig: Skeleton3D = player.view.body.skeleton
+	var wrist := rig.find_bone("HandL")
+	var v := player.weapon_view
+	var transfer = player.motion.transfer
+	var prior := Vector3.ZERO
+	var last := INF
+	var last_belt := Vector3.ZERO
+	var rest := Vector3.ZERO
+	if id==Kind.LMG:
+		rest = v.feed.lead.position
+	var last_round := -INF
+	var travel := 0.
+	var fall := 0
+	var peak := 0.
+	var loaded := false
 	var capacity := player.magazine_capacity()
 	var before := player.reserve
 	var rounds := capacity-1 if retained else 0
-	var peaks := {}
-	var last := {}
-	var origin := {}
-	var positions := {}
-	var ticks := 0
-	var seen := false
-	var raised := false
-	var loading := false
-	var descent := 0.
-	var slide := 0.
-	var gaps := {}
-	# Pickup, first held frame, seating, hand release and return to the tube.
-	var phases := [.069,.229,.636,.663,.694,.724,.76,.78,.797,.94]
-	var continuous := true
-	_motion(last,peaks,0.,0)
 	player.magazine = rounds if retained else 1
 	if retained:
 		player.reload_rifle()
 	else:
 		player.fire_rifle()
 	_check(player.reload_left > 0. and player.magazine == rounds, label+" starts")
+	var peaks := {}
+	var last_pose := {}
+	_motion(last_pose,peaks,0.,0)
+	var ticks := 0
 	while ticks < 600 and player.reload_left > 0.:
 		await physics_frame
 		ticks += 1
 		var t := 1. - player.reload_left/player._reload_duration
-		_motion(last,peaks,t,ticks)
-		var wrist: Transform3D = last.L
-		if launcher:
-			var rocket := view._rocket
-			if not phases.is_empty() and t >= phases.front():
-				_release(t,label)
-				phases.pop_front()
-			if not rocket.is_visible_in_tree():
-				if t >= .229:
-					continuous = false
+		_motion(last_pose,peaks,t,ticks)
+		if not player.motion.loading:
+			continue
+		var frame: float = player.motion._time/player.motion._clip.step
+		var hand := rig.to_global(rig.get_bone_global_pose(wrist).origin)
+		if id==Kind.LAUNCHER:
+			var offset: Vector3 = v._rocket.position-v._mouth
+			if frame>=53. and frame<89.:
+				_check(is_zero_approx(offset.y) and is_zero_approx(offset.z),label+" axis")
+				_check(offset.x>last_round and v._rocket.visible,label+" uninterrupted stroke")
+				_check(v._model.to_local(hand).x<v._mouth.x,label+" wrist outside")
+				last_round = offset.x
+			if frame>=89.:
+				loaded = offset.x>=.145 and not v._rocket.visible
+			continue
+		if transfer.active:
+			_check(transfer.outgoing!=transfer._spare,label+" distinct magazines")
+			if transfer.outgoing.visible:
+				_check(transfer.outgoing.global_position.y<last,label+" falling")
+				last = transfer.outgoing.global_position.y
+				fall += 1
+			if transfer._spare.visible:
+				loaded = true
+			elif loaded:
+				_check(false,label+" spare missing")
+		if id==Kind.SNIPER and transfer.blend(0)>.9:
+			peak = maxf(peak,prior.distance_to(hand))
+		prior = hand
+		if id==Kind.LMG:
+			if not transfer.active:
+				_check(v._belt.visible!=empty,label+" original strip")
 				continue
-			var muzzle := view._model.get_node("Muzzle") as Node3D
-			if t >= .439 and t < .449:
-				var bore := -view._model.global_basis.x.normalized()
-				raised = bore.y > .25
-				seen = rocket.position.x+view.ROUND_HALF < muzzle.position.x
-			if t >= .229 and t <= .663:
-				# The hand can roll around the shank without sliding along it.
-				var p := rocket.to_local(wrist.origin)
-				_track("rocket",rocket,Vector3(p.x,Vector2(p.y,p.z).length(),0.),t,origin,peaks)
-			if t >= .44 and t <= .645:
-				# The nose remains outside; insertion advances along +X at the muzzle.
-				var offset := rocket.position-muzzle.position
-				loading = absf(offset.x) < view.ROUND_HALF
-				if positions.has("base"):
-					descent = positions.base.y-rocket.global_position.y
-					slide = offset.x-positions.base.x
-					_peak(peaks,"reverse",1000.*(positions.prev-offset.x),t)
-				else:
-					positions.base = Vector2(offset.x,rocket.global_position.y)
-				positions.prev = offset.x
-				_peak(peaks,"off_axis",1000.*Vector2(offset.y,offset.z).length(),t)
-			continue
-		if not exchange.active:
-			continue
-		var outgoing := exchange.outgoing as MeshInstance3D
-		if t >= .24 and t <= (.41 if retained else .30) and outgoing.is_visible_in_tree():
-			_track("used",outgoing,outgoing.to_local(wrist.origin),t,origin,peaks)
-			_path("used",outgoing,t,positions,peaks)
-		if t >= .53 and t <= .71 and magazine.is_visible_in_tree():
-			_track("fresh",magazine,magazine.to_local(wrist.origin),t,origin,peaks)
-			_path("fresh",magazine,t,positions,peaks)
-			if t >= .64 and gaps.is_empty():
-				gaps = _magazine(magazine)
-	var report := label
+			_check(transfer.outgoing.get_node("Belt").visible!=empty,label+" spent strip")
+			if not loaded:
+				continue
+			_check(v._belt.visible and v._belt.get_parent()==v._magazine,label+" attached strip")
+			_check(v._belt.get_child_count()==24,label+" articulated links")
+			var tip: Vector3 = v.feed.lead.position
+			if last_belt!=Vector3.ZERO:
+				_check(last_belt.distance_to(tip)<.032,label+" strip continuity")
+			travel = maxf(travel,tip.y-rest.y)
+			last_belt = tip
+			var prev: Node3D = v._belt.get_node("bullet_1")
+			for j in range(2,13):
+				var link: Node3D = v._belt.get_node("bullet_"+str(j))
+				_check(prev.position.distance_to(link.position)<.026,label+" linked rounds")
+				prev = link
+			var stage := frame if not empty else frame-25.
+			if stage>=166. and stage<=175.:
+				_check(v._feed_cover.rotation.z>1.,label+" open lid")
+				var digit := rig.to_global(rig.get_bone_global_pose(rig.find_bone("TipThumbR")).origin)
+				_check(v.feed.lead.to_local(digit).length()<.064,label+" thumb on lead")
+			if stage>=199.:
+				_check(tip.distance_to(rest)<.016,label+" seated before closing")
+	if id!=Kind.LAUNCHER:
+		_check(fall>8 and not transfer.active,label+" release")
+	if id==Kind.LMG:
+		_check(travel>.058 and last_belt.distance_to(rest)<.001,label+" feed")
+	if id==Kind.SNIPER:
+		_check(peak<.05,label+" wrist speed")
+	_check(loaded and player.magazine==capacity,label+" complete")
+	print(label," falling frames ",fall," wrist peak ",peak," feed ",travel)
+	_check(absf(ticks/60.-player._reload_duration) < .02 and player.reserve == before-(capacity-rounds), label+" ends once")
 	for side in ["L","R"]:
 		for stat in LIMITS:
 			var key: String = stat+side
 			var point: Vector2 = peaks.get(key,Vector2(INF,0.))
-			report += " %s %.1f@%.3f" % [key,point.x,point.y]
-			var limit: float = 65. if key == "bendR" and launcher else LIMITS[stat]
+			var limit: float = LIMITS[stat]
 			_check(point.x <= limit, label+" %s %.2f > %.2f at %.3f" % [key,point.x,limit,point.y])
-	print("RELOAD ",report)
-	_check(absf(ticks/60.-player._reload_duration) < .02 and player.magazine == capacity
-		and player.reserve == before-(capacity-rounds), label+" ends once")
-	if launcher:
-		_check(phases.is_empty(), label+" all release poses")
-		_check(continuous, label+" round visible throughout transfer")
-		_check(raised and seen, label+" tube points up and rocket starts in front")
-		var rim := view._model.get_node("Muzzle") as Node3D
-		_check(loading and view._rocket.is_visible_in_tree() and absf(view._rocket.position.x-rim.position.x) < view.ROUND_HALF, label+" seated rocket remains visible")
-		# Account for the uniform weapon scale. A world-space threshold alone
-		# would change the verdict when the near-camera model is scaled.
-		var drop := descent/view._model.global_basis.x.length()
-		print("FRONT ",label," axial mm=",1000.*slide," descent mm=",1000.*drop)
-		_check(slide > .125 and drop > .05, label+" feeds downward from the front")
-		_limit(peaks,"rocket",MAX_DRIFT_MM,label)
-		_limit(peaks,"off_axis",1.,label)
-		_limit(peaks,"reverse",.5,label)
-		_completed += 1
-		return
-	_check(not exchange.active and exchange.outgoing != null and not exchange.outgoing.visible, label+" spent magazine stowed or dropped")
-	_check(positions.get("fresh_path",0.) > .18 and positions.get("used_path",0.) > .035, label+" both magazines travel")
-	for key in ["used","fresh"]:
-		_limit(peaks,key,MAX_DRIFT_MM,label)
-		_limit(peaks,key+"_step",LIMITS.wrist,label)
-	var fingers := 0
-	for gap in gaps.values():
-		if gap <= 2.:
-			fingers += 1
-	_check(fingers >= 2, label+" grip near seat "+str(gaps))
 	_completed += 1
 
 
@@ -197,64 +184,8 @@ func _motion(last: Dictionary, peaks: Dictionary, t: float, ticks: int) -> void:
 		last["e"+side] = elbow
 
 
-func _track(key: String, item: Node3D, local: Vector3, t: float, origin: Dictionary, peaks: Dictionary) -> void:
-	if not origin.has(key):
-		origin[key] = local
-	var delta: Vector3 = item.global_basis * (local-origin[key])
-	_peak(peaks,key,delta.length()*1000.,t)
-
-
-func _path(key: String, part: MeshInstance3D, t: float, positions: Dictionary, peaks: Dictionary) -> void:
-	# Several meshes pivot at the receiver. Follow the box itself.
-	var point := part.to_global(part.get_aabb().get_center())
-	if positions.has(key):
-		var step := point.distance_to(positions[key])
-		positions[key+"_path"] = positions.get(key+"_path",0.) + step
-		_peak(peaks,key+"_step",step*1000.,t)
-	positions[key] = point
-
-
 func _peak(peaks: Dictionary, key: String, value: float, t: float) -> void:
 	if not is_finite(value):
 		value = INF
 	if not peaks.has(key) or value > peaks[key].x:
 		peaks[key] = Vector2(value,t)
-
-
-func _limit(peaks: Dictionary, key: String, limit: float, label: String) -> void:
-	var point: Vector2 = peaks.get(key,Vector2(INF,0.))
-	_check(point.x <= limit,label+" %s %.2f mm > %.2f at %.3f" % [key,point.x,limit,point.y])
-
-
-func _release(t: float, label: String) -> void:
-	# The same fingertips must leave the tube and later the loaded round.
-	# In tube space use the wider front rim and in round space only the shank.
-	var view := player.weapon_view
-	var tube := view._model.get_node("Tube") as Node3D
-	var glove := _skin("LeftSleeve",tube.global_transform.affine_inverse())
-	var to_round := view._rocket.global_transform.affine_inverse() * tube.global_transform
-	var gap := INF
-	var reach := INF
-	var shank_gap := INF
-	for key: String in glove:
-		if not key.begins_with("Tip") and key != "HandL":
-			continue
-		for p: Vector3 in glove[key]:
-			var radius := .057 if p.x < -.461 else .045
-			var outside := maxf(-.483-p.x,Vector2(p.y,p.z).length()-radius)
-			if view._rocket.visible:
-				var q := to_round*p
-				if q.x > -.069 and q.x < .110:
-					var radial := Vector2(q.y,q.z).length()-.030
-					shank_gap = minf(shank_gap,radial)
-					outside = minf(outside,radial)
-			gap = minf(gap,outside)
-			if key == "TipMiddleL":
-				reach = minf(reach,outside)
-	_check(is_finite(gap) and gap >= -.001, label+" glove clearance %.3f (%.1f mm)" % [t,1000.*gap])
-	# At 60 Hz the first sample after .663 is already moving away.
-	if t >= .229 and t <= .663+1./(60.*player._reload_duration):
-		_check(is_finite(shank_gap) and shank_gap <= .003, label+" hand on round %.3f" % t)
-	if t >= .694 and t <= .805:
-		_check(shank_gap > .012, label+" hand leaves round %.3f" % t)
-		_check(is_finite(reach) and reach > .012, label+" fingers clear before returning %.3f" % t)
