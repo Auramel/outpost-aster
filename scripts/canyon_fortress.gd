@@ -2,6 +2,7 @@ class_name AsterCanyonFortress
 extends RefCounted
 
 # Visual sections and collision surfaces are baked in world metres.
+const Finish := preload("res://scripts/fortress_finish.gd")
 const AUTHORED_STATIC := preload("res://assets/art/models/red_canyon/fortress_static.glb")
 const AUTHORED_SECTIONS := preload("res://assets/art/models/red_canyon/fortress_sections.glb")
 const AUTHORED_COLLISION := preload("res://assets/art/models/red_canyon/fortress_collision.glb")
@@ -42,6 +43,8 @@ static func build(world: Node3D) -> void:
 	var revision := R5_VISUAL.instantiate() as Node3D
 	revision.name = "R5"
 	fortress.add_child(revision)
+	for part: MeshInstance3D in fortress.find_children("*", "MeshInstance3D", true, false):
+		Finish.apply(part)
 	for light: Light3D in fortress.find_children("*", "Light3D", true, false):
 		light.light_energy *= 1.8
 		AsterDaylight.fixture(light)
@@ -78,6 +81,7 @@ static func perimeter_depth(world_x: float) -> float:
 static func add_section(parent: Node3D, key: String) -> MeshInstance3D:
 	var mesh := _attach(parent, AUTHORED_SECTIONS, key)
 	mesh.global_transform = Transform3D.IDENTITY
+	Finish.apply(mesh)
 	return mesh
 
 

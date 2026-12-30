@@ -120,9 +120,12 @@ func _show_fortification(path: int, _rank: float) -> void:
 	var armor := _fortification.visual_rank(armor_path) / AsterTuning.MAX_LEVEL
 	var strength := _fortification.visual_rank(hp_path) / AsterTuning.MAX_LEVEL
 	for mesh in _cladding:
+		if is_gate or not authored_section.is_empty():
+			mesh.set_instance_shader_parameter(&"reinforcement", Vector2(strength, armor))
+			continue
 		for surface in range(mesh.mesh.get_surface_count()):
 			var base := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
-			if base == null or base.resource_name not in ["BunkerArmor", "BunkerRim", "armor", "rim", "Oxide | armor", "Oxide | rim"]:
+			if base == null or base.resource_name not in ["BunkerArmor", "BunkerRim", "armor", "rim"]:
 				continue
 			var finish := mesh.get_surface_override_material(surface) as StandardMaterial3D
 			if finish == null:

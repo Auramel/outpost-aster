@@ -28,4 +28,5 @@ static func panel(parent: Node3D, side: float, is_outer: bool) -> MeshInstance3D
 	attached.scale = Vector3.ONE * AsterRedCanyon.SOURCE_SCALE
 	attached.position = -_source_anchor(is_outer) * AsterRedCanyon.SOURCE_SCALE
 	parent.add_child(attached)
+	AsterCanyonFortress.Finish.apply(attached)
 	return attached
