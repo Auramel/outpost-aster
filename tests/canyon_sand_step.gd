@@ -71,7 +71,7 @@ func _run() -> void:
 	await _pair(20., 63., Kind.GROUND)
 	await _pair(12., 45., Kind.GROUND, Vector3.BACK)
 	if batch:
-		# Cross the Wadi pocket from both directions, including the old HQ-10 fault.
+		# Cross the original HQ-10 Wadi coordinates in both directions.
 		await _pair(-34.45, 133., Kind.GROUND)
 		await _pair(-34.45, 125., Kind.SHOOTER, Vector3.BACK)
 	await _barrier(-12., false)
@@ -85,26 +85,37 @@ func _run() -> void:
 		print("BATCH ", assault.ground_counters(), " ", assault._spacing.counters())
 		var counts := assault._spacing.counters()
 		_check(assault.sand_applied > 0 and counts.sand_reused > 0 and counts.parallel_batches > 0, "parallel support was applied")
-		# Reconfirm the four buried starts captured by HQ-10, using the
-		# true upper normal, so the slope gate cannot mask the fault.
+		# HQ-10 ground_points: retain XZ and the recorded vertical gap
+		# (before.upper.delta_y_mm) below the capsule's upper support.
+		# The Wadi floor has moved since those four starts were recorded.
 		var walker := _spawn(-34.45, 129., Kind.GROUND)
 		var contact := KinematicCollision3D.new()
 		var recorded := [
-			[9702, 1502718501625, Vector3(-34.47371, 2.519006, 129.0624), Vector3(-34.45164, 2.510421, 129.0075)],
-			[9702, 1974862936896, Vector3(-34.47371, 2.519004, 129.0624), Vector3(-34.45164, 2.510424, 129.0075)],
-			[9702, 2224373704899, Vector3(-34.47519, 2.513211, 129.0508), Vector3(-34.45244, 2.510998, 128.9954)],
-			[9703, 1502718501625, Vector3(-34.45164, 2.510421, 129.0075), Vector3(-34.42766, 2.510643, 128.948)],
+			[9702, 1502718501625, Vector2(-34.47371, 129.0624), Vector2(-34.45164, 129.0075), 193.347692],
+			[9702, 1974862936896, Vector2(-34.47371, 129.0624), Vector2(-34.45164, 129.0075), 193.348885],
+			[9702, 2224373704899, Vector2(-34.47519, 129.0508), Vector2(-34.45244, 128.9954), 200.331211],
+			[9703, 1502718501625, Vector2(-34.45164, 129.0075), Vector2(-34.42766, 128.948), 217.526913],
 		]
 		for row in recorded:
-			walker.global_position = row[2]
-			_prepare(walker)
+			var start: Vector2 = row[2]
+			var finish: Vector2 = row[3]
+			var label := "step=%d actor=%d" % [row[0], row[1]]
 			var from := walker.global_transform
-			from.origin.y += .5
-			_check(walker.test_move(from, Vector3.DOWN, contact, walker.safe_margin), "Wadi upper support")
-			var motion: Vector3 = row[3] - row[2]
-			motion.y = 0.
-			var plan := assault._spacing.sand_step(0, walker.get_instance_id(), row[2], motion, contact.get_normal(), walker.generation)
-			_check(plan.z.x == 0. and plan.z.y == 1., "full slide for buried Wadi start")
+			from.origin = Vector3(start.x, AsterTerrain.surface_height(start.x, start.y) + .5, start.y)
+			if not walker.test_move(from, Vector3.DOWN, contact, walker.safe_margin):
+				_check(false, "Wadi upper support " + label)
+				continue
+			var normal := contact.get_normal()
+			_check(walker._sand._sand.has(contact.get_collider_rid()) and normal.y >= AsterRedCanyon.SandStep.MIN_UP,
+				"Wadi walkable upper support " + label)
+			var at := Vector3(start.x, from.origin.y + contact.get_travel().y - row[4] * .001, start.y)
+			walker.global_position = at
+			_prepare(walker)
+			var motion := Vector3(finish.x - start.x, 0., finish.y - start.y)
+			var displaced: int = assault._spacing.counters().sand_codes.displaced
+			var plan := assault._spacing.sand_step(0, walker.get_instance_id(), at, motion, normal, walker.generation)
+			_check(plan.z.x == 0. and plan.z.y == 1. and assault._spacing.counters().sand_codes.displaced == displaced + 1,
+				"full slide for buried Wadi start " + label)
 		_guard_batch()
 		_guard_grade()
 		_guard_ram()

@@ -786,6 +786,8 @@ func _update_render_stats() -> void:
 		AsterGraphics.size_text(frame.internal), frame.scale,
 		AsterGraphics.UPSCALE_TITLES[frame.upscale], AsterGraphics.AA_TITLES[frame.aa], AsterSettings.preset_title()]
 	var wave: RefCounted = game.assault.horde
+	if game.balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
+		_fps.text += "\nСледующая орда · %s" % AsterUI.count(AsterSettings.horde_size)
 	if wave.number > 0 and wave.plan != Vector2i.ZERO:
 		_fps.text += "\nОрда №%d · земля / воздух · %s" % [wave.number, "выпуск завершён" if wave.finished else "идёт штурм"]
 		_fps.text += "\nФон %d / %d · охрана %d" % [wave.background.x, wave.background.y, wave.guards_at_start]

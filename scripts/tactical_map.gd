@@ -15,6 +15,7 @@ const CONTOURS := preload("res://assets/art/models/red_canyon/tactical_contours.
 
 var game: Node
 var contacts: Array = []
+var swarm_air: Dictionary[int, bool] = {}
 var swarm_kinds: Dictionary[int, int] = {}
 var designation := Vector2.INF
 var designation_radius := 0.0
@@ -172,16 +173,18 @@ func _build_outlines() -> void:
 func swarm_positions() -> Dictionary[int, Vector3]:
 	var positions: Dictionary[int, Vector3] = {}
 	swarm_kinds.clear()
+	swarm_air.clear()
 	if contacts.is_empty() or not contacts.back() is int:
 		return positions
 	var trial: Node = game.assault.battle_trial
 	if trial != null and trial.full_native:
 		var batch: Array = trial.pool.contacts(true)
 		var ids: PackedInt64Array = batch[0]
-		var points: PackedVector3Array = batch[1]
+		var points: PackedVector3Array = batch[7]
 		for i in ids.size():
 			positions[ids[i]] = points[i]
 			swarm_kinds[ids[i]] = batch[3][i]
+			swarm_air[ids[i]] = batch[6][i] != 0
 	return positions
 
 func _draw_units(plot: Rect2) -> void:
@@ -210,7 +213,8 @@ func _draw_units(plot: Rect2) -> void:
 			bug = contact
 			at = _horizontal(bug.global_position)
 		if AsterOrbitalStrike.in_map(at):
-			_draw_enemy(bug, _pixel(at, plot), bug.kind if bug != null else swarm_kinds[contact])
+			_draw_enemy(_pixel(at, plot), bug.kind if bug != null else swarm_kinds[contact],
+				bug.is_airborne() if bug != null else swarm_air[contact])
 	var player := game.get("player") as AsterPlayer
 	if is_instance_valid(player) and player.is_inside_tree():
 		var own := _pixel(_horizontal(player.global_position), plot)
@@ -230,7 +234,7 @@ func _draw_turret(at: Vector3, family: int, color: Color, plot: Rect2) -> void:
 	if zoom >= 1.5:
 		draw_string(AsterUI.font(&"UIValue"), center + Vector2(6, -4), "Т-%d" % family, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
 
-func _draw_enemy(bug: AsterBug, at: Vector2, kind: int) -> void:
+func _draw_enemy(at: Vector2, kind: int, airborne: bool) -> void:
 	if kind == AsterBug.Kind.SUPER_TANK:
 		var rim := PackedVector2Array()
 		for index in range(7):
@@ -239,7 +243,7 @@ func _draw_enemy(bug: AsterBug, at: Vector2, kind: int) -> void:
 		draw_circle(at, 2.5, CONTACT)
 	elif kind in [AsterBug.Kind.TANK, AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT]:
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6), at + Vector2(-6, 0)]), CONTACT)
-	elif bug != null and bug.is_airborne():
+	elif airborne:
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(5, 4), at + Vector2(-5, 4)]), CONTACT)
 	else:
 		draw_circle(at, 3.5, CONTACT, true, -1.0, true)

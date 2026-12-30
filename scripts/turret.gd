@@ -413,12 +413,14 @@ func _update_barrel_heat(index: int) -> void:
 func tick(delta: float, enemies: Array, scan: TargetScan = null) -> void:
 	# Physics normally runs at 60 Hz. Keep cadence if a simulation step
 	# spans several shots, including heat, recoil and barrel selection.
-	if tuning.type in [Type.THRESHER, Type.DRAGONFLY] and delta > 1.0 / 48.0 and not enemies.is_empty():
-		var count := ceili(delta * tuning.firing_rate())
-		for i in count:
-			_tick_mount(delta / count, enemies, scan)
-	else:
-		_tick_mount(delta, enemies, scan)
+	if tuning.type in [Type.THRESHER, Type.DRAGONFLY] and delta > 1.0 / 48.0:
+		var trial: Node = _game.assault.battle_trial if _game != null else null
+		if not enemies.is_empty() or trial != null and trial.full_native and trial.pending > 0:
+			var count := ceili(delta * tuning.firing_rate())
+			for i in count:
+				_tick_mount(delta / count, enemies, scan)
+			return
+	_tick_mount(delta, enemies, scan)
 
 func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 	if _salvo != null:
@@ -747,7 +749,7 @@ func _clear_arc(world: World3D, origin: Vector3, point: Vector3) -> bool:
 
 func _find_enemy(enemies: Array, pivot: Vector3, scan: TargetScan = null, detection := -1.0) -> AsterBug:
 	var chosen := _find_body(enemies, pivot, scan, detection)
-	if _game != null and _game.assault.battle_trial != null and tuning.type in [Type.THRESHER, Type.STINGER]:
+	if _game != null and _game.assault.battle_trial != null and not _game.assault.battle_trial.full_native and tuning.type in [Type.THRESHER, Type.STINGER]:
 		return _game.assault.battle_trial.direct_target(self, pivot, detection, chosen, scan)
 	return chosen
 

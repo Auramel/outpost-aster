@@ -39,8 +39,11 @@ func _sample() -> Dictionary:
 		if handle:
 			p = trial.pool.positions()[0]
 			hp = trial.pool.health(handle)
-			state = trial.pool.role_info(handle).state
-	elif not trial.assault.enemies.is_empty():
+			if trial.ground.air.active:
+				state = trial.pool.flight_info(handle).mode
+			else:
+				state = trial.pool.role_info(handle).state
+	elif not trial.assault.enemies.is_empty() and trial.assault.enemies[0].kind == trial.ground.kinds[0]:
 		var bug := trial.assault.enemies[0]
 		p = bug.global_position
 		hp = bug.hp

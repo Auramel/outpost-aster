@@ -1,20 +1,29 @@
 // Shared by meshes with the same material, shadow mode and LOD policy.
 // The physics thread owns the pose. Only the main thread touches MultiMesh.
+	struct Translucent {
+		real_t depth;
+		std::array<float, 16> data;
+	};
 	struct Page {
 		Ref<MultiMesh> mesh;
 		PackedFloat32Array data;
+		std::vector<Translucent> blend;
 		AABB bounds;
-		int visible = 0, count = 0, model = 0;
+		int visible = 0, count = 0, model = 0, next = -1;
+		uint64_t region = 0;
 	};
 	struct Stream {
 		std::vector<Page> pages;
+		Ref<Resource> original;
 		std::vector<Ref<Resource>> models;
 		std::vector<real_t> edges;
-		std::vector<int> active;
+		std::vector<int> active, savings;
 		int stride = 1, used = 0, previous = 0;
-		bool casts = false;
+		bool casts = false, translucent = false, enclosed = false;
 	};
 	std::vector<Stream> streams;
+	std::vector<std::pair<int, Ref<MultiMesh>>> additions;
+	std::vector<Transform3D> warnings;
 	struct Visibility {
 		int64_t generation = 0;
 		bool close = false, shadows = true;
@@ -22,47 +31,91 @@
 	std::vector<Visibility> visibility;
 	std::vector<std::pair<int, int>> draw_order;
 	int page_size = 0;
+	struct ViewMetrics {
+		int parts = 0, hidden = 0;
+		int64_t single = 0, closed = 0, mirrored = 0;
+	};
+	ViewMetrics submitted;
+
+	Dictionary view_metrics() const {
+		int allocated = 0, active = 0;
+		for (const Stream &s : streams) {
+			allocated += int(s.pages.size());
+			active += s.used;
+		}
+		Dictionary result;
+		result["allocated_pages"] = allocated;
+		result["active_pages"] = active;
+		result["parts"] = submitted.parts;
+		result["hidden"] = submitted.hidden;
+		result["single_saved"] = submitted.single;
+		result["closed_saved"] = submitted.closed;
+		result["mirrored_saved"] = submitted.mirrored;
+		return result;
+	}
 
 	static void bind_view() {
-		ClassDB::bind_method(D_METHOD("facing_indices", "vertices", "triangles"), &AsterSwarmMarch::facing_indices);
-		ClassDB::bind_method(D_METHOD("view_lods", "stream", "meshes", "edges"), &AsterSwarmMarch::view_lods);
+		ClassDB::bind_method(D_METHOD("view_lights", "cell", "spots"), &AsterSwarmMarch::view_lights);
+		ClassDB::bind_method(D_METHOD("view_metrics"), &AsterSwarmMarch::view_metrics);
+		ClassDB::bind_method(D_METHOD("view_growth"), &AsterSwarmMarch::view_growth);
+		ClassDB::bind_method(D_METHOD("facing_indices", "vertices", "triangles", "two_sided"), &AsterSwarmMarch::facing_indices, DEFVAL(false));
+		ClassDB::bind_method(D_METHOD("view_lods", "stream", "meshes", "edges", "savings"), &AsterSwarmMarch::view_lods, DEFVAL(PackedInt32Array()));
 		ClassDB::bind_method(D_METHOD("view_setup", "pages", "parts", "casts", "capacity", "alternates"), &AsterSwarmMarch::view_setup, DEFVAL(PackedInt32Array()));
 		ClassDB::bind_method(D_METHOD("render_parts", "camera", "frustum", "shadows", "pixel"), &AsterSwarmMarch::render_parts, DEFVAL(0.));
 	}
 
-	// Only single-sided R2 surfaces use these index subsets. The original
-	// shadow mesh is independent of the viewing direction.
-	std::vector<Vector3> views;
-	Array facing_indices(const PackedVector3Array &vertices, const PackedByteArray &indices) {
-		if (indices.is_empty() || indices.size() % 6 || vertices.size() >= 65536) return Array();
-		if (views.empty()) {
-			for (int y = 0; y <= 1; ++y)
-				for (int x = -1; x <= 1; ++x)
-					for (int z = -1; z <= 1; ++z)
-						if (x || y || z) views.push_back(Vector3(x, y, z).normalized());
+#include "swarm_facets.h"
+
+	// Partition, never reject, opaque fixed-LOD shadow sources. A single
+	// broad MultiMesh box can otherwise be submitted to several unrelated
+	// local shadow maps. Godot retains the final say on every light/cascade.
+	struct LightRegion {
+		Vector3 origin, axis;
+		Vector3 sides[4];
+		real_t range = 0;
+		bool touches(const Vector3 &center, const Vector3 &extents) const {
+			const Vector3 delta = center - origin;
+			const real_t along = axis.dot(delta), margin = axis.abs().dot(extents);
+			if (along < -margin || along > range + margin) return false;
+			for (const Vector3 &n : sides)
+				if (n.dot(delta) < -n.abs().dot(extents)) return false;
+			return true;
 		}
-		Array result;
-		for (Vector3 axis : views) {
-			PackedByteArray kept;
-			kept.resize(indices.size());
-			int count = 0;
-			for (int i = 0; i < indices.size(); i += 6) {
-				const int a = indices.decode_u16(i), b = indices.decode_u16(i + 2), c = indices.decode_u16(i + 4);
-				if (MAX(a, MAX(b, c)) >= vertices.size()) return Array();
-				const Vector3 v = vertices[a];
-				const Vector3 n = (vertices[c] - v).cross(vertices[b] - v).normalized();
-				// For an eye at least 10 units away within acos(.92) of the
-				// axis, n.eye < -1 for this cone. Thus n.(eye-v) < 0.
-				if (n.dot(axis) < -.5f && n.dot(v) >= -1.f) continue;
-				for (int k = 0; k < 6; ++k) kept[count++] = indices[i + k];
-			}
-			kept.resize(count);
-			result.append(kept);
+	};
+	std::vector<LightRegion> spot_groups;
+	real_t cell_scale = 0;
+	bool view_lights(double cell, const PackedVector3Array &data) {
+		if (!std::isfinite(cell) || cell < 0 || data.size() % 4 || data.size() > 64) return false;
+		std::vector<LightRegion> groups;
+		for (int j = 0; j < data.size(); j += 4) {
+			for (int k = 0; k < 4; ++k)
+				if (!data[j+k].is_finite()) return false;
+			LightRegion lamp;
+			lamp.origin = data[j];
+			lamp.range = data[j+1].length();
+			if (!(lamp.range > 0)) return false;
+			lamp.axis = data[j+1] / lamp.range;
+			for (int k = 0; k < 4; ++k)
+				lamp.sides[k] = lamp.axis + data[j+2+k/2] * (k%2 ? 1.f : -1.f);
+			groups.push_back(lamp);
 		}
-		return result;
+		spot_groups.swap(groups);
+		cell_scale = cell >= 1. ? real_t(1./cell) : 0;
+		return true;
+	}
+	uint64_t partition(const Vector3 &center, const Vector3 &extents) const {
+		uint64_t zone = 0;
+		if (cell_scale > 0) {
+			for (int k = 0; k < 3; ++k)
+				zone = (zone << 16) | uint16_t(int(std::floor(center[k] * cell_scale)));
+		}
+		for (const LightRegion &lamp : spot_groups)
+			zone = (zone << 1) | uint64_t(lamp.touches(center, extents));
+		return zone;
 	}
 
-	bool view_lods(int stream, const Array &meshes, const PackedFloat32Array &edges) {
+	bool view_lods(int stream, const Array &meshes, const PackedFloat32Array &edges,
+			const PackedInt32Array &savings) {
 		if (stream < 0 || stream >= int(streams.size()) || edges.is_empty() || meshes.size() < 2) return false;
 		Stream &s = streams[stream];
 		const int stride = (meshes.size() - 1) / edges.size();
@@ -73,11 +126,44 @@
 			if (model.is_null()) return false;
 			models.push_back(model);
 		}
+		if (!savings.is_empty() && savings.size() != meshes.size()) return false;
+		s.savings.assign(meshes.size(), 0);
+		if (!savings.is_empty()) std::copy_n(savings.ptr(), savings.size(), s.savings.begin());
 		s.models.swap(models);
 		s.stride = stride;
 		s.edges.assign(edges.ptr(), edges.ptr() + edges.size());
 		s.active.resize(s.models.size() + (s.casts ? s.edges.size() + 1 : 0));
 		return true;
+	}
+
+	// The initial roster only hints at capacity. Allocate new pages at a
+	// stream's high-water mark, never resize visible buffers or lose a frame.
+	// Keep the CPU mirror just as in the scene-side initial allocation.
+	void grow_stream(int index) {
+		Stream &s = streams[index];
+		s.pages.emplace_back();
+		Page &p = s.pages.back();
+		p.mesh.instantiate();
+		p.mesh->set_transform_format(MultiMesh::TRANSFORM_3D);
+		p.mesh->set_use_colors(true);
+		p.mesh->set("mesh", s.original);
+		p.mesh->set_instance_count(page_size);
+		p.mesh->set_instance_transform(0, Transform3D());
+		p.mesh->set_visible_instance_count(0);
+		p.data.resize(page_size * 16);
+		if (s.translucent) p.blend.resize(page_size);
+		additions.emplace_back(index, p.mesh);
+	}
+
+	// The view attaches these resources before the current frame is drawn.
+	Array view_growth() {
+		Array result;
+		for (const auto &item : additions) {
+			result.push_back(item.first);
+			result.push_back(item.second);
+		}
+		additions.clear();
+		return result;
 	}
 
 	// Parts in ascending species order. A positive alternate selects a
@@ -86,6 +172,9 @@
 			int capacity, const PackedInt32Array &alternates) {
 		streams.clear();
 		visibility.clear();
+		additions.clear();
+		spot_groups.clear();
+		cell_scale = 0;
 		if (!samples || capacity <= 0 || pages.size() != casts.size() ||
 				(!alternates.is_empty() && alternates.size() != parts.size())) return false;
 		int offset = 0;
@@ -105,15 +194,20 @@
 		streams.resize(pages.size());
 		for (int j = 0; j < pages.size(); ++j) {
 			Stream &stream = streams[j];
-			stream.casts = casts[j];
+			stream.casts = casts[j] & 1;
+			stream.translucent = casts[j] & 2;
+			stream.enclosed = casts[j] & 4;
 			stream.active.resize(1);
 			const Array groups = pages[j];
+			if (groups.is_empty()) return false;
 			stream.pages.resize(groups.size());
 			for (int k = 0; k < groups.size(); ++k) {
 				Page &p = stream.pages[k];
 				p.mesh = groups[k];
 				if (p.mesh.is_null() || p.mesh->get_instance_count() != capacity) return false;
+				if (k == 0) stream.original = p.mesh->get("mesh");
 				p.data.resize(capacity * 16);
+				if (stream.translucent) p.blend.resize(capacity);
 			}
 		}
 		return true;
@@ -122,7 +216,7 @@
 	// Match Forward+ in Godot 4.7.2. The distance is to the nearest
 	// point of this posed AABB, before merging unrelated instances.
 	int select_model(const Stream &s, const Transform3D &pose, const AABB &bounds,
-			const Vector3 &camera, real_t pixel, bool outside, int &bucket) const {
+			const Vector3 &camera, real_t pixel, bool outside, bool interior_safe, int &bucket) const {
 		bucket = 0;
 		if (pixel <= 0 || s.edges.empty()) return 0;
 		const Vector3 delta = (bounds.get_center() - camera).abs() - bounds.size * .5f;
@@ -136,13 +230,15 @@
 			bucket = int(s.models.size()) + lod;
 			return model;
 		}
-		if (lod && s.stride > 1 && pose.basis.determinant() > 0) {
+		// The eye is transformed by the full inverse, including reflections.
+		// Only certified non-casting, opaque skins use this for either sign.
+		if (lod && s.stride > 1 && (s.enclosed ? interior_safe : pose.basis.determinant() > 0)) {
 			const Vector3 eye = pose.affine_inverse().xform(camera);
 			if (eye.length_squared() >= 100.f) {
 				const Vector3 ray = eye.normalized();
 				for (int k = 0; k < int(views.size()); ++k) {
 					if (views[k].dot(ray) < .92f) continue;
-					model += k + 1;
+					if (s.models[model + k + 1] != s.models[model]) model += k + 1;
 					break;
 				}
 			}
@@ -153,6 +249,7 @@
 
 	bool render_parts(Transform3D camera, const TypedArray<Plane> &frustum, bool shadows, double pixel = 0.) {
 		if (streams.empty() || !samples) return false;
+		submitted = ViewMetrics{};
 		visibility.resize(walkers.size());
 		Vector3 normals[6], axes[6];
 		real_t depths[6];
@@ -180,6 +277,10 @@
 			s.used = 0;
 			std::fill(s.active.begin(), s.active.end(), -1);
 		}
+		// One shared warning mesh. Its pulse follows the next attached egg
+		// and disappears immediately on release, interruption or death.
+		const auto &warning = rigs[K_THUNDERWING].warning;
+		warnings.clear();
 		for (const auto &entry : draw_order) {
 			const int i = entry.second;
 			const Walker &w = walkers[i];
@@ -187,6 +288,17 @@
 			const Vector2 animation = clip(i);
 			const Rig &rig = rig_for(i);
 			if (rig.streams.empty()) return false;
+			if (w.kind == K_THUNDERWING && ids[i] && flights[i].mode == BOMBING) {
+				const auto &f = flights[i];
+				int egg = f.egg;
+				while (egg < rig.eggs.size() && (w.missing & egg_mask(i, egg))) ++egg;
+				// fly_bomber sets the full delay on the release tick. HQ-14
+				// relights the next warning at the following physics step.
+				const bool just_released = f.released > 0 && f.left == air_specs[K_THUNDERWING].egg_delay;
+				if (egg < rig.eggs.size() && f.left > 0 && !just_released) {
+					warnings.push_back(root * local_pose(i, animation, rig.eggs[egg]));
+				}
+			}
 			Visibility &v = visibility[i];
 			if (w.kind != K_RIPPER) {
 				if (ids[i] && ids[i] != v.generation) v = Visibility{ids[i]};
@@ -209,14 +321,39 @@
 					outside = true;
 					break;
 				}
-				if (outside && (!s.casts || !shadows)) continue;
+				if (outside && (!s.casts || !shadows)) {
+					++submitted.hidden;
+					continue;
+				}
+				// Full geometry in the near field and if the near plane
+				// can clip away the enclosing front surface.
+				const bool safe = !s.enclosed || (planes == 6 &&
+						normals[0].dot(center) + axes[0].dot(bounds.size) < depths[0] - .05f &&
+						(center - camera.origin).length_squared() > 100.f);
 				int bucket;
-				const int model = select_model(s, pose, bounds, camera.origin, pixel, outside, bucket);
-				int &cursor = s.active[bucket];
+				const int model = select_model(s, pose, bounds, camera.origin, pixel, outside, safe, bucket);
+				const bool mirrored = pose.basis.determinant() < 0;
+				++submitted.parts;
+				if (model > 0) {
+					const int saved = s.savings[model];
+					if (s.enclosed) {
+						submitted.closed += saved;
+						if (mirrored) submitted.mirrored += saved;
+					} else submitted.single += saved;
+				}
+				const bool split = (cell_scale > 0 || !spot_groups.empty()) && shadows &&
+						s.casts && !s.translucent && model > 0;
+				const uint64_t region = split ? partition(center, bounds.size * .5f) : 0;
+				int cursor = s.active[bucket];
+				while (cursor >= 0 && s.pages[cursor].region != region)
+					cursor = s.pages[cursor].next;
 				if (cursor < 0 || s.pages[cursor].count == page_size) {
-					if (s.used >= int(s.pages.size())) return false;
+					if (s.used >= int(s.pages.size())) grow_stream(stream);
 					cursor = s.used++;
 					Page &p = s.pages[cursor];
+					p.region = region;
+					p.next = s.active[bucket];
+					s.active[bucket] = cursor;
 					p.count = 0;
 					if (p.model != model) {
 						p.mesh->set("mesh", s.models[model]);
@@ -227,23 +364,45 @@
 				const int index = p.count++;
 				if (index) p.bounds.merge_with(bounds);
 				else p.bounds = bounds;
-				float *row = p.data.ptrw() + 16 * index;
+				float *row;
+				if (s.translucent) {
+					p.blend[index].depth = ahead.dot(center - camera.origin);
+					row = p.blend[index].data.data();
+				} else row = p.data.ptrw() + 16 * index;
 				for (int r = 0; r < 3; ++r) {
 					for (int c = 0; c < 3; ++c) *row++ = pose.basis[r][c];
 					*row++ = pose.origin[r];
 				}
 				// COLOR carries winding and heat without a per-vertex pose fetch.
-				*row++ = pose.basis.determinant() < 0 ? 1.f : 0.f;
+				*row++ = mirrored ? 1.f : 0.f;
 				*row++ = w.fall_left > 0 ? 0.f : 1.f;
 				*row++ = 0.f;
 				*row = 1.f;
 			}
+		}
+		if (warning.is_valid()) {
+			const int pulses = int(warnings.size());
+			if (pulses > warning->get_instance_count())
+				warning->set_instance_count(MAX(pulses, 2 * warning->get_instance_count()));
+			for (int k = 0; k < pulses; ++k)
+				warning->set_instance_transform(k, warnings[k]);
+			if (warning->get_visible_instance_count() != pulses)
+				warning->set_visible_instance_count(pulses);
 		}
 		for (Stream &s : streams) {
 			for (int page = 0; page < MAX(s.previous, s.used); ++page) {
 				Page &p = s.pages[page];
 				const int n = page < s.used ? p.count : 0;
 				if (n > 0) {
+					// Godot sorts transparent pages, not individual instances.
+					// Preserve depth order within each page as well.
+					if (s.translucent) {
+						std::sort(p.blend.begin(), p.blend.begin() + n,
+								[](const Translucent &a, const Translucent &b) { return a.depth > b.depth; });
+						float *out = p.data.ptrw();
+						for (int j = 0; j < n; ++j)
+							out = std::copy(p.blend[j].data.begin(), p.blend[j].data.end(), out);
+					}
 					p.mesh->set_custom_aabb(p.bounds);
 					p.mesh->set_buffer(p.data);
 				}

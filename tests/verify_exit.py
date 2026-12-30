@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--hq14", action="store_true")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--resolution", default="1920x1080")
     args = parser.parse_args()
@@ -21,7 +22,7 @@ def main():
     work = ROOT / ".tools/tmp"
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as folder:
-        command += ["--", "--automated", "--verify-match", "--spacing-proof",
+        command += ["--", "--automated", "--hq14" if args.hq14 else "--native-swarm", "--verify-match", "--spacing-proof",
                     "--settings-file", Path(folder) / "settings.cfg"]
         result = subprocess.run(command, cwd=ROOT, timeout=180, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

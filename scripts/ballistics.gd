@@ -490,7 +490,7 @@ func tick(delta: float) -> void:
 				if (bullet.heavy and bullet.payload == Payload.PIERCING) or (bullet.enhanced and bullet.operator_id != &"lmg"):
 					_game.effects.payload_fx.contact(bullet.operator_id, hit.position, hit.normal, bullet.direction, swarm or bug != null, glanced)
 				if bullet.payload != Payload.STANDARD:
-					_game.special_round_impact(bullet.payload, hit.position, hit.normal, bullet.damage, bullet.penetration, bug, glanced, source)
+					_game.special_round_impact(bullet.payload, hit.position, hit.normal, bullet.damage, bullet.penetration, bug, glanced, source, hit.get("swarm_id", 0))
 			_free_rounds.append(bullet)
 			_rounds.remove_at(index)
 		elif bullet.flight_age >= bullet.duration:

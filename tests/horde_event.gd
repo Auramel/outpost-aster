@@ -27,6 +27,9 @@ func _run() -> void:
 		quit(2)
 		return
 	seed(71)
+	var dir := ProjectSettings.globalize_path("res://.tools/tmp/swarm6/event")
+	DirAccess.make_dir_recursive_absolute(dir)
+	AsterSettings.config_path = dir.path_join("test-%d.cfg" % OS.get_process_id())
 	var game = preload("res://scenes/outpost.tscn").instantiate()
 	game.balance = game.balance.duplicate()
 	game.balance.initial_turrets = PackedInt32Array([0,0,0,0,0])

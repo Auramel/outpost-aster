@@ -2,6 +2,7 @@ uniform sampler2D paint : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D finish : filter_linear_mipmap, repeat_enable;
 uniform sampler2D occlusion : filter_linear_mipmap, repeat_enable;
+uniform bool packed_ao;
 uniform float metal;
 uniform float gloss;
 uniform float rough;
@@ -29,7 +30,8 @@ void fragment() {
 		ROUGHNESS = orm.g * rough;
 		METALLIC = orm.b * metal;
 		SPECULAR = gloss;
-		AO = texture(occlusion, UV).r;
+		// If both slots reference the identical ORM map, share the tap.
+		AO = packed_ao ? orm.r : texture(occlusion, UV).r;
 		NORMAL_MAP = texture(detail, UV).rgb;
 	}
 }

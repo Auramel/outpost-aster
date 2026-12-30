@@ -123,6 +123,9 @@ func _target(node: Node3D, kind: int, aim: Vector3, motion: Vector3, flags: Vect
 func before_step() -> void:
 	if _game.lost:
 		return
+	var battle: Node = _game.assault.battle_trial
+	if battle != null and battle.ground.air.active:
+		battle.weather(_game.daylight.storm_active())
 	_ids.clear()
 	_snapshot.clear()
 	var player: AsterPlayer = _game.player
@@ -138,17 +141,22 @@ func before_step() -> void:
 	for site: AsterTurretSite in _game.active_sites:
 		if site.hp > 0.:
 			_target(site, Target.SITE, site.attack_position(), Vector3.ZERO, Vector3(1, 0, 0), Vector3(site.global_rotation.y, 0, 0))
-	for robot: AsterEngineer in _game.engineering.robots:
+	for robot: Node3D in _game.engineering.robots + _game.ammo_fleet.drones:
 		if robot.hp > 0.:
-			_target(robot, Target.ROBOT, robot.attack_position(), robot.velocity, Vector3(1, 0, 0))
+			_target(robot, Target.ROBOT, robot.attack_position(), robot.velocity if robot is AsterEngineer else Vector3.ZERO, Vector3(1, float(robot is AsterAmmoDrone), 0))
 	_pool.role_world(_ids, _snapshot)
 
 func after_step() -> void:
+	var battle: Node = _game.get_world_3d().get_meta(&"swarm_battle")
+	# Melee or an earlier event can end the match in this step. The pool
+	# has already removed dead flyers and released their passengers.
+	for event: Dictionary in _pool.role_events():
+		if event.type == "air_loss" or not _game.lost:
+			battle.role_event(event)
+	if battle.ground.air.active:
+		battle.sync_passengers()
 	if _game.lost:
 		return
-	var battle: Node = _game.get_world_3d().get_meta(&"swarm_battle")
-	for event: Dictionary in _pool.role_events():
-		battle.role_event(event)
 	var dust := _pool.role_effects(false)
 	var lamps := _pool.role_effects(true)
 	if not dust.is_empty() and _clouds == null:

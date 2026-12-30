@@ -216,18 +216,21 @@ func _record_swarm(aim: PackedVector3Array) -> void:
 		path.append(last_position + direction * 1.5)
 	var name := "не установлена"
 	var target: Node3D
-	if data.target != 0 and is_instance_id_valid(data.target):
+	if data.delivery:
+		name = "точка высадки"
+	elif data.target != 0 and is_instance_id_valid(data.target):
 		target = instance_from_id(data.target)
 	elif data.searching:
 		name = "оператор"
-	elif data.stage == Stage.INCOMING:
-		name = "выход в долину"
-	elif data.stage in [Stage.FRONT, Stage.APPROACH, Stage.CROSS] and data.wall >= 0 and data.wall < _game.walls.size():
-		target = _game.walls[data.wall]
-	elif data.stage == Stage.INSIDE:
-		name = "ворота бункера"
-	elif data.stage == Stage.RAMP and data.gun != 0 and is_instance_id_valid(data.gun):
-		target = instance_from_id(data.gun)
+	elif not data.off_ground:
+		if data.stage == Stage.INCOMING:
+			name = "выход в долину"
+		elif data.stage in [Stage.FRONT, Stage.APPROACH, Stage.CROSS] and data.wall >= 0 and data.wall < _game.walls.size():
+			target = _game.walls[data.wall]
+		elif data.stage == Stage.INSIDE:
+			name = "ворота бункера"
+		elif data.stage == Stage.RAMP and data.gun != 0 and is_instance_id_valid(data.gun):
+			target = instance_from_id(data.gun)
 	if is_instance_valid(target):
 		name = _target_name(target)
 	_describe(data.hp, data.max_hp, data.armor, direction, name, wounds)

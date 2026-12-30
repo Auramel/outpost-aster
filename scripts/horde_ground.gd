@@ -27,6 +27,8 @@ var _last := -INF
 var peak := 0
 
 func survey(a: AsterAssault) -> void:
+	if _survey == 0:
+		a._register_valley()
 	var count := a._cave_routes.size()
 	if _survey >= count * 3:
 		return
@@ -66,7 +68,9 @@ func _speed(b: AsterBalance, kind: int) -> float:
 static func roster(b: AsterBalance, count: int, random: RandomNumberGenerator) -> PackedInt32Array:
 	var result := PackedInt32Array()
 	for kind in b.front_weights:
-		var slots := roundi(count * b.front_weights[kind])
+		# Passengers are already reserved. Round specialists exactly as in
+		# HQ-14 and give all remaining tickets to foot soldiers.
+		var slots := mini(count - result.size(), roundi(count * b.front_weights[kind]))
 		for i in slots:
 			result.append(kind)
 	while result.size() < count:
@@ -141,18 +145,24 @@ func dispatch(h, now: float) -> void:
 		for j in selected.path.size():
 			path[j] = selected.path[j]
 		var offset := Vector2(_random.randf_range(-2.2, 2.2), _random.randf_range(0., 1.6))
-		var bug := a.spawn_enemy(path[0],t.kind,offset)
-		if not bug:
-			return
-		bug.set_entry_path(path.slice(1),a._cave_throat_points(path))
+		var speed := _speed(a._balance, t.kind)
 		var profile: Vector4 = mouth.costs[branch]
-		var weight := clampf((profile.z - (t.target-now)*bug._speed) / maxf(.001,profile.z-profile.w),0.,1.)
-		bug.march_scale = lerpf(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST, weight)
-		selected.next = now + maxf(.44,2.18/bug._speed)
+		var rate := a.march_rate(profile, t.target, speed)
+		if a.native_match != null:
+			if not a.native_match.send_ground(t.kind, path, a._cave_throat_points(path), offset, rate, true):
+				return
+		else:
+			var bug := a.spawn_enemy(path[0], t.kind, offset)
+			if not bug:
+				return
+			bug.set_entry_path(path.slice(1), a._cave_throat_points(path))
+			speed = bug._speed
+			bug.march_scale = a.march_rate(profile, t.target, speed)
+			h._register(bug)
+		selected.next = now + maxf(.44,2.18/speed)
 		selected.issued += 1
 		cursor += 1
 		sent += 1
 		peak = maxi(peak,sent)
 		_first = minf(_first,now)
 		_last = now
-		h._register(bug)

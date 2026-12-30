@@ -80,7 +80,7 @@ func _exercise(kind: int) -> void:
 	_check(mount != null, "T-%d is mounted in the outpost" % (kind + 1))
 	if mount == null:
 		return
-	var expected := [14.0, 83.0, 7.0 / 1.5, 67.0, 440.0]
+	var expected := [16.0, 83.0, 6.5, 79.0, 460.0]
 	_check(is_equal_approx(mount.tuning.damage(), expected[kind]), "T-%d starts with its base shot damage" % (kind + 1))
 	_check(mount.find_child("up_damage_*", true, false) == null and mount.find_child("Damage*Recoil", true, false) == null,
 		"T-%d has no damage rank meshes" % (kind + 1))
@@ -141,7 +141,7 @@ func _exercise(kind: int) -> void:
 	else:
 		_check_thresher(mount)
 	await _capture(mount, kind, "max")
-	_check(is_equal_approx(tuning.damage(), 14.0), "Thresher upgrades preserve fixed shot damage")
+	_check(is_equal_approx(tuning.damage(), 16.0), "Thresher upgrades preserve fixed shot damage")
 	mount.destroy()
 	_check(mount._wreck.is_visible_in_tree() and not mount._head.is_visible_in_tree(),
 		"wreck replaces the intact moving assembly")
@@ -217,7 +217,7 @@ func _exercise_dreadnought(mount: AsterDreadnought) -> void:
 				_check_dreadnought_visibility(ranks)
 		await _capture(mount, Type.DREADNOUGHT, "max" if ranks[Support.RELOAD] == 5 else "mixed-%d" % ranks[Support.RELOAD])
 	_check_dreadnought_fire(mount, true)
-	_check(is_equal_approx(tuning.damage(), 440.0), "Dreadnought upgrades preserve fixed shot damage")
+	_check(is_equal_approx(tuning.damage(), 460.0), "Dreadnought upgrades preserve fixed shot damage")
 	print("TURRET T-5 | %d stock meshes | %d upgraded meshes | 15 rank transitions on 2 mounts" % [stock_meshes, _geometry(mount).size()])
 
 func _check_dreadnought_visibility(ranks: Array[int]) -> void:
@@ -304,7 +304,7 @@ func _check_dreadnought_fire(mount: AsterDreadnought, upgraded: bool) -> void:
 			mount.fire()
 			_check(ballistics._rounds.size() == before + 1 and mount.cooldown > 0.0, "one projectile from the selected bore")
 			var shell: AsterBallistics.Round = ballistics._rounds.back()
-			fixed_damage = fixed_damage and is_equal_approx(shell.damage, 440.0)
+			fixed_damage = fixed_damage and is_equal_approx(shell.damage, 460.0)
 			var flash := effects._gun_jets[(flash_start + index) % AsterEffects.COUNT]
 			var rim := mount._barrels.to_global(rims[index])
 			var muzzle := AsterDreadnought.MUZZLE
@@ -318,7 +318,7 @@ func _check_dreadnought_fire(mount: AsterDreadnought, upgraded: bool) -> void:
 		mount.tick(1.0, 0.0)
 		recoil_returns = recoil_returns and is_zero_approx(mount._barrels.position.z)
 	_check(flash_error < .004 and ballistic_error < .004, "Dreadnought flashes track the rims while the original projectile origins hold through yaw, pitch and recoil")
-	_check(fixed_damage, "Dreadnought fires the fixed 440 damage per shell")
+	_check(fixed_damage, "Dreadnought fires the fixed 460 damage per shell")
 	_check(recoil_returns and minimum_overlap > .05, "the Dreadnought barrels stay engaged through 1.05 m of recoil and return on the stock travel curve")
 	print("DREADNOUGHT FIRE | %s | flash error %.4f m | ballistic origin error %.4f m | guide overlap %.3f m" %
 		["max" if upgraded else "stock", flash_error, ballistic_error, minimum_overlap])
@@ -381,7 +381,7 @@ func _exercise_stinger(mount: AsterTurret) -> void:
 	_check_stinger_motion(mount)
 	await _capture(mount, Type.STINGER, "max")
 	_check(mount.tuning.payload() == AsterTurretTuning.Payload.PIERCING, "Stinger still uses AP ammunition at full tuning")
-	_check(is_equal_approx(tuning.damage(), 103.0), "Stinger piercing branch raises shot damage")
+	_check(is_equal_approx(tuning.damage(), 119.0), "Stinger piercing branch raises shot damage")
 	mount.destroy()
 	_check(mount._wreck.is_visible_in_tree() and not mount._head.is_visible_in_tree()
 		and not mount._base_model.is_visible_in_tree(), "the Stinger wreck replaces the moving assembly and base")
@@ -526,7 +526,7 @@ func _exercise_dragonfly(mount: AsterTurret) -> void:
 	_dragonfly_upgrade_to(tuning, pieces, ranks, full)
 	_check_dragonfly_motion(mount)
 	await _capture(mount, Type.DRAGONFLY, "max")
-	_check(is_equal_approx(tuning.damage(), 7.0 / 1.5), "Dragonfly upgrades preserve fixed shot damage")
+	_check(is_equal_approx(tuning.damage(), 6.5), "Dragonfly upgrades preserve fixed shot damage")
 	await _check_dragonfly_fire(mount)
 	var upgraded := _geometry(mount)
 	mount.destroy()
@@ -679,7 +679,7 @@ func _check_dragonfly_fire(mount: AsterTurret) -> void:
 			and -flash.global_basis.z.normalized().dot(bullet.direction) > .9999, "Dragonfly selects one jet for shot %d" % shots)
 		var colors: PackedColorArray = flash.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 		valid_payload = (valid_payload and bullet.source == mount and bullet.payload == AsterTurretTuning.Payload.FRAGMENTATION
-			and is_equal_approx(bullet.damage, 7.0 / 1.5) and not colors.is_empty()
+			and is_equal_approx(bullet.damage, 6.5) and not colors.is_empty()
 			and colors[0].to_html(false) == AsterTurretTuning.PAYLOAD_COLORS[bullet.payload].to_html(false))
 		shots = mount.shots_fired
 		if shots == 12:
@@ -742,7 +742,7 @@ func _exercise_bulba(mount: AsterTurret) -> void:
 	_check(marking, "the cluster cassette has its emissive CLST marking")
 	_check_bulba_motion(mount)
 	await _capture(mount, Type.BULBA, "max")
-	_check(is_equal_approx(tuning.damage(), 67.0), "Bulba upgrades preserve fixed shot damage")
+	_check(is_equal_approx(tuning.damage(), 79.0), "Bulba upgrades preserve fixed shot damage")
 	await _check_bulba_fire(mount)
 	_check(mount.charge._skins[0].piece.is_visible_in_tree(), "last launched port is still hot")
 	# The heat overlay is transient. Compare hardware independently of its temperature.

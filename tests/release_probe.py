@@ -32,7 +32,7 @@ def build(folder, instrument=None):
     for name in ("siege_timing.gd", "horde_field.gd"):
         text = (ROOT / "tests" / name).read_text()
         text = text.replace("extends SceneTree", "extends Node").replace("func _initialize()", "func _ready()")
-        text = re.sub(r"(?<![.\w])(root|paused|physics_frame|process_frame|current_scene|quit)\b",
+        text = re.sub(r"(?<![.\w])(root|paused|physics_frame|process_frame|current_scene|node_added|quit)\b",
                       r"get_tree().\1", text)
         text = text.replace("res://tests/", "res://")
         text = text.replace('ProjectSettings.globalize_path("res://.tools/tmp/")',
@@ -64,18 +64,21 @@ script = ExtResource("1")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
 
 
-def clock_edges(path, stop, edges):
+def clock_edges(path, stop, edges, start_trace=None):
     # Independent of the physics engine. Only two writes from the game.
     while not stop.wait(.01):
         if path.exists():
             edge = path.read_text()
             if edge in ("start", "end"):
+                first = edge not in edges
                 edges.setdefault(edge, time.monotonic_ns())
+                if edge == "start" and first and start_trace:
+                    start_trace()
                 if edge == "end":
                     return
 
 
-def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=()):
+def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=(), trace=False):
     exe, = (folder / "Measure.app/Contents/MacOS").iterdir()
     base = OUT / (label + "-" + case)
     args = ["--clear", "--swarm", "--ground-limit", "125", "--contact", "150", "--seed", "723"]
@@ -101,9 +104,19 @@ def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=()):
         stop = threading.Event()
         edges = {}
         watcher = None
+        recorder = []
+        folder_gpu = base.with_name(base.name + "-metal")
+
+        def start_trace():
+            folder_gpu.mkdir()
+            recorder.append(subprocess.Popen(["xcrun", "xctrace", "record", "--no-prompt",
+                                               "--template", "Metal System Trace", "--output",
+                                               folder_gpu / "gpu.trace", "--time-limit", "10s",
+                                               "--attach", str(proc.pid)]))
+
         if "--clock-edges" in args:
             marker_file = Path(str(base) + "-field.json.edge")
-            watcher = threading.Thread(target=clock_edges, args=(marker_file, stop, edges), daemon=True)
+            watcher = threading.Thread(target=clock_edges, args=(marker_file, stop, edges, start_trace if trace else None), daemon=True)
             watcher.start()
         try:
             while proc.poll() is None:
@@ -135,6 +148,18 @@ def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=()):
                     proc.kill()
                     proc.wait()
     data = {"status": proc.returncode, "duration": time.monotonic() - start, "rss_mib": samples}
+    if trace:
+        from swarm_march import metal_time
+        if not recorder:
+            raise RuntimeError("Missing Metal capture for " + str(base))
+        try:
+            if recorder[0].wait(timeout=120):
+                raise RuntimeError("Failed Metal capture for " + str(base))
+        finally:
+            if recorder[0].poll() is None:
+                recorder[0].terminate()
+                recorder[0].wait(timeout=10)
+        data["metal"] = metal_time(folder_gpu, proc.pid)
     if "start" in edges and "end" in edges:
         data["external_seconds"] = (edges["end"] - edges["start"]) / 1e9
     base.with_suffix(".json").write_text(json.dumps(data))

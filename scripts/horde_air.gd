@@ -47,18 +47,18 @@ var first_start := INF
 var passengers := 0
 var shafts := PackedVector3Array()
 
-static func _kind(index: int) -> AsterBug.Kind:
-	if index < 260:
+static func _kind(index: int, count := COUNT) -> AsterBug.Kind:
+	if index < roundi(count * .52):
 		return K.FLYER
-	if index < 410:
+	if index < roundi(count * .82):
 		return K.KAMIKAZE
-	if index < 470:
+	if index < roundi(count * .94):
 		return K.TRANSPORTER
 	return K.THUNDERWING
 
-static func _route(balance: AsterBalance, nests: PackedVector3Array, index: int, rng: RandomNumberGenerator, hz: int) -> Flight:
+static func _route(balance: AsterBalance, nests: PackedVector3Array, index: int, rng: RandomNumberGenerator, hz: int, count := COUNT) -> Flight:
 	var f := Flight.new()
-	f.kind = _kind(index)
+	f.kind = _kind(index, count)
 	f.nest = index % nests.size()
 	f.passenger = f.kind == K.TRANSPORTER
 	var nest := nests[f.nest]
@@ -101,7 +101,7 @@ static func _route(balance: AsterBalance, nests: PackedVector3Array, index: int,
 static func _earlier(a: Flight, b: Flight) -> bool:
 	return a.start_tick < b.start_tick
 
-func plan(game: Node, contact_in: float, key: int, available := PackedVector3Array()) -> bool:
+func plan(game: Node, contact_in: float, key: int, available := PackedVector3Array(), count := COUNT) -> bool:
 	starts.clear()
 	passengers = 0
 	last_eta = 0.
@@ -110,10 +110,13 @@ func plan(game: Node, contact_in: float, key: int, available := PackedVector3Arr
 	rng.seed = key
 	var nests: PackedVector3Array = game.nests if available.is_empty() else available
 	shafts = nests
+	first_start = INF
+	if count <= 0 or nests.is_empty():
+		return false
 	var next := PackedInt32Array()
 	next.resize(nests.size())
-	for i in COUNT:
-		var f := _route(game.balance, nests, i, rng, hz)
+	for i in count:
+		var f := _route(game.balance, nests, i, rng, hz, count)
 		var arrival := contact_in + rng.randf_range(-11., 9.)
 		f.start_tick = maxi(0, ceili(arrival * hz) - f.ticks[-1])
 		starts.append(f)

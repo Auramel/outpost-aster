@@ -142,6 +142,12 @@ func _ready() -> void:
 	recon.setup(self)
 	exposure.setup(self)
 	opening_surfaces.finish()
+	var options := OS.get_cmdline_user_args()
+	var standalone := "--swarm-battle" in options or "--hybrid-battle" in options or "--hq14-battle" in options
+	if (not automated or "--native-swarm" in options) and not standalone and "--hq14" not in options and balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
+		var swarm: Node = load("res://scripts/swarm_match.gd").new()
+		add_child(swarm)
+		swarm.start_match(self)
 	if get_tree().auto_accept_quit:
 		_handles_close = true
 		get_tree().auto_accept_quit = false
@@ -657,7 +663,7 @@ func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: fl
 				player.hit_armored = false
 				player.hit_flash = .16
 
-func special_round_impact(payload: AsterTurretTuning.Payload, point: Vector3, normal: Vector3, damage: float, penetration: float, direct: AsterBug, glanced: bool, source: Node3D) -> void:
+func special_round_impact(payload: AsterTurretTuning.Payload, point: Vector3, normal: Vector3, damage: float, penetration: float, direct: AsterBug, glanced: bool, source: Node3D, swarm_direct := 0) -> void:
 	const Payload = AsterTurretTuning.Payload
 	match payload:
 		Payload.INCENDIARY:
@@ -671,6 +677,9 @@ func special_round_impact(payload: AsterTurretTuning.Payload, point: Vector3, no
 			effects.fragmentation_impact(point, normal)
 			effects.payload_fx.spray(point, normal, 16, balance.fragmentation_radius * 3., .118, Color("#ffe4ac"), 3.)
 			var radius := balance.fragmentation_radius
+			if assault.battle_trial != null and assault.battle_trial.full_native:
+				assault.battle_trial.splash(point, normal, damage * balance.fragmentation_damage_fraction,
+					radius, penetration, source, false, true, swarm_direct)
 			for bug in assault.enemies.duplicate():
 				if bug == direct or not bug.is_airborne() or bug.hp <= 0.0:
 					continue

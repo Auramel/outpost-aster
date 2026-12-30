@@ -26,6 +26,10 @@ static var _requested: Dictionary[int, String] = {}
 static func request(kind: int) -> void:
 	if _cache.has(kind) or _requested.has(kind):
 		return
+	# DummyMesh allocation can race scene construction in a headless match.
+	if DisplayServer.get_name() == "headless":
+		parts(kind)
+		return
 	var path := DIRECTORY.path_join(FAMILIES[kind] + ".glb")
 	if ResourceLoader.load_threaded_request(path,"PackedScene") == OK:
 		_requested[kind] = path

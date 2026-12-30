@@ -1,13 +1,13 @@
-"""Find traversable guides on the exported Blender terrain without moving any art."""
+"""Bake full-width approach paths on the same relief used by the game meshes."""
 
 from bisect import bisect_right
 from heapq import heappop, heappush
-from math import ceil, floor, hypot
+from math import ceil, floor, hypot, sin
 from pathlib import Path
 import json
 import sys
 
-from authored_valley import Canyon, FAR, NEAR, SCALE, to_world
+from authored_valley import FAR, NEAR, SCALE, to_world, valley_model
 
 GRID = 2.0
 DIRECTIONS = ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1))
@@ -180,6 +180,71 @@ class Passages:
         return [(x, self.height(x, z), z) for x, z in result[1:]]
 
 
+# Desired outside files of the twelve exits, in world metres. Keep
+# broad shoulders upstream, then converge on the existing wall targets.
+FRONT = ((60, -45, 53), (100, -57, 65), (150, -68, 76), (200, -81, 89),
+         (300, -94, 102), (400, -96, 104), (430, -95, 102),
+         (488, -93, 85), (535, -89, 84), (570, -86, 91), (600, -83, 90))
+
+
+def guide(index, entry, finish):
+    mouth = index // 2
+    fraction = mouth / 11 if index < 24 else .45
+    side = (index % 2 - .5) * 2.4 if index < 24 else 0
+    start_x, _, start_z = entry
+    end_x, _, end_z = finish
+    knots = [(end_z, end_x)]
+    for z, left, right in FRONT:
+        x = left + fraction * (right - left) + side
+        knots.append((z, x))
+    knots.append((start_z, start_x))
+    def centre(z):
+        i = bisect_right(knots, (z, float("inf")))
+        low, a = knots[i-1]
+        high, b = knots[i]
+        t = (z - low) / (high - low)
+        x = a + t * (b - a)
+        # Keep the original mouth tangent and blend into the fan.
+        if z > 540:
+            weight = (z-540) / (start_z-540)
+            x += (start_x-x) * weight * weight
+        if 110 < z < 540:
+            x += 1.6 * sin(mouth * .84 + z * .031) * sin((z-110) / 430 * 3.14159265)
+        # Two files pass either side of the wind-cut buttress.
+        if 59 < z < 110:
+            weight = min(1., (z-59)/14., (110-z)/18.)
+            edge = min(x,6.) if fraction <= 6/11 else max(x,23.)
+            x += (edge-x)*weight
+        return x
+    # Short segments support deviations along the path. The endpoint
+    # remains the original one for each of the two branches per exit.
+    return [(start_x,start_z)] + [(centre(z), z) for z in range(int(start_z-6)//10*10, 39, -10)
+                                   if z-end_z >= 6.] + [(end_x,end_z)]
+
+
+def approach(corridor, index, entry, finish, width):
+    line = guide(index, entry, finish)
+    result = []
+    step = 0
+    while step + 1 < len(line):
+        start = line[step]
+        step += 1
+        x, z = line[step]
+        if corridor.walkable(start,(x,z),width):
+            result.append((x, corridor.height(x,z), z))
+            continue
+        # A local bend around an outcrop must rejoin this file, not
+        # become a shortcut across the other eleven routes.
+        while step + 1 < len(line) and not corridor.walkable(line[step],line[step+1],width):
+            step += 1
+        detour = corridor.route(start,line[step],[(a,0,b) for a,b in line],width)
+        result.extend(detour)
+        x, z = line[step]
+        if not detour or hypot(detour[-1][0]-x,detour[-1][2]-z) > .01:
+            result.append((x,corridor.height(x,z),z))
+    return result
+
+
 def adapted_routes(model, paths):
     corridor = Passages(model)
     result = []
@@ -193,10 +258,8 @@ def adapted_routes(model, paths):
                 prefix.append((x, y, z))
             if source[0][2] - z > 26.0:
                 break
-        a, _, b = prefix[-1]
-        x, _, z = source[-1]
         width = 2.15 if heavy else 1.13
-        path = prefix + corridor.route((a, b), (x, z), source, width) + [source[-1]]
+        path = prefix + approach(corridor, index, prefix[-1], source[-1], width)
         result.append(path)
         print(f"Guide {index+1:02d}: {len(path)} points", flush=True)
     return result
@@ -204,7 +267,7 @@ def adapted_routes(model, paths):
 
 def main():
     directory, output = map(Path, sys.argv[1:3])
-    source = Canyon(directory / "Canyon.glb")
+    source = valley_model(directory)
     paths = json.loads((directory / "Source/swarm.json").read_text())["paths"]
     guides = adapted_routes(source, paths)
     nests = [to_world((p[0][0], p[0][2], -p[0][1])) for p in paths[25:]]

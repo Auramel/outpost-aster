@@ -1,5 +1,22 @@
 // The only body-free interval starts after the dig telegraph. A generation
 // that has emerged (or spawned past the exit) cannot dig a second time.
+	// If the original exit filled up, look along the same emergence
+	// line. This is only a steering target under sand. The visible
+	// capsule is seated and swept independently at the actual exit.
+	real_t tunnel_lane(int i, Vector3 at) {
+		const real_t span = role_capsule(i).x * 2.f + .10f;
+		const real_t origin = CLAMP(at.x,-25.f,25.f);
+		const int side = i % 2 ? 1 : -1;
+		for (int k = 1; k * span <= 50.f; ++k) {
+			for (int sign : {side, -side}) {
+				Vector3 point(origin + sign * k * span, at.y, at.z), up;
+				if (std::abs(point.x) > 25.f || !floor.march_floor(point,up) || up.y < .707107f) continue;
+				if (density_clear(i,point)) return point.x;
+			}
+		}
+		return origin;
+	}
+
 	void burrow(int i, Order &order, double delta) {
 		Walker &w = walkers[i];
 		Role &a = roles[i];
@@ -25,9 +42,12 @@
 			if (a.left > 0) return;
 			a.state = UNDERGROUND;
 			w.buried = true;
+			r.slide = Pocket{};
+			density_remove(i);
 			spacing_dirty = true;
 		}
-		const Vector3 end(CLAMP(at.x, -25.f, 25.f), at.y, exit_z);
+		const real_t lane = r.slide.check ? r.slide.anchor.x : CLAMP(at.x, -25.f, 25.f);
+		const Vector3 end(lane, at.y, exit_z);
 		Vector3 next = at.move_toward(end, real_t(w.base_speed * t.factor * delta));
 		Vector3 normal;
 		if (!floor.march_floor(next, normal)) return;
@@ -44,6 +64,21 @@
 			a.plume = next;
 		}
 		if (next.z <= exit_z + .05f) {
+			// A column may have filled the exit since the dig started.
+			// Keep the ram underground until its whole shell has a seat.
+			if (tick < r.slide.retry) return;
+			w.up = normal;
+			if (!density_landing(world->get_direct_space_state(), i, next, true)) {
+				if (r.slide.check <= tick) {
+					r.slide.anchor.x = tunnel_lane(i,next);
+					r.slide.check = tick + 28 + i % 9;
+				}
+				r.slide.retry = tick + 6;
+				return;
+			}
+			points[i] = next;
+			density_place(i,next);
+			r.slide = Pocket{};
 			a.spent = true;
 			a.state = WALK;
 			r.stage = FRONT;
@@ -51,7 +86,6 @@
 			w.buried = false;
 			w.action = NORMAL;
 			w.action_phase = 0;
-			w.up = normal;
 			w.next = tick;
 			w.velocity = Vector3();
 			order.goal = next;
@@ -60,13 +94,13 @@
 		}
 	}
 
-	const RoleTarget *ram_victim(int i) const {
+	const RoleTarget *ram_gate(int i) const {
 		for (int gate : {outer_gate, inner_gate}) {
 			if (gate < 0 || size_t(gate + 2) >= role_scene.size()) continue;
 			const RoleTarget &t = role_scene[gate + 2];
 			if (t.live && points[i].z >= t.at.z - .12f) return &t;
 		}
-		return nearest_building(role_head(i), true);
+		return nullptr;
 	}
 
 	Vector3 ram_contact(PhysicsDirectSpaceState3D *space, int i, const RoleTarget &target) {
@@ -91,12 +125,67 @@
 		return contact;
 	}
 
-	Vector3 ram_waypoint(Vector3 at, const RoleTarget &target, Vector3 contact) const {
+	bool ram_in_passage(Vector3 at) const {
+		return outer_gate >= 0 && std::abs(at.x) <= 1.8f &&
+				at.z <= sections[outer_gate].at.z + 2.45f && at.z > layout[9].z + .06f;
+	}
+
+	const Section *ram_ramp(Vector3 contact) const {
+		const Section *ramp = nullptr;
+		real_t best = INFINITY;
+		for (const auto &gun : role_scene) {
+			if (gun.ramp < 0 || gun.ramp >= int(sections.size()) || !sections[gun.ramp].blocking) continue;
+			const real_t cost = std::abs(gun.at.x - contact.x);
+			if (cost < best) { best = cost; ramp = &sections[gun.ramp]; }
+		}
+		return ramp;
+	}
+
+	bool ram_approach_clear(PhysicsDirectSpaceState3D *space, int i, const RoleTarget &target) {
+		const Vector3 head = role_head(i);
+		const Vector3 contact = ram_contact(space,i,target);
+		const Vector3 line = flat(contact - head);
+		if (std::abs(contact.y - head.y) >= .88f) {
+			if (target.type != ROLE_GUN || contact.y <= 2.4f || points[i].y >= 2.75f || ram_in_passage(points[i])) return false;
+			const Section *ramp = ram_ramp(contact);
+			return ramp && clear_line(space,head,ramp_point(*ramp,layout[10].x + .12f) + Vector3(0,.55f,0),9);
+		}
+		// A nearby exposed face can still be struck from the passage.
+		// Beyond charge range the side wings are behind retaining walls.
+		if (line.length() <= role_types[K_RAM].backup) return reachable(space,head,contact,target,1);
+		if (ram_in_passage(points[i]) && std::abs(contact.x) > 1.8f) return false;
+		if (!reachable(space,head,contact,target)) return false;
+		const Vector3 edge = line.normalized().cross(Vector3(0,1,0)) * role_capsule(i).x;
+		return reachable(space,head + edge,contact + edge,target) &&
+				reachable(space,head - edge,contact - edge,target);
+	}
+
+	const RoleTarget *ram_victim(PhysicsDirectSpaceState3D *space, int i) {
+		// Same order and height penalty as nearest_building. The core
+		// has a supported route up the gate ramp even without a direct ray.
+		const Vector3 head = role_head(i);
+		const RoleTarget *best = nullptr;
+		real_t cost = INFINITY;
+		for (const RoleTarget &t : role_scene) {
+			if (!t.live || t.type == ROLE_PLAYER || t.type == ROLE_ROBOT) continue;
+			real_t d = head.distance_squared_to(t.closest(head));
+			if (t.type == ROLE_GUN) {
+				const real_t rise = MAX(0.f,t.at.y - head.y);
+				d += 2 * rise * rise;
+			}
+			if (d >= cost || (t.type != ROLE_CORE && !ram_approach_clear(space,i,t))) continue;
+			best = &t;
+			cost = d;
+		}
+		return best;
+	}
+
+	Vector3 ram_waypoint(PhysicsDirectSpaceState3D *space, int i, Vector3 at, const RoleTarget &target, Vector3 contact) {
 		const auto &t = role_types[K_RAM];
 		if (target.type == ROLE_WALL) {
 			if (target.box.gate && at.z >= target.at.z - .20f) {
-				if (std::abs(at.x) > 1.1f)
-					return Vector3(0, at.y, MAX(perimeter_at(at.x) + 3.f, t.pass_z));
+				if (std::abs(at.x) > 1.1f && !ram_in_passage(at))
+					return Vector3(CLAMP(at.x, -.82f, .82f), at.y, MAX(perimeter_at(at.x) + 3.f, t.pass_z));
 				return Vector3(CLAMP(contact.x, -1.f, 1.f), contact.y, contact.z);
 			}
 			if (target.box.authored) return contact + sections[target.index].out * .42f;
@@ -106,6 +195,32 @@
 				return Vector3(turn ? at.x : contact.x, at.y, lane);
 			}
 			return contact;
+		}
+		// A breach on either wing can end at the foot of the terrace.
+		// Return round the outline, then keep the shell between the rails
+		// until the entire ramp has been traversed.
+		if (target.type == ROLE_CORE && inner_gate >= 0 && outer_gate >= 0) {
+			Route &r = routes[i];
+			const real_t lane = CLAMP(at.x,-.64f,.64f);
+			if ((at.z >= sections[inner_gate].at.z - .20f || at.y < layout[4].y - .85f) &&
+					std::abs(at.x) > (r.stage == TRANSIT ? 1.13f : 1.8f)) {
+				if (r.stage != TRANSIT) {
+					r.stage = TRANSIT;
+					r.breach = -1;
+					r.waypoint = 0;
+				}
+				return transit_point(space,i,at,lane);
+			}
+			if (r.stage == TRANSIT) r.stage = FRONT;
+			// A long shell turns only once the rear cap has cleared
+			// the rail. The pose origin is offset towards the head.
+			const Vector4 body = role_capsule(i);
+			const real_t top = layout[9].z - body.y * .5f - body.w - .10f;
+			if (at.z > top + .06f && std::abs(at.x) <= 1.8f) {
+				const real_t z = std::abs(at.x) > .82f ? MAX(at.z - 1.35f,top) : top;
+				return Vector3(lane,at.y,z);
+			}
+			return around_warehouse(at,contact);
 		}
 		const bool climb = target.type == ROLE_GUN && contact.y > 2.4f && at.y < 2.75f;
 		if (at.z > layout[10].z + .18f && (contact.z < layout[10].z - .45f || climb)) {
@@ -117,19 +232,14 @@
 				if (cost < best) { best = cost; entry = &s; }
 			}
 			if (entry) {
-				const Vector3 mouth = entry->at + Vector3(0,0,1.1f);
+				const real_t lane = entry->gate ? CLAMP(at.x,-.82f,.82f) : entry->at.x;
+				const Vector3 mouth(lane,entry->at.y,entry->at.z + 1.1f);
 				if (std::abs(at.x - mouth.x) > .36f && at.z > mouth.z - .55f) return mouth;
-				return entry->at - Vector3(0,0,layout[3].y);
+				return Vector3(lane,entry->at.y,entry->at.z - layout[3].y);
 			}
 		}
 		if (climb) {
-			const Section *ramp = nullptr;
-			real_t best = INFINITY;
-			for (const auto &gun : role_scene) {
-				if (gun.ramp < 0 || gun.ramp >= int(sections.size()) || !sections[gun.ramp].blocking) continue;
-				const real_t cost = std::abs(gun.at.x - contact.x);
-				if (cost < best) { best = cost; ramp = &sections[gun.ramp]; }
-			}
+			const Section *ramp = ram_ramp(contact);
 			if (ramp) {
 				const Vector3 foot = ramp_point(*ramp, layout[10].x + .12f);
 				if (std::abs(foot.x - at.x) > .32f || at.z < foot.z - .22f) return foot;
@@ -146,10 +256,29 @@
 		const Vector3 at = points[i];
 		order.engaged = true;
 		order.direct = true;
+		Route &r = routes[i];
+		if (inner_gate >= 0 && std::abs(at.x) <= 1.5f && at.z <= sections[inner_gate].at.z - 2.2f) {
+			r.stage = INSIDE;
+			r.wall = inner_gate;
+			r.past = true;
+		}
 		const RoleTarget *victim = role_target(a.victim);
+		const RoleTarget *gate = ram_gate(i);
+		// Recheck the route during approach only. Do not restart a
+		// windup, charge or retreat while its target is still alive.
+		if (victim && a.state == LINE_UP) {
+			if (gate && gate != victim) victim = nullptr;
+			else if (!gate && victim->type != ROLE_CORE && a.scan <= 0) {
+				a.scan = .44;
+				if (!ram_approach_clear(space,i,*victim)) victim = nullptr;
+			}
+		}
 		if (!victim) {
-			victim = ram_victim(i);
+			victim = gate ? gate : ram_victim(space,i);
 			a.victim = victim ? victim->id : 0;
+			a.scan = .44;
+			r.current = r.count = 0;
+			if (r.stage == TRANSIT) r.stage = FRONT;
 			a.state = LINE_UP;
 			w.action = NORMAL;
 			w.action_phase = 0;
@@ -199,7 +328,7 @@
 				return;
 			default:
 				if (!level || distance > t.backup || !reachable(space, role_head(i), contact, *victim, 1)) {
-					order.goal = ram_waypoint(at, *victim, contact);
+					order.goal = ram_waypoint(space, i, at, *victim, contact);
 					return;
 				}
 		}

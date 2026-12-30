@@ -1,6 +1,6 @@
 // Species share the anatomical layout captured from their reference rig.
 // The generation, missing organ mask and accumulated damage belong to a slot.
-	enum ShellZone { BODY, HEAD, BACK, SIDE, BELLY, LEG, JOINT, TAIL, WING };
+	enum ShellZone { BODY, HEAD, BACK, SIDE, BELLY, LEG, JOINT, TAIL, WING, QUILL, GRIP, SAC };
 	struct Anatomy {
 		PackedFloat32Array armor;
 		PackedInt32Array zones;
@@ -187,10 +187,23 @@
 				double cost = leg_loss * (state.loss[organ] - previous) / hp * a.leg_share;
 				w.leg_factor = std::max(1. - leg_loss, w.leg_factor - cost);
 			}
+			if (zone == WING && air_kind(w.kind) && hp > 0) {
+				// HQ-14 scales cruise, climb and descent by both surviving wings.
+				double integrity = 0;
+				for (int j = 0; j < a.zones.size(); ++j)
+					if (a.zones[j] == WING && a.strength[j] > 0) integrity += 1. - state.loss[j] / a.strength[j];
+				flights[i].wing_factor = 1. - profiles[w.kind].wing_loss * (1. - integrity * .5);
+			}
 			if (state.loss[organ] >= hp) {
 				w.missing |= uint64_t(1) << organ;
 				if (zone == TAIL) w.tail_disabled = true;
-				if (species_counts[w.kind]) role_lost(i);
+				if (air_kind(w.kind)) {
+					if (zone == WING || (zone == SAC && w.kind == K_KAMIKAZE)) w.hp = 0;
+					if (zone == GRIP) {
+						flights[i].grip_lost = true;
+						unlink_flight(i, false);
+					}
+				} else if (species_counts[w.kind]) role_lost(i);
 			}
 		}
 		if (!glanced && point.is_finite()) {

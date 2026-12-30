@@ -9,7 +9,7 @@
 	struct RoleTarget {
 		int64_t id = 0;
 		int type = -1, index = -1, gun = -1, ramp = -1;
-		bool live = false, blocking = false, open = false;
+		bool courier = false, live = false, blocking = false, open = false;
 		real_t detection = 0;
 		Vector3 at, aim, velocity;
 		TargetBox box;
@@ -26,6 +26,7 @@
 	using ProfileClock = std::chrono::steady_clock;
 	struct Cost {
 		bool enabled = false;
+		int64_t flight = 0, wings = 0;
 		int64_t steps = 0, world = 0, decisions = 0, abilities = 0, movement = 0, effects = 0;
 		ProfileClock::time_point mark;
 		void begin() { if (enabled) mark = ProfileClock::now(); }
@@ -45,6 +46,8 @@
 	Dictionary role_costs() const {
 		Dictionary result;
 		result["steps"] = costs_by_role.steps;
+		result["flight"] = costs_by_role.flight * .001;
+		result["wings"] = costs_by_role.wings * .001;
 		result["world"] = costs_by_role.world * .001;
 		result["decisions"] = costs_by_role.decisions * .001;
 		result["abilities"] = costs_by_role.abilities * .001;
@@ -74,6 +77,7 @@
 			t.id = handles[i];
 			t.type = int(flags.x);
 			t.live = flags.y > 0;
+			t.courier = t.type == ROLE_ROBOT && flags.z != 0;
 			t.at = data[5*i];
 			t.aim = data[5*i+1];
 			t.velocity = data[5*i+2];
@@ -154,4 +158,4 @@
 				(size_t(i) >= routes.size() || routes[i].stage == INCOMING);
 	}
 
-	Vector3 role_head(int i) const { return points[i] + Vector3(0, walkers[i].aim_y, 0); }
+	Vector3 role_head(int i) const { return hit_center(i); }

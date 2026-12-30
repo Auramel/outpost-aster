@@ -32,8 +32,21 @@ echo "22  Плотный бой с пробоем внешних ворот"
 echo "23  Выход стражей у улья"
 echo "24  Ночной выход Крушителя по тяжёлому маршруту"
 echo "25  Автозамер орды, восполнение, естественные потери, прорыв и девять видов"
+echo "26  Воздушный вид отдельно или вблизи"
+echo "27  Воздушная группа с пассажиром"
+echo "28  Вылет четырёх видов из гнёзд"
+echo "29  Воздушные 500 с обороной"
+echo "30  Смешанная орда 1 000 + 500"
+echo "31  Все 13 видов, 1 503 участника"
+echo "32  Прорыв с высадкой за стеной"
+echo "33  Начало бури через 8 секунд"
+echo "34  Автозамер шести воздушных сценариев"
+echo "35  Обычная игра с нативным роем"
+echo "36  Обычная игра HQ-14 для сравнения"
 read -r -p "Выбери номер и нажми Enter. По умолчанию 1. " choice
 case "${choice:-1}" in
+    35) exec "$app" ;;
+    36) exec "$app" -- --hq14 ;;
     1) set -- --swarm-march ;;
     2) set -- --hq14-march ;;
     3) set -- --swarm-march --march-close ;;
@@ -56,7 +69,7 @@ case "${choice:-1}" in
         ;;
     16) exec "$app" -- --swarm-battle --battle-1500 --battle-close ;;
     17) exec python3 -B tests/swarm_battle.py --low --modes load load load ;;
-    18|19|20|21|22|23|24)
+    18|19|20|21|22|23|24|26|27|28|29|30|31|32|33)
         set --
         case "$choice" in
             18)
@@ -73,21 +86,36 @@ case "${choice:-1}" in
             22) set -- --ground-breach ;;
             23) set -- --ground-posts ;;
             24) set -- --ground-arrival ;;
+            26)
+                echo "1 Шершень   4 Смертник   5 Хватун с пассажиром   11 Громокрыл"
+                read -r -p "Номер вида [1] " kind
+                case "${kind:-1}" in
+                    1|4|5|11) set -- --air-kind "${kind:-1}" ;;
+                    *) echo "Нет такого воздушного вида"; exit 1 ;;
+                esac ;;
+            27) set -- --air-squad ;;
+            28) set -- --air-nests ;;
+            29) set -- --air-500 ;;
+            30) set -- --air-mixed ;;
+            31) set -- --air-all ;;
+            32) set -- --air-breach ;;
+            33) set -- --air-storm ;;
         esac
         read -r -p "Режим [1] нативный, 2 HQ-14 " engine
         tag=--swarm-battle
         if [[ "$engine" == 2 ]]; then tag=--hq14-battle; fi
-        if [[ "$choice" -lt 23 ]]; then
+        if [[ "$choice" -lt 23 || "$choice" == 26 || "$choice" == 27 ]]; then
             read -r -p "Оператор [1] на позиции, 2 крупный план " camera
             if [[ "$camera" == 2 ]]; then set -- "$@" --battle-close; fi
         fi
         exec "$app" -- "$tag" "$@" ;;
-    25)
+    25|34)
         set --
         read -r -p "Профиль [1] High, 2 Low " profile
         if [[ "$profile" == 2 ]]; then set -- --low; fi
         read -r -p "Замер [1] обычный, 2 Metal System Trace " trace
         if [[ "$trace" == 2 ]]; then set -- "$@" --trace; fi
+        if [[ "$choice" == 34 ]]; then exec python3 -B tests/swarm_air.py "$@"; fi
         exec python3 -B tests/swarm_ground.py "$@" ;;
     *) exit 0 ;;
 esac

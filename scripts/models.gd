@@ -335,6 +335,10 @@ static func request_quill() -> Array[String]:
 	var requests: Array[String] = []
 	if _parts.has(&"bug_quill"):
 		return requests
+	# Keep DummyMesh creation on one thread while building the canyon.
+	if DisplayServer.get_name() == "headless":
+		_get_mesh(&"bug_quill")
+		return requests
 	for path: String in [PARTS[&"bug_quill"], "res://assets/art/materials/dune_chitin.png",
 			"res://assets/art/materials/dune_chitin_normal.png", "res://assets/art/materials/dune_siege_roughness.png",
 			"res://assets/art/materials/dune_siege_occlusion.png"]:

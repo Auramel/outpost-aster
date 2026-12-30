@@ -55,6 +55,7 @@ class AsterSwarmMarch : public RefCounted {
 protected:
 	static void _bind_methods() {
 		bind_species();
+		bind_air();
 		bind_combat();
 		bind_view();
 		bind_contacts();
@@ -78,6 +79,7 @@ protected:
 	}
 
 public:
+#include "swarm_air.h"
 #include "swarm_species.h"
 #include "swarm_combat.h"
 #include "swarm_view.h"
@@ -86,6 +88,7 @@ public:
 #include "swarm_damage.h"
 #include "swarm_reserve.h"
 #include "swarm_contacts.h"
+#include "swarm_flight.h"
 
 	bool setup(const PackedVector3Array &faces, const PackedVector3Array &starts, const PackedVector3Array &targets,
 			const PackedFloat32Array &phases, double rate, Vector3 spacing) {
@@ -153,7 +156,7 @@ public:
 	PackedVector3Array aim(int slot) const {
 		PackedVector3Array data;
 		if (slot >= 0 && size_t(slot) < walkers.size() && !walkers[slot].detailed) {
-			data.push_back(points[slot] + Vector3(0, walkers[slot].aim_y, 0));
+			data.push_back(hit_center(slot));
 			data.push_back(walkers[slot].velocity);
 		}
 		return data;

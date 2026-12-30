@@ -4,6 +4,8 @@ extends RefCounted
 const Controls := preload("res://scripts/controls.gd")
 const FILE := "user://settings.cfg"
 const DEFAULT_SENSITIVITY := 0.00255
+const MIN_HORDE_SIZE := 10
+const HORDE_STEP := 10
 const MIN_VIEW_DISTANCE := 120
 const MAX_VIEW_DISTANCE := 240
 const DEFAULT_VIEW_DISTANCE := 180
@@ -19,6 +21,7 @@ static var config_path := FILE
 static var bindings := Controls.DEFAULTS.duplicate()
 static var binding_prompt := false
 static var sensitivity := DEFAULT_SENSITIVITY
+static var horde_size := AsterBalance.MAX_HORDE_CAP
 static var barrage_shake := 0.70
 static var view_distance := DEFAULT_VIEW_DISTANCE
 static var graphics_quality := AsterGraphics.AUTO
@@ -47,6 +50,8 @@ static func load_from_disk() -> void:
 	bindings = Controls.read(config.get_value("controls", "bindings", {}))
 	configure_input()
 	sensitivity = clampf(float(config.get_value("controls", "sensitivity", DEFAULT_SENSITIVITY)), 0.0006, 0.008)
+	var size: Variant = config.get_value("game", "horde_size", AsterBalance.MAX_HORDE_CAP)
+	horde_size = clampi(snappedi(size, HORDE_STEP), MIN_HORDE_SIZE, AsterBalance.MAX_HORDE_CAP) if size is int else AsterBalance.MAX_HORDE_CAP
 	barrage_shake = clampf(float(config.get_value("display", "barrage_shake", 0.70)), 0.0, 1.0)
 	var legacy := AsterDisplay.Mode.FULLSCREEN if bool(config.get_value("display", "fullscreen", true)) else AsterDisplay.Mode.WINDOWED
 	var saved_mode: Variant = config.get_value("display", "mode", legacy)
@@ -75,6 +80,7 @@ static func save() -> void:
 	config.load(config_path)
 	config.set_value("controls", "sensitivity", sensitivity)
 	config.set_value("controls", "bindings", bindings)
+	config.set_value("game", "horde_size", horde_size)
 	config.set_value("display", "barrage_shake", barrage_shake)
 	config.set_value("display", "fullscreen", display_mode != AsterDisplay.Mode.WINDOWED)
 	config.set_value("display", "mode", display_mode)

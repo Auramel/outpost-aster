@@ -17,6 +17,37 @@ GROUND = {"front": ["--ground-horde"], "natural": ["--ground-horde", "--ground-n
           "breach": ["--ground-breach"], "all": ["--ground-all"]}
 
 
+def wait_for_idle():
+    # Ignore system compositors. Give other game builds and render jobs a
+    # chance to finish without modifying the user's processes or windows.
+    deadline = time.monotonic() + 300
+    quiet_since = None
+    names = {"Godot", "Форпост Астер", "clang", "clang++", "clang-17", "xctrace",
+             "Blender", "blender", "python3.13", "Python", "ffmpeg", "movie"}
+    while True:
+        listing = subprocess.check_output(["ps", "-A", "-o", "pid=,%cpu=,comm="], text=True, errors="replace")
+        busy = []
+        for line in listing.splitlines():
+            fields = line.strip().split(None, 2)
+            if len(fields) != 3 or int(fields[0]) == os.getpid():
+                continue
+            name = Path(fields[2]).name
+            if name in names and float(fields[1]) >= 20:
+                busy.append(name)
+        if not busy:
+            if quiet_since is None:
+                quiet_since = time.monotonic()
+            elif time.monotonic() - quiet_since >= 2.:
+                return
+            time.sleep(.5)
+            continue
+        quiet_since = None
+        if time.monotonic() > deadline:
+            raise TimeoutError("Active workloads: " + str(busy))
+        print("Waiting for", busy, flush=True)
+        time.sleep(3)
+
+
 def check_ground(row, scenario, log):
     roster = [1032, 0, 32, 35, 0, 0, 120, 263, 0, 0, 0, 0, 18]
     if scenario == "all":
@@ -34,7 +65,8 @@ def check_ground(row, scenario, log):
         raise RuntimeError(f"Ворота {log}")
 
 
-def run(folder, mode, trace=False, executable=APP, pair=None, low=False, ground=None):
+def run(folder, mode, trace=False, executable=APP, pair=None, low=False, ground=None,
+        extra=(), validate=None):
     folder.mkdir(parents=True)
     tag = {"new": "--swarm-battle", "load": "--swarm-battle", "hybrid": "--hybrid-battle", "old": "--hq14-battle"}[mode]
     args = [executable, "--", "--automated", tag, "--battle-measure"]
@@ -44,6 +76,7 @@ def run(folder, mode, trace=False, executable=APP, pair=None, low=False, ground=
         if mode != "load":
             raise ValueError(ground)
         args.extend(GROUND[ground])
+    args.extend(extra)
     if low:
         args.append("--battle-low")
     if trace:
@@ -61,16 +94,19 @@ def run(folder, mode, trace=False, executable=APP, pair=None, low=False, ground=
                 if time.monotonic() > deadline:
                     raise RuntimeError(log)
                 if trace and not recorder and (folder / "begin").exists():
+                    # On the mixed front, exporting the trace can saturate
+                    # the CPU. Keep recording until the full app window ends.
+                    duration = "16s" if any(flag.startswith("--air-") for flag in extra) else "11s"
                     recorder = subprocess.Popen(["xcrun", "xctrace", "record", "--no-prompt", "--template",
                                                  "Metal System Trace", "--output", folder / "gpu.trace",
-                                                 "--time-limit", "11s", "--attach", str(app.pid)])
+                                                 "--time-limit", duration, "--attach", str(app.pid)])
                 rss = subprocess.run(["ps", "-o", "rss=", "-p", str(app.pid)], stdout=subprocess.PIPE, text=True)
                 if rss.stdout.strip():
                     peak = max(peak, int(rss.stdout))
                 time.sleep(.25)
             if app.returncode:
                 raise RuntimeError(f"Игра завершилась с кодом {app.returncode}, журнал {log}")
-            if trace and (not recorder or recorder.wait(timeout=100)):
+            if trace and (not recorder or recorder.wait(timeout=180)):
                 raise RuntimeError(f"Не удалось записать Metal System Trace, журнал {log}")
         finally:
             for process in (recorder, app):
@@ -102,6 +138,11 @@ def run(folder, mode, trace=False, executable=APP, pair=None, low=False, ground=
     if low and display["internal"] != "(1892, 792)":
         raise RuntimeError(f"Ожидался Low. Проверьте поддержку --battle-low в {executable}, журнал {log}")
     samples = row["samples"]
+    if validate:
+        validate(row, low, log)
+        (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False, indent=2))
+        print("%.2f мс/шаг   %.2f FPS   %.2f с" % (row["cpu_ms"], row["fps"], row["seconds"]), flush=True)
+        return row
     if not (row["native"] == (mode != "old") and row["full_native"] == (mode in ("new", "load")) and row["release"] and row["steps"] == 960
             and not row["vsync"] and row["frames"] > 0
             and display["viewport"] == "(3440, 1440)" and display["aa"] == (0 if low else 6)

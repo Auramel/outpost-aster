@@ -67,24 +67,28 @@ func update_table(contacts: Array, strike: Vector2) -> void:
 		_signals.instance_count = nearest_po2(contacts.size())
 	_signals.visible_instance_count = contacts.size()
 	for index in contacts.size():
-		var contact = contacts[index]
-		var at: Vector3
-		var height := .034
-		if contact is int:
-			at = positions[contact]
-			if plotter.swarm_kinds[contact] in [AsterBug.Kind.TANK, AsterBug.Kind.SUPER_TANK, AsterBug.Kind.CATAPULT, AsterBug.Kind.RAM]:
-				height = .055
-		else:
-			var bug: AsterBug = contact
-			at = bug.global_position
-			var heavy := bug.kind in [AsterBug.Kind.TANK, AsterBug.Kind.SUPER_TANK, AsterBug.Kind.CATAPULT, AsterBug.Kind.RAM]
-			height = .095 if bug.is_airborne() else .055 if heavy else .034
-		var point := plotter.local_point(at) * TABLE_DIAMETER
-		var basis := Basis.from_scale(Vector3(1, height, 1))
-		_signals.set_instance_transform(index, Transform3D(basis, Vector3(point.x, height * .5, point.y)))
+		_signals.set_instance_transform(index, _beacon_pose(contacts[index], positions))
 	plotter.designation = strike
 	plotter.queue_redraw()
 	_projection.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func _beacon_pose(contact: Variant, positions: Dictionary[int, Vector3]) -> Transform3D:
+	var at: Vector3
+	var height := .034
+	if contact is int:
+		at = positions[contact]
+		if plotter.swarm_air[contact]:
+			height = .095
+		elif plotter.swarm_kinds[contact] in [AsterBug.Kind.TANK, AsterBug.Kind.SUPER_TANK, AsterBug.Kind.CATAPULT, AsterBug.Kind.RAM]:
+			height = .055
+	else:
+		var bug: AsterBug = contact
+		at = bug.global_position
+		var heavy := bug.kind in [AsterBug.Kind.TANK, AsterBug.Kind.SUPER_TANK, AsterBug.Kind.CATAPULT, AsterBug.Kind.RAM]
+		height = .095 if bug.is_airborne() else .055 if heavy else .034
+	var point := plotter.local_point(at) * TABLE_DIAMETER
+	var basis := Basis.from_scale(Vector3(1, height, 1))
+	return Transform3D(basis, Vector3(point.x, height * .5, point.y))
 
 func _station(outpost: AsterOutpost, page: int) -> void:
 	var terminal := outpost.terminals[page]

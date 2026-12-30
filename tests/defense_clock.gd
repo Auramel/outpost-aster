@@ -42,7 +42,6 @@ func _run() -> void:
 		var atlas: Image = game._command_atlas.get_texture().get_image()
 		if atlas.save_png(folder.path_join("screens.png")) != OK:
 			failures += 1
+	failures += await preload("res://tests/match_teardown.gd").finish(self, game)
 	print("CLOCK failures=", failures)
-	current_scene = null
-	game.free()
 	quit(int(failures > 0))

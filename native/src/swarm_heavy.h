@@ -81,8 +81,13 @@
 				const Vector3 motion = shield_motion(j, points[j], side * distance, i);
 				if (motion.dot(side) <= 0) break;
 				Vector3 end = points[j] + motion;
-				if (!body_step(space, j, points[j], end, nullptr)) break;
+				const Vector3 up = walkers[j].up;
+				if (!body_step(space, j, points[j], end, nullptr) || !density_clear(j,end)) {
+					walkers[j].up = up;
+					break;
+				}
 				points[j] = end;
+				density_place(j,end);
 				remaining -= distance;
 			}
 			walkers[j].next = tick;

@@ -99,6 +99,9 @@ static func request_service(kind: int) -> void:
 	_request(DIRECTORY.path_join(FILES[kind] + ".glb"))
 
 static func _request(path: String) -> void:
+	# Leave headless DummyMesh creation to the synchronous _load_meshes.
+	if DisplayServer.get_name() == "headless":
+		return
 	if not _pending_meshes.has(path) and ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
 		_pending_meshes[path] = true
 

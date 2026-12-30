@@ -15,10 +15,11 @@ const EYE := Vector3(0, 9.617962 + AsterPlayer.STAND_EYE, 13.18)
 const CUTS := [-24., -8., 8., 24.]
 var lines := [400., 200., 100., 60., 27.]
 var args := OS.get_cmdline_user_args()
+var low := "--native-swarm" in args and "--battle-low" in args
 var game: Node
 var assault: AsterAssault
 var event
-var eye := Camera3D.new()
+var eye: Camera3D
 var out := ""
 var defense := ""
 var mode := ""
@@ -47,6 +48,10 @@ var max_real := 0
 var first_full := -1.
 var forbidden := []
 var events := {}
+var locks := {}
+var acquisitions := 0
+var switches := 0
+var wrong_kind := 0
 var hmg
 var hmg_shots := 0
 var intervention := false
@@ -55,6 +60,7 @@ var tick_ms := PackedFloat32Array()
 var survey_usec := 0
 var started := 0
 var meta := {}
+var sim: Node
 var _native := "--native" in OS.get_cmdline_user_args()
 var _native_result := {}
 var _native_interval := 60
@@ -106,7 +112,8 @@ func _run() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
 	AsterSettings.config_path = out.get_basename() + ".cfg"
-	AsterSettings.graphics_quality = AsterGraphics.Quality.HIGH
+	AsterSettings.graphics_quality = AsterGraphics.Quality.LOW if low else AsterGraphics.Quality.HIGH
+	AsterSettings.horde_size = 1500
 	if _native:
 		await _native_setup()
 	else:
@@ -130,6 +137,15 @@ func _run() -> void:
 		game.bug_movement_audio._rng.seed = key + 6
 		game.machine_audio._rng.seed = key + 7
 	assault = game.assault
+	sim = assault.native_match
+	if "--native-swarm" in args and (not sim or not sim.active or hold):
+		printerr("Live swarm required. Use an unmodified battle clock.")
+		quit(2)
+		return
+	if sim:
+		sim._phase.seed = key
+		node_added.connect(sim._audit)
+		sim.loss.connect(_loss)
 	assault.regular_enabled = false
 	event = assault.horde
 	event.schedule(INF, key)
@@ -139,6 +155,7 @@ func _run() -> void:
 	game.daylight._weather_rng.seed = key + 3
 	game.daylight._storm_wait = 1000.
 	game.daylight._clear_duration = 1000.
+	eye = Camera3D.new()
 	game.add_child(eye)
 	eye.global_position = EYE
 	eye.rotation = Vector3(-.24, PI, 0)
@@ -188,7 +205,10 @@ func _run() -> void:
 	game.daylight._storm_left = 400. if mode == "storm" else 0.
 	game.daylight.set_clock(start, true)
 	lines.append(game.outer_gate.global_position.z)
-	event.released.connect(_release)
+	if sim:
+		event.native_released.connect(_arrival)
+	else:
+		event.released.connect(_release)
 	event.schedule(contact, key)
 	meta = {"mode":mode, "defense":defense, "hold":hold, "limit":limit, "key":key, "seconds":seconds,
 		"operator":str(game.player.global_position), "operator_hp":game.player.hp, "operator_armor":game.balance.player_armor,
@@ -201,6 +221,10 @@ func _run() -> void:
 	started = Time.get_ticks_usec()
 	if _native:
 		await _native_run(seconds, interval)
+		# physics_frame runs before the gameplay callbacks. Always close
+		# the live ledger after frame_post_draw, even on a survey tick.
+		if sim and not samples.is_empty() and samples[-1].step == step:
+			samples.pop_back()
 		if samples.is_empty() or samples[-1].step != step:
 			_sample()
 		_finish()
@@ -239,6 +263,13 @@ func _run() -> void:
 	quit(int(not errors.is_empty()))
 
 func _background(kind: AsterBug.Kind, point: Vector3) -> void:
+	if sim:
+		var path := PackedVector3Array([point, Vector3(point.x, 0, AsterTerrain.FLANK_PASS_Z)])
+		if not sim.send_ground(kind, path, 0, Vector2.ZERO, 1.):
+			errors.append("native background spawn failed")
+		else:
+			bg_seeded.append([sim.pool.admissions()[0], Kind.keys()[kind]])
+		return
 	var actor := assault.spawn_enemy(point, kind)
 	if actor == null:
 		errors.append("background spawn failed")
@@ -248,7 +279,25 @@ func _background(kind: AsterBug.Kind, point: Vector3) -> void:
 func _pair(v: Vector2i) -> Array:
 	return [v.x, v.y]
 
+# Check generation-aware locks in the long fixture only. A round fired on
+# the previous step may already have killed its target.
+func _check_locks() -> void:
+	for gun: AsterTurret in game.turrets:
+		var id := gun._swarm_id
+		if not id or id == locks.get(gun, 0) or sim.pool.resolve(id) < 0:
+			continue
+		acquisitions += 1
+		switches += int(locks.has(gun))
+		locks[gun] = id
+		var air: bool = sim.pool.slot_kind(int(id & 0xffffffff) - 1) in sim.ground.air.FLYING
+		if gun.tuning.type == AsterTurretTuning.Type.DRAGONFLY and not air:
+			wrong_kind += 1
+		if gun.tuning.type in [AsterTurretTuning.Type.STINGER, AsterTurretTuning.Type.BULBA] and air:
+			wrong_kind += 1
+
 func _drive() -> void:
+	if sim and not _native:
+		_check_locks()
 	if not intervention and assault.elapsed >= contact - 20.:
 		intervention = true
 		if defense == "heavy":
@@ -291,7 +340,15 @@ func _transition() -> void:
 		transitions.append([assault.elapsed, next])
 
 func _release(bug: AsterBug) -> void:
-	var id := bug.get_instance_id()
+	_record(bug.get_instance_id(), bug.kind, bug.global_position, bug is AsterFlyingBug, bug)
+	bug.died.connect(_death, CONNECT_ONE_SHOT)
+
+func _arrival(id: int, kind: int) -> void:
+	_record(id, kind, sim.pool.role_info(id).home, kind in sim.ground.air.FLYING, null)
+	if kind == Kind.GROUND and sim.pool.flight_info(id).held:
+		live[id].row.carried = true
+
+func _record(id: int, kind: int, pos: Vector3, air: bool, bug: AsterBug) -> void:
 	if seen.has(id):
 		errors.append("duplicate event actor")
 		return
@@ -300,35 +357,47 @@ func _release(bug: AsterBug) -> void:
 		observed_bg = _population()
 	if event.number != first_number:
 		errors.append("another event entered sample")
-	if bug.kind in [Kind.SUPER_TANK, Kind.REAPER, Kind.STARBREAKER]:
+	if kind in [Kind.SUPER_TANK, Kind.REAPER, Kind.STARBREAKER]:
 		forbidden.append(id)
-	var air := bug is AsterFlyingBug
 	issued += Vector2i(0,1) if air else Vector2i(1,0)
-	var pos := bug.global_position
-	var row := {"id":id, "kind":Kind.keys()[bug.kind], "air":air, "time":assault.elapsed, "step":Engine.get_physics_frames(),
-		"origin":[pos.x,pos.y,pos.z], "cross":[], "held":false, "stuck":[], "carried":false}
+	var row := {"id":id, "kind":Kind.keys()[kind], "air":air, "time":assault.elapsed, "step":Engine.get_physics_frames(),
+		"origin":[pos.x,pos.y,pos.z], "cross":[], "held":false, "stuck":[], "longest_stop":0., "carried":false}
 	live[id] = {"row":row, "last":pos, "since":assault.elapsed, "index":0, "stall":false, "actor":bug}
 	seen[id] = true
 	releases.append(row)
 	peak = maxi(peak, live.size())
 	if live.size() == limit and first_full < 0.:
 		first_full = assault.elapsed
-	bug.died.connect(_death, CONNECT_ONE_SHOT)
 
 func _death(bug: AsterBug) -> void:
-	var id := bug.get_instance_id()
+	_loss(bug.get_instance_id(), bug.global_position, bug.killed_by, bug.lethal_area)
+
+func _loss(id: int, point: Vector3, source: Node3D, area: bool) -> void:
+	if sim and not event._members.has(id):
+		return
 	var record: Dictionary = live[id]
 	var row: Dictionary = record.row
-	_cross(record, bug.global_position)
+	_cross(record, point)
 	row.death = assault.elapsed
-	row.death_x = bug.global_position.x
-	row.area = bug.lethal_area
-	row.source = str(bug.killed_by.name) if is_instance_valid(bug.killed_by) else ""
+	row.death_x = point.x
+	row.area = area
+	row.source = str(source.name) if is_instance_valid(source) else ""
 	losses += Vector2i(0,1) if row.air else Vector2i(1,0)
 	live.erase(id)
 
+func _active() -> int:
+	return sim.pending if sim else assault.enemies.size()
+
 func _population() -> Dictionary:
 	var counts := {}
+	if sim:
+		var all: Array = sim.pool.contacts()
+		for i in all[0].size():
+			if event._members.has(all[0][i]):
+				continue
+			var key_name: String = Kind.keys()[all[3][i]]
+			counts[key_name] = int(counts.get(key_name,0)) + 1
+		return counts
 	for actor in assault.enemies:
 		if actor.horde_number == first_number and first_number > 0:
 			continue
@@ -372,6 +441,18 @@ func _sample() -> void:
 	var carry := 0
 	var kinds := {}
 	var physical := 0
+	var snapshot := {}
+	var wounded := 0.
+	if sim:
+		var all: Array = sim.pool.contacts(false, true)
+		for i in all[0].size():
+			var handle: int = all[0][i]
+			wounded += all[4][i] - all[2][i]
+			if event._members.has(handle):
+				physical += 1
+				snapshot[handle] = [all[7][i], all[1][i], all[5][i], all[8][i]]
+		if not assault.enemies.is_empty() or sim.actors or sim.bodies or sim.areas or sim.pending != all[0].size() or sim.pending + sim.casualties != sim.departures:
+			errors.append("native population or actor leak")
 	if first_number > 0:
 		for actor in assault.enemies:
 			if actor.horde_number == first_number and actor.hp > 0.:
@@ -383,26 +464,35 @@ func _sample() -> void:
 		var record: Dictionary = live[id]
 		var actor: AsterBug = record.actor
 		var row: Dictionary = record.row
-		var pos := actor.global_position
+		var pos: Vector3 = snapshot[id][0] if sim else actor.global_position
+		var stage: StringName = snapshot[id][3] if sim else actor.state
+		if sim and not _native:
+			if not row.has("trail"):
+				row.trail = []
+			# One XZ sample per survey, in centimetres. Keep these out
+			# of the frame-timing driver. Include final approach queues.
+			row.trail.append([step, roundi(pos.x*100.), roundi(pos.z*100.), stage])
 		var sector: Dictionary = sectors[CUTS.bsearch(pos.x, false)]
 		sector.n += 1
 		kinds[row.kind] = int(kinds.get(row.kind,0)) + 1
 		_cross(record, pos)
-		if actor.state == &"carried":
+		if stage == &"carried":
 			row.carried = true
 			carry += 1
 		if hold and not row.held and pos.z < 300.:
 			actor.set_physics_process(false)
 			row.held = true
 			held += 1
-		if not row.held and actor.state in [&"incoming", &"front", &"approach", &"launch", &"cruise", &"transport_delivery", &"ram_approach"] and pos.z > 27.:
+		if not row.held and stage in [&"formation", &"incoming", &"front", &"approach", &"launch", &"cruise", &"transport_delivery", &"ram_approach"] and pos.z > 27.:
 			if pos.distance_squared_to(record.last) >= 1.:
 				record.since = assault.elapsed
 				record.last = pos
 				record.stall = false
-			elif not record.stall and assault.elapsed - record.since >= 10.:
-				record.stall = true
-				row.stuck.append([assault.elapsed, actor.state, pos.x, pos.z])
+			else:
+				row.longest_stop = maxf(row.longest_stop, assault.elapsed - record.since)
+				if not record.stall and assault.elapsed - record.since >= 10.:
+					record.stall = true
+					row.stuck.append([assault.elapsed, stage, pos.x, pos.z])
 		else:
 			record.since = assault.elapsed
 			record.last = pos
@@ -413,14 +503,14 @@ func _sample() -> void:
 			sector.max = pos.x if sector.max == null else maxf(sector.max, pos.x)
 			width.x = minf(width.x, pos.x)
 			width.y = maxf(width.y, pos.x)
-		var aim := actor.hit_point()
+		var aim: Vector3 = snapshot[id][1] if sim else actor.hit_point()
 		if not eye.is_position_in_frustum(aim):
 			continue
 		sector.frustum += 1
-		if actor.state == &"burrowing" or not actor._look.is_visible_in_tree():
+		if stage == &"burrowing" or (snapshot[id][2] if sim else not actor._look.is_visible_in_tree()):
 			continue
 		var hit := AsterBallistics.trace(world, EYE, aim, COVER) if exact else AsterArt.ray(world, EYE, aim, COVER)
-		if (hit.is_empty() and not exact) or hit.get("collider") == actor:
+		if (hit.is_empty() and not exact) or (hit.get("swarm_id") == id if sim else hit.get("collider") == actor):
 			sector.los += 1
 			if EYE.distance_squared_to(aim) <= distance * distance:
 				sector.weather += 1
@@ -431,12 +521,29 @@ func _sample() -> void:
 		"width":width.y-width.x if width.is_finite() else 0., "base":_garrison(), "caps":[assault.ground_cap(),assault.flyer_cap()],
 		"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.,
 		"objects":Performance.get_monitor(Performance.OBJECT_COUNT), "orphans":Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)})
+	if sim:
+		samples[-1].merge({"flight":sim.pool.flight_totals(), "view":sim.pool.view_metrics(), "core":game.core.hp, "gate":game.outer_gate.hp,
+			"locks":acquisitions, "switches":switches, "wrong_kind":wrong_kind,
+			"hp_lost":sim.ground.lost_hp + wounded, "shots_hit":sim.native_hits,"kills":game.kills, "losses_total":sim.casualties,
+			"active_total":sim.pending,"unawarded":sim.ground.air.casualties, "inside":sim.pool.population()[2]})
 	survey_usec += Time.get_ticks_usec() - begin
 
 func _finish() -> void:
+	if sim:
+		var contacts: Array = sim.pool.contacts(false, true)
+		for i in contacts[0].size():
+			var handle: int = contacts[0][i]
+			if live.has(handle):
+				var mode_name: String = contacts[8][i]
+				live[handle].row.end = [mode_name,contacts[7][i].x,contacts[7][i].z]
+		node_added.disconnect(sim._audit)
 	for id in live:
+		if sim:
+			continue
 		var actor: AsterBug = live[id].actor
 		live[id].row.end = [actor.state,actor.global_position.x,actor.global_position.z]
+	if wrong_kind:
+		errors.append("invalid target class")
 	if drifts > .02:
 		errors.append("assault/daylight clock drift")
 	if limit == 1500 and first_number:
@@ -477,10 +584,13 @@ func _finish() -> void:
 # 60 Hz simulation, including every skipped-render tick of the approach.
 func _native_setup() -> void:
 	await AsterDisplay.apply(root, AsterDisplay.Mode.FULLSCREEN, NATIVE_SIZE)
+	if "--native-swarm" in args:
+		AsterSettings.vsync = false
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	root.content_scale_size = NATIVE_SIZE
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
-	AsterSettings.graphics_overrides = AsterGraphics.valid_overrides({&"scale":100})
+	AsterSettings.graphics_overrides = AsterGraphics.valid_overrides({&"scale":55 if low else 100})
 	Engine.max_fps = 0
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	root.focus_exited.connect(func(): _focus_losses += 1)
@@ -490,8 +600,10 @@ func _native_display() -> Dictionary:
 	var size := Vector2i(root.get_texture().get_size())
 	var target: Vector2i = buffers.get("viewport", Vector2i.ZERO)
 	var internal: Vector2i = buffers.get("internal", Vector2i.ZERO)
-	var valid := size == NATIVE_SIZE and target == NATIVE_SIZE and internal == NATIVE_SIZE \
-		and is_equal_approx(root.scaling_3d_scale, 1.) and AsterSettings.graphics_quality == AsterGraphics.Quality.HIGH \
+	var expected := Vector2i(1892, 792) if low else NATIVE_SIZE
+	var quality := AsterGraphics.Quality.LOW if low else AsterGraphics.Quality.HIGH
+	var valid := size == NATIVE_SIZE and target == NATIVE_SIZE and internal == expected \
+		and is_equal_approx(root.scaling_3d_scale, .55 if low else 1.) and AsterSettings.graphics_quality == quality \
 		and root.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] and root.size == NATIVE_SIZE \
 		and root.get_camera_3d() == eye and eye.global_position.is_equal_approx(EYE)
 	return {"valid":valid, "screen":_pair(AsterDisplay.screen_pixels(AsterDisplay.screen_id(root))),
@@ -537,7 +649,7 @@ func _native_state() -> Dictionary:
 		"storm":game.daylight.storm_strength, "alive":game.player.alive, "hp":game.player.hp, "base":_garrison(),
 		"service":_service.duplicate(), "engineers":game.engineering.robots.size(), "couriers":game.ammo_fleet.drones.size(),
 		"types":groups, "payloads":payloads, "issued":_pair(issued), "event_live":live.size(),
-		"active":assault.enemies.size(), "flyers":assault.flyer_count, "background":_population()}
+		"active":_active(), "flyers":assault.flyer_count, "background":_population()}
 
 func _native_monitors() -> Dictionary:
 	var rid := root.get_viewport_rid()
@@ -545,7 +657,7 @@ func _native_monitors() -> Dictionary:
 	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(rid)
 	var memory := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)
 	var physics := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.
-	return {"at_us":Time.get_ticks_usec(), "clock":assault.elapsed, "active":assault.enemies.size(),
+	return {"at_us":Time.get_ticks_usec(), "clock":assault.elapsed, "active":_active(),
 		"cpu_ms":cpu if cpu > 0. else null, "gpu_ms":gpu if gpu > 0. else null,
 		"physics_ms":physics if physics > 0. else null,
 		"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -655,7 +767,7 @@ func _native_run(seconds: float, interval: int) -> void:
 	if game.lost:
 		errors.append("defeat in native warmup")
 	else:
-		await _native_window(approach + seconds)
+		await _native_window(assault.elapsed + seconds - .00001 if sim else approach + seconds)
 	physics_frame.disconnect(_native_tick)
 
 # Two writes outside the measured interval for the external monotonic clock.
@@ -667,6 +779,10 @@ func _clock_edge(value: String) -> void:
 			marker.close()
 
 func _native_window(until: float) -> void:
+	if sim:
+		sim.role_us.fill(0)
+		sim.measured = true
+		sim.pool.role_profile(true)
 	_clock_edge("start")
 	var begin := Time.get_ticks_usec()
 	var last := begin
@@ -689,12 +805,15 @@ func _native_window(until: float) -> void:
 	var peak_ground := 0
 	var peak_live := 0
 	var first_sample := samples.size()
+	var saved_limit := Engine.max_physics_steps_per_frame
 	while assault.elapsed < until and not game.lost:
+		if sim:
+			Engine.max_physics_steps_per_frame = clampi(roundi((until - assault.elapsed) * HZ), 1, saved_limit)
 		await RenderingServer.frame_post_draw
 		var now := Time.get_ticks_usec()
 		var tick := Engine.get_physics_frames()
 		var ms := (now - last) * .001
-		var total := assault.enemies.size()
+		var total := _active()
 		var air := assault.flyer_count
 		intervals.append(ms)
 		rows.append([roundi(assault.elapsed * 1000.), now-last, tick-frame_tick, total-air, air, live.size(), survey_usec-previous_survey])
@@ -711,28 +830,43 @@ func _native_window(until: float) -> void:
 			monitors.append(_native_monitors())
 		last = now
 		frame_tick = tick
+	Engine.max_physics_steps_per_frame = saved_limit
 	if intervals.is_empty():
 		errors.append("no native frames")
 		return
 	_clock_edge("end")
 	var wall := (last - begin) * 1e-6
-	var sim := assault.elapsed - float(before.clock)
+	var simulated := assault.elapsed - float(before.clock)
 	var after := _native_state()
 	var end_display := _native_display()
 	var counts := _native_counts(before, after)
-	var tick_error := sim * HZ - (frame_tick - first_tick)
+	var tick_error := simulated * HZ - (frame_tick - first_tick)
 	var complete: bool = not game.lost and assault.elapsed >= until
 	var valid_focus := focused and root.has_focus() and _focus_losses == 0
 	var result := _native_distribution(intervals)
-	result.merge({"fps":rows.size() / wall, "frames":rows.size(), "seconds":wall, "sim_s":sim,
+	result.merge({"fps":rows.size() / wall, "frames":rows.size(), "seconds":wall, "sim_s":simulated,
 		"begin_us":begin, "end_us":last, "start":before, "end":after, "display":display, "end_display":end_display,
 		"focused":valid_focus, "focus_losses":_focus_losses, "complete":complete, "max_at":worst_at,
-		"wall_minus_sim_s":wall-sim, "max_lag_s":peak_lag, "realtime":complete and absf(wall-sim) <= .2,
+		"wall_minus_sim_s":wall-simulated, "max_lag_s":peak_lag, "realtime":complete and absf(wall-simulated) <= .2,
 		"tick_error":tick_error, "ticks":frame_tick-first_tick, "peak_active":peak_active, "peak_ground":peak_ground,
 		"peak_flyers":peak_flyers, "peak_event_live":peak_live, "sample_range":[first_sample,samples.size()],
 		"monitors":monitors, "sensor_summary":_native_sensor_stats(monitors), "survey_s":(survey_usec-first_survey) * 1e-6,
 		"columns":["clock_ms","dt_us","ticks","ground","air","event_live","survey_us"]})
 	result.merge(counts)
+	if sim:
+		sim.measured = false
+		result["swarm_us"] = sim.pool.role_costs()
+		sim.pool.role_profile(false)
+		# Wall cost of _advance in the real match, from pool decay
+		# through reindex. Render and external weapon calls are separate.
+		result["advance_us"] = Array(sim.role_us.slice(0, 5))
+		result["spacing"] = sim.pool.spacing_counters()
+		result["view"] = sim.pool.view_metrics()
+		for sample in [display, end_display]:
+			if sample.vsync or sample.cap or sample.aa != (0 if low else 6) or sample.upscale != int(low):
+				errors.append("wrong profile, AA, render scale, sync or cap")
+		if result.swarm_us.steps != result.ticks or result.ticks != roundi(float(_arg("--seconds", "16")) * HZ):
+			errors.append("swarm and physics clocks differ")
 	if not valid_focus or not complete or absf(tick_error) > .01:
 		errors.append("native focus, timebase or window incomplete")
 	if not display.valid or not end_display.valid or Engine.physics_ticks_per_second != HZ or Engine.time_scale != 1.:

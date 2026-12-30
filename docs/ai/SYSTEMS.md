@@ -1,5 +1,15 @@
 # Карта систем
 
+## Рой 4–6 · 30 декабря 2026 года · от 344a711
+
+[Начало матча](../../scripts/game.gd) · [выпуск и учёт](../../scripts/swarm_match.gd) · [общий шаг и события](../../scripts/swarm_runtime.gd) · [план волны](../../scripts/horde.gd) · [наземные выходы](../../scripts/horde_ground.gd) · [эшелоны полёта](../../scripts/horde_air.gd) · [профили и загрузка](../../scripts/swarm_air.gd).
+
+[Полёт](../../native/src/swarm_flight.h) · [Хватун](../../native/src/swarm_flight_cargo.h) · [Шершень](../../native/src/swarm_flight_needle.h) · [Смертник](../../native/src/swarm_flight_kamikaze.h) · [Громокрыл](../../native/src/swarm_flight_eggs.h) · [контакты](../../native/src/swarm_contacts.h) · [плотность наземных](../../native/src/swarm_density.h) · [матрицы модели](../../native/src/swarm_view.h).
+
+[Выбор численности](../../tests/swarm_size.gd) · [сохранность и перезапуск](../../tests/swarm_match.gd) · [потери и десант](../../tests/swarm_air_losses.gd) · [оборона](../../tests/swarm_defense.gd) · [узкие проходы](../../tests/swarm_maps.gd) · [длинные бои](../../tests/swarm_regression.py) · [Release и трассы](../../tests/swarm_air.py) · [полный матч Release](../../tests/swarm_match.py).
+
+[Подготовка долины](../../art_source/maps/red-canyon/authored_valley.py) · [направляющие](../../art_source/maps/red-canyon/author_navigation.py) · [развёртывание фронта](../../native/src/swarm_valley.h) · [проверка опоры и выходов](../../tests/swarm_valley.gd) · [покрытие в бою](../../tests/swarm_front.py).
+
 ## Рой 3 · 30 декабря 2026 года · от 6187513
 
 [Профили и события](../../scripts/swarm_ground.gd) · [пул видов](../../native/src/swarm_species.h) · [состояния и способности](../../native/src/swarm_roles.h) · [окружение](../../scripts/swarm_roles.gd) · [нагрузка](../../tests/swarm_ground.py) · [парное сравнение с HQ-14](../../tests/swarm_compare.py) · [маршрут у скал](../../tests/swarm_stalls.gd) · [художественная проверка](../GRAPHICS.md). Входы 18–25 в [Проверке роя](../../scripts/Проверка%20роя.command). Обычная игра остаётся на HQ-14.

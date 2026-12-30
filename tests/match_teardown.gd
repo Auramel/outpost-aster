@@ -13,7 +13,14 @@ static func finish(tree: SceneTree, game: Node) -> int:
 	game._stop_audio()
 	game.queue_free()
 	tree.current_scene = null
+	# The dummy mixer uses real time even under --fixed-fps. At high
+	# polyphony it can still own retired playbacks from an earlier shot,
+	# which are no longer reachable through the player's latest ID.
+	var drained := Time.get_ticks_msec() + 180
 	for i in 30:
+		await tree.process_frame
+	while Time.get_ticks_msec() < drained:
+		OS.delay_msec(4)
 		await tree.process_frame
 	var deadline := Time.get_ticks_msec() + 1000
 	for playback in voices:

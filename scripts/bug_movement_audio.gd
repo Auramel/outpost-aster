@@ -106,6 +106,18 @@ func _physics_process(delta: float) -> void:
 			if not _ground_tracks.has(id):
 				_ground_tracks[id] = GroundTrack.new()
 			_play_step(_ground_tracks[id], steps[index], steps[index + 1].y, step_group(int(steps[index + 1].z)), _listener.global_position, null)
+		if _assault.battle_trial.mixed and _assault.battle_trial.ground.air.active:
+			_update_flight(delta, pool)
+			_priority_left -= delta
+			if _priority_left <= 0.:
+				_priority_left = PRIORITY_INTERVAL
+				var wanted := pool.air_sounds(_listener.global_position, PackedInt64Array(_flight_assignments.keys()), FLIGHT_LIMIT)
+				for voice in _flight_voices:
+					if voice.bug_id and not wanted.has(voice.bug_id):
+						_release(voice)
+				for handle in wanted:
+					if not _flight_assignments.has(handle):
+						_start_flight(null, pool, handle)
 		return
 	_update_flight(delta)
 	_priority_left -= delta
@@ -291,29 +303,30 @@ func _variant_index(count: int, previous: int) -> int:
 	return index if index < previous else index + 1
 
 
-func _start_flight(bug: AsterFlyingBug) -> void:
+func _start_flight(bug: AsterFlyingBug, pool: AsterSwarmMarch = null, handle := 0) -> void:
 	metrics.count(&"loop_requests")
 	for voice in _flight_voices:
 		if voice.bug_id != 0 or voice.gain > 0.0:
 			continue
-		var family := flight_group(bug.kind)
+		var family := flight_group(pool.kind_of(handle) if pool else bug.kind)
 		var clip := AsterMovementBank.FLIGHT[family] as AudioStreamWAV
 		if clip == null:
 			metrics.count(&"loop_missing")
 			return
 		var profile: Vector3 = FLIGHT_PROFILE[family]
 		voice.bug = bug
-		voice.bug_id = bug.get_instance_id()
+		voice.bug_id = handle if pool else bug.get_instance_id()
 		if voice.last_bug_id != 0 and voice.last_bug_id != voice.bug_id:
 			metrics.count(&"loop_owner_changes")
 		voice.last_bug_id = voice.bug_id
 		voice.level = profile.x
 		_flight_assignments[voice.bug_id] = voice
-		_observe(bug)
+		if bug:
+			_observe(bug)
 		voice.player.stream = clip
-		voice.player.global_position = bug.hit_point()
+		voice.player.global_position = pool.track(handle)[0] if pool else bug.hit_point()
 		_set_profile(voice.player, profile)
-		_set_level(voice.player, -80.0, bug)
+		_set_level(voice.player, -80.0, voice.player if pool else bug)
 		voice.player.play(_rng.randf_range(0.0, clip.get_length() * 0.95))
 		metrics.count(&"loop_started")
 		metrics.count_cue(family)
@@ -322,19 +335,20 @@ func _start_flight(bug: AsterFlyingBug) -> void:
 	metrics.count(&"loop_pool")
 
 
-func _update_flight(delta: float) -> void:
+func _update_flight(delta: float, pool: AsterSwarmMarch = null) -> void:
 	var crowd_target := FLIGHT_CROWD_DB_PER_VOICE * maxi(0, _flight_assignments.size() - 2)
 	var previous_crowd := _flight_crowd_db
 	_flight_crowd_db = move_toward(_flight_crowd_db, crowd_target, FLIGHT_CROWD_DB_PER_SECOND * delta)
 	for voice in _flight_voices:
-		if voice.bug_id != 0 and (not is_instance_valid(voice.bug) or not _can_fly(voice.bug)):
+		var target := pool.track(voice.bug_id) if pool and voice.bug_id else PackedVector3Array()
+		if voice.bug_id != 0 and (target.is_empty() if pool else not is_instance_valid(voice.bug) or not _can_fly(voice.bug)):
 			_release(voice)
 			_priority_left = 0.0
 		var active := voice.bug_id != 0
 		if not active and voice.gain == 0.0:
 			continue
 		if active:
-			voice.player.global_position = voice.bug.hit_point()
+			voice.player.global_position = target[0] if pool else voice.bug.hit_point()
 		var next_gain := move_toward(voice.gain, 1.0 if active else 0.0, delta / (FADE_IN if active else FADE_OUT))
 		if next_gain == voice.gain and _flight_crowd_db == previous_crowd:
 			continue

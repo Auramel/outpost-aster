@@ -36,6 +36,21 @@ func launch_rock(game: Node, source: AsterBug, origin: Vector3, target: Vector3,
 	AsterFaunaModels.attach(AsterBug.Kind.CATAPULT, self, &"Rock", &"bug_rock",
 		Vector3.DOWN * 0.21, Vector3.ONE * ROCK_SCALE)
 
+# An egg in free flight retains the complete handle of the original
+# carrier. Its source may already be dead or the slot occupied again.
+func launch_egg(game: Node, source_id: int, origin: Vector3, mesh: Mesh, power: float) -> void:
+	_game = game
+	_swarm_source = source_id
+	_damage = power
+	_radius = game.balance.egg_radius
+	_penetration = game.balance.kamikaze_penetration
+	_velocity = Vector3.DOWN * 1.4
+	_left = 5.
+	global_position = origin
+	var shell := MeshInstance3D.new()
+	shell.mesh = mesh
+	add_child(shell)
+
 func launch_quill(game: Node, source: AsterBug, origin: Vector3, target: Vector3, source_id := 0) -> void:
 	_game = game
 	_source = source.get_rid() if source else RID()

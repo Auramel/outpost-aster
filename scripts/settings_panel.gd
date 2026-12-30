@@ -12,6 +12,7 @@ var sensitivity_changed: Callable
 var sample: AsterGraphics.BufferSample
 var graphics: AsterGraphicsPanel
 var sensitivity: HSlider
+var horde_size: HSlider
 var general: HBoxContainer
 var _tabs: Array[Button]
 var _pages: Array[ScrollContainer] = []
@@ -40,7 +41,9 @@ func _ready() -> void:
 		_pages.append(scroller)
 	graphics = AsterSettings.graphics_controls(AsterUI.column(_pages[0]), apply_graphics, sample)
 	_make_controls(AsterUI.column(_pages[1], 12))
-	general = AsterSettings.barrage_controls(AsterUI.column(_pages[2]))
+	var options := AsterUI.column(_pages[2], 22)
+	general = AsterSettings.barrage_controls(options)
+	_make_horde_size(options)
 	var footer := HBoxContainer.new()
 	body.add_child(footer)
 	var hint := AsterUI.label(footer, "Esc · Назад", 17, AsterUI.MUTED)
@@ -71,6 +74,27 @@ func select_tab(index: int) -> void:
 		_pages[page].visible = page == index
 		_tabs[page].set_pressed_no_signal(page == index)
 	_pages[index].set_deferred(&"scroll_vertical", 0)
+
+func _make_horde_size(body: VBoxContainer) -> void:
+	var column := AsterUI.column(body, 6)
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	var title := AsterUI.label(row, "Размер орды", 20, AsterUI.INK, &"UIHeading")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var amount := AsterUI.label(row, AsterUI.count(AsterSettings.horde_size), 20, AsterUI.INK)
+	horde_size = HSlider.new()
+	horde_size.accessibility_name = title.text
+	horde_size.min_value = AsterSettings.MIN_HORDE_SIZE
+	horde_size.max_value = AsterBalance.MAX_HORDE_CAP
+	horde_size.step = AsterSettings.HORDE_STEP
+	horde_size.value = AsterSettings.horde_size
+	horde_size.custom_minimum_size.y = 31
+	horde_size.value_changed.connect(func(value: float) -> void:
+		AsterSettings.horde_size = roundi(value)
+		amount.text = AsterUI.count(AsterSettings.horde_size)
+	)
+	column.add_child(horde_size)
+	AsterUI.label(column, "Число новых противников в следующей орде. Уже собранная орда сохранит свой состав.", 17, AsterUI.MUTED)
 
 func _make_controls(body: VBoxContainer) -> void:
 	var row := HBoxContainer.new()

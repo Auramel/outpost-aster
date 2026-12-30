@@ -232,7 +232,7 @@ func _sustained_fire(mix: bool) -> void:
 		_check(is_equal_approx(tuning.firing_rate(), Rates[rank]), "T3 rate rank " + str(rank))
 	tuning.apply_upgrade(Path.SPECIAL_AMMO)
 	_check(Engine.physics_ticks_per_second == 60 and mounts.size() == 4 and tuning.penetration() == 9.0
-		and is_equal_approx(tuning.damage(), 7.0 / 1.5) and tuning.stat(Path.RANGE) == 64.0, "four FRAG mounts, stock range, damage and penetration")
+		and is_equal_approx(tuning.damage(), 6.5) and tuning.stat(Path.RANGE) == 64.0, "four FRAG mounts, stock range, damage and penetration")
 	var flyer := _stationary_target()
 	for tick in 100:
 		await physics_frame

@@ -144,7 +144,8 @@ func _groups() -> void:
 				seed(723)
 				player._set_view_kick(0.)
 				player._recoil = 0.
-				player.magazine = player.magazine_capacity()
+				if id != Kind.LAUNCHER:
+					player.magazine = player.magazine_capacity()
 				player._update_aim(.4, true)
 				# Isolate recoil and spread from stance acquisition.
 				player.bipod.active = mode == "supported"
@@ -154,13 +155,23 @@ func _groups() -> void:
 				var pellets := Catalog.PELLETS if id == Kind.SHOTGUN else 1
 				for count in 48:
 					var decay := 1. if single else 1. / tuning.stat(Path.RATE)
+					# The range freezes player physics. Run the normal one-round
+					# reload between RG-4 shots, replenishing only the test reserve.
+					if id == Kind.LAUNCHER:
+						decay = maxf(decay, Catalog.RELOAD[id])
+						if player.reserve == 0:
+							player.reserve = player.reserve_capacity()
+					else:
+						player.magazine = player.magazine_capacity()
+					var stock := player.reserve
 					player._advance_recoil(decay)
-					player.magazine = player.magazine_capacity()
 					player._shot_timer = 0.
 					player.fire_rifle()
 					_check(ammo._rounds.size() == pellets, "one launch per projectile")
 					var center := Vector2.ZERO
 					for shot in ammo._rounds:
+						if id == Kind.LMG:
+							_check(shot.remaining == (162.5 if loadout else 137.5), "M-75 range at launch")
 						var time := distance / -shot.initial_velocity.z
 						var hit := shot.point_at(time) - shot.launch
 						var point := Vector2(hit.x, hit.y)
@@ -168,6 +179,12 @@ func _groups() -> void:
 						points.append(point)
 					centers.append(center / pellets)
 					ammo.tick(3.)
+					if id == Kind.LAUNCHER:
+						_check(player.magazine == 0 and player.reserve == stock and player.reload_left == 2.90,
+							"RG-4 starts reload on launch")
+						player._advance_reload(2.90)
+						_check(player.magazine == 1 and player.reserve == stock - 1 and player.reload_left == 0.,
+							"RG-4 seats one rocket")
 				if player.bipod.active:
 					_check(player._recoil == 0. and is_zero_approx(player._view_kick), "bipod suppresses recoil")
 					player.bipod.release()
@@ -188,13 +205,16 @@ func _groups() -> void:
 					baseline[mode] = radius
 				elif id == Kind.LMG:
 					# The longer range moves the point where muzzle and camera rays meet.
-					_check(tuning.stat(Path.RANGE) == 157.5 and absf(radius - baseline[mode]) < .001, "LMG grouping at 50 m " + mode)
+					_check(tuning.stat(Path.RANGE) == 162.5 and absf(radius - baseline[mode]) < .001, "LMG grouping at 50 m " + mode)
 				else:
 					_check(is_equal_approx(radius, baseline[mode]), "same dispersion for both ammo types " + Catalog.IDS[id] + " " + mode)
 				_check(radius > .001, "nonzero spread " + Catalog.IDS[id])
 		tuning.set("enhanced", false)
 
 func _stats(points: PackedVector2Array, key: StringName, loadout: int, mode: String, distance: float) -> float:
+	if points.is_empty():
+		_check(false, "empty shot group " + key + " " + mode)
+		return 0.
 	var mean := Vector2.ZERO
 	for point in points:
 		mean += point

@@ -200,9 +200,9 @@
 
 	void rebuild_spacing() {
 		PackedInt64Array visible = ids;
-		if (mixed && species_counts[K_RAM])
+		if (mixed && (species_counts[K_RAM] || air_enabled))
 			for (int i = 0; i < ids.size(); ++i)
-				if (walkers[i].buried) visible[i] = 0;
+				if (walkers[i].buried || off_ground(i)) visible[i] = 0;
 		epoch = grid->rebuild(points, visible, tanks, distances.x, distances.y, distances.z);
 		spacing_dirty = false;
 	}
@@ -366,6 +366,16 @@
 		routes[i].stage = FRONT;
 	}
 
+	const char *role_label(int i) const {
+		const Role &a = roles[i];
+		const Route r = size_t(i) < routes.size() ? routes[i] : Route{};
+		static const char *stages[] = {"incoming", "front", "approach", "cross", "inside", "return_to_transit", "ramp", "ledge", "drop"};
+		static const char *actions[] = {"walk", "shooter_aim", "dig", "burrowing", "ram_approach",
+			"ram_windup", "ram_charge", "ram_retreat", "catapult_search", "catapult_retreat",
+			"catapult_advance", "catapult_dig", "catapult_throw", "crusher_throw", "watch", "charging", "interference"};
+		return a.state == WALK ? stages[r.stage] : actions[a.state];
+	}
+
 	Dictionary role_info(int64_t id) const {
 		const int i = resolve(id);
 		Dictionary info;
@@ -373,11 +383,7 @@
 		const Role &a = roles[i];
 		const Walker &w = walkers[i];
 		const Route r = size_t(i) < routes.size() ? routes[i] : Route{};
-		static const char *stages[] = {"incoming", "front", "approach", "cross", "inside", "return_to_transit", "ramp", "ledge", "drop"};
-		static const char *actions[] = {"walk", "shooter_aim", "dig", "burrowing", "ram_approach",
-			"ram_windup", "ram_charge", "ram_retreat", "catapult_search", "catapult_retreat",
-			"catapult_advance", "catapult_dig", "catapult_throw", "crusher_throw", "watch", "charging", "interference"};
-		info["state"] = String(a.state == WALK ? stages[r.stage] : actions[a.state]);
+		info["state"] = String(role_label(i));
 		info["action"] = w.action;
 		info["phase"] = w.action_phase;
 		info["cooldown"] = a.cooldown;

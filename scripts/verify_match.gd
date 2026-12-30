@@ -27,12 +27,15 @@ func _run() -> void:
 	var loaded := gun.magazine
 	for i in 600:
 		await tree.physics_frame
-		if game.assault._spacing.counters().visits > 0:
+		if game.assault.spacing_counters().visits > 0:
 			break
-	var counts: Dictionary = game.assault._spacing.counters()
+	var counts: Dictionary = game.assault.spacing_counters()
 	gun.fire_rifle()
 	var fired := gun.magazine == loaded - 1
 	print("ASTER VERIFY shot=", fired, " counters=", counts)
+	if "--native-swarm" in args and (not game.assault.native_match or not game.assault.enemies.is_empty()):
+		tree.quit(6)
+		return
 	if not fired or counts.queries == 0 or counts.visits == 0:
 		tree.quit(3)
 		return
@@ -47,6 +50,8 @@ func _run() -> void:
 	await tree.physics_frame
 	var next := tree.current_scene
 	var ok: bool = next != null and next.get_instance_id() != initial and next.player.alive and next.player.magazine == loaded and next.combat_points == 0 and not tree.paused
+	if "--native-swarm" in args:
+		ok = ok and next.assault.native_match != null and next.assault.native_match.active
 	print("ASTER VERIFY restart=", ok)
 	if not ok:
 		tree.quit(4)

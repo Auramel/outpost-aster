@@ -3,6 +3,9 @@ extends RefCounted
 # A contact is timed at the outer wall. All departure times use the same
 # simulation clock as the siege, including during death and respawn.
 signal released(bug: AsterBug)
+signal native_released(id: int, kind: int)
+signal native_removed(id: int, kind: int)
+var _members := {}
 
 const Kind := AsterBug.Kind
 # The hive has a clear shaft below each nest. Use its screened interior
@@ -215,25 +218,42 @@ func _release_ground(now: float) -> void:
 	_register(bug)
 
 func _register(bug: AsterBug) -> void:
+	bug.horde_number = number
+	_issue(bug.kind, int(bug is AsterFlyingBug))
+	released.emit(bug)
+
+func register_native(id: int, kind: int, air: int) -> void:
+	assert(id and not _members.has(id))
+	_members[id] = number
+	_issue(kind, air)
+	native_released.emit(id, kind)
+
+func _issue(kind: int, air: int) -> void:
 	if _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
-		var air := int(bug is AsterFlyingBug)
 		issued[air] += 1
 		living[air] += 1
-		launched[2 if air else int(bug.kind == Kind.SHOOTER)] += 1
+		launched[2 if air else int(kind == Kind.SHOOTER)] += 1
 		first_release = minf(first_release,_assault.elapsed)
 		last_release = _assault.elapsed
 	if _alive == 0:
 		_alarm_at = _assault.elapsed + _balance.horde_alert_delay
-	bug.horde_number = number
 	_alive += 1
-	released.emit(bug)
 
 func removed(bug: AsterBug) -> void:
-	if bug.horde_number == number and _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
-		var air := int(bug is AsterFlyingBug)
+	_remove(bug.horde_number, int(bug is AsterFlyingBug))
+
+func removed_native(id: int, kind: int, flying: bool) -> void:
+	if not _members.has(id):
+		return
+	_remove(_members[id], int(flying))
+	_members.erase(id)
+	native_removed.emit(id, kind)
+
+func _remove(event_number: int, air: int) -> void:
+	if event_number == number and _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
 		living[air] -= 1
 		losses[air] += 1
-	if not active or bug.horde_number != number:
+	if not active or event_number != number:
 		return
 	_alive -= 1
 	if _alive == 0:
@@ -370,6 +390,8 @@ func _freeze(now: float) -> void:
 	last_release = -INF
 	background = Vector2i(_assault.ground_count(), _assault.flyer_count)
 	guards_at_start = _assault.guard_count
+	var size := AsterSettings.horde_size
+	var air_count := roundi(size / 3.0)
 	var can_fly := false
 	last_eta = INF
 	if not _assault._game.daylight.storm_active():
@@ -378,9 +400,9 @@ func _freeze(now: float) -> void:
 		for nest: Vector3 in _assault._game.nests:
 			if _hidden(nest - Vector3.UP * NEST_DEPTH):
 				shafts.append(nest)
-		can_fly = _air.plan(_assault._game, contact - now, _rng.randi(), shafts)
+		can_fly = _air.plan(_assault._game, contact - now, _rng.randi(), shafts, air_count)
 		last_eta = now + _air.last_eta
-	plan = Vector2i(1000,500) if can_fly else Vector2i(1500,0)
+	plan = Vector2i(size - air_count, air_count) if can_fly else Vector2i(size, 0)
 	_air_start = now + _air.first_start if can_fly else INF
 	ground_cap = plan.x + maxi(background.x, _assault._regular_ground_cap())
 	flyer_cap = plan.y + maxi(background.y, _assault._regular_flyer_cap())
@@ -452,20 +474,24 @@ func _flight_tick(now: float) -> void:
 	if not found:
 		_air_blocked = true
 		return
-	var flyer := _assault.spawn_enemy(flight.origin, flight.kind) as AsterFlyingBug
-	if not flyer:
-		return
-	var passenger: AsterBug
-	if flight.passenger:
-		passenger = _assault.spawn_enemy(flight.origin,Kind.GROUND)
-		assert(passenger != null)
+	if _assault.native_match != null:
+		if not _assault.native_match.send_flight(flight.kind, flight.origin, flight):
+			return
+	else:
+		var flyer := _assault.spawn_enemy(flight.origin, flight.kind) as AsterFlyingBug
+		if not flyer:
+			return
+		var passenger: AsterBug
+		if flight.passenger:
+			passenger = _assault.spawn_enemy(flight.origin,Kind.GROUND)
+			assert(passenger != null)
+		_air.launch(flyer,flight,passenger)
+		if passenger:
+			_register(passenger)
+		_register(flyer)
 	_shaft_next[flight.nest] = tick + ceili(.68 * hz)
 	_shaft_top[flight.nest] = tick + flight.ticks[2] + ceili(.48 * hz)
-	_air.launch(flyer,flight,passenger)
 	_air_cursor += 1
-	if passenger:
-		_register(passenger)
-	_register(flyer)
 
 # Leave the contact pocket on foot. Test a short retreat first, then
 # require a clear, descending connection to the certified route ahead.

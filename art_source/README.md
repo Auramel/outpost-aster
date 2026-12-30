@@ -109,15 +109,18 @@ cp "$r4_input/Positions.json" "$aster_map_out/Positions.json"
 
 Фасады, кровли, рельеф, скалы и улей размещены в одном масштабе 0,52. Начало игрового мира смещено на `(4.16, 0, 4.096)`, чтобы центр авторского въезда оказался на оси `X = 0`. Авторские материалы и цвета вершин сохранены. Локальные правки по меткам меняют заданные проёмы, настилы, башню и тыловые фасады при сегментном экспорте. Игровые сцены отдельно подключают створки, разрушаемые стены, рабочие экраны и установки. Динамическая осада использует авторские устья и гнёзда. Уровень корректирует траектории по проходимости реальных склонов и камней. [Игровые ресурсы](../assets/art/models/red_canyon/) · [Требования к карте](../docs/GRAPHICS.md)
 
-Команды ниже воспроизводят комплект от 12 декабря в отдельном каталоге. Версию крепости R4 создают команды предыдущего раздела. Сравнить подготовленный экспорт с действующими ресурсами можно в `.tools`.
+Обновление долины от 30 декабря 2026 года, за основу взят 344a711. Входные файлы Canyon и Source/swarm.json не меняются. Пересобираются песок, скалы, осыпи, высоты и 25 направляющих. Улей сохраняет исходную геометрию. Указанный ниже параметр `--with-hive` создаёт его для сверки в пустом каталоге. При обновлении существующих игровых ресурсов его можно опустить. После переноса в проект выполнить импорт, пересобрать [тактическую подложку](../tests/tactical_contours.gd) с `-- --bake` и повторить запуск без параметра для сверки. Затем проверить [проходы](../tests/swarm_valley.gd) и [распределение в полевых боях](../tests/swarm_front.py).
+
+Команды ниже создают основу от 12 декабря с текущей долиной в отдельном каталоге. Версию крепости R4 создают команды предыдущего раздела. Сравнить подготовленный экспорт с действующими ресурсами можно в `.tools`.
 
 ```sh
 aster_map_src=art_source/maps/red-canyon
-aster_map_out=.tools/red-canyon-export
+aster_map_out=.tools/tmp/red-canyon-export
 python3 "$aster_map_src/canyon_segments.py" "$aster_map_src/Canyon.glb" "$aster_map_out"
 python3 "$aster_map_src/canyon_clinic.py" "$aster_map_src/Canyon.glb" "$aster_map_out/medical_booth.glb"
 python3 "$aster_map_src/gate_leaves.py" "$aster_map_src/Canyon.glb" "$aster_map_out/gate_leaves.glb"
-python3 "$aster_map_src/authored_valley.py" "$aster_map_src" "$aster_map_out"
+python3 "$aster_map_src/authored_valley.py" "$aster_map_src" "$aster_map_out" --with-hive
+python3 "$aster_map_src/valley_audit.py" "$aster_map_src" "$aster_map_out"
 python3 "$aster_map_src/author_navigation.py" "$aster_map_src" "$aster_map_out/authored_routes.tres"
 python3 "$aster_map_src/extract_floodlights.py" "$aster_map_src/Canyon.glb" "$aster_map_out/floodlights.glb"
 blender --background "$aster_map_src/Canyon.blend" --disable-autoexec --python-exit-code 1 \

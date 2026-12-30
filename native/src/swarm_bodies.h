@@ -70,7 +70,7 @@
 	BodyProbe &body_probe(int i) {
 		const int kind = walkers[i].kind;
 		const Vector4 shape = role_capsule(i);
-		BodyProbe &p = probes[roles[i].cave ? KIND_COUNT : kind];
+		BodyProbe &p = probes[mixed && roles[i].cave ? KIND_COUNT : kind];
 		if (p.hull.is_valid()) return p;
 		const int mask = clearance->get_collision_mask() | (kind == K_RAM ? 8 : 0);
 		auto query = [&](Ref<PhysicsShapeQueryParameters3D> &q, real_t pad) {
@@ -120,9 +120,7 @@
 	void seat_start(PhysicsDirectSpaceState3D *space, int i, Vector3 &at) {
 		const Vector4 shape = role_capsule(i);
 		if (shape == STANDARD) {
-			const Vector3 origin = at;
 			recover_start(space, i, at);
-			if (mixed) open_seat(space, i, origin, at);
 			return;
 		}
 		if (seat_body(space, i, at, .5f, 1.f)) return;

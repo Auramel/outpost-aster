@@ -249,10 +249,58 @@ func _planted() -> void:
 	pool.decay(AsterBug.FALL_TIME * .5 + DT)
 	check(_count() == 0, "all planted bodies released")
 
+# Compare the recorded transforms against the HQ-14 role angle and unmodified
+# support tracks. A root-only tilt would move the feet and the hammer heads.
+func _heavy_support() -> void:
+	for kind: int in [K.TANK, K.SUPER_TANK]:
+		var model := AsterAssault.make_bug(kind) as AsterSpecialBug
+		model.setup(game, kind, Vector2.ZERO)
+		model.enraged = kind == K.SUPER_TANK
+		model._role_pose(DT, kind == K.TANK)
+		var pitch := model._look.rotation.x
+		var rows := model._parts.size() * 3
+		var atlas := Image.create_empty(VIEW.SAMPLES + 1, rows * 9, false, Image.FORMAT_RGBAF)
+		for track: int in [4 if kind == K.TANK else 8, 6]:
+			view._record(model, atlas, track)
+			var body_ok := true
+			var limbs_ok := true
+			for frame: int in [0, 85, 170, 255]:
+				var t := float(frame) / VIEW.SAMPLES
+				model._pose_clip = model._melee_clip if track == 6 else model._run_clip
+				model._pose_time = .39 - AsterBug.WINDUP_TIME + t * (AsterBug.WINDUP_TIME + AsterBug.STRIKE_TIME) if track == 6 else t * model._run_clip.length
+				model._apply_support()
+				model._write_support()
+				var center := (model._legs[1].position + model._legs[4].position) * .5
+				for i in model._parts.size():
+					var mesh := model._parts[i].visual
+					var shell := mesh == model._shell
+					if not shell and mesh not in model._limb_meshes:
+						continue
+					var pose := mesh.transform
+					var joint := mesh.get_parent_node_3d()
+					while joint != model._look:
+						pose = joint.transform * pose
+						joint = joint.get_parent_node_3d()
+					if shell:
+						pose.origin = center + (pose.origin - center).rotated(Vector3.RIGHT, pitch)
+						pose.basis = pose.basis.rotated(Vector3.RIGHT, pitch)
+					pose = model._look.transform * pose
+					for row in 3:
+						var expected := Color(pose.basis.x[row], pose.basis.y[row], pose.basis.z[row], pose.origin[row])
+						var actual := atlas.get_pixel(frame, rows * track + i * 3 + row)
+						if shell:
+							body_ok = body_ok and actual.is_equal_approx(expected)
+						else:
+							limbs_ok = limbs_ok and actual.is_equal_approx(expected)
+			check(body_ok, "HQ-14 pitch %d track %d" % [kind, track])
+			check(limbs_ok, "unchanged R2 support %d track %d" % [kind, track])
+		model.free()
+
 func exercise() -> void:
 	game.daylight.set_clock(150., true)
 	_guards()
 	_jam_death()
 	_planted()
+	_heavy_support()
 	_post()
 	_veil()

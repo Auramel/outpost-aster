@@ -39,6 +39,7 @@ var elapsed := 0.0
 var regular_enabled := true
 var enemies: Array[AsterBug] = []
 var battle_trial: Node
+var native_match: Node
 var _thermal_material: ShaderMaterial
 var flyer_count := 0
 var guard_count := 0
@@ -92,6 +93,7 @@ var _flyer_rng := RandomNumberGenerator.new()
 var _special_rng := RandomNumberGenerator.new()
 var _warm_queue: Array = []
 var _cave_cursor := 0
+var _valley_pool := 0
 var _entry_choice := 0
 var _checked_paths: Array[PackedVector3Array] = []
 var _cave_routes: Array[PackedVector3Array] = []
@@ -163,6 +165,14 @@ func target_population(cap: int, flying := false) -> int:
 func spawn_interval() -> float:
 	return lerpf(_balance.assault_opening_interval, _balance.assault_peak_interval, pressure())
 
+func _register_valley() -> void:
+	if native_match == null or _cave_cursor < AsterRedCanyon.ground_size():
+		return
+	var pool: AsterSwarmMarch = native_match.pool
+	if _valley_pool != pool.get_instance_id():
+		pool.route_valley(_cave_routes, AsterRedCanyon.CAVE_THROAT_DEPTH)
+		_valley_pool = pool.get_instance_id()
+
 func _physics_process(delta: float) -> void:
 	if _game.lost:
 		return
@@ -174,6 +184,7 @@ func _physics_process(delta: float) -> void:
 		AsterFaunaModels.request(_warm_queue.pop_front()[1])
 	if _cave_cursor < AsterRedCanyon.ground_size():
 		_prepare_cave(_game.get_world_3d())
+	_register_valley()
 	_grid_timer -= delta
 	if _grid_timer <= 0.0:
 		_grid_timer = 0.085
@@ -263,6 +274,15 @@ func _spawn_ground(count: int) -> bool:
 		if index > 0:
 			kind = _reinforcement_kind(false)
 		var offset := Vector2(_rng.randf_range(-1.7, 1.7), _rng.randf_range(0.0, 1.50))
+		if native_match != null:
+			var rate := 1.
+			if kind == AsterBug.Kind.GROUND or kind == AsterBug.Kind.SHOOTER:
+				var target := _approach.y + (elapsed - _rush_start) * .82 + _rng.randf_range(-.32, .32)
+				rate = march_rate(profiles[index], target, _balance.ground_speed)
+			if native_match.send_ground(kind, path, _cave_throat_points(path), offset, rate):
+				_rush_members += 1
+				spawned = true
+			continue
 		var bug := spawn_enemy(path[0], kind, offset)
 		if bug != null:
 			bug.set_entry_path(path.slice(1), _cave_throat_points(path))
@@ -274,9 +294,12 @@ func _spawn_ground(count: int) -> bool:
 	return spawned
 
 func set_march_rate(bug: AsterBug, profile: Vector4, target: float) -> void:
-	var needed := (target - elapsed) * _balance.ground_speed
+	bug.march_scale = march_rate(profile, target, _balance.ground_speed)
+
+func march_rate(profile: Vector4, target: float, speed: float) -> float:
+	var needed := (target - elapsed) * speed
 	var fraction := clampf((profile.z - needed) / maxf(0.001, profile.z - profile.w), 0.0, 1.0)
-	bug.march_scale = lerpf(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST, fraction)
+	return lerpf(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST, fraction)
 
 func _cave_throat_points(path: PackedVector3Array) -> int:
 	var open_valley := path[0].z - AsterRedCanyon.CAVE_THROAT_DEPTH
@@ -427,6 +450,8 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 	return bug
 
 func ground_flyers_in_storm() -> void:
+	if battle_trial != null and battle_trial.full_native:
+		battle_trial.weather(true)
 	for bug in enemies.duplicate():
 		if bug is AsterFlyingBug:
 			bug.ground_in_storm()
@@ -439,10 +464,15 @@ func _spawn_flyers(count: int) -> bool:
 		var point := nests[(first + attempt) % nests.size()]
 		if not _clear_of_swarm(point, []):
 			continue
-		var flyer := spawn_enemy(point, _reinforcement_kind(true)) as AsterFlyingBug
-		if flyer == null:
-			break
-		flyer.launch_from_nest()
+		var kind := _reinforcement_kind(true)
+		if native_match != null:
+			if not native_match.send_flight(kind, point):
+				break
+		else:
+			var flyer := spawn_enemy(point, kind) as AsterFlyingBug
+			if flyer == null:
+				break
+			flyer.launch_from_nest()
 		spawned += 1
 		if spawned == count:
 			break
@@ -466,11 +496,14 @@ func _remove_enemy(bug: AsterBug) -> void:
 		elif bug.kind == AsterBug.Kind.STORMCALLER:
 			_callers.erase(bug)
 		if enemies.size() == guard_count:
-			_group_left = 0
-			_ground_timer = _balance.assault_clear_delay
-			_timer = maxf(_timer, _balance.assault_clear_delay)
+			delay_after_clear()
 		if bug.awards_kill:
 			bug_defeated.emit(bug.global_position, bug.kind, bug.killed_by)
+
+func delay_after_clear() -> void:
+	_group_left = 0
+	_ground_timer = _balance.assault_clear_delay
+	_timer = maxf(_timer, _balance.assault_clear_delay)
 
 func _scatter(count: int, speed := 0.0, profiles := PackedVector4Array()) -> Array[PackedVector3Array]:
 	var routes: Array[PackedVector3Array] = []
@@ -480,6 +513,7 @@ func _scatter(count: int, speed := 0.0, profiles := PackedVector4Array()) -> Arr
 		return routes
 	while _cave_cursor < AsterRedCanyon.ground_size():
 		_prepare_cave(world)
+	_register_valley()
 	var available: Array[int] = []
 	for index in _cave_routes.size():
 		var point := _cave_routes[index][0]
@@ -773,7 +807,18 @@ static func _in_base(bug: AsterBug, at: Vector3) -> bool:
 	return bug.state == &"inside" or bug.state == &"ramp" or at.y >= deck - 0.5 \
 		or (absf(at.x) <= 1.4 and at.z < AsterTerrain.FRONT_Z - 0.5)
 
+func spacing_counters() -> Dictionary:
+	return native_match.pool.spacing_counters() if native_match != null else _spacing.counters()
+
 func _rebuild_grid() -> void:
+	if native_match != null:
+		var entered: bool = native_match.pool.population()[2] > 0
+		if entered != _intrusion:
+			_intrusion = entered
+			intrusion_changed.emit(entered)
+		if _spacing_proof:
+			_report_spacing()
+		return
 	# Keep membership fixed until the normal 0.085 s rebuild. Give this
 	# revision its own shared live buffer so a removed body cannot write
 	# into a recycled slot. IDs and flags are only used during rebuild.
@@ -826,10 +871,7 @@ func _rebuild_grid() -> void:
 		bug._track_spacing(_spacing_points, index)
 	_spacing_epoch = _spacing.rebuild(_spacing_points, _spacing_ids, _spacing_tanks, CELL_SIZE, SPACING, TANK_SPACING)
 	if _spacing_proof:
-		var counters := _spacing.counters()
-		if counters.queries > 0 and counters.visits > 0:
-			print("ASTER NATIVE SPACING ", JSON.stringify(counters))
-			_spacing_proof = false
+		_report_spacing()
 	if intruder != _intrusion:
 		_intrusion = intruder
 		intrusion_changed.emit(intruder)
@@ -853,6 +895,12 @@ func _rebuild_grid() -> void:
 
 # Sphere broad phase in XZ, with the original pair order per actor.
 # Scanning the small roster directly costs less than building this index.
+func _report_spacing() -> void:
+	var counters := spacing_counters()
+	if counters.queries > 0 and counters.visits > 0:
+		print("ASTER NATIVE SPACING ", JSON.stringify(counters))
+		_spacing_proof = false
+
 func _separate_aircraft(positions: PackedVector3Array) -> void:
 	var size := positions.size()
 	var bins: Dictionary[Vector2i, Array] = {}
@@ -921,6 +969,8 @@ func _clear_of_swarm(point: Vector3, routes: Array[PackedVector3Array]) -> bool:
 	for route in routes:
 		if route[0].distance_squared_to(point) < 5.0:
 			return false
+	if native_match != null:
+		return native_match.pool.clear_exit(point)
 	for bug in enemies:
 		if bug.global_position.distance_squared_to(point) < 4.4:
 			return false

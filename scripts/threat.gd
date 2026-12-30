@@ -24,7 +24,7 @@ func estimate(game: Node) -> float:
 	for bug: AsterBug in game.assault.enemies:
 		if not is_instance_valid(bug) or bug.hp <= 0.0:
 			continue
-		var sample := _sample(bug.global_position, origin, bug.hp, _armor(bug._zone_armor), _attack_weight(bug, tuning), tuning)
+		var sample := _sample(bug.global_position, origin, bug.hp, _armor(bug._zone_armor), _attack_weight(bug.kind, bug._power, tuning), tuning)
 		if bug.is_airborne():
 			air += sample
 		else:
@@ -32,11 +32,22 @@ func estimate(game: Node) -> float:
 	var trial: Node = game.assault.battle_trial
 	if trial != null and trial.full_native:
 		var contacts: Array = trial.pool.contacts()
-		var points: PackedVector3Array = contacts[1]
+		var points: PackedVector3Array = contacts[7]
 		var health: PackedFloat32Array = contacts[2]
-		var armor := _armor(tuning.bug_armor(Kind.GROUND))
+		var kinds: PackedInt32Array = contacts[3]
+		var airborne: PackedByteArray = contacts[6]
+		var profiles: Dictionary[int, Vector2] = {}
 		for i in points.size():
-			ground += _sample(points[i], origin, health[i], armor, 1., tuning)
+			var kind := kinds[i]
+			if not profiles.has(kind):
+				var power: float = trial.ground.stats[kind].power if trial.mixed else tuning.ground_damage
+				profiles[kind] = Vector2(_armor(tuning.bug_armor(kind)), _attack_weight(kind, power, tuning))
+			var profile := profiles[kind]
+			var sample := _sample(points[i], origin, health[i], profile.x, profile.y, tuning)
+			if airborne[i]:
+				air += sample
+			else:
+				ground += sample
 	var enemy_force := ground.x + air.x
 	if enemy_force <= 0.0:
 		return 0.0
@@ -93,9 +104,8 @@ func _armor(armor: PackedFloat32Array) -> float:
 		return 0.0
 	return armor[Zone.HEAD] * 0.28 + armor[Zone.BODY] * 0.27 + armor[Zone.BACK] * 0.19 + armor[Zone.SIDE] * 0.16 + armor[Zone.LEG] * 0.10
 
-func _attack_weight(bug: AsterBug, tuning: AsterBalance) -> float:
-	var power := bug._power
-	match bug.kind:
+func _attack_weight(kind: int, power: float, tuning: AsterBalance) -> float:
+	match kind:
 		Kind.CATAPULT:
 			power = tuning.catapult_damage * 2.0 * tuning.bug_attack_period / tuning.catapult_period
 		Kind.SHOOTER:
