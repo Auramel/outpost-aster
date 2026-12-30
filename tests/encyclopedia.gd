@@ -263,6 +263,8 @@ func _browse() -> void:
 				_check("Штатные" in stats and Book.Catalog.Weapons.Ammo.NAMES[index] in str(entry.details), "personal ammo " + entry.title)
 				var duration: float = RELOAD_SECONDS[entry.key]
 				_check(entry.stats.has(["Перезарядка", "%s с" % AsterUI.amount(duration)]), "reload duration " + entry.title)
+				if entry.key == &"lmg":
+					_check("можно отпустить пкм" in entry.summary.to_lower() and "Шаг" in entry.summary, "M-75 keeps both supports off sights")
 				if entry.key == &"launcher":
 					_check("ракету в ту же трубу" in entry.summary, "RG-4 reloads a rocket in the same tube")
 					_check(entry.stats.has(["Заряжено / резерв", "1 / 20"]), "RG-4 load and reserve")

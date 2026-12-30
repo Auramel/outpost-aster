@@ -65,14 +65,15 @@ func toggle() -> void:
 func select(next: Mode) -> void:
 	if next == mode or remote or _player.mounted:
 		return
+	var supported: bool = _player.bipod.active and _player.weapons.primary == _player.Kind.LMG
 	if next == Mode.FREE:
 		_yaw = _player.global_rotation.y
 		_pitch = Config.ORBIT_PITCH
 		_player.interaction.cancel()
 		_player._binocular_step = 0
-		_player.clear_aim()
-	# F1 and F2 share world contacts. Inspection leaves the aiming pose.
-	if next == Mode.FREE or inspecting:
+		if not supported:
+			_player.clear_aim()
+	if not supported and (next == Mode.FREE or inspecting):
 		_player.bipod.release(true)
 	mode = next
 	tick(0.)
@@ -229,6 +230,12 @@ func handling(blend: float, draw: float, inspection: float) -> Transform3D:
 		tilt += Vector3(-.105, .078, -.044) * carry_out
 	offset += Vector3(-.013,.018,-.042)*rise + Vector3(.068,-.138,.011)*wipe
 	tilt += Vector3(.026,.017,-.097)*rise + Vector3(-.16,-.077,-.21)*wipe
+	if _player.tool == 1 and _player.weapons.primary == _player.Kind.RIFLE:
+		# Lead with the front sight while the butt is still crossing to the
+		# pocket. A single reversible path also covers a second press mid-lift.
+		var mount := rise * (1.-inspection) * (1.-draw) * (1.55-1.1*blend)
+		offset += Vector3(-.037,.018,.052)*mount
+		tilt += Vector3(.039,.098,.039)*mount
 	offset += Vector3(.031*sin(step), .016*cos(step*2.), -.046*cos(step))*crawl
 	tilt += Vector3(.017*sin(step), .047*cos(step), -.081*sin(step))*crawl
 	offset += Vector3(-.026*body._brake.x, -.043*dip, .027*body._brake.z) * low
@@ -253,6 +260,11 @@ func presentation(kind: int, t: float, retained: bool) -> Transform3D:
 		_player.Kind.RIFLE:
 			shift = Vector3(.016-.047*take, .106+.024*seat, -.105+.045*take)
 			turn = Vector3(.33+.061*take-.055*seat, .208+.048*take, -.82-.122*take+.79*lock)
+			if not third:
+				# Lift the well into view and lean against the last push.
+				var catch := sin(PI*smoothstep(.683,.764,t))
+				shift += Vector3(-.041,.051+.018*catch,-.052)
+				turn.z -= .083*take - .048*catch
 		_player.Kind.SHOTGUN:
 			shift = Vector3(-.003, .088+.031*seat, -.061+.032*take)
 			turn = Vector3(.175+.033*take-.026*seat,.221+.059*take,-.43-.13*take+.48*lock)

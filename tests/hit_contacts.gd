@@ -182,6 +182,10 @@ func _trigger(label: String, bug: AsterBug, offset: Vector3, moving := false, ca
 	var eye := player.eye.global_position
 	var sight: Vector3 = eye - player.eye.global_basis.z * game.balance.rifle_range
 	var seen := _surface(eye, sight)
+	if label == "lower-claw":
+		_check(seen.get("part") == "claw_right", "lower claw covers old gap")
+	elif label == "gap":
+		_check(seen.is_empty(), "clear line of sight between limbs")
 	var preview := AsterBallistics.trace(root.world_3d, eye, sight, AsterPlayer.WEAPON_COVER | AsterArt.ENEMY)
 	if label == "front":
 		_check(_surface(eye + (aim - eye) * 1.25, sight).get("bug") == fixtures[1], "rear in line")
@@ -401,7 +405,10 @@ func _cases() -> void:
 	await _player_shot("shell", Kind.GROUND, Vector3(0, .8, 0), 8, false, false, true)
 	await _player_shot("claw", Kind.GROUND, Vector3(1.18, .54, 0), 8, false, false, true)
 	await _player_shot("wrong", Kind.GROUND, Vector3(.4, .8, 0))
-	await _player_shot("gap", Kind.GROUND, Vector3(1, .37, 0))
+	# At the current ground pose the old gap ray clips the right claw.
+	# Keep that hit and aim between the claw and the leg for the miss.
+	await _player_shot("lower-claw", Kind.GROUND, Vector3(1, .37, 0))
+	await _player_shot("gap", Kind.GROUND, Vector3(.70, .30, 0))
 	await _player_shot("wing", Kind.FLYER, Vector3(1.08, .02, 0), 8, false, false, true)
 	await _player_shot("wing-gap", Kind.FLYER, Vector3(2.12, -.16, 0))
 	await _player_shot("tail", Kind.FLYER, Vector3(0, -.2, 0), 8, false, false, true)

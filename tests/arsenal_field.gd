@@ -152,8 +152,12 @@ func _legs() -> void:
 			player.fire_rifle()
 		if i == 54:
 			Input.action_release(&"aim")
+		if i == 63:
+			_check(player.bipod.active, "survey on rest")
+			Input.action_press(&"left")
 		await _frames(2)
 		side.make_current()
 		_frame("bipod", i)
+	Input.action_release(&"left")
 	_check(not player.bipod.active and player.bipod._blend == 0., "recorded fold")
 	side.free()

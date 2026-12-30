@@ -168,22 +168,86 @@ func _check_views() -> void:
 	_check(view.third and not view.inspecting, "V still selects shoulder view")
 
 
-# Culling alone misses a belt directly between the eye and the boots.
-# Project the front of the waistband, kneepads and toe caps at rest.
+# Trace through the actual skinned suit. A projected joint by itself can
+# be off screen or completely buried under the plate carrier.
+func _suit_faces(part: MeshInstance3D, rig: Skeleton3D, faces: PackedVector3Array, zones: PackedByteArray) -> void:
+	if not part.is_visible_in_tree() or not (part.layers & player.eye.cull_mask):
+		return
+	var pose: Array[Transform3D] = []
+	for i in part.skin.get_bind_count():
+		var bone := rig.find_bone(part.skin.get_bind_name(i))
+		pose.append(rig.global_transform * rig.get_bone_global_pose(bone) * part.skin.get_bind_pose(i))
+	for surface in part.mesh.get_surface_count():
+		var data := part.mesh.surface_get_arrays(surface)
+		var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var joints: PackedInt32Array = data[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = data[Mesh.ARRAY_WEIGHTS]
+		var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+		var stride := joints.size()/points.size()
+		var skin := PackedVector3Array()
+		skin.resize(points.size())
+		for j in points.size():
+			var p := Vector3.ZERO
+			for i in range(j*stride,(j+1)*stride):
+				if weights[i] > 0.:
+					p += (pose[joints[i]] * points[j]) * weights[i]
+			skin[j] = p
+		for i in range(0,indices.size(),3):
+			var a := indices[i]
+			var b := indices[i+1]
+			var c := indices[i+2]
+			faces.append(skin[a])
+			faces.append(skin[b])
+			faces.append(skin[c])
+			var center := (points[a]+points[b]+points[c])/3.
+			var zone := 0
+			if part.name == &"Lowerbody":
+				if center.y > .97:
+					zone = 1
+				else:
+					zone = 2 if center.y > .66 else (4 if center.y > .30 else 6)
+					zone += int(center.x > 0.)
+			zones.append(zone)
+
+
 func _check_boot_projection() -> void:
 	var body := player.view.body
-	var rig := body.skeleton
+	var faces := PackedVector3Array()
+	var zones := PackedByteArray()
+	for key in ["Cuirass","Lowerbody"]:
+		_suit_faces(body.model.find_child(key,true,false), body.skeleton, faces, zones)
+	var suit := TriangleMesh.new()
+	if faces.is_empty() or not suit.create_from_faces(faces):
+		_check(false, "visible suit triangles")
+		return
+	var labels := ["vest","belt","thigh L","thigh R","knee L","knee R","boot L","boot R"]
+	var coverage := [0,0,0,0,0,0,0,0]
 	var screen := player.eye.get_viewport().get_visible_rect()
-	var belt := rig.get_bone_global_pose(body._bones.Pelvis).origin + Vector3(0, .1, -.16)
-	var waist := player.eye.unproject_position(rig.to_global(belt))
-	var gap := .02 * screen.size.y
-	for side: String in ["L", "R"]:
-		var joint := rig.get_bone_global_pose(body._bones["Shin" + side]).origin
-		var ankle := rig.get_bone_global_pose(body._bones["Foot" + side]).origin
-		var knee := player.eye.unproject_position(rig.to_global(joint + Vector3(0, 0, -.116)))
-		var toe := player.eye.unproject_position(rig.to_global(ankle + Vector3(0, -.065, -.175)))
-		_check(screen.has_point(toe) and screen.has_point(knee)
-			and toe.y + gap < knee.y and knee.y + gap < waist.y, "boot clears belt and kneepad " + side)
+	var eye := player.eye.global_position
+	var gap := 0
+	var longest := 0
+	var started := false
+	for row in range(30,100):
+		var occupied := 0
+		for column in range(-48,49):
+			var pixel := screen.get_center() + Vector2(column,row-50)*screen.size.y*.01
+			if not screen.has_point(pixel):
+				continue
+			var ray := player.eye.project_ray_normal(pixel)
+			var hit := suit.intersect_segment(eye+ray*player.eye.near,eye+ray*2.)
+			if hit:
+				coverage[zones[hit.face_index]] += 1
+				occupied += 1
+		if occupied > 1:
+			started = true
+			longest = maxi(longest,gap)
+			gap = 0
+		elif started:
+			gap += 1
+	print("F1 suit ",player.eye.rotation.x," ",coverage," gap=",longest)
+	for i in labels.size():
+		_check(coverage[i] >= 5, "visible "+labels[i])
+	_check(longest < 2, "continuous silhouette between boots and vest")
 
 
 func _check_trigger() -> void:
@@ -432,11 +496,14 @@ func _rests() -> void:
 	await _warp(Vector3(-15, 12.324, 5.72))
 	Input.action_press(&"aim")
 	await _frames(26)
-	_check(not player.bipod.active, "standing at parapet")
+	_check(not player.bipod.active, "parapet too low for standing")
 	_lmg_range()
+	Input.action_release(&"aim")
 	Input.action_press(&"crouch")
-	await _frames(23)
-	_check(not player.bipod.active, "crouched at parapet")
+	await _frames(29)
+	Input.action_press(&"aim")
+	await _frames(32)
+	_check(player.bipod.active and player.bipod.feet.size() == 2, "crouched at gallery parapet")
 	Input.action_release(&"crouch")
 	Input.action_release(&"aim")
 	await _frames(14)
@@ -464,7 +531,7 @@ func _rests() -> void:
 			player.eye.rotation.x = 0.
 			player._shot_timer = 0.
 			player.fire_rifle()
-			_check(player._view_kick == 0. and player._recoil == 0., "no kick %d" % kind)
+			_check(player._view_kick == 0. and (player._recoil > 0.) == (kind == Kind.LMG), "supported impulse %d" % kind)
 			await _capture("07-rest-%d" % kind)
 			Input.action_press(&"left")
 			await _frames(2)

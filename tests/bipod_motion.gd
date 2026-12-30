@@ -100,7 +100,7 @@ func _prepare(id: int, mode: int) -> void:
 	player.velocity = Vector3.ZERO
 	player.view.select(mode)
 	player._set_stance(false, true)
-	await _frames(22)
+	await _frames(54)
 	_check(player._legs_clear(player.global_transform), "prone footprint fits between rails")
 	_check(player.view.third == (mode == Mode.FOLLOW), "starting camera")
 	_check(not player.bipod.active and player.bipod._blend == 0., "starts folded")
@@ -160,6 +160,23 @@ func _cycle(id: int, mode: int) -> void:
 	player.look(Vector2(-50., 8.))
 	await _frames(3)
 	Input.action_release(&"aim")
+	if id == Kind.LMG:
+		await _frames(16)
+		_contact(feet, label + " survey")
+		_check(player.aim_amount == 0. and player.eye.fov == player._balance.hip_fov, "open field " + label)
+		var ready := player._weapon_slot.position
+		player.look(Vector2(160., -24.))
+		await _frames(4)
+		_contact(feet, label + " sector")
+		Input.action_press(&"aim")
+		for tick in 14:
+			await physics_frame
+			_contact(feet, label + " re-aim")
+			_check(rest._blend == 1. and rest.grip == 0., "no second setup " + label)
+		_check(player._weapon_slot.position.distance_to(ready) > .05, "stock to cheek " + label)
+		Input.action_release(&"aim")
+		await _frames(14)
+		Input.action_press(&"left")
 	var folded := 0
 	for frame in range(1, 25):
 		var previous := rest._blend
@@ -171,6 +188,7 @@ func _cycle(id: int, mode: int) -> void:
 			_check(rest.offset.y > .025 and rest.offset.z > .02, "unload pads and draw back " + label)
 		if frame in [5, 9, 12, 22]:
 			_capture(label + "-2-up-%02d" % frame, side)
+	Input.action_release(&"left")
 	_check(folded in range(17, 24), "fold time " + label)
 	_check(player.view.third == side, "camera restored " + label)
 	if id == Kind.LMG:
@@ -201,8 +219,20 @@ func _interrupt() -> void:
 		var arm: Node3D = rest._trusses[index]
 		_check(not arm.transform.is_equal_approx(Transform3D.IDENTITY), "M-75 truss rotates")
 	_contact(pads, "M-75")
+	var shake := AsterSettings.barrage_shake
+	AsterSettings.barrage_shake = 0.
+	player.barrage_jolt(1.)
+	var seat := player._weapon_slot.position
+	var grip := player.weapon_view._grip.global_position
 	player.fire_rifle()
-	_check(player._recoil == 0. and player._view_kick == 0., "supported shot")
+	_check(player._recoil > 0. and player._view_kick == 0., "supported impulse")
+	await _frames(1)
+	_check(player._weapon_slot.position.z > seat.z + .005 and player.weapon_view._grip.global_position.distance_to(grip) > .002, "stock and grip recoil together")
+	_check(player.eye.h_offset == 0. and player.eye.v_offset == 0., "no simulated camera shake")
+	AsterSettings.barrage_shake = shake
+	_contact(pads, "impulse")
+	await _frames(12)
+	_check(player._weapon_slot.position.distance_to(seat) < .001, "settled stock")
 	player.reload_rifle()
 	await _frames(5)
 	_check(player.reload_left > 0. and rest.active and rest._blend == 1., "R retains rest")

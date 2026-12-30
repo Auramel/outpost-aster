@@ -1,6 +1,7 @@
 class_name AsterPlayer
 extends CharacterBody3D
 
+const CARRY_RELIEF := Vector3(-.026,.024,.057)
 const HIP_POSITION := Vector3(0.309, -0.326, -0.57)
 const REPAIR_POSITION := Vector3(0.30, -0.30, -0.53)
 const FIRING_GRIP := Vector3(0.025, -0.135, 0.060)
@@ -738,7 +739,7 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	var progress := 1.0 - clampf(reload_left / _reload_duration, 0.0, 1.0)
 	var inspection := _pose_reload(progress) if not custom else _reload_tilt(progress)
 	if bipod.active:
-		inspection *= .1
+		inspection *= .32 if weapons.primary == Kind.LMG else .1
 	var rotation := Vector3(_recoil * .41, 0, _recoil * .12)
 	if tool == 1 and inspection > 0. and weapons.primary != Kind.LAUNCHER:
 		var transfer := view.presentation(weapons.primary, progress, magazine > 0)
@@ -780,7 +781,20 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	var handling := view.handling(blend, draw, inspection)
 	pose += handling.origin
 	rotation += handling.basis.get_euler()
+	if tool == 1 and weapons.primary == Kind.RIFLE:
+		# Let the receiver travel back on the shoulder. Limit the vertical
+		# arc at the glass independently of the camera kick and shot cone.
+		rotation.x -= _recoil * .17 * blend
 	_place_tool(pose + bipod.offset, rotation + bipod.tilt, delta)
+	if not view.third:
+		# Eye relief is a presentation offset. The full muzzle sweep and
+		# firing_transform still use the authored mount in gameplay space.
+		var relief := Vector3.ZERO
+		if tool == 1 and weapons.primary == Kind.RIFLE:
+			var ready := (1.-inspection) * (1.-draw) * (1.-_weapon_retract) * (1.-bipod._blend)
+			var low := (1.-blend) * (1.-view.body._sprint)
+			relief = Vector3(CARRY_RELIEF.x*low,CARRY_RELIEF.y*low,CARRY_RELIEF.z+.021*blend) * ready
+		view.carry.position = relief
 	if not custom:
 		bipod.guide(_support_hand)
 		if jam.x > 0.:
@@ -894,6 +908,8 @@ func barrage_jolt(strength: float) -> void:
 func clear_aim() -> void:
 	_draw_left = 0.
 	bipod.reset()
+	if not view.third:
+		view.carry.position = CARRY_RELIEF if tool == 1 and weapons.primary == Kind.RIFLE else Vector3.ZERO
 	_set_view_kick(0.0)
 	_jolt = 0.0
 	eye.h_offset = 0.0
@@ -987,7 +1003,7 @@ func reload_rifle() -> void:
 		return
 	var capacity := magazine_capacity()
 	if reload_left <= 0.0 and magazine < capacity and reserve > 0:
-		if not (prone and bipod.active and _combat_pressed(&"aim", DisplayServer.mouse_get_button_state() if _native_mouse else 0)):
+		if not bipod.active or (weapons.primary != Kind.LMG and not (prone and _combat_pressed(&"aim", DisplayServer.mouse_get_button_state() if _native_mouse else 0))):
 			bipod.release(true)
 		_reload_capacity = capacity
 		_reload_duration = _balance.rifle_reload if weapons.primary == Kind.RIFLE else Catalog.RELOAD[weapons.primary]
@@ -1017,6 +1033,8 @@ func fire_rifle() -> void:
 			weapon_audio.empty()
 		return
 	if not fault.attempt(_game.daylight.storm_strength, Fault.PERSONAL[weapons.primary]):
+		if fault.severity == 3 and weapons.primary == Kind.LMG:
+			bipod.release(true)
 		_set_trigger(0.)
 		weapon_audio.release_trigger()
 		return
@@ -1030,9 +1048,12 @@ func fire_rifle() -> void:
 	# Resolve bracing on the firing tick, before any reload transition.
 	var braced := bipod.active
 	_reload_empty()
-	if braced:
-		return
 	var kick_scale: float = Catalog.KICK[weapons.primary] * (1.0 - weapons.active().stat(RiflePath.RECOIL))
+	if braced:
+		# The stock still compresses against the shoulder. Keep the eye on target.
+		if weapons.primary == Kind.LMG:
+			_recoil = .036 * kick_scale
+		return
 	var kick := lerpf(.022, Catalog.ADS_KICK, aim_amount)
 	var limit := lerpf(.046, Catalog.ADS_LIMIT, aim_amount)
 	_recoil = minf(_recoil + .068 * kick_scale, .14 * kick_scale)

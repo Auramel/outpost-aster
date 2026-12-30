@@ -45,8 +45,12 @@ class Foot:
 	var pad := 0.
 	var toe_axis := Vector3.RIGHT
 	var toe_pitch := 0.
+	var stop := Transform3D.IDENTITY
+	var curl := 0.
 
 var _feet: Array[Foot] = [Foot.new(), Foot.new()]
+var _gather := 2.
+var _loaded := 0
 var _position := Vector3.INF
 var _drift := Vector3.ZERO
 var _pace := 0.
@@ -160,7 +164,7 @@ func setup(player: CharacterBody3D) -> void:
 					_lamp_lens.emission_energy_multiplier = 3.2
 					mesh.set_surface_override_material(surface, _lamp_lens)
 					break
-		if mesh.name == &"Lowerbody":
+		if mesh.name in [&"Lowerbody", &"Cuirass"]:
 			mesh.layers = LEGS_LAYER
 		elif mesh.name in [&"Arms", &"LeftSleeve"]:
 			mesh.layers = SLEEVE_LAYER
@@ -188,6 +192,7 @@ func reset() -> void:
 	_yaw = INF
 	_turn = 0.
 	_step = 0.
+	_gather = 2.
 	_position = Vector3.INF
 	_drift = Vector3.ZERO
 	_pace = 0.
@@ -248,6 +253,19 @@ func _advance(player: CharacterBody3D, delta: float) -> void:
 	# Keep following actual braking distance after the movement key is released.
 	moving = moving or velocity.length_squared() > .04
 	var local := player.global_basis.inverse() * velocity
+	# At the end of braking let the free foot settle first. The loaded
+	# sole stays at its last deck contact until the weight has crossed.
+	if airborne or moving or absf(turn) > .001 or _stance > .01:
+		_gather = 2.
+	elif _gather < 2.:
+		_gather = minf(2., _gather + delta/.142)
+	elif _travel.length() > .35:
+		_gather = 0.
+		_loaded = 0 if _feet[0].ankle.y < _feet[1].ankle.y else 1
+		for i in 2:
+			var foot := _feet[i]
+			foot.stop = Transform3D(foot.rotation, foot.ankle - Vector3.UP*_ground[i].w)
+			foot.curl = foot.toe_pitch
 	var response := 1. - exp(-delta * 15.)
 	_brake = _brake.lerp((local - _travel).limit_length(3.) / 3., response)
 	_travel = _travel.lerp(local, response)
@@ -439,6 +457,20 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 	# Start the trailing knee first and make room for the boot to pass
 	# beside the pelvis. Both toes stay on their ground arc.
 	target.x += side*.103*sin(PI*gate)
+	var settle := 1.
+	if _gather < 2.:
+		settle = smoothstep(0.,1.,_gather - (1. if index == _loaded else 0.))
+		var wait := rest + Vector3(side*.016, 0., -.037 + side*.016)
+		var lift_at_stop := minf(.046, .38*wait.distance_to(state.stop.origin))
+		target = state.stop.origin.lerp(wait,settle)
+		if index == _loaded:
+			# A short bound can finish with both feet still in the air.
+			# Bring the lower sole down onto the ball or heel first.
+			var ankle := maxf(-(state.stop.basis*hinge).y, -(state.stop.basis*(hinge-forward*.197)).y)
+			var ground_time := smoothstep(0.,.26,_gather)*(1.-settle)
+			target.y += (ankle - state.stop.origin.y)*ground_time
+		target.y += lift_at_stop*sin(PI*settle)
+		state.toe_pitch = state.curl*(1.-settle)
 	var support := _support(player, target, index, delta)
 	var up := Vector3(support.x, support.y, support.z).normalized()
 	# As the sole rolls onto the toe the support point traces an arc.
@@ -452,6 +484,8 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 	state.ankle = target
 	var toe := plane * Basis(Vector3.UP, -.24*side) * Basis(Vector3.RIGHT, -1.46)
 	state.rotation = foot.slerp(toe, gate)
+	if _gather < 2.:
+		state.rotation = state.stop.basis.slerp(plane*Basis(Vector3.UP,-side*.014),settle)
 	state.pad = up.dot(Vector3(target.x, support.w, target.z))
 
 
@@ -511,19 +545,34 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 	pelvis.x -= .055*set_sight
 	pelvis.x += .048*transfer
 	pelvis.z -= .047*transfer
-	# Keep the belt behind the sight line when looking down through the visor.
+	# Set the weight over the feet before the belt enters the field of view.
+	# In F1 the eye is on the capsule axis. Sit back at the hips and share
+	# the bend with the lumbar joints so the plate stays below the chin.
 	var down := 0.
 	if player.eye.current and not player.mounted and not player.view.remote:
-		down = smoothstep(.49, 1.31, -player.eye.rotation.x)
-		pelvis.z += down * lerpf(.35 - .085 * bob, .26, crouch)
-		pelvis.y -= .076 * down * down * (1. - crouch)
-		lean -= .47 * down
+		down = smoothstep(.06, .94, -player.eye.rotation.x)
+		pelvis.z += down * lerpf(.209, .108, crouch)
+		lean = lerpf(lean, .12 + .023*walking - .045*transfer, down)
+		pelvis.x += .018*sway*down*(1.-crouch)
 	var fold := smoothstep(.27, .97, prone_amount)
 	# Anchor the hips at the local deck, independently of the capsule floor.
 	var ground := Basis.IDENTITY
 	# Tip the belt forward to clear the final thigh plates, keeping the ribs down.
 	var drag := _stride.length()
 	var prone_hip := Vector3(.046*sway, .215 + .017*bob, .563 + .036*sin(2.*_step-.81)*drag)
+	# Reach the forward grip from the ribs instead of stretching the arm.
+	# Follow the stock across the body as the bipod takes the front load.
+	var forward_load := 0.
+	var machine := 0.
+	var aligned := 0.
+	if player.view.third and player.tool == 1 and player.weapons.primary in [Kind.RIFLE, Kind.LMG]:
+		forward_load = prone*(1.-drag)
+		machine = forward_load if player.weapons.primary == Kind.LMG else 0.
+		aligned = maxf(sight*forward_load, smoothstep(.3,.85,player.bipod._blend)*machine)
+		prone_hip.z -= .012*forward_load + .037*machine - .012*aligned
+		prone_hip.x -= .077*aligned
+		if player.weapons.primary == Kind.LMG:
+			prone_hip.z -= .006*drag*prone
 	if fold > 0. and player.is_on_floor():
 		var support := _prone_surface(player, prone_hip)
 		var normal := Vector3(support.x, support.y, support.z).normalized()
@@ -532,6 +581,10 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 	pelvis = pelvis.lerp(prone_hip, fold)
 	pelvis.x -= .049*brace_load
 	pelvis.z -= .065*brace_load
+	# The neck passes the eye as the elbows take over. The hips follow
+	# the planted knees back before the chest turns towards the floor.
+	if player.eye.current and not player.mounted and not player.view.remote:
+		pelvis.z += (.33 - .12*down)*brace_load + .205*prone*down
 	pelvis.y += .035*brace_load
 	# One stride drives weight transfer, counter-rotation and the slower
 	# head response. Left contact is phase zero, forward is -Z.
@@ -544,7 +597,7 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 	twist = lerpf(twist, sin(_step-.49) * .255, prone) * travel_weight - _turn + .09*cut
 	var roll := (.063 - .021*running) * sway * (1.-prone) * (1.-.4*crouch)
 	var hip_basis := ground * Basis(Vector3.UP, twist) * Basis(Vector3.FORWARD, -roll)
-	hip_basis *= Basis(Vector3.RIGHT, lerpf(.24 * down - .062*walking - .082*_sprint, -1.572, fold))
+	hip_basis *= Basis(Vector3.RIGHT, lerpf(.30 * down - .062*walking - .082*_sprint, -1.572, fold))
 	for i in 2:
 		_boot(player, i, delta, crouch, prone, stepping, running)
 		if prone_amount < .08 and _airborne < .01:
@@ -566,7 +619,7 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 	counter -= .068*_stride.x*sin(_step - .6)
 	counter = lerpf(counter, -.18*sin(_step-.21), prone)*travel_weight
 	var twist_back := -.137*(1. - prone) - .093*pocket + counter - .23*_turn + .19*cut - .14*shoulder_work
-	twist_back += .093*pickup + .114*_sprint
+	twist_back += .093*pickup + .114*_sprint + .143*aligned
 	var bank := -.037*burden - .092*_brake.x - .042*sway - .092*shoulder_work + .04*_slide
 	bank += .058*prone*sway
 	bank += .126*set_sight - .045*pickup + .15*brace_load - .055*transfer
@@ -644,6 +697,8 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 		shoulder.z += .029*_slide - .047*cut*side + .038*side*sight
 		if i == 1:
 			shoulder += Vector3(-.024, .027, -.024)*pocket
+			shoulder.z -= .08*machine
+			shoulder.y += .035*aligned
 			if player.view.third:
 				shoulder += Vector3(-.009,-.010,.041)*pocket
 				# Let the clavicle follow the real stock through small turns
@@ -658,7 +713,7 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 						var target := skeleton.to_local(butt.global_position) + chest*Vector3(.095,.018,.104)
 						shoulder += (target-shoulder).limit_length(.076)*settle
 		else:
-			shoulder.y -= .026*pocket
+			shoulder.y -= .026*pocket + .013*forward_load
 		shoulder.y += .020*sight - .032*draw + .02*player.bipod.grip
 		_arm(player, suffix, side, shoulder, chest, right if i == 1 else left, side*cos(_step)*walking)
 
@@ -718,7 +773,10 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 	var palm := chest
 	var fingers := Vector4(.21,.32,.38,.43)
 	var thumb := .26
-	var opposition := 0.
+	var seat_offset := Vector3.ZERO
+	var knuckle := Vector4.ZERO
+	var middle := Vector4.ZERO
+	var thumb_pose := Vector3.ZERO
 	var spread := 0.
 	# The weight of a shouldered gun brings the elbows below the wrists.
 	var pole := Vector3(sign_side*.55, -1., .52)
@@ -773,17 +831,26 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 			thumb = .72
 			match kind:
 				Kind.RIFLE:
-					# Seat the heel under the lower rail and curl around the vented side.
-					direction = Vector3(.901,.075,-.427)
-					face = Vector3(-.011,.989,.151)
-					fingers = Vector4(.78,.93,.93,.93)
+					# Cradle the lower rail across the palm. The index clears
+					# the front bevel and the thumb presses the near wall.
+					direction = Vector3(.843,-.054,-.536)
+					face = Vector3(.092,.995,.046)
 					depth = .055
 					gap = .0157
-					opposition = .72
+					seat_offset = Vector3(-.0053,.0073,.0186)
+					fingers = Vector4(.694,.84,.868,.965)
+					knuckle = Vector4(-.094,.168,.234,.092)
+					middle = Vector4(.039,-.046,-.067,-.016)
+					thumb_pose = Vector3(-.36,.638,.12)
 				Kind.LMG:
-					direction = Vector3(.21,.08,-1.)
-					face = Vector3.RIGHT
-					fingers = Vector4(.97,1.05,1.,.94)
+					# Wrap the narrow, raked vertical grip ahead of the box.
+					direction = Vector3(.001,-.045,-.999)
+					face = Vector3(.998,.061,-.002)
+					seat_offset = Vector3(-.018,-.0006,-.0176)
+					fingers = Vector4(1.143,1.129,1.148,.873)
+					knuckle = Vector4(.386,.263,-.067,-.297)
+					middle = Vector4(-.152,.039,.047,.142)
+					thumb_pose = Vector3(-.972,2.142,-.962)
 					pole.x -= .31
 				Kind.SHOTGUN:
 					direction = Vector3(.95,.11,-.34)
@@ -813,7 +880,6 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 				bolt = maxf(bolt, player.view.jam_motion().x)
 			var guide: float = player.bipod.grip
 			action = maxf(maxf(box, bolt), guide)
-			opposition *= 1. - action
 			grasp = box
 			var hold := _hand_basis(direction, face, inward)
 			hold = hold.slerp(_hand_basis(Vector3(.18,.48,-1.), Vector3.RIGHT, inward), bolt)
@@ -840,11 +906,21 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 			trigger = player.trigger_pad()
 			match kind:
 				Kind.RIFLE:
-					direction = Vector3(-.08,.09,-1.)
-					fingers = Vector4(.14,1.146,1.067,.89)
+					direction = Vector3(-.166,.077,-.983)
+					face = Vector3(-.986,.008,.167)
+					seat_offset = Vector3(.0081,-.0156,.0082)
+					fingers = Vector4(.14,1.056,.999,.791)
+					knuckle = Vector4(0.,-.192,.028,.072)
+					middle = Vector4(0.,.015,-.085,-.105)
+					thumb_pose = Vector3(-.817,1.427,-.215)
 				Kind.LMG:
-					direction = Vector3(-.09,.16,-1.)
-					fingers = Vector4(.13,1.198,1.145,1.12)
+					direction = Vector3(-.113,.226,-.968)
+					face = Vector3(-.994,-.012,.113)
+					seat_offset = Vector3(.0046,-.0185,.0115)
+					fingers = Vector4(.13,1.145,1.011,1.063)
+					knuckle = Vector4(0.,-.17,.321,.385)
+					middle = Vector4(0.,.067,-.061,-.247)
+					thumb_pose = Vector3(-.096,.977,.206)
 					pole.x += .24
 				Kind.SHOTGUN:
 					direction = Vector3(-.08,.25,-1.)
@@ -865,8 +941,7 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 		palm = weapon * _hand_basis(direction, face, inward)
 		wrist = handle - palm * (Vector3.DOWN*depth + inward*gap)
 		if not player.mounted and player.tool != player.BINOCULAR_SLOT:
-			if left and kind == Kind.RIFLE:
-				wrist += weapon * Vector3.BACK * (.02 * (1. - action))
+			wrist += weapon * seat_offset * (1. - action)
 			if not left and kind == Kind.LMG and player.reload_left > 0.:
 				var lid: float = player.weapon_view.cover_grasp
 				var links: float = player.weapon_view.feed_grasp
@@ -1016,7 +1091,6 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 			fingers = fingers.lerp(Vector4(1.13,1.18,1.15,-.12), spread)
 			thumb = lerpf(thumb, .79, spread)
 		action = lift
-		opposition *= 1. - lift
 		wrist = wrist.lerp(target - turn*Vector3.DOWN*.099, lift)
 		wrist += aim * eye.global_basis * Vector3(-.069,-.067,-.067)*sin(PI*lift)
 		palm = palm.slerp(turn, lift)
@@ -1036,7 +1110,13 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 		heel.y = plane.w + .037
 		var point := Vector3(-.36,0.,-1.).slide(up).normalized()
 		var hand := _hand_basis(point, -up, inward)
-		wrist = wrist.lerp(heel, plant) + Vector3(-.074,.042,.016)*sin(PI*plant)
+		# When looking straight down, bring the palm around the visor
+		# as the forearm takes the weight. Keep both end poses fixed.
+		var arc := Vector3(-.074,.042,.016)
+		if kind == Kind.RIFLE or kind == Kind.LMG:
+			var low := smoothstep(.92,1.42,-player.eye.rotation.x)*smoothstep(.55,.74,prone_amount)
+			arc += Vector3(-.155,-.021,-.078)*low
+		wrist = wrist.lerp(heel, plant) + arc*sin(PI*plant)
 		# At the launcher, supporting the tube and pressing on the deck
 		# are nearly opposite rotations. Pass through the thumb-up pose
 		# so a small change of pitch cannot reverse the roll.
@@ -1052,7 +1132,6 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 		fingers = fingers.lerp(Vector4(.131,.124,.109,.101), plant)
 		spread = lerpf(spread,.32,plant)
 		thumb = lerpf(thumb,1.12,plant)
-		opposition *= 1. - plant
 		action = maxf(action,plant)
 	# As the eye rises the right hand leaves the deck rapidly. Release
 	# the planted elbow before the reachable bend circle turns vertical.
@@ -1103,20 +1182,26 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 		elbow_pad += normal.dot(Vector3(point.x, support.w, point.z))
 	_chain("Upper" + suffix, "Lower" + suffix, "Hand" + suffix, shoulder, wrist,
 		pole, palm, press, elbow_pad, normal)
+	# Distribute the bend between knuckles and middle joints. Release
+	# these contacts with the wrist before touching the magazine or lid.
+	var contact_weight := 1. - action
 	for i in DIGITS.size():
 		var digit: String = DIGITS[i] + suffix
-		var bend := sign_side*fingers[i]
-		_curl(digit, axis, -.76*bend, -.43*spread if i == 3 else 0.)
-		_curl("Pip" + digit, axis, -1.12*bend)
-		_curl("Tip" + digit, axis, -.62*bend)
+		var bend := fingers[i]
+		_curl(digit, axis, -sign_side*(.76*bend+knuckle[i]*contact_weight), -.43*spread if i == 3 else 0.)
+		_curl("Pip" + digit, axis, -sign_side*(1.12*bend+middle[i]*contact_weight))
+		_curl("Tip" + digit, axis, -.62*sign_side*bend)
 	var thumb_spread := thumb_fan*(1.-action if grasp == 0. else 1.)
 	if left and kind == Kind.LAUNCHER:
 		thumb_spread += .35 * player.weapon_view.rocket_hold
-	if left and kind == Kind.RIFLE and opposition > 0.:
-		# Fade this contact independently of the magazine's own thumb pose.
-		thumb_spread += .12*(1. - action)
-	_curl("Thumb" + suffix, Vector3.UP, -.64*sign_side*lerpf(thumb, -.09, opposition), .85*spread + thumb_spread)
-	_curl("TipThumb" + suffix, axis, -.66*sign_side*lerpf(thumb,-.08,spread))
+	var base_thumb := thumb
+	var end_thumb := lerpf(thumb,-.08,spread)
+	if thumb_pose != Vector3.ZERO:
+		base_thumb = lerpf(base_thumb,thumb_pose.x,contact_weight)
+		end_thumb = lerpf(end_thumb,thumb_pose.y,contact_weight)
+		thumb_spread += thumb_pose.z*contact_weight
+	_curl("Thumb" + suffix, Vector3.UP, -.64*sign_side*base_thumb, .85*spread + thumb_spread)
+	_curl("TipThumb" + suffix, axis, -.66*sign_side*end_thumb)
 	if trigger:
 		_trigger(trigger, palm, inward, player.trigger_pull, kind == Kind.LAUNCHER)
 

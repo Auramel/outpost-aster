@@ -28,9 +28,12 @@ func _check(ok: bool, label: String) -> void:
 		printerr("FAIL ", label)
 
 func _run() -> void:
-	if not "--automated" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if not "--automated" in args:
 		quit(2)
 		return
+	if "--settings-file" in args:
+		AsterSettings.config_path = args[args.find("--settings-file")+1]
 	game = GAME.instantiate()
 	root.add_child(game)
 	current_scene = game
@@ -186,7 +189,7 @@ func _groups() -> void:
 						_check(player.magazine == 1 and player.reserve == stock - 1 and player.reload_left == 0.,
 							"RG-4 seats one rocket")
 				if player.bipod.active:
-					_check(player._recoil == 0. and is_zero_approx(player._view_kick), "bipod suppresses recoil")
+					_check((player._recoil > 0.) == (id == Kind.LMG) and is_zero_approx(player._view_kick), "bipod isolates sight from stock")
 					player.bipod.release()
 				if id in [Kind.RIFLE, Kind.LMG]:
 					var height := 0.

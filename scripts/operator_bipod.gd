@@ -4,6 +4,7 @@ const Config := preload("res://scripts/operator_config.gd")
 const Kind := preload("res://scripts/weapon_tuning.gd").Kind
 const MASK := AsterArt.SOLID | AsterArt.OPERATOR_BARRIER
 const SEATS := {Kind.RIFLE: -.62, Kind.SNIPER: -.75, Kind.LMG: -.655}
+const TOUCHDOWN := .77
 const RUBBER := Color("#21242a")
 const STEEL := Color("#545b60")
 const COLLAR := Color("#393e42")
@@ -36,6 +37,7 @@ var _hint_time := 0.
 var _near_timer := 0.
 var _held := false
 var _kind := -1
+var _height := 0.
 
 
 func setup(slot: Node3D) -> void:
@@ -89,8 +91,8 @@ func constrain(player: CharacterBody3D) -> void:
 			_pitch + deg_to_rad(Config.BIPOD_UP))
 
 
-# Track a viable pair of contacts from the first aiming frame. The gameplay
-# latch still engages at the existing ADS threshold, independent of the clip.
+# Follow the pads through the approach. Only the M-75 can stay on its
+# feet off sights, and only after both legs have finished extending.
 func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, aim: float) -> void:
 	var kind: int = player.weapons.primary
 	_hint_time -= delta
@@ -103,19 +105,24 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 		if _blend > 0. or _tracking:
 			reset()
 		return
+	var belt := kind == Kind.LMG
+	var height: float = player.PRONE_EYE if player.prone else player.CROUCH_EYE if player.crouching else player.STAND_EYE
 	if not moving and player.is_on_floor() and _near_timer <= 0. and not _tracking and not _held:
 		_near_timer = .28
 		if not aiming and player.prone:
 			_probe(player, false)
-		elif not player.prone and aiming:
+		elif not belt and not player.prone and aiming:
 			var start: Vector3 = player.global_position + Vector3.UP * .5
 			var edge := start - player.global_basis.z * .91
 			var h := AsterArt.ray(player.get_world_3d(), edge, edge + Vector3.DOWN * .48, MASK)
 			if not h.is_empty() and h.normal.y > .91 and player._legs_clear(player.global_transform):
 				_probe(player, false)
-	if not aiming or moving or not player.prone or not player.is_on_floor() or (player.reload_left > 0. and not active):
-		release(aiming and (moving or _held or active))
-	elif player.eye.position.y > player.PRONE_EYE + .035:
+	var keep := belt and active
+	var unseated: bool = belt and _tracking and (height != _height or player.fault.severity == 3)
+	if moving or unseated or not player.is_on_floor() or (not belt and not player.prone) or (
+			not aiming and not keep) or (player.reload_left > 0. and not active):
+		release(aiming and (moving or _held or active or unseated))
+	elif absf(player.eye.position.y - height) > .035 or (belt and player.fault.severity == 3):
 		_delay = 0.
 	elif not _tracking and not _held:
 		_delay -= delta
@@ -125,14 +132,15 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 			# Don't pull a settled sight off target if a ledge comes into
 			# reach while the operator is already looking through the glass.
 			if _tracking:
+				_height = height
 				_present = _present or player.aim_amount < .65
-	if _tracking and not active and aim > .65:
+	_blend = move_toward(_blend, 1. if _tracking else 0., delta / (Config.BIPOD_SET if _tracking else Config.BIPOD_LIFT))
+	if _tracking and not active and aim > .65 and (not belt or _blend >= TOUCHDOWN):
 		player._recoil = 0.
 		player._set_view_kick(0.)
 		_yaw = player.rotation.y
 		_pitch = player.eye.rotation.x
 		active = true
-	_blend = move_toward(_blend, 1. if _tracking else 0., delta / (Config.BIPOD_SET if _tracking else Config.BIPOD_LIFT))
 	if _blend == 0.:
 		_present = false
 		_recover = 0.
@@ -145,6 +153,10 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 	# On a sidestep keep looking down the sights while the legs retract.
 	_recover = move_toward(_recover, 1. if not _tracking and aiming and not player.reload_left else 0., delta * 8.)
 	_pose(player.reload_left > 0.)
+	if belt:
+		# Take the cheek off the stock without dropping the receiver into
+		# the parapet. Retract this support as the operator walks away.
+		offset += Vector3(-.205, .103, -.04) * smoothstep(.3, TOUCHDOWN, _blend) * (1. - smoothstep(0., 1., player.aim_amount))
 
 
 func _pose(reloading: bool) -> void:
@@ -157,19 +169,32 @@ func _pose(reloading: bool) -> void:
 	# Lift off the rest before drawing the stock back. An interrupted
 	# deployment starts its pickup at the current phase, without a jump.
 	var lift := smoothstep(0., .20, _lift_from - _blend) * smoothstep(.19, .67, _blend) if not _tracking else 0.
+	if not _tracking and _kind == Kind.LMG and _lift_from >= TOUCHDOWN:
+		load_up = 0.
+		settle = 0.
+		draw = 0.
+		reach = 0.
 	grip = 0. if reloading else maxf(reach, lift * .55)
 	var weight := 1. - _recover if _present else 0.
 	offset = Vector3(.047 * load_up, .042 * load_up - .012 * settle + .052 * lift,
 		.055 * draw - .038 * reach + .072 * lift) * weight
 	tilt = Vector3(.068 * load_up - .016 * settle + .045 * lift,
 		-.032 * draw, -.22 * load_up + .085 * lift) * weight
+	if _kind == Kind.LMG:
+		# Clear the near lip first, then let the support elbow come down
+		# before the sight crosses the centre of the helmet.
+		var clear := load_up * (1. - smoothstep(.34, .57, _blend))
+		offset += Vector3(.024 * load_up, .08 * clear - .025 * load_up - .026 * settle, -.034 * reach) * weight
+		tilt += Vector3(.104 * clear - .052 * load_up - .028 * settle, 0., .045 * load_up) * weight
 
 
 func sight(aim: float) -> float:
-	if not _present:
+	if not _present or (_kind == Kind.LMG and not _tracking and _lift_from >= TOUCHDOWN):
 		return aim
 	# Keep the muzzle and hand in view until the cheek meets the stock.
 	var raised := smoothstep(.07, .88, _blend)
+	if _kind == Kind.LMG and active:
+		raised = minf(raised, aim)
 	return lerpf(raised, aim, _recover)
 
 
@@ -244,7 +269,7 @@ func solve(player: CharacterBody3D) -> void:
 			# Swing through an arc while short. Extend only after clearing
 			# the handguard. Keep the last local direction when walking away.
 			var target: Vector3 = _targets[i]
-			var extension := smoothstep(.43, .77, _blend)
+			var extension := smoothstep(.43, TOUCHDOWN, _blend)
 			var length := lerpf(minf(rest.length(), target.length()), target.length(), extension)
 			length = lerpf(rest.length(), length, swing)
 			axis = rest.normalized().slerp(target.normalized(), swing) * length
@@ -297,7 +322,7 @@ func _clear(player: CharacterBody3D, eye: Vector3) -> bool:
 		world, eye, eye - player.eye.global_basis.z * 1.85, player.WEAPON_COVER).is_empty()
 
 func _probe(player: CharacterBody3D, engage: bool) -> void:
-	var eye: Vector3 = player.eye.global_position if player.prone else player.global_position + Vector3.UP * player.PRONE_EYE
+	var eye: Vector3 = player.eye.global_position if player.prone or player.weapons.primary == Kind.LMG else player.global_position + Vector3.UP * player.PRONE_EYE
 	if not _clear(player, eye):
 		if player.prone:
 			_notice("Ствол закрыт")

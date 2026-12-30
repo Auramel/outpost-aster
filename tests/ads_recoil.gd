@@ -60,6 +60,7 @@ func _run() -> void:
 	for id in Kind.KNIFE:
 		await _aimed(id, Mode.FIRST)
 		await _aimed(id, Mode.FOLLOW)
+	await _shoulder()
 	await _burst(Kind.RIFLE)
 	await _burst(Kind.LMG)
 	current_scene = null
@@ -121,6 +122,29 @@ func _aimed(id: int, mode: int) -> void:
 	Input.action_release(&"aim")
 	await _frames(2)
 
+func _shoulder() -> void:
+	player.weapons.issue(Kind.RIFLE)
+	player.view.select(Mode.FIRST)
+	player.clear_aim()
+	var glass := player._carbine._glass
+	var start := -player.eye.to_local(glass.global_position).z
+	var last := player.eye.to_local(glass.global_position)
+	for i in 30:
+		if i in [0,8]:
+			Input.action_press(&"aim")
+		if i == 5:
+			Input.action_release(&"aim")
+		await _frames(1)
+		var pane := player.eye.to_local(glass.global_position)
+		_check(pane.distance_to(last) < .055, "continuous cheek weld %d" % i)
+		if i == 7:
+			_check(player.aim_amount > 0. and player.aim_amount < .4, "reverse before seating")
+		if i >= 19:
+			_check(-pane.z < start and absf(pane.x) < .001 and player.window_mark_alpha() > .99, "eye behind sight")
+		last = pane
+	Input.action_release(&"aim")
+	await _frames(16)
+
 func _burst(id: int) -> void:
 	await _ready_gun(id, Mode.FIRST)
 	var start := player.magazine
@@ -131,6 +155,11 @@ func _burst(id: int) -> void:
 	var peak := single
 	for i in 40:
 		await _frames(1)
+		if id == Kind.RIFLE:
+			var pane := player._carbine._glass
+			var ray := pane.global_transform.affine_inverse() * player.eye.get_camera_transform()
+			var cross := ray.origin - ray.basis.z * (ray.origin.z / ray.basis.z.z)
+			_check(absf(cross.x) < .023 and absf(cross.y) < .024 and player.window_mark_alpha() > .99, "clear optical axis %d" % i)
 		peak = maxf(peak, player._view_kick)
 		_check(player.eye.rotation.x > reference + .004, "uncompensated automatic climb %d" % id)
 	Input.action_release(&"fire")
