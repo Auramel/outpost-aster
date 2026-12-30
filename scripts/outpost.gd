@@ -30,6 +30,9 @@ const SERVICE_POINTS := {
 	"DRAGONFLY_04": Vector3(-11, 7.02, -1),
 	"DRAGONFLY_05": Vector3(6, 7.02, -4),
 	"DRAGONFLY_06": Vector3(24, 7.02, -5),
+	"DRAGONFLY_07": Vector3(14, 7.02, -3),
+	"DRAGONFLY_08": Vector3(-8, 7.02, -3.6),
+	"DRAGONFLY_09": Vector3(16.64, AsterCommandLift.FLOOR_Y, 7.30),
 	"BULBA_01": Vector3(-4, 7.02, -3.8),
 	"BULBA_02": Vector3(-2, 7.02, -5),
 	"BULBA_03": Vector3(5, 7.02, -5),
@@ -135,7 +138,14 @@ func _build_defenses() -> void:
 		if MAIN_LINE.has(id):
 			wall = walls[MAIN_LINE[id] - 1]
 		elif kind == AsterTurretTuning.Type.THRESHER:
-			wall = _build_outwork(ordinal - 1, mount.wall_contact_m, at.y)
+			if mount.has("outwork"):
+				wall = get_node(NodePath(mount.outwork)) as AsterStructure
+			else:
+				wall = _build_outwork(ordinal - 1, mount.wall_contact_m)
+			wall.add_outwork_bearing(at)
+		elif mount.has("foundation_m"):
+			var post := AsterCanyonFortress.add_post($RedCanyonFortress, id, at)
+			AsterTerrain._rock_collision(post, AsterArt.SOLID, &"metal")
 		var site := AsterTurretSite.new()
 		site.name = id
 		site.position = at
@@ -155,13 +165,13 @@ func _build_defenses() -> void:
 		if installed:
 			_install_turret(site)
 
-func _build_outwork(index: int, contact: Array, deck_height: float) -> AsterStructure:
+func _build_outwork(index: int, contact: Array) -> AsterStructure:
 	var wall := AsterStructure.new()
 	wall.name = "Outwork%02d" % AsterCanyonFortress.THRESHER_BAYS[index]
 	wall.authored_section = wall.name
 	# The combat contact stays on the outer face, independent of the gun socket.
 	wall.position = Vector3(contact[0], contact[1], contact[2])
-	wall.ceiling = deck_height - .012
+	wall.ceiling = 2.444
 	add_child(wall)
 	var outward := Vector3.BACK.rotated(Vector3.UP, AsterCanyonFortress.THRESHER_HEADINGS[index])
 	wall.setup(balance, "Внешняя секция %02d" % (index + 1), outward, false, false, false, true)

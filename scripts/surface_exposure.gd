@@ -9,7 +9,7 @@ const STEP := .20
 const BASE := ["CentralCourt", "TerraceDecks", "FlightDeck", "FlightPads", "FlightDeckRim",
 	"CargoPad", "CommandLanding", "CommandRoofScreen", "ClinicRoofScreen", "GateApproach",
 	"EastMarch", "WestMarch", "WestGallery", "R5/BridgeStructure", "R5/GateTwinStairs",
-	"R5/WestGalleryReturn", "R5/RearWall"]
+	"R5/WestGalleryReturn", "R5/RearWall", "DRAGONFLY_07", "DRAGONFLY_08", "DRAGONFLY_09"]
 const VEHICLE := ["Hull", "DistantHull", "Claw", "Boom", "Parcel", "Azimuth", "Sensor"]
 const ARMOR := ["Cuirass", "Helmet", "Lowerbody", "Arms", "LeftSleeve"]
 const MOUNT := ["fixed_head", "fixed_base", "fixed_carriage", "turret_base", "turret_head",

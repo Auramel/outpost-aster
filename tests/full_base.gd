@@ -155,7 +155,7 @@ func _maximize(points: int, primary: int, occupy_breach := false) -> void:
 			await physics_frame
 		game.set_physics_process(false)
 		_check(wall.blocking and game.get_node("THRESHER_01").turret.visible and empty.turret != null, "breach recovers without another key press")
-	_check(game.active_sites.is_empty() and game.turrets.size() == 22 and game.dreadnoughts.size() == 2, "all 24 positions installed")
+	_check(game.active_sites.is_empty() and game.turrets.size() == 28 and game.dreadnoughts.size() == 2, "all 30 positions installed")
 	_check_upgrades()
 	_check_fortress()
 	_check_supply()

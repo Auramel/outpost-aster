@@ -56,7 +56,7 @@ def inspect(prefix):
         window, = data["runs"]
         setup = window["fixture"]
         require(setup["units"] == expected_units(125) and result["peak"] == 165 and
-                result["shooters"] == 24, "peak fixture incomplete")
+                result["shooters"] == 30, "peak fixture incomplete")
         require(meter["spent"] == 200 and meter["reloaded"], "M-75 burst/reload incomplete")
         screen, mode = window["screen"], window["window_mode"]
         frames = list(zip(window["frame_ms"], window["tick_counts"]))
@@ -82,7 +82,7 @@ def inspect(prefix):
     require(screen == SIZE and mode in (3, 4) and setup["arch"] == "arm64" and
             setup["renderer"] == "forward_plus" and "M4" in setup["gpu"] and
             setup["audio"] == "CoreAudio" and meter["stereo"] and meter["rate"] == 48000, "hardware")
-    require(setup["mounts"] == ([6, 0, 1, 0] if case == "ordinary" else [10, 4, 4, 4]) and
+    require(setup["mounts"] == ([6, 0, 1, 0] if case == "ordinary" else [13, 4, 7, 4]) and
             setup["t5"] == (0 if case == "ordinary" else 2) and result["shooters"] > 0, "inactive garrison")
     require(meter["paths"] == prefix.name.startswith("B"), "unexpected acoustics setting")
     require(all(s["storm"] == 0 for s in window["samples"]), "unexpected storm")

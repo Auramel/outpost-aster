@@ -144,6 +144,66 @@
     "preview_only": true
   },
   {
+    "id": "DRAGONFLY_07",
+    "marker": "DRAGONFLY_07_Available",
+    "tier": 3,
+    "installed": false,
+    "blender_m": [
+      20.5555,
+      18.2186,
+      22.8
+    ],
+    "godot_m": [
+      20.5555,
+      22.8,
+      -18.2186
+    ],
+    "model_node": "DRAGONFLY_07",
+    "preview_only": true,
+    "foundation_m": 16.14,
+    "tower_scale": 0.84
+  },
+  {
+    "id": "DRAGONFLY_08",
+    "marker": "DRAGONFLY_08_Available",
+    "tier": 3,
+    "installed": false,
+    "blender_m": [
+      -15.8421,
+      12.6199,
+      23.65
+    ],
+    "godot_m": [
+      -15.8421,
+      23.65,
+      -12.6199
+    ],
+    "model_node": "DRAGONFLY_08",
+    "preview_only": true,
+    "foundation_m": 6.93,
+    "tower_scale": 0.91
+  },
+  {
+    "id": "DRAGONFLY_09",
+    "marker": "DRAGONFLY_09_Available",
+    "tier": 3,
+    "installed": false,
+    "blender_m": [
+      16.7325,
+      -6.0293,
+      21.6
+    ],
+    "godot_m": [
+      16.7325,
+      21.6,
+      6.0293
+    ],
+    "model_node": "DRAGONFLY_09",
+    "preview_only": true,
+    "foundation_m": 19.006,
+    "tower_scale": 0.8
+  },
+  {
     "id": "DREADNOUGHT_01",
     "marker": "DREADNOUGHT_01_Installed",
     "tier": 5,
@@ -257,14 +317,14 @@
     "tier": 1,
     "installed": true,
     "blender_m": [
-      -15.899942,
-      -19.189928,
-      2.456
+      -15.55,
+      -19.15,
+      2.904
     ],
     "godot_m": [
-      -15.899942,
-      2.456,
-      19.189928
+      -15.55,
+      2.904,
+      19.15
     ],
     "model_node": "THRESHER_01",
     "preview_only": false,
@@ -280,14 +340,14 @@
     "tier": 1,
     "installed": true,
     "blender_m": [
-      20.559755,
-      -21.511149,
-      2.456
+      19.82,
+      -21.45,
+      2.904
     ],
     "godot_m": [
-      20.559755,
-      2.456,
-      21.511149
+      19.82,
+      2.904,
+      21.45
     ],
     "model_node": "THRESHER_02",
     "preview_only": false,
@@ -303,14 +363,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      -24.785804,
-      -16.287406,
-      2.456
+      -28.17,
+      -14.44,
+      2.904
     ],
     "godot_m": [
-      -24.785804,
-      2.456,
-      16.287406
+      -28.17,
+      2.904,
+      14.44
     ],
     "model_node": "THRESHER_03",
     "preview_only": true,
@@ -326,14 +386,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      33.273682,
-      -17.016758,
-      2.456
+      32.32,
+      -17.35,
+      2.904
     ],
     "godot_m": [
-      33.273682,
-      2.456,
-      17.016758
+      32.32,
+      2.904,
+      17.35
     ],
     "model_node": "THRESHER_04",
     "preview_only": true,
@@ -349,14 +409,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      -7.279993,
-      -20.069637,
-      2.456
+      -8.82,
+      -19.89,
+      2.904
     ],
     "godot_m": [
-      -7.279993,
-      2.456,
-      20.069637
+      -8.82,
+      2.904,
+      19.89
     ],
     "model_node": "THRESHER_05",
     "preview_only": true,
@@ -372,14 +432,14 @@
     "tier": 1,
     "installed": false,
     "blender_m": [
-      8.529103,
-      -21.192893,
-      2.456
+      6.35,
+      -20.78,
+      2.904
     ],
     "godot_m": [
-      8.529103,
-      2.456,
-      21.192893
+      6.35,
+      2.904,
+      20.78
     ],
     "model_node": "THRESHER_06",
     "preview_only": true,
@@ -460,5 +520,62 @@
     ],
     "model_node": "THRESHER_10",
     "preview_only": true
+  },
+  {
+    "id": "THRESHER_11",
+    "marker": "THRESHER_11_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      -22.11,
+      -17.47,
+      2.904
+    ],
+    "godot_m": [
+      -22.11,
+      2.904,
+      17.47
+    ],
+    "model_node": "THRESHER_11",
+    "preview_only": true,
+    "outwork": "Outwork01"
+  },
+  {
+    "id": "THRESHER_12",
+    "marker": "THRESHER_12_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      13.06,
+      -21.69,
+      2.904
+    ],
+    "godot_m": [
+      13.06,
+      2.904,
+      21.69
+    ],
+    "model_node": "THRESHER_12",
+    "preview_only": true,
+    "outwork": "Outwork04"
+  },
+  {
+    "id": "THRESHER_13",
+    "marker": "THRESHER_13_Available",
+    "tier": 1,
+    "installed": false,
+    "blender_m": [
+      26.58,
+      -20.98,
+      2.904
+    ],
+    "godot_m": [
+      26.58,
+      2.904,
+      20.98
+    ],
+    "model_node": "THRESHER_13",
+    "preview_only": true,
+    "outwork": "Outwork05"
   }
 ]

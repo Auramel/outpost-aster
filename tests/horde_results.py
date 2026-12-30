@@ -98,6 +98,8 @@ def run(options):
         flags = cases["fixed"] + ["--placement","--stress-count","125"]
         if options.case == "peak23":
             flags.append("--legacy-garrison")
+        elif options.case == "peak24":
+            flags.append("--peak24")
     else:
         script = "siege_timing.gd"
         flags = ["--ground-limit","125","--approach",str(options.approach),"--clear"]
@@ -116,14 +118,14 @@ def run(options):
                 "incomplete artificial peak")
     else:
         require(result["peak"] <= (165 if options.case == "ordinary" else options.limit), "over quota")
-        require(result["mounts"] == (24 if options.case == "garrison" else 7), "wrong garrison")
+        require(result["mounts"] == (30 if options.case == "garrison" else 7), "wrong garrison")
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
     bench = commands.add_parser("run")
-    bench.add_argument("case", choices=["peak23","peak24","ordinary","start","garrison","strike"])
+    bench.add_argument("case", choices=["peak23","peak24","peak30","ordinary","start","garrison","strike"])
     bench.add_argument("pack", type=Path)
     bench.add_argument("out", type=Path)
     bench.add_argument("--limit", type=int, default=500, choices=range(165,501), metavar="165..500")

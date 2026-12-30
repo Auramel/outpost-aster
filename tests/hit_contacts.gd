@@ -36,7 +36,7 @@ func _run() -> void:
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
-	game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
+	game.balance.initial_turrets = PackedInt32Array([13, 4, 7, 4])
 	root.add_child(game)
 	player = game.player
 	ammo = game.ballistics

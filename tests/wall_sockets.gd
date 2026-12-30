@@ -14,6 +14,9 @@ const CLOSE_TARGETS := {
 	"THRESHER_08": Vector2(5.409, 37.070),
 	"THRESHER_09": Vector2(-39.715, 36.119),
 	"THRESHER_10": Vector2(45.756, 31.199),
+	"THRESHER_11": Vector2(-29, 42),
+	"THRESHER_12": Vector2(10, 42),
+	"THRESHER_13": Vector2(31, 42),
 	"STINGER_01": Vector2(0, 58.081),
 	"STINGER_02": Vector2(-18.257, 30.097),
 	"STINGER_03": Vector2(13.729, 38.052),
@@ -33,7 +36,7 @@ func _run() -> void:
 	game.set_physics_process(false)
 	game.assault.set_physics_process(false)
 	for site in game.turret_sites:
-		if site.type <= Type.STINGER and not is_instance_valid(site.turret):
+		if site.type <= Type.DRAGONFLY and not is_instance_valid(site.turret):
 			game._install_turret(site)
 	var bug: AsterBug = game.assault.spawn_enemy(Vector3(0, 0, 40))
 	bug.set_physics_process(false)
@@ -52,6 +55,17 @@ func _run() -> void:
 			if gun.shots_fired > 0:
 				break
 		_check(gun.shots_fired > 0, id + " fires on the near approach")
+	var flyer: AsterBug = game.assault.spawn_enemy(Vector3(0, 34, 36), AsterBug.Kind.FLYER)
+	flyer.set_physics_process(false)
+	for site in game.turret_sites:
+		if site.type != Type.DRAGONFLY:
+			continue
+		var gun := site.turret
+		for frame in 60:
+			gun.tick(1.0 / 60.0, [flyer])
+			if gun.shots_fired > 0:
+				break
+		_check(gun.shots_fired > 0, site.name + " fires on the aerial approach")
 	game.free()
 	for i in 6:
 		await process_frame
@@ -63,9 +77,17 @@ func _supported(gun: AsterTurret) -> bool:
 	var world := gun.get_world_3d()
 	# Just outside the actual base, the deck must still be flat. A ray through
 	# the socket alone cannot tell if the socket itself hangs past the edge.
+	var center := gun.global_position
 	var radius := .76 if gun.tuning.type == Type.THRESHER else 1.14
+	if gun.wall.is_outwork and center.y > gun.wall.ceiling + .1:
+		# Check the wall below the raised bearing. The socket itself is sampled in red_canyon_access.
+		center.y = gun.wall.ceiling + .012
+		radius = 1.05
+		var support := AsterArt.ray(world, center + Vector3.UP * .05, center - Vector3.UP * .05, AsterArt.SOLID)
+		if support.is_empty() or support.collider != gun.wall._solid:
+			return false
 	for ray in 72:
-		var point := gun.global_position + Vector3.RIGHT.rotated(Vector3.UP, TAU * ray / 72) * radius
+		var point := center + Vector3.RIGHT.rotated(Vector3.UP, TAU * ray / 72) * radius
 		var hit := AsterArt.ray(world, point + Vector3.UP * .15, point - Vector3.UP * .05, AsterArt.SOLID)
 		if hit.is_empty() or absf(hit.position.y - point.y + .012) > .002:
 			return false

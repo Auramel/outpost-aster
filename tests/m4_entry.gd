@@ -43,7 +43,7 @@ func _run() -> void:
 		await scene_changed
 		var loaded := Time.get_ticks_usec()
 		var game := current_scene
-		if game.turret_sites.size() != 24 or game.turrets.size() != 7 or game.dreadnoughts.size() != 0:
+		if game.turret_sites.size() != 30 or game.turrets.size() != 7 or game.dreadnoughts.size() != 0:
 			printerr("Unexpected defenses at match start")
 			failed = true
 		game.assault._rng.seed = 723

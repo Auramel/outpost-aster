@@ -77,7 +77,7 @@ func _setup() -> void:
 	game = load("res://scenes/outpost.tscn").instantiate()
 	game.balance = game.balance.duplicate()
 	if "--air-500" in args or "--air-all" in args or "--air-steady" in args or "--air-mixed" in args or "--air-storm" in args or "--air-breach" in args:
-		game.balance.initial_turrets = PackedInt32Array([10,4,4,4])
+		game.balance.initial_turrets = PackedInt32Array([13,4,7,4])
 	add_child(game)
 	if not ground.configure(args, game.balance, KEY):
 		_fail("ground roster")

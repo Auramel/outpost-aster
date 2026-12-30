@@ -18,7 +18,7 @@ func _run() -> void:
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
 	game.balance.engineer_initial_count = 5
-	game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
+	game.balance.initial_turrets = PackedInt32Array([13, 4, 7, 4])
 	root.add_child(game)
 	game.set_physics_process(false)
 	game.player.set_physics_process(false)

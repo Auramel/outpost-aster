@@ -15,7 +15,7 @@ const STILL_GAIN := 13.
 const PRONE_GAIN := 19.
 const RESUME := 27.
 const SAFE_LANDING := 8.
-const FALL_DAMAGE := 1.65
+const FALL_DAMAGE := 0. # Temporarily disabled (was 1.65).
 const CRAWL_SPEED := .24
 const WIPE_TIME := .86
 

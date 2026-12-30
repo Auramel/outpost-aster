@@ -6,6 +6,7 @@ const Finish := preload("res://scripts/fortress_finish.gd")
 const AUTHORED_STATIC := preload("res://assets/art/models/red_canyon/fortress_static.glb")
 const AUTHORED_SECTIONS := preload("res://assets/art/models/red_canyon/fortress_sections.glb")
 const AUTHORED_COLLISION := preload("res://assets/art/models/red_canyon/fortress_collision.glb")
+const DEFENSE_POSTS := preload("res://assets/art/models/red_canyon/defense_posts.glb")
 const R5_VISUAL := preload("res://assets/art/models/red_canyon/fortress_r5.glb")
 const R5_COLLISION := preload("res://assets/art/models/red_canyon/fortress_r5_collision.glb")
 
@@ -76,6 +77,13 @@ static func perimeter_depth(world_x: float) -> float:
 			var z := lerpf(start.y, end.y, clampf(inverse_lerp(start.x, end.x, x), 0.0, 1.0))
 			return AsterRedCanyon.authored(Vector3(0, 0, z + 8.29)).z
 	return AsterRedCanyon.authored(Vector3(0, 0, OUTWORK_OUTLINE.back().y + 8.29)).z
+
+
+static func add_post(parent: Node3D, key: String, at: Vector3) -> MeshInstance3D:
+	var post := _attach(parent, DEFENSE_POSTS, key)
+	post.global_position = at
+	Finish.apply(post)
+	return post
 
 
 static func add_section(parent: Node3D, key: String) -> MeshInstance3D:

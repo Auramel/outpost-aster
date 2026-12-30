@@ -17,7 +17,7 @@ func _check(value: bool, label: String) -> void:
 func _run() -> void:
 	var game = load("res://scenes/outpost.tscn").instantiate()
 	game.balance = game.balance.duplicate()
-	game.balance.initial_turrets = PackedInt32Array([10,4,4,4])
+	game.balance.initial_turrets = PackedInt32Array([13,4,7,4])
 	root.add_child(game)
 	current_scene = game
 	game.set_physics_process(false)

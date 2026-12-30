@@ -114,7 +114,7 @@ func _run() -> void:
 	_check(Vector2i(root.get_texture().get_size()) == SIZE and root.size == SIZE
 		and root.scaling_3d_scale == 1. and str(buffers.get("internal")) == str(SIZE), "native")
 	_check(Engine.physics_ticks_per_second == 60 and DisplayServer.window_get_vsync_mode() == 0, "timing")
-	_check(game.turrets.size() == (22 if scenario == "full" else 7), "garrison")
+	_check(game.turrets.size() == (28 if scenario == "full" else 7), "garrison")
 	_check(game.dreadnoughts.size() == (2 if scenario == "full" else 0), "battery")
 	paused = false
 	if scenario == "tour":

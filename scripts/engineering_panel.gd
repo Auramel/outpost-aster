@@ -27,8 +27,10 @@ func setup(game: Node) -> void:
 		var body := AsterUI.column(panel, 7)
 		AsterUI.label(body, AsterTurretTuning.TITLES[kind], 25, AsterUI.INK, &"UIHeading")
 		_summaries.append(AsterUI.label(body, "", 19, AsterUI.MUTED))
-		var slots := HBoxContainer.new()
-		slots.add_theme_constant_override(&"separation", 7)
+		var slots := GridContainer.new()
+		slots.columns = 7
+		slots.add_theme_constant_override(&"h_separation", 7)
+		slots.add_theme_constant_override(&"v_separation", 7)
 		body.add_child(slots)
 		var group := ButtonGroup.new()
 		var sites: Array[AsterTurretSite] = []

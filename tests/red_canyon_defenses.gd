@@ -23,7 +23,7 @@ func _run() -> void:
 	AsterSettings.config_path = OS.get_temp_dir().path_join("aster-defenses-%d.cfg" % OS.get_process_id())
 	await _start()
 	await _build_all()
-	if game.turrets.size() == 22:
+	if game.turrets.size() == 28:
 		await _resupply()
 		await _operator_repairs()
 		await _gate_pair()
@@ -50,9 +50,10 @@ func _start() -> void:
 	game.assault.set_physics_process(false)
 	await physics_frame
 	await physics_frame
-	_check(game.turrets.size() == START.size() and game.dreadnoughts.is_empty() and game.turret_sites.size() == 24, "starting roster")
+	_check(game.turrets.size() == START.size() and game.dreadnoughts.is_empty() and game.turret_sites.size() == 30, "starting roster")
 	_check(game.engineering.population() == 1 and game.ammo_fleet.population() == 2, "initial fleets")
 	_check(game.find_child("FullOccupancy_Preview", true, false) == null, "preview excluded")
+	var lower := [[], []]
 	var counts := [0, 0, 0, 0, 0]
 	var seen := {}
 	for record: Dictionary in AsterOutpost.DEFENSE_POSITIONS.data:
@@ -70,13 +71,29 @@ func _start() -> void:
 		counts[tier - 1] += 1
 		_check(tier == record.tier and node.global_position.distance_to(at) < .001, id + " placement")
 		_check(live == (id in START), id + " initial state")
+		if node.type == AsterTurretTuning.Type.THRESHER and node.wall.is_outwork:
+			lower[0 if at.x < 0 else 1].append(at)
+		if record.has("foundation_m"):
+			var post := game.get_node("RedCanyonFortress/" + id) as MeshInstance3D
+			_check(post.global_position.is_equal_approx(at), id + " tower alignment")
 		if node.type == AsterTurretTuning.Type.THRESHER and id in START:
 			_check(live and not node.can_order() and node.turret in node.wall.mounted_turrets
 				and node.turret.hp == node.turret.max_hp and node.turret.rounds == node.turret.capacity(),
 				id + " ready on lower wall with full health and ammunition")
 		var deck := AsterArt.ray(node.get_world_3d(), at + Vector3.UP * .1, at + Vector3.DOWN * .1, AsterArt.SOLID)
 		_check(not deck.is_empty() and absf(deck.position.y - at.y) < .002, id + " socket level")
-	_check(counts == [10, 4, 4, 4, 2], "site totals")
+	_check(lower[0].size() == 4 and lower[1].size() == 5 and game.walls.size() == 14, "lower wall distribution")
+	var shortest := INF
+	var longest := 0.
+	for wing: Array in lower:
+		wing.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x)
+		for index in range(1, wing.size()):
+			var gap: float = wing[index].distance_to(wing[index - 1])
+			shortest = minf(shortest, gap)
+			longest = maxf(longest, gap)
+	_check(shortest > 6.5 and longest - shortest < .1, "uniform spacing along both wings")
+	print("Lower wall spacing ", shortest, "–", longest)
+	_check(counts == [13, 4, 7, 4, 2], "site totals")
 	var left := -INF
 	for index in SECOND_TIER.size():
 		var site := game.get_node(SECOND_TIER[index]) as AsterTurretSite
@@ -97,7 +114,7 @@ func _build_all() -> void:
 			_check(game.purchase_site(site.slot) and not game.purchase_site(site.slot)
 				and points - game.combat_points == game.balance.construction_prices[site.type], site.name + " paid once")
 	game.set_tuning(false)
-	_check(game.active_sites.size() == 17, "17 simultaneous orders including the two T-5 positions")
+	_check(game.active_sites.size() == 23, "23 simultaneous orders including the two T-5 positions")
 	for index in range(5):
 		_check(game.engineering.enqueue(game.combat_points), "engineer order")
 	for index in range(8):
@@ -117,7 +134,7 @@ func _build_all() -> void:
 	if not game.active_sites.is_empty():
 		for robot: AsterEngineer in game.engineering.robots:
 			printerr(robot.name, " ", robot.position, " target ", robot.assignment, " ", robot._route)
-	_check(game.turrets.size() == 22 and game.dreadnoughts.size() == 2, "full roster")
+	_check(game.turrets.size() == 28 and game.dreadnoughts.size() == 2, "full roster")
 	print("R5 built ", game.turrets.size() + game.dreadnoughts.size(), " pending ", game.active_sites.size())
 
 func _resupply() -> void:
@@ -142,6 +159,8 @@ func _operator_repairs() -> void:
 			continue
 		var remote := site.service_point.is_finite()
 		var base := site.service_point if remote else site.position
+		if not remote and site.wall.is_outwork:
+			base.y = site.wall.ceiling
 		var point := base + Vector3.UP * .26 if remote else site.turret.attack_position()
 		var repaired := false
 		for side: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.RIGHT, Vector3.LEFT]:

@@ -38,7 +38,7 @@ func _run() -> void:
 	AsterSettings.graphics_quality = AsterGraphics.Quality.HIGH
 	game = GAME.instantiate()
 	game.balance = game.balance.duplicate()
-	game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
+	game.balance.initial_turrets = PackedInt32Array([13, 4, 7, 4])
 	root.add_child(game)
 	assault = game.assault
 	game.set_physics_process(false)
@@ -79,7 +79,7 @@ func _run() -> void:
 		sockets.append(bug._direct_area)
 		for mesh: MeshInstance3D in bug.find_children("*","MeshInstance3D",true,false):
 			sockets.append(mesh)
-	if ground.size() != ground_count or flyers.size() != FLYERS or game.turrets.size() != 22 or assault._cave_routes.size() != 12:
+	if ground.size() != ground_count or flyers.size() != FLYERS or game.turrets.size() != 28 or assault._cave_routes.size() != 12:
 		printerr("FAIL march roster")
 		game.free()
 		quit(1)

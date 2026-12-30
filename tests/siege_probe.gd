@@ -1,12 +1,12 @@
 extends SceneTree
 
-# Normal match by default. Separate --garrison fixture installs all 22 mounts and both T-5s.
+# Normal match by default. Separate --garrison fixture installs all 28 mounts and both T-5s.
 # No upgrades, warmup, manual actions, enemy overrides or pre-filled mobs in either case.
 # Run with --fixed-fps 60 --script ... -- --automated --seed 723 --seconds 300
 const GAME := preload("res://scenes/outpost.tscn")
 const SIZE := Vector2i(3440,1440)
 const SHOTS := [165,170,175,180,185,190,195,200,210,220,240]
-const GARRISON := [10,4,4,4]
+const GARRISON := [13,4,7,4]
 const HZ := 60
 const STRIDE := 15
 

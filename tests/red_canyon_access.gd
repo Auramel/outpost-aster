@@ -44,6 +44,11 @@ func _run() -> void:
 	_check_sockets()
 	_check_command_room()
 	_check_court_edge()
+	_expect(not game.has_node("RedCanyon/Cliffs/Rock • Fore arête"), "West tower replaces the entire rock")
+	for z in [-9, -6, -3]:
+		var start := Vector3(-15.84, 16., z)
+		var floor_hit := AsterArt.ray(game.get_world_3d(), start, start + Vector3.DOWN * 10., AsterArt.SOLID)
+		_expect(not floor_hit.is_empty() and absf(floor_hit.position.y - 7.) < .1, "West court deck at %d" % z)
 	await _lift_route()
 	await _firing_positions()
 	await _walk("Court to command wall", Vector3(7.5, 7.02, 1.4585), Vector3(9.82, 7.02, 1.4585))
@@ -255,7 +260,7 @@ func _check_sockets() -> void:
 				else:
 					deviation = maxf(deviation, absf(hit.position.y - center.y))
 		_expect(misses == 0 and deviation < .002, "%s missing %d, max error %.6f m" % [site.id, misses, deviation])
-	_expect(samples == 11520, "All 24 socket footprints sampled")
+	_expect(samples == 14400, "All 30 socket footprints sampled")
 
 
 func _warp(start: Vector3) -> void:

@@ -53,7 +53,7 @@ func _run() -> void:
 		var station := game.get_node("DRAGONFLY_%02d" % i) as AsterTurretSite
 		await _inspect(station.turret, "dragonfly-%02d" % i, Vector3(.26 if i == 3 else -.25, .17, 1.))
 	if not args.has("--pair"):
-		_manifest(28)
+		_manifest(34)
 		for family: String in KEYS.slice(0, 5):
 			if family == "dragonfly":
 				continue
@@ -64,10 +64,10 @@ func _run() -> void:
 		await _press(KEY_F3)
 		await _press(KEY_F1)
 		await _codex()
-		_manifest(28)
+		_manifest(34)
 		_restore()
 		await _build()
-		_manifest(28)
+		_manifest(34)
 		await _support_credit()
 	print("ASTER MARKED BATTERY checks=%d failures=%d" % [checks, failures])
 	current_scene = null
@@ -151,7 +151,7 @@ func _build() -> void:
 	await _press(KEY_F6)
 	_check(game.combat_points == before, "F6 preserves funds")
 	_check(player.weapons.primary == weapon, "F6 preserves weapon")
-	_check(game.turrets.size() == 22 and game.dreadnoughts.size() == 2, "all gun sites")
+	_check(game.turrets.size() == 28 and game.dreadnoughts.size() == 2, "all gun sites")
 	_check(not game.recon.active and game.support.active.is_empty() and game.support.pending.is_empty(), "orders remain idle")
 
 func _manifest(total: int) -> void:

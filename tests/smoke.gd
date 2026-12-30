@@ -1237,7 +1237,7 @@ func _engineer_construction() -> void:
 	const Types = AsterTurretTuning.Type
 	var service: AsterEngineering = game.engineering
 	var robot := service.robots[0]
-	_expect(game.turrets.size() == 7 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 24
+	_expect(game.turrets.size() == 7 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 30
 		and service.robots.size() == 1 and game.get_node("DRAGONFLY_03").turret.tuning.type == Types.DRAGONFLY,
 		"new session begins with six Threshers, one Dragonfly, two free rooftop sockets and one engineer")
 	_hold_fire()
@@ -1263,8 +1263,8 @@ func _engineer_construction() -> void:
 			var floor_hit := AsterArt.ray(world, authored_mount + Vector3.UP * .25, authored_mount + Vector3.DOWN * .18, AsterArt.SOLID)
 			live_placement = live_placement and site.position.is_equal_approx(authored_mount)
 			live_placement = live_placement and not floor_hit.is_empty() and absf(floor_hit.position.y - authored_mount.y) < .02
-	_expect(live_placement and air_sites == 4 and sting_sites == 4 and construction._site_orders[Types.STINGER].visible,
-		"four Dragonfly and four Stinger sites use the authored tower and second-tier mounts")
+	_expect(live_placement and air_sites == 7 and sting_sites == 4 and construction._site_orders[Types.STINGER].visible,
+		"seven Dragonfly and four Stinger sites use the authored tower and second-tier mounts")
 	var thresher: AsterTurretSite = game.get_node("THRESHER_07")
 	var choice: Button = construction._site_buttons[thresher.slot]
 	choice.pressed.emit()

@@ -181,7 +181,7 @@ func _falls() -> void:
 	player.global_position = START + Vector3.UP * 6.
 	await _frames(56)
 	var after := player.hp
-	_check(player.is_on_floor() and after > 0. and after < player.max_hp and player.effort.stamina < 100., "hard landing")
+	_check(player.is_on_floor() and after == player.max_hp and player.effort.stamina < 100., "hard landing costs stamina only")
 	await _frames(12)
 	_check(player.hp == after, "no repeat on floor")
 	player.global_position = START + Vector3.UP * 16.
@@ -190,9 +190,14 @@ func _falls() -> void:
 	player.global_position = START
 	await _frames(8)
 	_check(player.hp == after and player.is_on_floor(), "warp discards incoming velocity")
+	player.damage(25., INF)
+	var wounded := player.hp
+	_check(wounded == after - 25., "direct damage still applies")
 	player.global_position = START + Vector3.UP * 16.
 	await _frames(95)
-	_check(not player.alive, "fatal landing")
+	_check(player.alive and player.is_on_floor() and player.hp == wounded, "high fall preserves remaining health")
+	player.damage(player.hp, INF)
+	_check(not player.alive, "lethal direct damage")
 	player.respawn(START, true)
 	await _frames(10)
 	_check(player.alive and player.hp == player.max_hp and player.effort.stamina == 100. and not player.prone, "respawn reset")

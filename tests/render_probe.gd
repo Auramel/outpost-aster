@@ -95,7 +95,10 @@ func _measure() -> void:
 		game.balance.active_limit = requested
 	var max_all := "--all-turret-upgrades" in arguments
 	if max_all or "--max-turrets" in arguments:
-		game.balance.initial_turrets = PackedInt32Array([10, 3 if "--legacy-garrison" in args else 4, 4, 4])
+		var mounts := [13, 4, 7, 4]
+		if "--legacy-garrison" in args or "--peak24" in args:
+			mounts = [10, 3 if "--legacy-garrison" in args else 4, 4, 4]
+		game.balance.initial_turrets = PackedInt32Array(mounts)
 	if empty and not max_all and "--max-turrets" not in args:
 		game.balance.initial_turrets = PackedInt32Array([0,0,0,0])
 	root.add_child(game)

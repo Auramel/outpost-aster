@@ -157,7 +157,8 @@ func _draw_bounds(bounds: Rect2, plot: Rect2, fill: Color, edge: Color) -> void:
 func _build_outlines() -> void:
 	var fortress := game.get_node_or_null("RedCanyonFortress")
 	if fortress != null:
-		for part_name in ["R5/R5Depot_Room", "Clinic • Ward lining", "FlightDeck", "Spire_West", "Spire_Rear"]:
+		for part_name in ["R5/R5Depot_Room", "Clinic • Ward lining", "FlightDeck", "Spire_West", "Spire_Rear",
+				"DRAGONFLY_07", "DRAGONFLY_08", "DRAGONFLY_09"]:
 			var part := fortress.get_node_or_null(NodePath(part_name)) as MeshInstance3D
 			if part != null:
 				var outline := part.global_transform * part.get_aabb()

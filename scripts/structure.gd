@@ -235,6 +235,11 @@ func _build_outwork_bay() -> void:
 	_register_cover(plinth, &"metal")
 
 
+func add_outwork_bearing(at: Vector3) -> void:
+	var bearing := AsterCanyonFortress.add_post(_cover, "OutworkBearing", at)
+	_cladding.append(bearing)
+	_register_cover(bearing, &"metal")
+
 func _register_cover(mesh: MeshInstance3D, surface := &"concrete") -> StaticBody3D:
 	var solid := AsterTerrain._rock_collision(mesh, AsterArt.SOLID, surface)
 	solid.set_meta(&"target", self)

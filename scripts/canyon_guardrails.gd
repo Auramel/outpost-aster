@@ -6,7 +6,7 @@ extends RefCounted
 const CONCRETE := [
 	"CentralCourt", "BridgeConsoles", "TowersWest", "TowersEast",
 	"Medical", "FreightStructures", "TerraceDecks", "CanyonJoint_East",
-	"CanyonJoint_West", "Junction_EastPlenum", "Junction_StoneSpur", "EastApron_CliffAnnex",
+	"CanyonJoint_West", "Junction_EastPlenum", "EastApron_CliffAnnex",
 	"Spire_Rear", "Spire_West", "CrestBays",
 ]
 const METAL := [
@@ -48,7 +48,8 @@ static func build(world: Node3D) -> void:
 	# OperatorOnlyGuardrails was a 1.82 m safety screen even at the low
 	# parapets. Keep the actual plates and rails, including the thin bars.
 	var fortress := world.get_node("RedCanyonFortress")
-	AsterOperatorSurface.stationary(fortress.get_node("Junction_StoneSpur"), &"concrete")
+	# The exposed west court must stop projectiles as well as support the operator.
+	AsterTerrain._rock_collision(fortress.get_node("Junction_StoneSpur"), AsterArt.SOLID, &"concrete")
 	# New machine-specific berths and the rooftop receiving deck replace these baked pads.
 	fortress.get_node("FlightPads").hide()
 	fortress.get_node("CargoPad").hide()

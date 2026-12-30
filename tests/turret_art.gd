@@ -34,7 +34,7 @@ func _run() -> void:
 	AsterSettings.graphics_quality = AsterGraphics.Quality.HIGH
 	_game = Game.instantiate()
 	_game.balance = _game.balance.duplicate()
-	_game.balance.initial_turrets = PackedInt32Array([10, 4, 4, 4])
+	_game.balance.initial_turrets = PackedInt32Array([13, 4, 7, 4])
 	root.add_child(_game)
 	_game.process_mode = Node.PROCESS_MODE_DISABLED
 	if _destination != "":

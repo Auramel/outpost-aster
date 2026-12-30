@@ -65,7 +65,7 @@ func _run() -> void:
 		if legacy:
 			game.balance.initial_turrets = PackedInt32Array([2])
 		elif garrison:
-			game.balance.initial_turrets = PackedInt32Array([10,4,4,4])
+			game.balance.initial_turrets = PackedInt32Array([13,4,7,4])
 	root.add_child(game)
 	if "--audio-profile" in args:
 		audio_profile = load(args[args.find("--audio-profile") + 1]).new()
@@ -115,7 +115,7 @@ func _run() -> void:
 	var mounts := [0,0,0,0]
 	for turret: AsterTurret in game.turrets:
 		mounts[turret.tuning.type] += 1
-	var expected := [10,4,4,4] if garrison else ([2,0,1,0] if legacy else [6,0,1,0])
+	var expected := [13,4,7,4] if garrison else ([2,0,1,0] if legacy else [6,0,1,0])
 	print("SIEGE TIMING setup ",JSON.stringify({"size":root.get_texture().get_size(),
 		"buffers":game.daylight.render_sample.last,"screen":AsterDisplay.screen_pixels(AsterDisplay.screen_id(root)),
 		"mode":root.mode,"window":root.size,"arch":Engine.get_architecture_name(),"seed":key,"mounts":mounts,

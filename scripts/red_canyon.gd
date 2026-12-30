@@ -165,6 +165,10 @@ static func _chunk(parent: Node3D, scene: PackedScene, title: String, sand: Arra
 	parent.add_child(chunk)
 	for node in chunk.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
+		# The west courtyard now carries the eighth AA tower on its original tiled deck.
+		if title == "Cliffs" and mesh.name == &"Rock • Fore arête":
+			mesh.free()
+			continue
 		_apply_authored_colors(mesh.mesh)
 		# The low-resolution occlusion buffer can reject distant silhouettes
 		# at grazing angles. Keep normal frustum and LOD tests on the skyline.
