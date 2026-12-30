@@ -7,16 +7,18 @@ const AmmoPanel := preload("res://scripts/ammo_panel.gd")
 const AMMO_TAB := 5
 const REPAIR_TAB := 6
 enum AmmoTab { WEAPONS, TURRETS }
-enum BaseTab { BUILD, ECONOMY, DRONES, FORTIFICATIONS, STOCK }
+enum BaseTab { ECONOMY, DRONES, FORTIFICATIONS, STOCK }
 enum DroneTab { RELOAD, TECHNICAL, ORBITAL }
 
 const Station = AsterEngineeringTuning.Station
 static var ARMORY_TABS := Products.TURRETS.map(Products.title) + ["Боеприпасы", Products.category(&"repair")]
-const BASE_TABS := ["Строительство", "Экономика", "Дроны", "Укрепления", "Склад"]
+const BASE_TABS := ["Экономика", "Дроны", "Укрепления", "Склад"]
 const DRONE_TABS := ["Курьеры", "Технические", "Доставщик"]
 const ROLES := ["Сначала стрелки и наземные цели", "Приоритет · броня на земле", "ПВО · камикадзе и десант",
 	"Катапульты и скопления", "Сверхтанки, группы и тяжёлые цели"]
 const AMMO_TITLES := ["Зажигательные патроны", "Бронебойные снаряды", "Осколочные патроны", "Кассетные ракеты", "Осколочно-фугасные снаряды"]
+const AIR_AMMO := "Ракеты «земля — воздух»"
+const AIR_EFFECT := "Левый блок — 6 ракет по земле, правый — 6 самонаводящихся по воздуху. Независимые залпы. Ранги залпа ускоряют пуски."
 const TURRET_FIELDS := ["Скорострельность", "Дальность обнаружения", "Боезапас", "Стабилизация"]
 const TURRET_UNITS := ["выстр./с", "м", "шт.", "%"]
 
@@ -51,7 +53,7 @@ class UpgradeGroup:
 		if price > funds:
 			button.tooltip_text += "\nНе хватает %s БО." % AsterUI.count(price - funds)
 
-var base_tab := BaseTab.BUILD
+var base_tab := BaseTab.ECONOMY
 var drone_tab := DroneTab.RELOAD
 var armory_tab := 0
 var ammo_tab := AmmoTab.WEAPONS
@@ -73,7 +75,6 @@ var _grid: GridContainer
 var _fleet_footer: VBoxContainer
 var _cards: Array[AsterUpgradeCard] = []
 var _groups: Array[UpgradeGroup] = []
-var _engineering_panel: AsterEngineeringPanel
 var _fleet_summary: Label
 var _fleet_buy: Button
 var _refresh_left := 0.0
@@ -134,7 +135,7 @@ func show_menu() -> void:
 		select_armory(0)
 		_armory_tabs[0].grab_focus()
 	else:
-		select_base(BaseTab.BUILD)
+		select_base(BaseTab.ECONOMY)
 		_base_tabs[0].grab_focus()
 
 func select_armory(tab: int, ammo := AmmoTab.WEAPONS) -> void:
@@ -165,6 +166,8 @@ func select_ammo(tab: int) -> void:
 		for tuning: AsterTurretTuning in _game.turret_tunings:
 			var title := "%s  ·  %s" % [ARMORY_TABS[tuning.type], AMMO_TITLES[tuning.type]]
 			_add(tuning, AsterTurretTuning.Path.SPECIAL_AMMO, title, payload_effect(tuning.type, _game.balance))
+			if tuning.type == AsterTurretTuning.Type.BULBA:
+				_add(tuning, AsterTurretTuning.BulbaPath.AIR_MISSILES, "%s  ·  %s" % [ARMORY_TABS[tuning.type], AIR_AMMO], AIR_EFFECT)
 	refresh()
 
 func select_base(tab: int) -> void:
@@ -177,11 +180,6 @@ func select_base(tab: int) -> void:
 		return
 	_start_page(false)
 	match base_tab:
-		BaseTab.BUILD:
-			_engineering_panel = AsterEngineeringPanel.new()
-			_page_body.add_child(_engineering_panel)
-			_engineering_panel.setup(_game)
-			_engineering_panel.order_placed.connect(refresh)
 		BaseTab.ECONOMY:
 			_add(_game.economy_tuning, AsterEconomyTuning.Path.BASE, "Боевая экономика", "Бонус к основной части награды в БО",
 				_economy_value.bind(AsterEconomyTuning.Path.BASE), null, "%")
@@ -235,7 +233,6 @@ func _start_page(drones: bool) -> void:
 		_fleet_footer.remove_child(child)
 		child.queue_free()
 	_cards.clear()
-	_engineering_panel = null
 	_fleet_summary = null
 	_fleet_buy = null
 	_grid = null
@@ -328,6 +325,10 @@ func _stinger_value(level: int, tuning: AsterTurretTuning) -> Array:
 	var bonus := tuning.penetration() - tuning.stat(path)
 	return [["Пробитие", AsterUI.amount(tuning.stat(path, level) + bonus)], ["Урон", AsterUI.amount(tuning.damage(level))]]
 
+func _salvo_value(level: int, tuning: AsterTurretTuning) -> Array:
+	var value := tuning.launch_interval(level) if tuning.dual_launch() else tuning.stat(AsterTurretTuning.BulbaPath.SALVO_SIZE, level)
+	return [["", AsterUI.amount(value)]]
+
 func _add_turret(tuning: AsterTurretTuning) -> void:
 	var titles: Array = TURRET_FIELDS.duplicate()
 	var units: Array = TURRET_UNITS.duplicate()
@@ -344,10 +345,13 @@ func _add_turret(tuning: AsterTurretTuning) -> void:
 		AsterTurretTuning.Type.THRESHER, AsterTurretTuning.Type.DRAGONFLY:
 			pass
 	for path in range(tuning.path_count()):
-		if tuning.level_cap(path) == 0 or path == AsterTurretTuning.Path.SPECIAL_AMMO:
+		if tuning.level_cap(path) == 0 or tuning.is_ammo(path):
 			continue
 		if tuning.type == AsterTurretTuning.Type.STINGER and path == AsterTurretTuning.StingerPath.PENETRATION:
 			_add(tuning, path, titles[path], "", _stinger_value.bind(tuning))
+			continue
+		if tuning.type == AsterTurretTuning.Type.BULBA and path == AsterTurretTuning.BulbaPath.SALVO_SIZE:
+			_add(tuning, path, titles[path], "", _salvo_value.bind(tuning))
 			continue
 		var percent: bool = units[path] == "%"
 		_add_stat(tuning, path, titles[path], units[path], 100.0 if percent else 1.0, 0.0, "Меньше разброс и отдача" if percent else "")
@@ -364,7 +368,7 @@ static func payload_effect(kind: int, balance: AsterBalance) -> String:
 			return "+%s к пробитию. Осколки поражают другие воздушные цели в радиусе %s м." % [
 				AsterUI.amount(balance.fragmentation_penetration_bonus), AsterUI.amount(balance.fragmentation_radius)]
 		AsterTurretTuning.Type.BULBA:
-			return "Радиус взрыва ×%s." % AsterUI.amount(balance.cluster_radius_factor)
+			return "Радиус взрыва наземных ракет ×%s." % AsterUI.amount(balance.cluster_radius_factor)
 	return "Урон ×%s, радиус взрыва ×%s." % [AsterUI.amount(balance.high_explosive_damage_factor), AsterUI.amount(balance.high_explosive_radius_factor)]
 
 func _add_repair() -> void:
@@ -437,23 +441,28 @@ func refresh() -> void:
 			var tuning: AsterTurretTuning = _game.turret_tunings[armory_tab]
 			var levels := Vector2i.ZERO
 			for path in range(tuning.path_count()):
-				if path == AsterTurretTuning.Path.SPECIAL_AMMO:
+				if tuning.is_ammo(path):
 					continue
 				levels += Vector2i(tuning.upgrade_level(path), tuning.level_cap(path))
-			_status.text = "%s  ·  Модернизация семейства %d/%d  ·  Действует на все установки, включая будущие" % [ROLES[armory_tab], levels.x, levels.y]
+			var role: String = ROLES[armory_tab]
+			if tuning.type == AsterTurretTuning.Type.BULBA:
+				var salvo := card_for(tuning, AsterTurretTuning.BulbaPath.SALVO_SIZE)
+				salvo.caption.text = "Интервал пуска в блоке (с)" if tuning.dual_launch() else "Ракет в залпе (шт.)"
+				salvo.caption.tooltip_text = salvo.caption.text
+				if tuning.dual_launch():
+					role = "6 по земле + 6 по воздуху"
+			_status.text = "%s  ·  Модернизация семейства %d/%d  ·  Действует на все установки" % [role, levels.x, levels.y]
 		elif armory_tab == AMMO_TAB and ammo_tab == AmmoTab.TURRETS:
-			_status.text = "После установки боеприпас действует на все турели семейства, включая будущие. Запасы на складе не меняются."
+			_status.text = "После установки боеприпас действует на все турели семейства. Запасы на складе не меняются."
 		elif armory_tab == AMMO_TAB:
 			_status.text = "Улучшение действует до конца матча и сохраняется при смене оружия. Запас патронов остаётся прежним."
 			_ammo_panel.refresh()
 		else:
 			_status.text = Products.service(&"repair")
 	else:
-		_status.text = ["Оборонительные установки", "Доходы крепости", "Парки и станции", "Независимые ветки укреплений", "Модернизация склада"][base_tab]
+		_status.text = ["Доходы крепости", "Парки и станции", "Независимые ветки укреплений", "Модернизация склада"][base_tab]
 		if base_tab == BaseTab.DRONES and drone_tab == DroneTab.ORBITAL:
 			_status.text = "%s · %s · %s" % [Products.service(&"orbital_courier"), "Флотилия на связи" if _game.warehouse.fleet_ready else "Флотилия недоступна", _game.warehouse.flight_phase()]
-	if _engineering_panel != null:
-		_engineering_panel.refresh()
 	if _fleet_buy != null:
 		_refresh_fleet()
 	for card in _cards:

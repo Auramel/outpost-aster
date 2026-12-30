@@ -167,22 +167,22 @@ func select_target(gun: AsterTurret, pivot: Vector3, reach: float) -> int:
 	var impacts: PackedVector3Array = game.ballistics.rocket_impacts() if indirect else PackedVector3Array()
 	var ids := pool.rank_gun(pivot, reach, radius, AsterTerrain.FRONT_APPROACH_Z, game.balance.bulba_group_minimum,
 		game.balance.bulba_overlap_penalty, impacts, gun.tuning.type)
-	var side := 1. if gun.shots_fired % 2 == 0 else -1.
+	var side := gun._launch_side()
 	var result := 0
 	for id in ids:
 		var pair := pool.track(id)
 		var muzzle := gun._muzzle(side)
 		var point := gun._intercept(pivot, pair[0], pair[1], muzzle.z)
-		var direction := AsterBallistics.rocket_velocity(pivot, point).normalized() if indirect else pivot.direction_to(point)
-		var aim := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
-		var tip := pivot + aim * muzzle
 		if indirect:
 			if game.daylight.storm_strength > 0. and pivot.distance_squared_to(point) > reach * reach:
 				continue
-			if gun._clear_arc(space, tip, point):
+			if gun._clear_bulba(space, pivot, point, side):
 				result = id
 				break
 		else:
+			var direction := pivot.direction_to(point)
+			var aim := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
+			var tip := pivot + aim * muzzle
 			if gun._clear_shot_path(space, pivot, tip, gun._intercept(tip, pair[0], pair[1], 0.)):
 				result = id
 				break

@@ -57,6 +57,7 @@ var turret_tuning: AsterTurretTuning
 var turret_tunings: Array[AsterTurretTuning] = []
 var drone_tuning: AsterDroneTuning
 var fortification_tuning: AsterFortificationTuning
+var economy_tuning: AsterEconomyTuning
 var warehouse: AsterSupply
 var core: AsterStructure
 var gate: AsterStructure
@@ -76,6 +77,7 @@ var daylight := AsterDaylight.new()
 var nests := PackedVector3Array()
 
 func _build_map() -> void:
+	economy_tuning = AsterEconomyTuning.new(balance)
 	warehouse = AsterSupply.new(balance)
 	fortification_tuning = AsterFortificationTuning.new(balance)
 	for type in range(AsterTurretTuning.TITLES.size()):
@@ -127,7 +129,8 @@ func _build_defenses() -> void:
 	var positions: Array = DEFENSE_POSITIONS.data.duplicate()
 	positions.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a.id < b.id if a.tier == b.tier else a.tier < b.tier)
-	var counts := PackedInt32Array([0, 0, 0, 0])
+	var counts := PackedInt32Array()
+	counts.resize(AsterTurretTuning.Type.size())
 	for mount: Dictionary in positions:
 		var id: String = mount.id
 		var point: Array = mount.godot_m
@@ -155,15 +158,10 @@ func _build_defenses() -> void:
 		site.finished.connect(_install_turret)
 		site.state_changed.connect(_track_construction)
 		turret_sites.append(site)
-		# The two authored roof mounts are ordered in the construction terminal.
-		if kind == AsterTurretTuning.Type.DREADNOUGHT:
-			continue
-		var installed: bool = mount.installed
-		if kind < balance.initial_turrets.size():
-			installed = counts[kind] < balance.initial_turrets[kind]
+		var installed := balance.starts_installed(mount, counts[kind])
 		counts[kind] += 1
 		if installed:
-			_install_turret(site)
+			_install_turret(site, true)
 
 func _build_outwork(index: int, contact: Array) -> AsterStructure:
 	var wall := AsterStructure.new()
@@ -195,20 +193,21 @@ func _track_construction(site: AsterTurretSite) -> void:
 	else:
 		active_sites.erase(site)
 
-func _install_turret(site: AsterTurretSite) -> void:
+func _install_turret(site: AsterTurretSite, initial := false) -> void:
 	if site.type == AsterTurretTuning.Type.DREADNOUGHT:
 		var artillery := AsterDreadnought.new()
 		artillery.name = String(site.name) + "_Installed"
 		artillery.ordinal = site.ordinal
 		artillery.position = site.position
 		add_child(artillery)
-		artillery.setup(self, turret_tunings[site.type])
+		artillery.setup(self, turret_tunings[site.type], initial)
 		dreadnoughts.append(artillery)
 		site.dreadnought = artillery
 		artillery.fault.terminal = site.get_node("ServicePoint")
 		var service := site.get_node("ServicePoint") as CollisionObject3D
 		service.set_deferred(&"collision_layer", 0)
-		daylight.add_fixtures(artillery)
+		if not initial:
+			daylight.add_fixtures(artillery)
 		return
 	var turret := AsterTurret.new()
 	turret.name = String(site.name) + "_Installed"
@@ -216,11 +215,11 @@ func _install_turret(site: AsterTurretSite) -> void:
 	add_child(turret)
 	turret.site = site
 	turret.setup(self, site.title, site.wall, site.direct_ramp, turret_tunings[site.type])
-	if site.progress >= 1.0:
+	if not initial:
 		turret.hp = maxf(1.0, site.hp)
 	turrets.append(turret)
 	site.turret = turret
-	if site.progress >= 1.0:
+	if not initial:
 		daylight.add_fixtures(turret)
 
 func _build_supply() -> void:

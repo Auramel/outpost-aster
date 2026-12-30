@@ -558,7 +558,7 @@ func _build_branches() -> void:
 		var figures := []
 		for i in 3:
 			figures.append(_figure_cell(line, "", false))
-		_branches[path] = {"button": button, "ring": ring, "figures": figures}
+		_branches[path] = {"button": button, "ring": ring, "figures": figures, "heading": heading}
 		button.pressed.connect(_choose_path.bind(path))
 	_choose_path(AsterTurretTuning.Path.SPECIAL_AMMO if _turret_ammo_open() else _branches.keys()[0])
 
@@ -571,7 +571,7 @@ func _figure_cell(parent: Control, words: String, header: bool) -> Label:
 func _choose_path(path: int) -> void:
 	_path = path
 	if _purchase and _group == Group.TURRETS:
-		if path == AsterTurretTuning.Path.SPECIAL_AMMO:
+		if _tuning.is_ammo(path):
 			if not _turret_ammo_open():
 				var panel: AsterTuningPanel = _game.hud._tuning
 				panel.select_armory(AsterTuningPanel.AMMO_TAB, AsterTuningPanel.AmmoTab.TURRETS)
@@ -584,6 +584,8 @@ func _choose_path(path: int) -> void:
 func _refresh_order() -> void:
 	for path: int in _branches:
 		var row: Dictionary = _branches[path]
+		if _tuning is AsterTurretTuning and _tuning.dual_launch() and path == AsterTurretTuning.BulbaPath.SALVO_SIZE:
+			row.heading.text = "Интервал пуска, с"
 		var rank := _tuning.upgrade_level(path)
 		var cap := _tuning.level_cap(path)
 		var next := mini(rank + 1, cap)
@@ -599,15 +601,18 @@ func _refresh_order() -> void:
 			if i == 1 and rank < cap:
 				color = GOLD if left > 0 else AsterUI.READY
 			figure.add_theme_color_override(&"font_color", color)
-	_branch_title.text = _entry.fields[_path][0]
+	_branch_title.text = _branches[_path].heading.text
 	_branch_note.text = "Выберите ветку, чтобы примерить следующий ранг. Покупки доступны в боевом терминале."
 	if _group == Group.EQUIPMENT:
 		_branch_note.text = "Здесь можно примерить улучшения. Для установки откройте терминал базы."
 	if _purchase:
-		_branch_note.text = "После установки улучшение действует на все турели этого семейства, включая будущие." if _group == Group.TURRETS else "Улучшение вступит в силу после установки. Другие ветки можно улучшать одновременно."
+		_branch_note.text = "После установки улучшение действует на все турели этого семейства." if _group == Group.TURRETS else "Улучшение вступит в силу после установки. Другие ветки можно улучшать одновременно."
 	if _group == Group.TURRETS and _path == AsterTurretTuning.Path.SPECIAL_AMMO:
 		_branch_title.text = AsterTuningPanel.AMMO_TITLES[_entry.tab]
-		_branch_note.text = _entry.details.back()[1]
+		_branch_note.text = AsterTuningPanel.payload_effect(_entry.tab, _catalog.balance)
+	elif _group == Group.TURRETS and _path == AsterTurretTuning.BulbaPath.AIR_MISSILES:
+		_branch_title.text = AsterTuningPanel.AIR_AMMO
+		_branch_note.text = AsterTuningPanel.AIR_EFFECT
 	var remaining := _tuning.remaining(_path)
 	_quoted = _tuning.upgrade_price(_path)
 	var cost := "%s БО" % AsterUI.count(_quoted)

@@ -25,9 +25,15 @@ func _run() -> void:
 	var initial := game.get_instance_id()
 	var gun: AsterPlayer = game.player
 	var loaded := gun.magazine
+	var assault: AsterAssault = game.assault
+	var pair := false
 	for i in 600:
 		await tree.physics_frame
-		if game.assault.spacing_counters().visits > 0:
+		# Normal departures rotate through distant caves. Exercise a nearby
+		# pair explicitly once both ordinary streams have started.
+		if not pair and assault.ground_count() > 0 and assault.flyer_count > 0:
+			pair = _spacing_pair(assault)
+		if pair and assault.spacing_counters().visits > 0:
 			break
 	var counts: Dictionary = game.assault.spacing_counters()
 	gun.fire_rifle()
@@ -36,7 +42,7 @@ func _run() -> void:
 	if "--native-swarm" in args and (not game.assault.native_match or not game.assault.enemies.is_empty()):
 		tree.quit(6)
 		return
-	if not fired or counts.queries == 0 or counts.visits == 0:
+	if not pair or not fired or counts.queries == 0 or counts.visits == 0:
 		tree.quit(3)
 		return
 	await tree.process_frame
@@ -50,6 +56,8 @@ func _run() -> void:
 	await tree.physics_frame
 	var next := tree.current_scene
 	var ok: bool = next != null and next.get_instance_id() != initial and next.player.alive and next.player.magazine == loaded and next.combat_points == 0 and not tree.paused
+	if ok:
+		ok = next.turrets.size() + next.dreadnoughts.size() == next.turret_sites.size() and next.active_sites.is_empty()
 	if "--native-swarm" in args:
 		ok = ok and next.assault.native_match != null and next.assault.native_match.active
 	print("ASTER VERIFY restart=", ok)
@@ -64,3 +72,22 @@ func _run() -> void:
 	next.set_paused(true)
 	print("ASTER VERIFY close after shot")
 	tree.root.close_requested.emit()
+
+func _spacing_pair(assault: AsterAssault) -> bool:
+	var routes := assault._scatter(1)
+	if routes.is_empty():
+		return false
+	var path := routes[0]
+	var throat := assault._cave_throat_points(path)
+	for side in [-.8, .8]:
+		var lane := path.duplicate()
+		lane[0].x += side
+		if assault.native_match:
+			if not assault.native_match.send_ground(AsterBug.Kind.GROUND, lane, throat, Vector2.ZERO, 1.):
+				return false
+		else:
+			var bug := assault.spawn_enemy(lane[0])
+			if not bug:
+				return false
+			bug.set_entry_path(lane.slice(1), throat)
+	return true

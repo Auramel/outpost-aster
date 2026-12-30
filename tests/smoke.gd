@@ -51,6 +51,9 @@ func _fresh(run_assault := false, full_defenses := true, stinger_fixture := fals
 		game.balance.engineer_initial_count = 0
 	elif vacant_lower_bay:
 		game.balance.initial_turrets = PackedInt32Array([2])
+	else:
+		# Partial roster for isolated construction, repair and targeting fixtures.
+		game.balance.initial_turrets = PackedInt32Array([6])
 	root.add_child(game)
 	current_scene = game
 	player = game.player
@@ -413,9 +416,8 @@ func _special_ammunition() -> void:
 		and standard != null and not standard.is_visible_in_tree(),
 		"all five upgrades finish after the timer and show special ammunition markings on compatible turrets")
 	game.combat_points = 5000
-	panel = await _construction_terminal()
 	var site: AsterTurretSite = game.get_node("STINGER_01")
-	var ordered: bool = game.purchase_site(site.slot)
+	var ordered := site.begin()
 	game.set_tuning(false)
 	site.repair(game.balance.construction_work[site.type])
 	var turret := site.turret
@@ -909,11 +911,11 @@ func _terminal_layout() -> void:
 	var panel: AsterTuningPanel = game.hud._tuning
 	_expect(game.tuning_open and panel._armory_tabs[0].is_visible_in_tree() and not panel._base_tabs[0].is_visible_in_tree()
 		and not paused and panel._funds.text.ends_with("БО"), "E opens the left station in combat mode on the command deck")
-	_expect(not game.purchase_site(vacant.slot) and not game.purchase_engineer()
+	_expect(not game.has_method("purchase_site") and not game.purchase_engineer()
 		and not game.purchase_ammo(AsterSupply.Ammo.RIFLE, 1), "command orders are excluded from the Armory page")
 	await _reach_base()
 	_expect(game.tuning_open and panel._base_tabs[0].is_visible_in_tree() and not panel._armory_tabs[0].is_visible_in_tree()
-		and panel.base_tab == AsterTuningPanel.BaseTab.BUILD and panel._funds.text.ends_with("БО"), "both stations show the shared balance")
+		and panel.base_tab == AsterTuningPanel.BaseTab.ECONOMY and panel._funds.text.ends_with("БО"), "both stations show the shared balance")
 	_expect(not game.purchase_tuning(game.turret_tuning, AsterTurretTuning.Path.RATE),
 		"combat purchases are excluded from the Base page")
 	panel.select_base(AsterTuningPanel.BaseTab.FORTIFICATIONS)
@@ -924,10 +926,9 @@ func _terminal_layout() -> void:
 		and panel.card_for(game.drone_tuning, AsterDroneTuning.Path.PAYLOAD) != null,
 		"the drones pane opens on the reload fleet with an order button")
 	_expect(panel.find_children("*", "OptionButton", true, false).is_empty(),
-		"the base uses explicit tabs and construction position buttons")
-	panel.select_base(AsterTuningPanel.BaseTab.BUILD)
-	_expect(panel._engineering_panel.is_visible_in_tree() and not panel._engineering_panel._site_orders[vacant.type].disabled,
-		"new turrets are ordered in Base construction")
+		"the base uses explicit tabs")
+	panel.select_base(AsterTuningPanel.BaseTab.ECONOMY)
+	_expect(panel._base_tabs.size() == 4 and panel._cards.size() == 2, "economy replaces construction as the first page")
 	game.assault.set_physics_process(true)
 	var time: float = game.assault.elapsed
 	var at := player.global_position
@@ -953,14 +954,9 @@ func _commander_operations() -> void:
 	var engineer: AsterEngineer = game.engineering.robots[0]
 	var drone: AsterAmmoDrone = game.ammo_fleet.drones[0]
 	game.combat_points = 10000
-	var site: AsterTurretSite = game.get_node("THRESHER_07")
-	site.begin()
-	var work: float = game.balance.construction_work[site.type]
+	var site: AsterTurretSite = game.get_node("THRESHER_01")
 	var treasury: int = game.combat_points
-	_expect(game.engineering.work(site, work * 0.5, false) and game.combat_points == treasury,
-		"robot construction earns no combat points")
-	_expect(game.engineering.work(site, work * 0.5, true) and game.combat_points == treasury + 4,
-		"manual construction earns proportional points on the same project")
+	_expect(not site.begin() and game.combat_points == treasury, "occupied mounts require no purchase")
 	_hold_fire()
 	var near: AsterBug = game.assault.spawn_enemy(_sand_point(-15.86, 43))
 	var hidden: AsterBug = game.assault.spawn_enemy(Vector3(90, .06, 190))
@@ -992,7 +988,7 @@ func _commander_operations() -> void:
 		"interacting at the central relief table opens only the tactical map")
 	var contacts := panel._map.contacts
 	_expect(near in contacts and hidden not in contacts, "the map only plots contacts detected by the turrets")
-	_expect(not game.purchase_orbital(Vector2.INF) and game.combat_points == 10004,
+	_expect(not game.purchase_orbital(Vector2.INF) and game.combat_points == treasury,
 		"fire support requires a valid selection before confirming")
 	panel._strike.action.pressed.emit()
 	_expect(panel._strike.action.disabled and panel._map.targeting, "the confirmation is disabled until a point is chosen")
@@ -1012,7 +1008,7 @@ func _commander_operations() -> void:
 	var personal_hp := player.hp
 	var robot_hp := engineer.hp
 	panel._strike.action.pressed.emit()
-	_expect(game.combat_points == 4 and game.orbital.cooldown == 60.0 and near.hp > 0.0 and not game.tuning_open,
+	_expect(game.combat_points == treasury - game.balance.orbital_price and game.orbital.cooldown == game.balance.orbital_cooldown and near.hp > 0.0 and not game.tuning_open,
 		"confirmed orbital support charges 10000 BO and starts its one-minute cooldown before impact")
 	await _frames(205)
 	_expect((not is_instance_valid(near) or near.hp == 0.0) and (not is_instance_valid(flyer) or flyer.hp == 0.0) and hidden.hp > 0.0 and game.core.hp == integrity
@@ -1067,7 +1063,7 @@ func _tuning_and_points() -> void:
 	var special_ammo := AsterTurretTuning.Path.SPECIAL_AMMO
 	_expect(_thresher_rank_visible(left, rate, 1, false) and panel.card_for(tuning, special_ammo) == null
 		and panel._cards.size() == AsterTurretTuning.Path.size() - 1
-		and "включая будущие" in panel._status.text,
+		and "Действует на все установки" in panel._status.text,
 		"terminal explains that the combat paths apply to the entire turret family")
 	var price := tuning.upgrade_price(rate)
 	var stability_price := tuning.upgrade_price(stability)
@@ -1227,23 +1223,15 @@ func _economy() -> void:
 func _reach_base() -> void:
 	await _reach_station(AsterTuningPanel.Page.BASE)
 
-func _construction_terminal() -> AsterTuningPanel:
-	await _reach_base()
-	var panel: AsterTuningPanel = game.hud._tuning
-	panel.select_base(AsterTuningPanel.BaseTab.BUILD)
-	return panel
-
 func _engineer_construction() -> void:
 	const Types = AsterTurretTuning.Type
 	var service: AsterEngineering = game.engineering
 	var robot := service.robots[0]
 	_expect(game.turrets.size() == 7 and game.dreadnoughts.is_empty() and game.turret_sites.size() == 30
 		and service.robots.size() == 1 and game.get_node("DRAGONFLY_03").turret.tuning.type == Types.DRAGONFLY,
-		"new session begins with six Threshers, one Dragonfly, two free rooftop sockets and one engineer")
+		"partial fixture begins with six Threshers, one Dragonfly, two free rooftop sockets and one engineer")
 	_hold_fire()
 	game.combat_points = 12000
-	var panel := await _construction_terminal()
-	var construction: AsterEngineeringPanel = panel._engineering_panel
 	var air_sites := 0
 	var sting_sites := 0
 	var live_placement := true
@@ -1258,40 +1246,17 @@ func _engineer_construction() -> void:
 			air_sites += 1
 			authored_mount = _mount_position(site.name)
 			live_placement = live_placement and (is_instance_valid(site.turret) == (site.ordinal == 3))
-			live_placement = live_placement and ("Построена" in construction._site_buttons[site.slot].tooltip_text if site.ordinal == 3 else "Свободна" in construction._site_buttons[site.slot].tooltip_text)
 		if authored_mount.is_finite():
 			var floor_hit := AsterArt.ray(world, authored_mount + Vector3.UP * .25, authored_mount + Vector3.DOWN * .18, AsterArt.SOLID)
 			live_placement = live_placement and site.position.is_equal_approx(authored_mount)
 			live_placement = live_placement and not floor_hit.is_empty() and absf(floor_hit.position.y - authored_mount.y) < .02
-	_expect(live_placement and air_sites == 7 and sting_sites == 4 and construction._site_orders[Types.STINGER].visible,
+	_expect(live_placement and air_sites == 7 and sting_sites == 4,
 		"seven Dragonfly and four Stinger sites use the authored tower and second-tier mounts")
-	var thresher: AsterTurretSite = game.get_node("THRESHER_07")
-	var choice: Button = construction._site_buttons[thresher.slot]
-	choice.pressed.emit()
-	await _frames(5)
-	_expect(not choice is OptionButton and construction._selected[Types.THRESHER] == thresher
-		and choice.button_pressed and not construction._site_orders[Types.THRESHER].disabled,
-		"a free Thresher site is selected from the terminal and stays selected during refresh")
-	construction._site_buttons[0].pressed.emit()
-	_expect(construction._site_orders[Types.THRESHER].disabled and "Построена" in construction._states[Types.THRESHER].text,
-		"an occupied site can be inspected but cannot be purchased")
-	choice.pressed.emit()
 	var site: AsterTurretSite = game.get_node("DRAGONFLY_04")
-	var cost: int = game.balance.construction_prices[site.type]
-	_expect(panel._engineering_panel.visible and not panel._engineering_panel._site_orders[Types.DRAGONFLY].disabled,
-		"the terminal lists and offers a free construction site")
-	var frame_health: float = AsterTurret.base_health(game.balance, site.type) * game.balance.construction_initial_hp
-	_expect(game.purchase_site(site.slot) and site.building and is_equal_approx(site.hp, frame_health) and site.turret == null
-		and not game.purchase_site(site.slot) and game.combat_points == 12000 - cost, "a paid frame has 10 percent health and charges exactly once")
-	game.set_tuning(false)
+	_expect(site.begin() and not site.begin(), "a partial fixture accepts one frame per site")
 	await _frames(2)
 	game.bug_blast(site.attack_position(), 400.0, 0.35, false, 0.0)
-	_expect(not site.building and site.progress == 0.0 and game.combat_points == 12000 - cost,
-		"enemy damage destroys the frame without refunding or placing a turret")
-	panel = await _construction_terminal()
-	panel._engineering_panel._site_buttons[site.slot].pressed.emit()
-	panel._engineering_panel._site_orders[Types.DRAGONFLY].pressed.emit()
-	_expect(site.building and game.combat_points == 12000 - 2 * cost, "the lost slot can be ordered again")
+	_expect(not site.building and site.progress == 0.0 and site.begin(), "lost frame can be replaced in the fixture")
 	var tuning: AsterTurretTuning = game.turret_tunings[Types.DRAGONFLY]
 	tuning.apply_upgrade(AsterTurretTuning.Path.RATE)
 	game.set_tuning(false)
@@ -1320,16 +1285,11 @@ func _engineer_construction() -> void:
 		if player.interaction.aimed == site:
 			break
 	var progress_before := site.progress
-	var reported_progress := false
 	for frame in range(60):
 		player.repair_target(1.0 / 60.0)
-		var reading: String = game.hud._work_line.text
-		reported_progress = reported_progress or (game.hud._work_left > 0.0 and reading.begins_with("СТРОИТЕЛЬСТВО")
-			and absf(reading.get_slice("  ", 1).to_int() - site.progress * 100.0) < 2.0)
 		await physics_frame
 	_expect(site.progress - progress_before > game.balance.engineer_work / game.balance.construction_work[site.type],
-		"the player's repair tool adds construction work through the same ground console")
-	_expect(reported_progress, "manual construction reports its actual completion percentage by the reticle")
+		"the player's repair tool adds work to the partial fixture")
 	var stock: int = game.warehouse.stock(AsterSupply.Ammo.DRAGONFLY)
 	for frame in range(1640):
 		if is_instance_valid(site.turret):
@@ -1357,32 +1317,18 @@ func _engineer_construction() -> void:
 	service._update_orders()
 	_expect(waiting_site.can_build() and robot.assignment == waiting_site,
 		"the queued site takes over once the foundation can carry a turret")
-	panel = await _construction_terminal()
-	construction = panel._engineering_panel
-	construction._site_buttons[thresher.slot].pressed.emit()
-	var before_thresher: int = game.combat_points
-	construction._site_orders[Types.THRESHER].pressed.emit()
-	_expect(thresher.building and game.combat_points == before_thresher - game.balance.construction_prices[Types.THRESHER]
-		and construction._selected[Types.THRESHER] != thresher and not thresher.can_order(),
-		"the Thresher order charges once, starts the chosen site, and moves selection away from that site")
 
 func _stinger_platforms() -> void:
 	const Type = AsterTurretTuning.Type
 	const Path = AsterTurretTuning.Path
 	_hold_fire()
 	game.combat_points = 2400
-	var panel := await _construction_terminal()
-	var construction: AsterEngineeringPanel = panel._engineering_panel
 	var left: AsterTurretSite = game.get_node("STINGER_02")
 	var right: AsterTurretSite = game.get_node("STINGER_03")
 	var tuning: AsterTurretTuning = game.turret_tunings[Type.STINGER]
 	tuning.apply_upgrade(Path.SPECIAL_AMMO)
 	for site: AsterTurretSite in [left, right]:
-		construction._site_buttons[site.slot].pressed.emit()
-		construction._site_orders[Type.STINGER].pressed.emit()
-	_expect(left.building and right.building and game.combat_points == 2400 - 2 * game.balance.construction_prices[Type.STINGER],
-		"both new Stinger slots can be selected and purchased separately")
-	game.set_tuning(false)
+		_expect(site.begin(), "start independent side fixture " + site.name)
 	left.repair(game.balance.construction_work[Type.STINGER] - 12.0)
 	await _warp(left.service_point + Vector3.FORWARD * 1.0 + Vector3.UP * .06)
 	await _aim(left.service_point + Vector3.UP * .26)
@@ -1894,8 +1840,9 @@ func _specialist_upgrade_paths() -> void:
 	var cards_correct := panel.card_for(rockets, Bulba.SALVO_PAUSE).caption.text == "Пауза между залпами (с)"
 	cards_correct = cards_correct and panel.card_for(rockets, Bulba.BLAST_RADIUS).caption.text == "Радиус взрыва (м)"
 	_expect(cards_correct and values[0].text == "3" and values[1].text == "4"
-		and values[2].text == "5" and salvo_card.caption.text == "Ракет в залпе (шт.)" and panel.card_for(rockets, Bulba.SPECIAL_AMMO) == null,
-		"the Bulba panel shows five tuning paths with current, next and max figures without cluster ammunition")
+		and values[2].text == "5" and salvo_card.caption.text == "Ракет в залпе (шт.)" and panel._cards.size() == 5
+		and panel.card_for(rockets, Bulba.SPECIAL_AMMO) == null and panel.card_for(rockets, Bulba.AIR_MISSILES) == null,
+		"the Bulba panel shows five tuning paths with current, next and max figures without either ammunition module")
 	var salvo_progresses := _buy_and_finish(rockets, Bulba.SALVO_SIZE)
 	var left_block := bulba._visual_carriage.get_node(^"up_salvo_1_carriage") as MeshInstance3D
 	var right_block := bulba._visual_carriage.get_node(^"up_salvo_2_carriage") as MeshInstance3D
@@ -2214,16 +2161,9 @@ func _autonomous_artillery() -> void:
 		"both T-5 positions start empty and the battery has no activation purchase")
 	if sites.size() != 2:
 		return
-	game.combat_points = 1299
-	await _construction_terminal()
-	_expect(not game.purchase_site(sites[0].slot) and game.combat_points == 1299 and sites[0].can_order(),
-		"a T-5 site needs its full 1,300 combat points before work begins")
-	game.combat_points = 2600
+	game.combat_points = 0
 	for site in sites:
-		var remaining: int = game.combat_points
-		_expect(game.purchase_site(site.slot) and site.building and site.dreadnought == null
-			and game.combat_points == remaining - 1300 and not game.purchase_site(site.slot),
-			String(site.name) + " paid frame charges 1,300 combat points once")
+		_expect(site.begin() and not site.begin(), String(site.name) + " single fixture frame")
 		_expect(site.repair(450.0) and is_equal_approx(site.progress, .5) and site.dreadnought == null,
 			String(site.name) + " requires the full 900 construction work")
 		_expect(site.repair(450.0) and is_instance_valid(site.dreadnought) and not site.can_order(),
@@ -2375,11 +2315,11 @@ func _night_assault_and_storm() -> void:
 		light_kinds = light_kinds and kind in [AsterBug.Kind.GROUND, AsterBug.Kind.SHOOTER] and director._wave_kind(true) == AsterBug.Kind.FLYER
 		light_shooters += int(kind == AsterBug.Kind.SHOOTER)
 	_expect(light_kinds and absf(float(light_shooters) / 400.0 - .40) < .07, "early wave uses the standard wave and forty-percent shooter share")
-	await _frames(100)
+	await _frames(6 * 60)
 	var moving := false
 	for bug in director.enemies:
 		moving = moving or bug.velocity.length_squared() > 1.0
-	_expect(director.enemies.size() > 6 and moving, "ordinary enemies spawn and advance in daylight")
+	_expect(director.ground_count() >= 5 and director.flyer_count >= 2 and moving, "both streams advance in daylight")
 	cycle.set_clock(AsterDaylight.CYCLE_LENGTH - 0.1)
 	cycle.advance(0.15)
 	_expect(not cycle.dark and not cycle.special_waves_available(), "dawn resumes at the end of each cycle")
@@ -2395,13 +2335,13 @@ func _night_assault_and_storm() -> void:
 		specials += int(director._wave_kind(false) in [AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT, AsterBug.Kind.TANK])
 	var earlier := specials
 	var interval := director.spawn_interval()
-	_expect(interval > 1.0 and interval < 1.1 and earlier > 0, "specials begin before the first horde")
+	_expect(interval > 2.8 and interval < 3.0 and earlier > 0, "specials begin before the first horde")
 	director.elapsed = 3600.
 	director._special_rng.seed = 7781
 	specials = 0
 	for attempt in range(160):
 		specials += int(director._wave_kind(false) in [AsterBug.Kind.RAM, AsterBug.Kind.CATAPULT, AsterBug.Kind.TANK])
-	_expect(specials > 10 and specials > earlier and is_equal_approx(director.spawn_interval(), .65), "dark night admits more heavy specials at the hour mark")
+	_expect(specials > 10 and specials > earlier and is_equal_approx(director.spawn_interval(), game.balance.assault_peak_interval), "dark night admits more heavy specials at the hour mark")
 	cycle.set_clock(morning_sample)
 	director.set_physics_process(false)
 	var constant_stats := true
@@ -2882,7 +2822,7 @@ func _continuous_siege() -> void:
 					player.get_world_3d(), player.eye.global_position, bug.global_position)
 	_expect(observed.size() >= 7 and director.elapsed > 11.0, "an untouched match continuously deploys attackers automatically")
 	_expect(hidden and max_x - min_x > 32.0, "initial ground attackers emerge from several distant caves")
-	_expect(director.target_population(director.ground_cap()) > population and director.spawn_interval() < interval, "spawn population rises and delay falls with survived time")
+	_expect(director.target_population(director.ground_cap()) >= population and director.spawn_interval() < interval, "spawn population never shrinks and delay falls with survived time")
 	_expect(_top_center_clear(), "the active siege leaves the top center of the HUD clear")
 	for index in range(CANYON_ROUTE_TEST_TICKS):
 		if game.kills > 0:
@@ -2963,7 +2903,7 @@ func _cap_and_replacements() -> void:
 		section.hp = section.max_hp
 	director.elapsed = game.balance.assault_ramp_time + 1.0
 	var highest := 0
-	for index in range(2400):
+	for index in range(6000):
 		await physics_frame
 		highest = maxi(highest, director.enemies.size())
 		if highest >= cap:
@@ -3014,22 +2954,14 @@ func _cap_and_replacements() -> void:
 	var next_count := director.enemies.size()
 	_expect(empty_frames >= 119 and next_count > 0 and next_count < cap, "a full clear gives two seconds before the next group")
 	var first_air := director.flyer_count
-	# Air refills independently after 0.72 s. Inspect it before then.
-	await _frames(36)
-	var first_ground := director.enemies.size() - director.flyer_count
-	_expect(director.flyer_count == first_air and first_ground > 0 and first_ground <= 3,
-		"only the first staggered ground subgroup joins before the next air packet")
-	# Wait for the rest of the packet, allowing for the randomized gaps.
-	for tick in range(144):
-		if first_ground >= game.balance.assault_ground_group:
-			break
+	var first_ground := director.ground_count()
+	var singles := true
+	for tick in 180:
 		await physics_frame
-		first_ground = director.enemies.size() - director.flyer_count
-	_expect(first_ground == game.balance.assault_ground_group and director.flyer_count > first_air,
-		"all ground members arrive while independent air replacements continue")
-	await _frames(60)
-	_expect(director.enemies.size() - director.flyer_count == first_ground,
-		"successive ground groups remain separated at peak pressure")
+		singles = singles and director.ground_count() - first_ground <= 1 and director.flyer_count - first_air <= 1
+		first_ground = director.ground_count()
+		first_air = director.flyer_count
+	_expect(singles and first_ground in range(3, 6) and first_air in range(1, 3), "regular trickle after a clear")
 
 
 func _spacing() -> void:

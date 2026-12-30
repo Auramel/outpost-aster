@@ -31,7 +31,7 @@ func _draw() -> void:
 			_armory()
 		Page.BASE:
 			_tabs(AsterTuningPanel.BASE_TABS)
-			_construction()
+			_economy()
 		Page.COMMANDER:
 			_tabs(AsterCommandPanel.TABS)
 			_status()
@@ -68,34 +68,21 @@ func _armory() -> void:
 		if rank > 0:
 			draw_rect(track, AsterUI.MUTED)
 
-func _construction() -> void:
-	for type in range(AsterEngineeringPanel.TYPE_COUNT):
-		var selected: AsterTurretSite
-		var selection_priority := -1
-		var built := 0
-		var total := 0
-		for site in _outpost.turret_sites:
-			if site.type != type:
-				continue
-			var state := AsterEngineeringPanel.site_status(site)
-			total += 1
-			built += int(state == "Построена")
-			var priority := 2 if site.building else int(state == "Свободна")
-			if priority > selection_priority:
-				selected = site
-				selection_priority = priority
-		var rect := _card(type, 95)
+func _economy() -> void:
+	var tuning := _outpost.economy_tuning
+	var headings := ["Боевая экономика", "Премия за уничтожение"]
+	for path in tuning.path_count():
+		var rect := _card(path, 95)
 		var origin := rect.position + Vector2(11, 25)
-		_text(origin, AsterTurretTuning.TITLES[type], 23, AsterUI.INK, &"UIHeading")
-		if selected == null:
-			_text(origin + Vector2(0, 29), "Площадок нет", 20, AsterUI.MUTED)
-			continue
-		var state := AsterEngineeringPanel.site_status(selected)
-		var caption := "Нет опоры" if state == "Заблокирована опора" else state
-		_text(origin + Vector2(0, 26), "Позиция %02d · %s" % [selected.ordinal, caption], 20, AsterUI.INK)
-		_text(origin + Vector2(0, 51), "Построено %d/%d" % [built, total], 19, AsterUI.MUTED)
-		if state == "Свободна":
-			_text(origin + Vector2(180, 51), "Построить", 19, AsterUI.INK)
+		var rank := tuning.upgrade_level(path)
+		_text(origin, headings[path], 22, AsterUI.INK, &"UIHeading")
+		_text(origin + Vector2(0, 29), "+%d%%" % tuning.income_bonus(path), 22, AsterUI.INK, &"UIValue")
+		_text(origin + Vector2(160, 29), "Ранг %d / %d" % [rank, tuning.level_cap(path)], 19, AsterUI.MUTED)
+		var track := Rect2(rect.position + Vector2(11, 69), Vector2(rect.size.x - 22, 4))
+		draw_rect(track, BORDER)
+		if rank > 0:
+			track.size.x *= float(rank) / tuning.level_cap(path)
+			draw_rect(track, AsterUI.MUTED)
 
 func _status() -> void:
 	var totals := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]

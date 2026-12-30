@@ -16,6 +16,11 @@ var armed := false
 var crowd := []
 var clock := 0
 
+# Cover a full belt, including the tail and CoreAudio scheduling slack.
+func _capture_seconds() -> float:
+	var lmg := player.weapons.tunings[Catalog.Kind.LMG] as AsterTuning
+	return maxf(17., ceilf(lmg.stat(Catalog.P.MAGAZINE) / lmg.stat(Catalog.P.RATE)) + 5.)
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -52,8 +57,9 @@ func _run() -> void:
 		if "_rng" in n:
 			n._rng.seed = 723
 	# Taps precede an output-only pad. It keeps the automatic test quiet without touching user volume.
+	var seconds := _capture_seconds()
 	for tap: AudioEffectCapture in [pre, post]:
-		tap.buffer_length = 17.0
+		tap.buffer_length = seconds
 	AudioServer.add_bus_effect(0, pre, 0)
 	AudioServer.add_bus_effect(0, post)
 	var pad := AudioEffectAmplify.new()
@@ -61,7 +67,7 @@ func _run() -> void:
 	AudioServer.add_bus_effect(0, pad)
 	for bus in ["Weapon", "Turrets", "Environment", "PlayerMovement", "Bugs"]:
 		var tap := AudioEffectCapture.new()
-		tap.buffer_length = 16.0
+		tap.buffer_length = seconds
 		taps[bus] = tap
 		AudioServer.add_bus_effect(AudioServer.get_bus_index(bus), tap)
 	await create_timer(.55).timeout
@@ -142,7 +148,8 @@ func _series(scene: String, rank: int, id: int) -> void:
 	var tail := 36 if id != 1 else 47
 	var last := Time.get_ticks_usec()
 	var tick := 0
-	while tick < 800:
+	var max_ticks := ceili((limit / tune.stat(Catalog.P.RATE) + 1.) / DT) + tail
+	while tick < max_ticks:
 		await physics_frame
 		var now := Time.get_ticks_usec()
 		frames.append((now-last) * .001)

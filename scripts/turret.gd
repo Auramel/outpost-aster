@@ -6,7 +6,6 @@ const THRESHER_VISUAL_MUZZLE := Vector3(0.14465, 0.0, -1.2529)
 const STINGER_MUZZLE := Vector3(0, 0.015, -2.61)
 const DRAGONFLY_VISUAL_PIVOT := Vector3(0, -0.16484, 0.06996)
 const DRAGONFLY_VISUAL_SLIDE := 0.34
-const BULBA_MUZZLE := Vector3(0.61, 0.37, -0.79)
 const BULBA_VISUAL_RECOIL := 0.076
 const Burst = preload("res://assets/fx01/kit/burst.gd")
 const Heat = preload("res://assets/fx01/kit/heat.gd")
@@ -20,6 +19,7 @@ const Kind = AsterBug.Kind
 const Type = AsterTurretTuning.Type
 const Path = AsterTurretTuning.Path
 const Bulba = AsterTurretTuning.BulbaPath
+const AirPod = preload("res://scripts/bulba_air.gd")
 const MODEL_PARTS := [
 	[&"turret_base", &"turret_head", &"thresher_mount", &"thresher_cartridge", &"thresher_wreck"],
 	[&"fixed_base", &"fixed_head", &"fixed_carriage", &"rank_ap_0_magazine", &"stinger_wreck"],
@@ -27,7 +27,7 @@ const MODEL_PARTS := [
 	[&"fixed_base", &"fixed_head", &"fixed_carriage", &"rank_cluster_0_magazine", &"bulba_wreck"],
 ]
 const HEAD_HEIGHTS := [0.79, 0.97, 1.04, 0.97]
-const REST_ELEVATIONS := [0.0, 0.0, 15.0, 56.0]
+const REST_ELEVATIONS := [0.0, 0.0, 15.0, AsterBulbaKit.REST_DEGREES]
 # Valid only between the projectile step and the end of one turret loop.
 # Building this lazily keeps idle ticks free and preserves roster order on ties.
 class TargetScan:
@@ -93,6 +93,7 @@ var _kit: AsterTurretKit
 var _stinger_kit: AsterStingerKit
 var _dragonfly_kit: AsterDragonflyKit
 var _bulba_kit: AsterBulbaKit
+var air_pod: AirPod
 var _stinger_magazine: Node3D
 var _stinger_muzzle: Node3D
 var _base_model: MeshInstance3D
@@ -113,6 +114,8 @@ var _shot_timer := 0.0
 var _salvo_left := 0
 var _salvo_started := false
 var _salvo_aim := Vector3.ZERO
+var _salvo_point := Vector3.INF
+var _bulba_aiming := false
 var _tracking_query := PhysicsRayQueryParameters3D.new()
 var _muzzle_query := PhysicsRayQueryParameters3D.new()
 var _fire_cover: CollisionObject3D
@@ -218,6 +221,8 @@ func setup(game: Node, name_on_base: String, base_wall: AsterStructure, via_ramp
 			_dragonfly_kit.update_rank(path, tuning.upgrade_level(path))
 	elif _bulba_kit != null:
 		tuning.upgraded.connect(_bulba_kit.update_rank)
+		tuning.upgraded.connect(_install_air_pod)
+		_install_air_pod(Bulba.AIR_MISSILES, tuning.upgrade_level(Bulba.AIR_MISSILES))
 		for path in range(tuning.path_count()):
 			_bulba_kit.update_rank(path, tuning.upgrade_level(path))
 	else:
@@ -269,6 +274,23 @@ func _show_upgrade(path: int, rank: float) -> void:
 	if path == Path.CAPACITY:
 		_kit.set_loaded(has_box, float(rounds) / capacity())
 
+func _install_air_pod(path: int, level: int) -> void:
+	if path != Bulba.AIR_MISSILES or not level or air_pod != null:
+		return
+	# Honour an already paid twelve-round order before splitting the stock.
+	if _game.support.reserved(self):
+		return
+	_finish_bulba_salvo()
+	air_pod = AirPod.new()
+	air_pod.reset(rounds)
+	_search = 0.
+
+func ground_rounds() -> int:
+	return rounds - air_pod.rounds if air_pod else rounds
+
+func ground_gap() -> float:
+	return air_pod.ground_gap if air_pod else _game._rocket_launch_wait
+
 func capacity() -> int:
 	return roundi(tuning.stat(AsterTurretTuning.Path.CAPACITY))
 
@@ -276,12 +298,15 @@ func drone_stock() -> Vector2i:
 	return Vector2i(rounds, capacity())
 
 func needs_drone_ammo(payload: int) -> bool:
-	return not rebuilding and reload_left <= 0.0 and payload > 0 and capacity() - rounds >= payload and not _game.support.reserved(self)
+	var request := mini(payload, AsterBulbaKit.PORTS_PER_POD) if air_pod else payload
+	return not rebuilding and reload_left <= 0.0 and request > 0 and capacity() - rounds >= request and not _game.support.reserved(self)
 
 func fill_for_test() -> void:
 	reload_left = 0.0
 	_reload_rounds = 0
 	rounds = capacity()
+	if air_pod:
+		air_pod.reset(rounds)
 	has_box = true
 	_refresh_visual()
 
@@ -300,6 +325,8 @@ func _advance_reload(delta: float) -> void:
 	if reload_left <= 0.00001:
 		reload_left = 0.0
 		has_box = true
+		if air_pod:
+			air_pod.load_delivery(rounds, mini(_reload_rounds, capacity() - rounds))
 		rounds = mini(capacity(), rounds + _reload_rounds)
 		_reload_rounds = 0
 
@@ -314,7 +341,7 @@ func service_position() -> Vector3:
 	return global_position - facing * 0.75 + Vector3.UP * 0.77
 
 func ready_to_fire() -> bool:
-	return fault.severity == 0 and not rebuilding and reload_left <= 0.0 and has_box and rounds > 0
+	return fault.severity == 0 and not rebuilding and (reload_left <= 0.0 or air_pod != null) and has_box and rounds > 0
 
 func _mount_ready() -> bool:
 	return not is_instance_valid(wall) or wall.supports_turret()
@@ -349,6 +376,8 @@ func destroy() -> void:
 		_fire_cover.set_deferred(&"collision_layer", 0)
 	has_box = false
 	rounds = 0
+	if air_pod:
+		air_pod.reset(0)
 	reload_left = 0.0
 	_reload_rounds = 0
 	if is_instance_valid(delivery_drone):
@@ -356,6 +385,7 @@ func destroy() -> void:
 	target = null
 	_salvo_left = 0
 	_salvo_started = false
+	_salvo_point = Vector3.INF
 	_complete.hide()
 	if _salvo != null:
 		_salvo.reset()
@@ -448,8 +478,20 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 			_set_barrel_travel(index, move_toward(travel, 0.0, delta * 1.12))
 	_advance_reload(delta)
 	_refresh_visual()
-	if tuning.type == Type.BULBA and _game.support.guide(self, delta):
+	if tuning.type == Type.BULBA:
+		_bulba_aiming = false
+		if air_pod:
+			air_pod.ground_gap = maxf(0., air_pod.ground_gap - delta)
+		if not _game.support.guide(self, delta) and ground_rounds() > 0 and _shot_timer <= 0.:
+			_track(delta, enemies, scan)
+		if air_pod:
+			air_pod.tick(self, delta, enemies, scan)
+		if not _bulba_aiming and not rebuilding:
+			_slew_bulba(atan2(-facing.x, -facing.z), deg_to_rad(AsterBulbaKit.REST_DEGREES), delta)
 		return
+	_track(delta, enemies, scan)
+
+func _track(delta: float, enemies: Array, scan: TargetScan) -> void:
 	if tuning.type == Type.DRAGONFLY and is_instance_valid(target) and not target.is_airborne():
 		target = null
 		_search = 0.0
@@ -460,8 +502,12 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 	var pivot := _head.global_position
 	var detection := detection_range()
 	if _salvo_left > 0:
-		_launch_bulba(detection)
-		return
+		if _salvo_started or ground_gap() <= 0.:
+			_launch_bulba(detection, delta)
+			return
+		# Another launcher took the shared slot during final alignment.
+		# Reconsider the group with that rocket now in flight.
+		_finish_bulba_salvo()
 	_search -= delta
 	var indirect := tuning.type == Type.BULBA
 	var scanned := _search <= 0.0
@@ -474,9 +520,7 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 	if not scanned and is_instance_valid(target):
 		scanned = target.hp <= 0.0 or not _can_track(target) or pivot.distance_squared_to(target.hit_point()) > detection * detection
 	if scanned:
-		# Continue tracking while reloading, but avoid recomputing all
-		# clusters every 150 ms when this launcher cannot fire yet.
-		_search = clampf(_shot_timer - 0.6, 0.15, 0.9) if indirect else 0.15
+		_search = 0.15
 		if swarm:
 			_swarm_id = trial.select_target(self, pivot, detection)
 			pair = trial.pool.gun_track(_swarm_id, tuning.type, AsterTerrain.FRONT_APPROACH_Z)
@@ -486,21 +530,12 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 		return
 	var aim_point := pair[0] if swarm else target.hit_point()
 	var speed := pair[1] if swarm else target.velocity
-	var side := 1.0 if shots_fired % 2 == 0 else -1.0
+	var side := _launch_side()
 	var intercept := _intercept(pivot, aim_point, speed, _muzzle(side).z)
-	var direction := (AsterBallistics.rocket_velocity(pivot, intercept) if indirect else intercept - pivot).normalized()
-	var yaw := atan2(-direction.x, -direction.z)
-	var pitch := asin(direction.y)
-	var turn_speed: float = _balance.turret_turn_speed * [1.0, 0.50, 1.47, 0.68][tuning.type]
-	var tolerance := 0.055 if tuning.type == Type.STINGER else 0.16
-	_head.rotation.y = rotate_toward(_head.rotation.y, yaw, turn_speed * delta)
-	_set_elevation(move_toward(_elevation.rotation.x, pitch, turn_speed * delta))
-	if _shot_timer > 0.0 or absf(angle_difference(_head.rotation.y, yaw)) > tolerance or absf(_elevation.rotation.x - pitch) > tolerance:
-		return
 	if indirect:
-		# The shared gap can span several scans. Only commit the aim when
-		# this launcher is actually allowed to send its first rocket.
-		if _game._rocket_launch_wait > 0.0:
+		# Keep following the target until the pack is raised and the battery is free.
+		var launch := AsterBallistics.rocket_velocity(pivot, intercept).normalized()
+		if not _slew_bulba(atan2(-launch.x, -launch.z), asin(launch.y), delta) or ground_gap() > 0.:
 			return
 		if not scanned and swarm:
 			var next_id: int = trial.select_target(self, pivot, detection)
@@ -512,9 +547,17 @@ func _tick_mount(delta: float, enemies: Array, scan: TargetScan) -> void:
 			if next != target:
 				target = next
 				return
-		_salvo_left = mini(roundi(tuning.stat(Bulba.SALVO_SIZE)), rounds)
+		_salvo_left = mini(roundi(tuning.stat(Bulba.SALVO_SIZE)), ground_rounds())
 		_salvo_aim = intercept
-		_launch_bulba(detection)
+		return
+	var direction := (intercept - pivot).normalized()
+	var yaw := atan2(-direction.x, -direction.z)
+	var pitch := asin(direction.y)
+	var turn_speed: float = _balance.turret_turn_speed * [1.0, 0.50, 1.47][tuning.type]
+	var tolerance := 0.055 if tuning.type == Type.STINGER else 0.16
+	_head.rotation.y = rotate_toward(_head.rotation.y, yaw, turn_speed * delta)
+	_set_elevation(move_toward(_elevation.rotation.x, pitch, turn_speed * delta))
+	if _shot_timer > 0.0 or absf(angle_difference(_head.rotation.y, yaw)) > tolerance or absf(_elevation.rotation.x - pitch) > tolerance:
 		return
 	# Sample the actual muzzle after aiming, before kicking the carriage.
 	# Switching barrels changes the flight time and the cleared arc.
@@ -577,11 +620,7 @@ func _set_elevation(pitch: float) -> void:
 	if _visual_elevation != null:
 		_visual_elevation.rotation.x = pitch
 		if _bulba_kit != null:
-			# The hinge guides lift the casings over the shoulder of the turntable.
-			var angle := lerpf(11.0, 24.0, smoothstep(deg_to_rad(8.0), deg_to_rad(90.0), pitch))
-			var lift := 0.004 + maxf(0.0, angle - 15.0) * 0.007
-			_visual_elevation.position.y = AsterTurretMeshes.bulba_marker(&"pitch_pivot").y + lift
-			_visual_elevation.rotation.x = deg_to_rad(angle)
+			_visual_elevation.position = AsterBulbaKit.pivot(pitch)
 		if _dragonfly_kit != null or _bulba_kit != null:
 			_pose_recoil(_visual_carriage, _kick)
 
@@ -597,29 +636,57 @@ func _pose_recoil(pivot: Node3D, travel: float) -> void:
 	elif _bulba_kit != null and pivot == _visual_carriage:
 		travel *= BULBA_VISUAL_RECOIL
 	pivot.position.z = travel - slide
-	pivot.rotation.x = travel * 0.56
+	pivot.rotation.x = 0. if _bulba_kit else travel * 0.56
 
 func _set_barrel_travel(index: int, offset: float) -> void:
 	_barrels[index].position.z = offset
 
-func _launch_bulba(detection: float) -> void:
-	var side := 1.0 if shots_fired % 2 == 0 else -1.0
-	var tip := _carriage.to_global(_muzzle(side))
-	const DISPERSION := 1.4
-	var aim := _salvo_aim + Vector3(randf_range(-DISPERSION, DISPERSION), 0, randf_range(0.0, DISPERSION))
-	aim.y = AsterTerrain.surface_height(aim.x, aim.z) + 0.20
-	if _game.daylight.storm_strength > 0.0 and _head.global_position.distance_squared_to(aim) > detection * detection:
+func _launch_side() -> float:
+	return 1.0 if not air_pod and shots_fired % 2 == 0 else -1.0
+
+func _bulba_port() -> int:
+	return air_pod.ground_port if air_pod else (shots_fired / 2) % AsterBulbaKit.PORTS_PER_POD
+
+func _slew_bulba(yaw: float, pitch: float, delta: float) -> bool:
+	_bulba_aiming = true
+	var step := _balance.turret_turn_speed * .68 * delta
+	var turn := absf(angle_difference(_head.rotation.y, yaw))
+	var rise := absf(_elevation.rotation.x - pitch)
+	if turn > .000001:
+		_head.rotation.y = rotate_toward(_head.rotation.y, yaw, step)
+	if rise > .000001:
+		_set_elevation(move_toward(_elevation.rotation.x, pitch, step))
+	return maxf(turn, rise) <= step
+
+func _launch_bulba(detection: float, delta: float, permitted := true) -> void:
+	var side := _launch_side()
+	# Keep this round's dispersion stable while the rack slews between tubes.
+	if not _salvo_point.is_finite():
+		const DISPERSION := 1.4
+		_salvo_point = _salvo_aim + Vector3(randf_range(-DISPERSION, DISPERSION), 0, randf_range(0.0, DISPERSION))
+		_salvo_point.y = AsterTerrain.surface_height(_salvo_point.x, _salvo_point.z) + 0.20
+	var pivot := _head.global_position
+	if _game.daylight.storm_strength > 0.0 and pivot.distance_squared_to(_salvo_point) > detection * detection:
 		_finish_bulba_salvo()
 		return
-	if _game._rocket_launch_wait > 0.:
+	var pose := _bulba_kit.launch_pose(pivot, _salvo_point, side, _bulba_port())
+	var axis := -pose.basis.z
+	if not _slew_bulba(atan2(-axis.x, -axis.z), asin(axis.y), delta) or not permitted or ground_gap() > 0.:
+		return
+	var marker := _bulba_kit.muzzle(side, _bulba_port())
+	var tip := marker.global_position
+	if not _clear_arc(get_world_3d(), tip, _salvo_point):
+		_finish_bulba_salvo()
 		return
 	if not fault.feed(_game.daylight.storm_strength, tuning.type):
 		_finish_bulba_salvo()
 		return
-	# Snapshot the visible port before recoil. The simulated launch still starts at tip.
-	var marker := _bulba_kit.muzzle(side, (shots_fired / 2) % AsterBulbaKit.PORTS_PER_POD)
-	if not _game.fire_rocket(tip, aim, tuning.damage(), self, marker.global_position, -marker.global_basis.z.normalized()):
+	if not _game.fire_rocket(tip, _salvo_point, tuning.damage(), self, -marker.global_basis.z.normalized()):
 		return
+	_salvo_point = Vector3.INF
+	if air_pod:
+		air_pod.ground_gap = tuning.launch_interval()
+		air_pod.ground_port = (air_pod.ground_port + 1) % AsterBulbaKit.PORTS_PER_POD
 	_salvo_started = true
 	_salvo_left -= 1
 	_record_shot(1.0, 0.13)
@@ -627,6 +694,8 @@ func _launch_bulba(detection: float) -> void:
 		_finish_bulba_salvo()
 
 func _finish_bulba_salvo() -> void:
+	_salvo_point = Vector3.INF
+	_search = 0.
 	if _salvo_started:
 		_shot_timer = tuning.stat(Bulba.SALVO_PAUSE)
 	_salvo_left = 0
@@ -641,9 +710,6 @@ func _record_shot(steadiness: float, recoil: float) -> void:
 		_pose_recoil(_visual_carriage, _kick)
 
 func _muzzle(side: float) -> Vector3:
-	if tuning.type == Type.BULBA:
-		var cell := (shots_fired / 2) % 6
-		return Vector3(side * BULBA_MUZZLE.x + (0.12 if cell % 2 == 0 else -0.12), BULBA_MUZZLE.y - 0.24 * float(cell / 2), BULBA_MUZZLE.z)
 	return _visual_muzzle(side)
 
 func _visual_muzzle(side: float) -> Vector3:
@@ -660,7 +726,7 @@ func _visual_muzzle(side: float) -> Vector3:
 			var upper := (shots_fired / 2) % 2 == 1
 			return _carriage.to_local(_dragonfly_kit.muzzle(side, upper).global_position)
 		Type.BULBA:
-			var cell := (shots_fired / 2) % 6
+			var cell := _bulba_port()
 			return _carriage.to_local(_bulba_kit.muzzle(side, cell).global_position)
 	return STINGER_MUZZLE
 
@@ -733,9 +799,13 @@ func _priority(enemy: AsterBug, airborne: bool) -> float:
 		return 3.0
 	return 1.0 if enemy.is_heavy() else 2.0
 
+func _clear_bulba(world: World3D, pivot: Vector3, point: Vector3, side: float) -> bool:
+	var pose := _bulba_kit.launch_pose(pivot, point, side, _bulba_port())
+	return _clear_arc(world, pose.origin, point)
+
 func _clear_arc(world: World3D, origin: Vector3, point: Vector3) -> bool:
-	var duration := AsterBallistics.rocket_duration(origin, point)
-	var launch := AsterBallistics.rocket_velocity(origin, point)
+	var duration := AsterBallistics.launch_duration(origin, point)
+	var launch := AsterBallistics.rocket_velocity(origin, point, duration)
 	var previous := origin
 	# Chord error below 9 cm under the projectile's actual gravity.
 	var steps := ceili(duration * 8.0)
@@ -826,7 +896,7 @@ func _find_body(enemies: Array, pivot: Vector3, scan: TargetScan, detection: flo
 		if candidates.is_empty():
 			return null
 	var world := get_world_3d()
-	var side := 1.0 if shots_fired % 2 == 0 else -1.0
+	var side := _launch_side()
 	var muzzle := _muzzle(side)
 	var alternate := _muzzle(-side)
 	for attempt in range(candidates.size() if indirect else ordered.size()):
@@ -835,15 +905,15 @@ func _find_body(enemies: Array, pivot: Vector3, scan: TargetScan, detection: flo
 		var index := int(best.w if attempt == 0 else candidates[attempt].w) if indirect else ordered[attempt]
 		var enemy: AsterBug = enemies[index]
 		var point := _intercept(pivot, points[index], enemy.velocity, muzzle.z)
-		var direction := AsterBallistics.rocket_velocity(pivot, point).normalized() if indirect else pivot.direction_to(point)
-		var aim := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
-		var tip := pivot + aim * muzzle
 		if indirect:
 			if _game.daylight.storm_strength > 0.0 and pivot.distance_squared_to(point) > limit:
 				continue
-			if _clear_arc(world, tip, point):
+			if _clear_bulba(world, pivot, point, side):
 				return enemy
 			continue
+		var direction := pivot.direction_to(point)
+		var aim := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
+		var tip := pivot + aim * muzzle
 		if _clear_shot_path(world, pivot, tip, _intercept(tip, points[index], enemy.velocity, 0.0)):
 			return enemy
 		if tuning.type != Type.STINGER:

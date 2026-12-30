@@ -19,8 +19,6 @@ func _run() -> void:
 	current_scene = game
 	game.process_mode = Node.PROCESS_MODE_DISABLED
 	var site: AsterTurretSite = game.get_node("DREADNOUGHT_01")
-	site.begin()
-	site.repair(game.balance.construction_work[site.type])
 	for i in 4:
 		await physics_frame
 	trial.full_native = true

@@ -227,6 +227,16 @@ func _browse() -> void:
 				table_origin = book._info.global_position
 			_check(book._viewer.get_global_rect() == product_view and book._info.global_position == table_origin,
 				"fixed model and table position " + entry.title)
+			if group == Group.TURRETS:
+				var count: int = [13, 4, 7, 4, 2][entry.tab]
+				_check(entry.details.has(["В строю с начала боя", "%d шт." % count])
+					and not str(entry.details).contains("ед. работы"), "starting mounts " + entry.title)
+				await _capture("base-" + String(entry.key))
+			if entry.key == &"repair":
+				_check("Сборка" not in str(entry.stats), "repair kit has no assembly speed")
+			if entry.key in [&"repair", &"ksm"]:
+				_check("площадк" not in str(entry.details) and "строительств" not in entry.role.to_lower()
+					and "собирает орудия" not in entry.summary, "repair role " + entry.title)
 			if entry.key == &"operator":
 				_check(entry.tab < 0 and not entry.has("tuning") and book._tuning == null
 					and not book._max_button.is_visible_in_tree() and not book._workshop.visible, "KZ-05 has no workshop")
@@ -307,6 +317,8 @@ func _browse() -> void:
 
 func _inspect_bug() -> void:
 	var viewer := book._viewer
+	# Probe and replay the cursor at the same angle, even with auto-rotation.
+	viewer.reset_view()
 	var hit := false
 	var cursor := Vector2.ZERO
 	for i in range(1, 15):
@@ -419,9 +431,11 @@ func _match() -> void:
 			_check(live in game._tunings and live == book._entry.tuning and book._purchase, "live binding " + book._entry.title)
 			for path: int in book._branches:
 				_click(book._branches[path].button)
-				if group == Group.TURRETS and path == AsterTurretTuning.Path.SPECIAL_AMMO:
+				if group == Group.TURRETS and live.is_ammo(path):
 					_check(terminal.armory_tab == AsterTuningPanel.AMMO_TAB and terminal.ammo_tab == AsterTuningPanel.AmmoTab.TURRETS
 						and book._branch_title.text in terminal.card_for(live, path).caption.text, "shared turret ammunition")
+				if group == Group.TURRETS and path == AsterTurretTuning.BulbaPath.AIR_MISSILES:
+					await _capture("bulba-air-order")
 				var price := live.upgrade_price(path)
 				_check(terminal.accepts(live, path) and price == book._quoted, "terminal accepts " + book._entry.title)
 				var bo: int = game.combat_points

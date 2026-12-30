@@ -564,7 +564,7 @@
 	// Same type order as AsterTurretTuning.Type. A veil interrupts an
 	// existing lock as well as preventing acquisition. It does not absorb
 	// projectiles and does not remove a neighbour from a rocket footprint.
-	enum GunType { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT };
+	enum GunType { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT, BULBA_AIR };
 
 	bool sensor_visible(int i) const {
 		return !walkers[i].buried && (!mixed || !role_concealed(i));
@@ -576,7 +576,7 @@
 
 	bool gun_candidate(int i, int gun, double front) const {
 		if (!sensor_visible(i)) return false;
-		if (gun == DRAGONFLY) return air_kind(walkers[i].kind);
+		if (gun == DRAGONFLY || gun == BULBA_AIR) return air_kind(walkers[i].kind);
 		if (gun == BULBA) return rocket_candidate(i, front);
 		// Passengers remain hittable, but neither air nor ground guns
 		// acquire them until they land.
@@ -595,6 +595,12 @@
 
 	double gun_priority(int i, int gun) const {
 		const Walker &w = walkers[i];
+		if (gun == BULBA_AIR) {
+			if (w.kind == K_THUNDERWING) return 5.;
+			if (w.kind == K_KAMIKAZE) return 4.;
+			if (w.kind == K_TRANSPORTER) return has_load(i) ? 3. : 0.;
+			return mixed && flights[i].mode == DIVE ? 2. : 1.;
+		}
 		if (gun == DRAGONFLY) {
 			if (w.kind == K_KAMIKAZE) return 3.;
 			if (w.kind == K_TRANSPORTER) return has_load(i) ? 2. : 0.;

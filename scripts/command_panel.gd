@@ -142,7 +142,7 @@ func _build_map_page(body: VBoxContainer) -> void:
 	_coordinates = AsterUI.label(defense, "", 18, AsterUI.INK)
 	_cancel_field = AsterUI.button(defense, "Отменить выбор", 38)
 	_cancel_field.pressed.connect(_cancel_targeting)
-	var tip := AsterUI.label(defense, "Каждая %s расходует %d своих ракет. Мины реагируют на наземных жуков. КСМ ставят мины после ремонта. Контур на карте — заказ, зелёная точка — активная мина." % [Products.code(&"bulba"), game.support.SALVO], 17, AsterUI.MUTED)
+	var tip := AsterUI.label(defense, "Залп по точке расходует только наземные ракеты. Мины реагируют на наземных жуков. КСМ ставят мины после ремонта. Контур на карте — заказ, зелёная точка — активная мина.", 17, AsterUI.MUTED)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	support = _support_pages[0]
 	_strike = _support_card(support, "Орбитальный удар", "Выбрать точку", _strike_action)
@@ -305,13 +305,13 @@ func _refresh_defense() -> void:
 	if service.aim.is_finite():
 		reason = "Залп идёт · пусков %d" % service.launched
 	elif ready == 0:
-		reason = "Вне дальности или нет дуги" if rockets and placed and not service.candidates(Vector2.INF).is_empty() else "Нет готовых %s с %d ракетами" % [Products.code(&"bulba"), service.SALVO]
+		reason = "Вне дальности или нет дуги" if rockets and placed and not service.candidates(Vector2.INF).is_empty() else "Нет готовых %s с %d ракетами" % [Products.code(&"bulba"), service.salvo_size()]
 	elif game.combat_points < b.salvo_price:
 		reason = "Недостаточно БО"
 	elif rockets and not placed:
 		reason = "Укажите точку перед стеной"
 	_support_state(_salvo, service.salvo_left, b.salvo_cooldown, reason,
-		"%s × %d · %d ракет" % [Products.code(&"bulba"), ready, ready * service.SALVO], b.salvo_price,
+		"%s × %d · %d ракет" % [Products.code(&"bulba"), ready, ready * service.salvo_size()], b.salvo_price,
 		"Подтвердить залп" if rockets else "Выбрать точку", service.salvo_left > 0. or not reason.is_empty())
 	var total: int = service.sites.size()
 	var armed: int = service.mine_count()
@@ -445,7 +445,7 @@ func _refresh_turrets() -> void:
 			var installed := is_instance_valid(gun)
 			built += int(installed)
 			var ammo := _health(gun.rounds, gun.capacity()) if installed else "—"
-			var status := AsterEngineeringPanel.site_status(site)
+			var status := "Готова" if installed else "—"
 			if installed:
 				if gun.fault.severity:
 					status = "Клин · РМ-4 / КСМ"
@@ -457,18 +457,22 @@ func _refresh_turrets() -> void:
 					status = "Перезаряжается"
 				elif gun.aim_point.is_finite():
 					status = "Наведение"
-			rows[site.type].append([str(site.ordinal), _health(site.hp, site.max_hp) if site.building else "—", "—", ammo,
+			rows[site.type].append([str(site.ordinal), "—", "—", ammo,
 				[status, AsterUI.DANGER if status.begins_with("Клин") or status == "Нет БК" else AsterUI.INK]])
 			continue
 		var mount := site.turret
 		var installed := is_instance_valid(mount)
-		var hp := _health(mount.hp, mount.max_hp) if installed else _health(site.hp, site.max_hp) if site.building else "—"
+		var hp := _health(mount.hp, mount.max_hp) if installed else "—"
 		var shells := _health(mount.rounds, mount.capacity()) if installed else "—"
-		var state := AsterEngineeringPanel.site_status(site)
-		if installed and not mount.rebuilding:
+		var state := "—"
+		if installed and mount.rebuilding:
+			state = "Восстанавливается" if mount.hp > 0.0 else "Разрушена"
+		elif installed:
 			built += 1
 			state = "Клин · РМ-4 / КСМ" if mount.fault.severity else "Опора заблокирована" if not site.can_build() else "Перезаряжается" if mount.reload_left > 0.0 else "Нет БК" if not mount.ready_to_fire() else "Ведёт огонь" if is_instance_valid(mount.target) and mount._shot_timer > 0.0 else "Готова"
-		rows[site.type].append([str(site.ordinal), hp, AsterUI.amount(game.fortification_tuning.turret_armor()) if installed or site.building else "—", shells,
+			if mount.air_pod and not mount.fault.severity and site.can_build() and mount.rounds > 0:
+				state = "Земля %d   ·   ПВО %d" % [mount.ground_rounds(), mount.air_pod.rounds]
+		rows[site.type].append([str(site.ordinal), hp, AsterUI.amount(game.fortification_tuning.turret_armor()) if installed else "—", shells,
 			[state, AsterUI.DANGER if installed and (mount.hp <= 0.0 or state.begins_with("Клин") or state == "Нет БК") else AsterUI.INK]])
 	_turret_totals.text = "Огневые установки   %d/%d" % [built, game.turret_sites.size()]
 	for kind in range(_turrets.size()):
@@ -494,7 +498,7 @@ func _refresh_park(reloading: bool) -> void:
 		for robot: AsterEngineer in fleet.robots:
 			var assignment := robot.assignment
 			var state := "В пути" if robot.is_traveling() else "В работе" if robot.working else "Обслуживается" if robot.servicing else "Резерв"
-			var task: String = "Станция" if robot.servicing else ("Стройка · " if assignment is AsterTurretSite else "Ремонт · ") + assignment.title if is_instance_valid(assignment) else "—"
+			var task: String = "Станция" if robot.servicing else "Ремонт · " + assignment.title if is_instance_valid(assignment) else "—"
 			if robot.sand.down:
 				state = "Отказ" if robot.sand.landed else "Посадка"
 				task = "РМ-4 / КСМ"

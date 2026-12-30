@@ -484,9 +484,10 @@ func artillery_impact(point: Vector3, normal: Vector3) -> void:
 		var drift := Vector3(cos(bearing), 0.85, sin(bearing))
 		_fume(point + drift * 0.72, drift * 2.05, 2.22 + index * 0.42, 1.44 + index * 0.24, Color("#514a42"))
 
-func rocket_impact(point: Vector3, normal: Vector3, radius: float) -> void:
+func rocket_impact(point: Vector3, normal: Vector3, radius: float, airborne := false) -> void:
 	_blast_at(point, normal, radius, false)
-	_queue_scorch(point, radius * 0.83, false)
+	if not airborne:
+		_queue_scorch(point, radius * 0.83, false)
 
 func burning_chitin(point: Vector3, velocity: Vector3) -> void:
 	_spark(_claim(0.072), point + Vector3.UP * 0.10, Color("#ff9859"), 0.11)

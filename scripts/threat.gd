@@ -71,8 +71,8 @@ func estimate(game: Node) -> float:
 			continue
 		if turret.tuning.type != Type.DRAGONFLY and ground.w > 0.0:
 			ground_cover += _firepower(turret, ground, tuning)
-		if turret.tuning.type in [Type.THRESHER, Type.DRAGONFLY] and air.w > 0.0:
-			air_cover += _firepower(turret, air, tuning)
+		if (turret.air_pod or turret.tuning.type in [Type.THRESHER, Type.DRAGONFLY]) and air.w > 0.0:
+			air_cover += _firepower(turret, air, tuning, true)
 	var defense := barriers * (ground.x / (ground.x + air.x)) + 1.0
 	defense += minf(ground_cover, ground.x * 2.5) + minf(air_cover, air.x * 2.5)
 	var supply: AsterSupply = game.warehouse
@@ -116,15 +116,20 @@ func _attack_weight(kind: int, power: float, tuning: AsterBalance) -> float:
 			power = tuning.flyer_damage * 1.8
 	return 1.0 + tuning.threat_attack_gain * (sqrt(maxf(power, 0.0) / tuning.ground_damage) - 1.0)
 
-func _firepower(turret: AsterTurret, targets: Vector4, tuning: AsterBalance) -> float:
-	var paid_ammo := float(turret.rounds) / turret.capacity()
-	var readiness := 0.0 if turret.rounds <= 0 or not turret.has_box else 0.30 + 0.70 * sqrt(paid_ammo)
-	if turret.reload_left > 0.0:
+func _firepower(turret: AsterTurret, targets: Vector4, tuning: AsterBalance, flying := false) -> float:
+	var air := flying and turret.air_pod != null
+	var rounds := turret.air_pod.rounds if air else turret.ground_rounds()
+	var capacity := turret.capacity()
+	if turret.air_pod:
+		capacity = floori(capacity * .5) if air else ceili(capacity * .5)
+	var paid_ammo := float(rounds) / capacity
+	var readiness := 0.0 if rounds <= 0 or not turret.has_box else 0.30 + 0.70 * sqrt(paid_ammo)
+	if turret.reload_left > 0.0 and not turret.air_pod:
 		readiness *= 0.2
 	var falloff := turret.detection_range() / maxf(targets.z / targets.x, 1.0)
 	var reach := clampf(falloff, 0.12, 1.0)
 	var rate := turret.tuning.firing_rate()
 	if turret.tuning.type == Type.BULBA:
 		rate = turret.tuning.stat(AsterTurretTuning.BulbaPath.SALVO_SIZE) / maxf(1.0, rate)
-	var damage := AsterDamage.after_armor(turret.tuning.damage(), targets.y / targets.x, turret.tuning.penetration())
+	var damage := AsterDamage.after_armor(tuning.bulba_air_damage if air else turret.tuning.damage(), targets.y / targets.x, turret.tuning.penetration())
 	return damage * rate * readiness * reach * turret.hp / turret.max_hp / tuning.threat_turret_dps_unit

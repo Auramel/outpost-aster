@@ -307,17 +307,8 @@ func _record_order(item: String, before: int, qty := 1) -> void:
 	counts.orders += spent
 	_log("purchase", {"item":item, "qty":qty, "spent":spent, "funds":game.combat_points})
 
-# Simulate a remote request at most once per 5 seconds. Payments and
-# construction delays use the same commands as the two terminal pages.
+# Simulate a remote upgrade request at most once per 5 seconds.
 func _develop() -> String:
-	var building := 0
-	for site: AsterTurretSite in game.turret_sites:
-		building += int(site.building)
-	if building < 2:
-		for family in [3, 2, 1, 0, 4]:
-			for site: AsterTurretSite in game.turret_sites:
-				if site.type == family and site.can_order() and game._order_site(site):
-					return site.title
 	for level in range(1, 6):
 		for family in [3, 2, 0, 1, 4]:
 			var tuning: AsterTurretTuning = game.turret_tunings[family]

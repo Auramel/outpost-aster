@@ -22,7 +22,7 @@ const ROWS = {
 	"loader": {"code": "ТЗ-02", "name": "Шмель", "index": "9Т452.02", "category": "Транспортно-заряжающий дрон", "role": "Курьер"},
 	"scout": {"code": "БР-03", "name": "Сыч", "index": "1К133.03", "category": "Разведывательный БПЛА", "role": "Разведчик"},
 	"orbital_courier": {"code": "ОТ-04", "name": "Бурлак", "index": "7К-ТГ.04", "category": "Орбитальный грузовой дрон", "role": "Доставщик"},
-	"repair": {"code": "РМ-4", "name": "Лекарь", "index": "", "category": "Ремкомплект", "role": "Ремонт и строительство"}
+	"repair": {"code": "РМ-4", "name": "Лекарь", "index": "", "category": "Ремкомплект", "role": "Ремонт и восстановление"}
 }
 
 const WEAPONS := [&"rifle", &"sniper", &"launcher", &"lmg", &"shotgun", &"knife", &"frag", &"pulse"]

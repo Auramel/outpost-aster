@@ -228,7 +228,7 @@ func _stats(points: PackedVector2Array, key: StringName, loadout: int, mode: Str
 
 func _twin_shells() -> void:
 	var site := game.get_node("DREADNOUGHT_01") as AsterTurretSite
-	_check(site.begin() and site.repair(game.balance.construction_work[site.type]), "install T5")
+	_check(is_instance_valid(site.dreadnought) and not site.can_order(), "installed T5")
 	var gun := site.dreadnought
 	var point := gun.global_position + Vector3(8, 24, 94)
 	var left := Vector3.ZERO

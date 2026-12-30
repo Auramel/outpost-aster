@@ -39,6 +39,14 @@ func setup(balance: AsterBalance, kind: AsterTurretTuning.Type, number: int, ind
 	title = "%s · %d" % [AsterTurretTuning.TITLES[type], ordinal]
 	if is_instance_valid(wall):
 		wall.destroyed.connect(_support_lost)
+	if not service.is_finite():
+		return
+	var service_origin := Vector3(service.x, maxf(service.y, AsterTerrain.surface_height(service.x, service.z)), service.z)
+	var trigger := AsterArt.collider(self, Vector3(0.94, 0.52, 0.76), Vector3.ZERO, AsterArt.SERVICE_POINT, self, true)
+	trigger.name = "ServicePoint"
+	trigger.global_position = service_origin + Vector3.UP * 0.26
+
+func _make_frame() -> void:
 	_frame = Node3D.new()
 	if type != Type.DREADNOUGHT:
 		var facing := wall.outward if is_instance_valid(wall) else Vector3.BACK
@@ -64,12 +72,6 @@ func setup(balance: AsterBalance, kind: AsterTurretTuning.Type, number: int, ind
 	AsterOperatorSurface.turret_base(_frame, type)
 	AsterOperatorSurface.equipment(_assembly)
 	_target_box = AsterArt.collider(self, Vector3(1.76, 1.30, 1.60), Vector3.UP * 0.65, 0, self, true)
-	if not service.is_finite():
-		return
-	var service_origin := Vector3(service.x, maxf(service.y, AsterTerrain.surface_height(service.x, service.z)), service.z)
-	var trigger := AsterArt.collider(self, Vector3(0.94, 0.52, 0.76), Vector3.ZERO, AsterArt.SERVICE_POINT, self, true)
-	trigger.name = "ServicePoint"
-	trigger.global_position = service_origin + Vector3.UP * 0.26
 
 func fortified_health() -> float:
 	return AsterTurret.base_health(_balance, type) * _fortification.turret_hp_factor()
@@ -109,6 +111,8 @@ func complete_for_test() -> void:
 func begin() -> bool:
 	if not can_order():
 		return false
+	if not _frame:
+		_make_frame()
 	AsterTurretMeshes.request_service(type)
 	building = true
 	progress = 0.0

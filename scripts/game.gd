@@ -33,7 +33,6 @@ var hud: AsterHUD
 var film: ColorRect
 var points: int
 var combat_points := 0
-var economy_tuning: AsterEconomyTuning
 var _reward_remainder := 0
 var last_kill_income := 0
 var _tunings: Array[AsterTuning] = []
@@ -65,8 +64,7 @@ func _ready() -> void:
 	AsterTurretMeshes.request_frames()
 	for mount: Dictionary in DEFENSE_POSITIONS.data:
 		var kind := int(mount.tier) - 1
-		var installed: bool = balance.initial_turrets[kind] > 0 if kind < balance.initial_turrets.size() else mount.installed
-		if installed:
+		if balance.starts_installed(mount, 0):
 			AsterTurretMeshes.request_service(kind)
 	_build_map()
 	# Overlap the two opening families with the remaining match setup.
@@ -116,7 +114,6 @@ func _ready() -> void:
 	add_child(environment_audio)
 	environment_audio.setup(daylight, player)
 	assault.intrusion_changed.connect(environment_audio.set_breach_alert)
-	economy_tuning = AsterEconomyTuning.new(balance)
 	fleet_tuning = AsterFleetTuning.new(balance)
 	_tunings.assign(turret_tunings)
 	_tunings.append(player.repair_tuning)
@@ -490,18 +487,6 @@ func purchase_recovery() -> bool:
 	notify("Аварийное восстановление · объектов: %d" % damaged.size())
 	return true
 
-func purchase_site(index: int) -> bool:
-	if not base_tab_open(AsterTuningPanel.BaseTab.BUILD) or index < 0 or index >= turret_sites.size():
-		return false
-	return _order_site(turret_sites[index])
-
-func _order_site(site: AsterTurretSite) -> bool:
-	var cost: int = balance.construction_prices[site.type]
-	if cost > combat_points or not site.begin():
-		return false
-	combat_points -= cost
-	return true
-
 func base_tab_open(tab: AsterTuningPanel.BaseTab) -> bool:
 	return tuning_open and terminal_page == TerminalPage.BASE and not lost and not paused and player.alive and hud._tuning.base_tab == tab
 
@@ -619,24 +604,28 @@ func fire_artillery(origin: Vector3, direction: Vector3, damage: float, radius: 
 		source.charge, source._fire_fx_visible)
 
 func fire_rocket(origin: Vector3, target: Vector3, damage: float,
-		source: AsterTurret = null, flash_origin := Vector3.INF, marker_axis := Vector3.ZERO) -> bool:
-	if _rocket_launch_wait > 0.0:
-		return false
-	_rocket_launch_wait = ROCKET_LAUNCH_GAP
+		source: AsterTurret = null, marker_axis := Vector3.ZERO, air_id := 0) -> bool:
+	if source == null or not source.air_pod:
+		if air_id or _rocket_launch_wait > 0.0:
+			return false
+		_rocket_launch_wait = ROCKET_LAUNCH_GAP
 	var type := AsterTurretTuning.Type.BULBA
 	var tuning := turret_tunings[type]
-	var payload := tuning.payload()
+	var payload := AsterTurretTuning.Payload.STANDARD if air_id else tuning.payload()
 	var cluster := payload == AsterTurretTuning.Payload.CLUSTER
-	var visual := flash_origin if flash_origin.is_finite() else origin
-	var launch := ballistics.fire_rocket(origin, target, damage, tuning.rocket_radius(),
-		balance.turret_penetration[type], payload, source, visual, marker_axis)
+	var radius := tuning.stat(AsterTurretTuning.BulbaPath.BLAST_RADIUS) if air_id else tuning.rocket_radius()
+	var launch := ballistics.fire_rocket(origin, target, damage, radius,
+		balance.turret_penetration[type], payload, source, marker_axis, air_id)
 	var axis := launch.normalized() if marker_axis.is_zero_approx() else marker_axis
 	if source != null and source.tuning.type == type:
-		source.charge.fired(source.shots_fired)
-		effects.rocket_flash(visual, axis, cluster, source.charge, source._fire_fx_visible)
-		turret_audio.play_shot(type, source, visual)
+		var bore := source.shots_fired
+		if source.air_pod:
+			bore = AsterBulbaKit.port(1., source.air_pod.air_port) if air_id else AsterBulbaKit.port(-1., source.air_pod.ground_port)
+		source.charge.fired(bore)
+		effects.rocket_flash(origin, axis, cluster, source.charge, source._fire_fx_visible)
+		turret_audio.play_shot(type, source, origin)
 	else:
-		effects.rocket_flash(visual, axis, cluster)
+		effects.rocket_flash(origin, axis, cluster)
 	return true
 
 func artillery_impact(point: Vector3, normal: Vector3, damage: float, radius: float, rocket := false, penetration := 0.0, payload := AsterTurretTuning.Payload.STANDARD, source: Node3D = null) -> void:
@@ -677,20 +666,24 @@ func special_round_impact(payload: AsterTurretTuning.Payload, point: Vector3, no
 			effects.fragmentation_impact(point, normal)
 			effects.payload_fx.spray(point, normal, 16, balance.fragmentation_radius * 3., .118, Color("#ffe4ac"), 3.)
 			var radius := balance.fragmentation_radius
-			if assault.battle_trial != null and assault.battle_trial.full_native:
-				assault.battle_trial.splash(point, normal, damage * balance.fragmentation_damage_fraction,
-					radius, penetration, source, false, true, swarm_direct)
-			for bug in assault.enemies.duplicate():
-				if bug == direct or not bug.is_airborne() or bug.hp <= 0.0:
-					continue
-				var contact: Vector3 = bug.hit_point()
-				var distance := point.distance_to(contact)
-				if distance < radius and AsterArt.ray(get_world_3d(), point + normal * 0.08, contact, AsterArt.SOLID).is_empty():
-					var amount := damage * balance.fragmentation_damage_fraction * lerpf(1.0, 0.45, distance / radius)
-					var before: float = bug.hp
-					bug.damage(amount, contact, point.direction_to(contact), penetration, -1, true, source)
-					if bug.hp < before:
-						effects.payload_fx.spray(contact, point.direction_to(contact), 4, 3.2, .085, Color("#ffdea2"))
+			air_burst(point, normal, damage * balance.fragmentation_damage_fraction, radius, penetration, source, direct, swarm_direct)
+
+func air_burst(point: Vector3, normal: Vector3, damage: float, radius: float, penetration: float, source: Node3D,
+		direct: AsterBug = null, swarm_direct := 0) -> void:
+	if assault.battle_trial != null and assault.battle_trial.full_native:
+		assault.battle_trial.splash(point, normal, damage,
+			radius, penetration, source, false, true, swarm_direct)
+	for bug in assault.enemies.duplicate():
+		if bug == direct or not bug.is_airborne() or bug.hp <= 0.0:
+			continue
+		var contact: Vector3 = bug.hit_point()
+		var distance := point.distance_to(contact)
+		if distance < radius and AsterArt.ray(get_world_3d(), point + normal * 0.08, contact, AsterArt.SOLID).is_empty():
+			var amount := damage * lerpf(1.0, 0.45, distance / radius)
+			var before: float = bug.hp
+			bug.damage(amount, contact, point.direction_to(contact), penetration, -1, true, source)
+			if bug.hp < before:
+				effects.payload_fx.spray(contact, point.direction_to(contact), 4, 3.2, .085, Color("#ffdea2"))
 
 func projectile_impact(point: Vector3, normal: Vector3) -> void:
 	effects.impact(point, normal)

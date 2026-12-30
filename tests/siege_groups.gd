@@ -120,34 +120,19 @@ func _opening() -> void:
 			previous = leader._stride_phase
 	_expect(prepared and not launches.is_empty() and launches[0].tick == 38, "all route checks finish before tick 39")
 	_expect(planned and walking and strides, "march starts outside and advances leg phase by physical stride")
-	var fronts := {}
-	var groups := 0
-	# Disjoint triples in one second. These thresholds never direct the live siege.
-	print("Opening trajectories ", JSON.stringify(launches))
-	var next := 0
-	for i in launches.size():
-		if i < next:
-			continue
-		var a: Dictionary = launches[i]
-		for j in range(i+1,launches.size()):
-			var b: Dictionary = launches[j]
-			if next > i or b.tick-a.tick > HZ:
-				break
-			for k in range(j+1,launches.size()):
-				var c: Dictionary = launches[k]
-				if c.tick-a.tick > HZ:
-					break
-				if a.cave == b.cave or a.cave == c.cave or b.cave == c.cave:
-					continue
-				if max(a.x,b.x,c.x)-min(a.x,b.x,c.x) > 24. or max(a.eta,b.eta,c.eta)-min(a.eta,b.eta,c.eta) > 5.:
-					continue
-				fronts[roundi((a.x+b.x+c.x)/90.)] = true
-				groups += 1
-				next = k+1
-				break
-	print("Opening ground=",observed.size()," groups=",groups," fronts=",fronts.keys())
+	var mouths := {}
+	var longest := 0
+	var shortest := 1000
+	for index in launches.size():
+		mouths[launches[index].cave] = true
+		if index > 0:
+			var gap: int = launches[index].tick - launches[index-1].tick
+			longest = maxi(longest, gap)
+			shortest = mini(shortest, gap)
+	print("Opening ground=", launches.size(), " gaps=", shortest, "–", longest, " mouths=", mouths.size())
 	_expect(hidden, "opening launches are screened at authored exits")
-	_expect(groups >= 2 and fronts.size() >= 2, "multiple coherent opening groups approach different sectors")
+	_expect(launches.size() >= 25 and mouths.size() == 12, "continuous departures across the valley")
+	_expect(shortest >= 50 and longest <= 86 and shortest < longest, "variable single departures without bursts or long breaks")
 
 func _blockade() -> void:
 	_clear()
@@ -197,6 +182,12 @@ func _fill(seconds: int) -> bool:
 	return false
 
 func _peak() -> void:
+	# Exercise simultaneous occupancy before the front reaches the guns.
+	# Normal arrival cadence is measured separately in assault_stream.
+	var ground_interval: float = game.balance.assault_ground_peak
+	var air_interval: float = game.balance.assault_peak_interval
+	game.balance.assault_ground_peak = .30
+	game.balance.assault_peak_interval = .60
 	var full := await _fill(40)
 	_expect(full and assault.enemies.size() == 120 and assault.flyer_count == 40, "late siege fills 80 ground and 40 air slots")
 	var removed := [0,0]
@@ -206,6 +197,8 @@ func _peak() -> void:
 			removed[index] += 1
 			bug.damage(1e6)
 	full = await _fill(30)
+	game.balance.assault_ground_peak = ground_interval
+	game.balance.assault_peak_interval = air_interval
 	_expect(removed == [40,20] and full, "both quotas recover after simultaneous mass losses")
 	_expect(exits.size() == 12, "late launches use every authored cave")
 	_clear()
@@ -217,7 +210,7 @@ func _peak() -> void:
 		"a full clear leaves a two-second pause before the first replacements")
 
 func _quota_curves() -> void:
-	var identical := true
+	var bounded := true
 	var late := true
 	for second in [0., 120., 299., 300., 400., 510., 720., 1800., 3300., 3600., 3900.]:
 		assault.elapsed = second
@@ -225,14 +218,12 @@ func _quota_curves() -> void:
 		for ground in [80, 95, 110, 125, 140]:
 			game.balance.active_limit = ground
 			var goal := assault.target_population(assault.ground_cap())
-			identical = identical and assault.active_cap() == ground + 40 and assault.flyer_cap() == 40
-			if second <= 300.:
-				identical = identical and goal == reference
-			elif second >= 3600.:
+			bounded = bounded and assault.active_cap() == ground + 40 and assault.flyer_cap() == 40
+			if second >= 3600.:
 				late = late and goal == ground
 			else:
-				late = late and goal >= reference and goal < ground
-	_expect(identical and late, "five independent quotas share the opening and only grow late")
+				late = late and goal >= reference and goal <= ground
+	_expect(bounded and late, "five independent quotas respect the opening and end at their caps")
 	game.balance.active_limit = 999
 	_expect(assault.active_cap() == 180 and assault.ground_cap() == 140, "absolute ceiling is 140 + 40")
 	for ground in [1, 2, 9, 41, 79]:

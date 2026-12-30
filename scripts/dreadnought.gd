@@ -32,13 +32,13 @@ var _fire_fx_visible := true
 
 var ordinal: int
 
-func setup(game: Node, upgrades: AsterTurretTuning) -> void:
+func setup(game: Node, upgrades: AsterTurretTuning, initial := false) -> void:
 	_game = game
 	fault.attach(self, 2.65)
 	_path_query.collision_mask = AsterArt.SOLID
 	tuning = upgrades
 	title = "%s №%02d" % [AsterTurretTuning.TITLES[KIND], ordinal]
-	rounds = _game.warehouse.take(KIND, capacity())
+	rounds = capacity() if initial else _game.warehouse.take(KIND, capacity())
 	add_child(_head)
 	_head.position.y = 0.72
 	_head.rotation.y = PI

@@ -29,11 +29,10 @@ static func entries(balance: AsterBalance, game: Node) -> Array:
 		})
 	result.append({
 		"key": &"repair", "kind": -1, "title": Products.title(&"repair"), "role": Products.category(&"repair"),
-		"summary": "Удерживайте бирюзовый луч на цели или оплаченной площадке. Синие лучи показывают, какие соседние объекты чинит модуль.",
+		"summary": "Удерживайте бирюзовый луч на повреждённой цели. Синие лучи показывают, какие соседние объекты чинит модуль.",
 		"tuning": game.player.repair_tuning if game else make_tuning(&"repair", balance), "tab": AsterTuningPanel.REPAIR_TAB,
 		"fields": [["Ремонт, HP/с", 1.0], ["Дальность, м", 1.0], ["Площадной ремонт, м", 1.0]],
 		"details": [
-			["Сборка", "До %s БО за площадку" % AsterUI.count(balance.manual_construction_points)],
 			["Ремонт", "1 БО за %s зачтённых HP" % AsterUI.amount(balance.repair_hp_per_point)],
 			["Площадной ремонт", "До %d соседних целей по %s%% мощности" % [balance.area_repair_secondary_limit, AsterUI.amount(balance.area_repair_fraction * 100.0)]],
 		],
@@ -61,7 +60,6 @@ static func stats(entry: Dictionary, tuning: AsterTuning, balance: AsterBalance)
 		return [
 			["Ремонт", "%s HP/с" % AsterUI.amount(rate, 4)],
 			["Восстановление руин", "%s HP/с" % AsterUI.amount(rate * balance.restoration_factor)],
-			["Сборка", "%s ед./с" % AsterUI.amount(rate, 4)],
 			["Дальность", "%s м" % AsterUI.amount(tuning.stat(Repair.RANGE), 3)],
 			["Радиус модуля", "%s м" % AsterUI.amount(radius) if radius > 0 else "Не установлен"],
 			["На соседнюю цель", "%s HP/с" % AsterUI.amount(rate * balance.area_repair_fraction) if radius > 0 else "—"],

@@ -33,21 +33,19 @@ func _run() -> void:
 	var scroller: ScrollContainer = panel._status_pages[AsterCommandPanel.Status.TURRETS]
 	for frame in 4:
 		await process_frame
-	scroller.scroll_vertical = 100000
-	await process_frame
 	var gate_guns: AsterDataTable = panel._turrets[AsterTurretTuning.Type.STINGER]
+	scroller.ensure_control_visible(gate_guns)
+	await process_frame
 	ok = ok and gate_guns._rows.size() == 4 and _fits(gate_guns, scroller)
 	for i in gate_guns._rows.size():
 		ok = ok and gate_guns._rows[i].get_child(0).text.to_int() == i + 1
 	var table: AsterDataTable = panel._turrets[KIND]
+	scroller.ensure_control_visible(table)
+	await process_frame
 	ok = ok and table.is_visible_in_tree() and table._rows.size() == 2 and _fits(table, scroller)
 	for row in table._rows:
 		ok = ok and row.get_child(0).text.is_valid_int()
-	var installed: AsterTurretSite = game.get_node("DREADNOUGHT_01")
-	installed.begin()
-	installed.repair(game.balance.construction_work[KIND])
-	panel._refresh_turrets()
-	ok = ok and table._rows[0].get_child(3).text.replace(" ", "") == "6/6" and table._rows[1].get_child(3).text == "—"
+		ok = ok and row.get_child(3).text.replace(" ", "") == "6/6"
 	panel.select_tab(AsterCommandPanel.Tab.STOCK)
 	for frame in 4:
 		await process_frame

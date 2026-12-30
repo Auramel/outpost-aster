@@ -203,7 +203,7 @@ func _operator(at: Vector3, focus: Vector3, zoom := 1) -> void:
 func _launch() -> void:
 	var count := launcher.shots_fired
 	launcher._salvo_left = 1
-	launcher._launch_bulba(launcher.detection_range())
+	launcher._launch_bulba(launcher.detection_range(), 1.)
 	if launcher.shots_fired != count + 1:
 		_fail("T4 launch")
 

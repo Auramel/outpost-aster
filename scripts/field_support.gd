@@ -23,6 +23,10 @@ var _reserved: Dictionary[AsterTurret, int] = {}
 var _contact_left := 0.0
 var _mine: ArrayMesh
 
+func salvo_size() -> int:
+	var tuning: AsterTurretTuning = game.turret_tunings[AsterTurretTuning.Type.BULBA]
+	return AsterBulbaKit.PORTS_PER_POD if tuning.dual_launch() else SALVO
+
 func reserved(turret: AsterTurret) -> bool:
 	return _reserved.has(turret)
 
@@ -33,10 +37,10 @@ func _can_aim(turret: AsterTurret, point: Vector3) -> bool:
 	var pivot := turret._head.global_position
 	if pivot.distance_squared_to(point) > turret.detection_range() ** 2:
 		return false
-	var direction := AsterBallistics.rocket_velocity(pivot, point).normalized()
-	var pose := Basis(Vector3.UP, atan2(-direction.x, -direction.z)) * Basis(Vector3.RIGHT, asin(direction.y))
 	for side: float in [1., -1.]:
-		if not turret._clear_arc(get_world_3d(), pivot + pose * turret._muzzle(side), point):
+		if turret.air_pod and side > 0.:
+			continue
+		if not turret._clear_bulba(get_world_3d(), pivot, point, side):
 			return false
 	return true
 
@@ -48,7 +52,7 @@ func candidates(at: Vector2) -> Array[AsterTurret]:
 	for turret: AsterTurret in game.turrets:
 		if turret.tuning.type != AsterTurretTuning.Type.BULBA or not turret.ready_to_fire():
 			continue
-		if turret.hp <= 0. or not turret._mount_ready() or turret.rounds < SALVO or reserved(turret):
+		if turret.hp <= 0. or not turret._mount_ready() or turret.ground_rounds() < salvo_size() or reserved(turret):
 			continue
 		if turret._salvo_left or turret._shot_timer > 0. or (picked and not _can_aim(turret, _ground(at))):
 			continue
@@ -61,16 +65,17 @@ func availability(at: Vector2, ready: Array[AsterTurret]) -> String:
 		if t.tuning.type != AsterTurretTuning.Type.BULBA:
 			continue
 		var text := "готова"
+		var reload := t.reload_left if not t.air_pod or t.ground_rounds() < salvo_size() else 0.
 		if t.rebuilding or not t._mount_ready():
 			text = "ремонт"
 		elif t.fault.severity:
 			text = "клин"
 		elif reserved(t) or t._salvo_left > 0:
 			text = "огонь"
-		elif t.reload_left > 0. or t._shot_timer > 0.:
-			text = AsterUI.timer(maxf(t.reload_left, t._shot_timer))
-		elif not t.has_box or t.rounds < SALVO:
-			text = "%d/12" % t.rounds
+		elif reload > 0. or t._shot_timer > 0.:
+			text = AsterUI.timer(maxf(reload, t._shot_timer))
+		elif not t.has_box or t.ground_rounds() < salvo_size():
+			text = "%d/%d" % [t.ground_rounds(), salvo_size()]
 		elif at.is_finite() and not ready.has(t):
 			text = "нет дуги"
 		states.append("№%d %s" % [t.site.ordinal, text])
@@ -88,12 +93,12 @@ func order_salvo(at: Vector2) -> bool:
 	launched = 0
 	for turret in ready:
 		turret.target = null
-		_reserved[turret] = SALVO
+		_reserved[turret] = salvo_size()
 		_queue.append(turret)
 	game.combat_points -= game.balance.salvo_price
 	salvo_left = game.balance.salvo_cooldown
 	game.set_tuning(false)
-	game.notify("%s · огонь по координатам · %d ракет" % [Products.title(&"bulba"), SALVO * ready.size()])
+	game.notify("%s · огонь по координатам · %d ракет" % [Products.title(&"bulba"), salvo_size() * ready.size()])
 	return true
 
 func _release(turret: AsterTurret) -> void:
@@ -101,6 +106,8 @@ func _release(turret: AsterTurret) -> void:
 	_queue.erase(turret)
 	if is_instance_valid(turret):
 		turret._finish_bulba_salvo()
+		if turret.tuning.dual_launch() and not turret.air_pod:
+			turret._install_air_pod(AsterTurretTuning.BulbaPath.AIR_MISSILES, 1)
 		turret._search = 0.
 	if _queue.is_empty():
 		aim = Vector3.INF
@@ -112,23 +119,14 @@ func guide(turret: AsterTurret, delta: float) -> bool:
 	var pivot := turret._head.global_position
 	var detection := turret.detection_range()
 	if not turret.ready_to_fire() or turret.hp <= 0. or not turret._mount_ready() \
-			or turret.rounds < _reserved[turret] or pivot.distance_squared_to(aim) > detection * detection:
+			or turret.ground_rounds() < _reserved[turret] or pivot.distance_squared_to(aim) > detection * detection:
 		_release(turret)
 		return true
-	var direction := AsterBallistics.rocket_velocity(pivot, aim).normalized()
-	var yaw := atan2(-direction.x, -direction.z)
-	var pitch := asin(direction.y)
-	var step: float = game.balance.turret_turn_speed * .68 * delta
-	turret._head.rotation.y = rotate_toward(turret._head.rotation.y, yaw, step)
-	turret._set_elevation(move_toward(turret._elevation.rotation.x, pitch, step))
-	if _queue.front() != turret or game._rocket_launch_wait > 0. \
-			or absf(angle_difference(turret._head.rotation.y, yaw)) > .16 or absf(turret._elevation.rotation.x - pitch) > .16:
-		return true
-	# Rotate only after a real shot, sharing the autonomous launcher and global cadence.
+	# All packs slew together. Rotate the queue only after a real launch.
 	turret._salvo_aim = aim
 	turret._salvo_left = _reserved[turret]
 	var before := turret.rounds
-	turret._launch_bulba(detection)
+	turret._launch_bulba(detection, delta, _queue.front() == turret)
 	if turret.rounds < before:
 		launched += 1
 		_reserved[turret] -= 1

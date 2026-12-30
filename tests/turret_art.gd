@@ -708,7 +708,7 @@ func _exercise_bulba(mount: AsterTurret) -> void:
 	await _capture(mount, Type.BULBA, "stock")
 
 	for target: Array in [[2, 1, 2, 4, 0, 1], [4, 2, 3, 4, 1, 2], [5, 5, 5, 5, 1, 2]]:
-		for path in range(tuning.path_count()):
+		for path in BULBA_BRANCHES.size():
 			while tuning.upgrade_level(path) < target[path]:
 				var rank := tuning.upgrade_level(path) + 1
 				var label := "%s rank %d" % [BULBA_BRANCHES[path], rank]
@@ -748,6 +748,8 @@ func _exercise_bulba(mount: AsterTurret) -> void:
 	# The heat overlay is transient. Compare hardware independently of its temperature.
 	mount.set_fire_fx_visible(false)
 	var upgraded := _geometry(mount)
+	_check(tuning.apply_upgrade(Bulba.AIR_MISSILES) and mount.air_pod and upgraded == _geometry(mount),
+		"air ammunition uses the existing twelve ports and keeps the cluster cassette")
 	mount.damage(mount.max_hp * .25, mount.max_hp)
 	var panel := mount._defense._panels[0]
 	_check(panel.is_visible_in_tree() and panel.mesh != null and panel.mesh.get_surface_count() > 0,
@@ -768,12 +770,12 @@ func _exercise_bulba(mount: AsterTurret) -> void:
 	mount._refresh_visual()
 	_check_bulba_visibility(tuning, pieces)
 	_check(upgraded == _geometry(mount), "repair restores the fully upgraded assembly and CLST cassette")
-	print("TURRET T-4 | %d stock meshes | %d upgraded meshes | 23 rank transitions" % [stock.size(), upgraded.size()])
+	print("TURRET T-4 | %d stock meshes | %d upgraded meshes | 24 rank transitions" % [stock.size(), upgraded.size()])
 
 func _check_bulba_visibility(tuning: AsterTurretTuning, pieces: Dictionary[String, Array]) -> void:
 	var ranks: Array[int] = []
 	var expected := {"fixed": true}
-	for path in range(tuning.path_count()):
+	for path in BULBA_BRANCHES.size():
 		var rank := tuning.upgrade_level(path)
 		ranks.append(rank)
 		if path == Bulba.SPECIAL_AMMO:
@@ -790,7 +792,8 @@ func _check_bulba_visibility(tuning: AsterTurretTuning, pieces: Dictionary[Strin
 		for visual: MeshInstance3D in pieces[group]:
 			if visual.is_visible_in_tree() != expected[group]:
 				errors.append(String(visual.name))
-	_check(errors.is_empty() and tuning.stat(Bulba.SALVO_SIZE) == 3.0 + ranks[Bulba.SALVO_SIZE],
+	var size := 6. if tuning.dual_launch() else 3.0 + ranks[Bulba.SALVO_SIZE]
+	_check(errors.is_empty() and tuning.stat(Bulba.SALVO_SIZE) == size,
 		"Bulba visibility and salvo size at %s: %s" % [ranks, errors])
 
 func _bulba_rim_centers(mount: AsterTurret, markers: Array[Marker3D]) -> Array[Vector3]:
@@ -850,9 +853,22 @@ func _check_bulba_motion(mount: AsterTurret) -> void:
 	var previous_shots := mount.shots_fired
 	var maximum_error := 0.0
 	var poses := 0
+	var body := mount._bulba_kit.fixed_carriage
+	var vertices := PackedVector3Array()
+	for surface in body.mesh.get_surface_count():
+		vertices.append_array(body.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX])
+	var clearance := INF
+	for degrees in range(int(AsterBulbaKit.REST_DEGREES), 71):
+		mount._set_elevation(deg_to_rad(degrees))
+		mount._pose_recoil(carriage, .21)
+		var relative := mount._base_model.global_transform.affine_inverse() * body.global_transform
+		var top := mount._base_model.get_aabb().end.y
+		for vertex in vertices:
+			clearance = minf(clearance, (relative * vertex).y - top)
+	_check(clearance > .005 and clearance < INF, "Bulba clears the base through full pitch and recoil by %.4f m" % clearance)
 	for yaw: float in [0.0, PI * .5, PI, PI * 1.5]:
 		mount._head.rotation.y = yaw
-		for pitch: float in [0.0, 30.0, 45.0, 56.0, 70.0, 85.0, 90.0]:
+		for pitch: float in [19.0, 30.0, 45.0, 56.0, 60.0, 65.0, 70.0]:
 			mount._set_elevation(deg_to_rad(pitch))
 			for travel: float in [0.0, .13, .21]:
 				mount._pose_recoil(mount._carriage, travel)
@@ -897,20 +913,22 @@ func _check_bulba_fire(mount: AsterTurret) -> void:
 	var complete_salvo := false
 	var first_salvo_end := -1
 	var second_salvo_start := -1
+	var returned := false
+	var max_step := 0.
 	for frame in range(960):
 		var pre_kick := maxf(0.0, mount._kick - 2.6 / Engine.physics_ticks_per_second)
+		var pitch := mount._visual_elevation.rotation.x
 		await physics_frame
+		max_step = maxf(max_step, absf(pitch - mount._visual_elevation.rotation.x))
+		if shots == 5 and is_equal_approx(mount._visual_elevation.rotation.x, start_visual_pitch):
+			returned = true
 		if mount.shots_fired == shots:
 			continue
 		var side := 1.0 if shots % 2 == 0 else -1.0
 		var cell := (shots / 2) % 6
 		var marker := mount._bulba_kit.muzzle(side, cell)
-		var original_muzzle := Vector3(side * .61 + (.12 if cell % 2 == 0 else -.12), .37 - .24 * float(cell / 2), -.79)
-		mount._pose_recoil(mount._carriage, pre_kick)
 		mount._pose_recoil(mount._visual_carriage, pre_kick)
-		var origin := mount._carriage.to_global(original_muzzle)
 		var visual_origin := marker.global_position
-		mount._pose_recoil(mount._carriage, mount._kick)
 		mount._pose_recoil(mount._visual_carriage, mount._kick)
 		var rocket: AsterBallistics.Round = _game.ballistics._rounds.back()
 		var effects: AsterEffects = _game.effects
@@ -919,7 +937,11 @@ func _check_bulba_fire(mount: AsterTurret) -> void:
 			and flash.global_basis.z.normalized().dot(marker.global_basis.z.normalized()) > .9999
 			and rocket.marker_point.distance_to(visual_origin) < .004, "Bulba snapshots the selected port and heats it")
 		flash_error = maxf(flash_error, flash.global_position.distance_to(visual_origin))
-		ballistic_error = maxf(ballistic_error, rocket.position.distance_to(origin))
+		ballistic_error = maxf(ballistic_error, rocket.position.distance_to(visual_origin))
+		var launch := rocket.initial_velocity.normalized()
+		_check(rocket.launch == rocket.marker_point and launch.dot(-marker.global_basis.z.normalized()) > .999999
+			and launch.y >= sin(AsterBulbaKit.MIN_PITCH) - .00001 and launch.y <= sin(AsterBulbaKit.MAX_PITCH) + .00001,
+			"Bulba starts on the elevated tube axis")
 		valid_payload = valid_payload and rocket.source == mount and rocket.payload == AsterTurretTuning.Payload.CLUSTER \
 			and is_equal_approx(rocket.blast_radius, mount.tuning.rocket_radius())
 		shots = mount.shots_fired
@@ -940,7 +962,9 @@ func _check_bulba_fire(mount: AsterTurret) -> void:
 	_check(complete_salvo and shots == 7 and mount.rounds == 0 and valid_payload
 		and second_salvo_start - first_salvo_end >= floori(pause * Engine.physics_ticks_per_second),
 		"Bulba fires a complete five-rocket salvo and a partial two-rocket salvo with the post-launch pause")
-	_check(flash_error < .004 and ballistic_error < .004, "live Bulba flashes follow their rims and rockets retain their original origins")
+	_check(returned and max_step <= _game.balance.turret_turn_speed * .68 / Engine.physics_ticks_per_second + .00001,
+		"Bulba raises smoothly, lowers between salvos and slews at the mount rate")
+	_check(flash_error < .004 and ballistic_error < .004, "live Bulba flashes and rockets share the physical rim")
 	print("BULBA FIRE | %d rounds | yaw %.1f° | pitch %.1f° | visual pitch %.1f° | flash error %.4f m | ballistic origin error %.4f m" %
 		[shots, rad_to_deg(yaw_change), rad_to_deg(pitch_change), rad_to_deg(visual_pitch_change), flash_error, ballistic_error])
 	target.queue_free()

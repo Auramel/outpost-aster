@@ -47,6 +47,7 @@ func _run() -> void:
 	_rifle()
 	_threat()
 	await _screens_and_deck()
+	failures += await preload("res://tests/match_teardown.gd").finish(self,game)
 	print("ASTER REVISION checks=%d failures=%d" % [checks, failures])
 	quit(failures)
 
@@ -97,7 +98,7 @@ func _terminal_layout() -> void:
 	var panel := hud._tuning
 	await process_frame
 	var bounds: Rect2 = panel.get_child(0).get_global_rect()
-	_check(game.tuning_open and panel.base_tab == Base.BUILD, "base defaults to construction")
+	_check(game.tuning_open and panel.base_tab == Base.ECONOMY, "base defaults to economy")
 	for tab in AsterTuningPanel.BaseTab.values():
 		panel.select_base(tab)
 		await process_frame
@@ -107,7 +108,7 @@ func _terminal_layout() -> void:
 	panel.select_drone(Drone.ORBITAL)
 	_check(panel._cards.filter(func(card: AsterUpgradeCard) -> bool: return card.tuning == game.warehouse.transport).size() == 3
 		and panel._fleet_buy == null, "orbital has exactly three upgrades and no machine purchase")
-	panel.select_base(Base.BUILD)
+	panel.select_base(Base.ECONOMY)
 	panel.select_base(Base.DRONES)
 	_check(panel.drone_tab == Drone.RELOAD, "selecting Drones resets its first subtab")
 	_open(Page.ARMORY)
@@ -240,6 +241,13 @@ func _threat() -> void:
 		var bug: AsterBug = game.assault.spawn_enemy(at + Vector3.RIGHT * index)
 		bug.set_physics_process(false)
 		ground.append(bug)
+	# A full garrison saturates coverage against ten attackers. Isolate
+	# one loaded T-1 and one T-3 to measure the loss of each gun.
+	var stock := PackedInt32Array()
+	for gun: AsterTurret in game.turrets:
+		stock.append(gun.rounds)
+		if gun != game.turrets[0] and gun != game.get_node("DRAGONFLY_03").turret:
+			gun.rounds = 0
 	var weak := threat.estimate(game)
 	var turret: AsterTurret = game.turrets[0]
 	var rounds := turret.rounds
@@ -251,6 +259,7 @@ func _threat() -> void:
 	_check(weak > 0.0 and empty > weak and breach > empty and breach <= 1.0, "lack of ammo and a breach increase the current ground threat")
 	turret.rounds = rounds
 	wall.repair(wall.max_hp)
+	wall.tick(0.)
 	var repaired := threat.estimate(game)
 	_check(repaired < breach, "restoring barriers and ammunition reduces the threat")
 	var heavy: AsterBug = game.assault.spawn_enemy(at, KIND.SUPER_TANK)
@@ -271,6 +280,8 @@ func _threat() -> void:
 	game.daylight._storm_left = 4
 	_check(threat.estimate(game) > clear, "the storm removes available orbital help from threat calculation")
 	game.daylight._storm_left = 0
+	for i in stock.size():
+		game.turrets[i].rounds = stock[i]
 	print("ASTER THREAT ground=%s empty=%s breach=%s restored=%s air=%s" % [weak, empty, breach, repaired, before])
 
 func _screens_and_deck() -> void:

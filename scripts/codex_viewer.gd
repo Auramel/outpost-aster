@@ -396,8 +396,8 @@ func _turret(kind: AsterTurretTuning.Type) -> Node3D:
 			for path in tuning.path_count():
 				kit.update_rank(path, _rank(path))
 		Type.BULBA:
-			pitch.position = AsterTurretMeshes.bulba_marker(&"pitch_pivot") + Vector3.UP * .034
-			pitch.rotation_degrees.x = 19.0
+			pitch.rotation_degrees.x = AsterBulbaKit.REST_DEGREES
+			pitch.position = AsterBulbaKit.pivot(pitch.rotation.x)
 			var kit := AsterBulbaKit.new()
 			kit.setup(base, head, guns)
 			for path in tuning.path_count():

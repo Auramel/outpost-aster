@@ -55,7 +55,7 @@ func _start() -> void:
 	game.assault.set_physics_process(false)
 	game.set_physics_process(false)
 	await physics_frame
-	_check(game.turrets.size() == 7 and game.dreadnoughts.is_empty(), "starting defenses")
+	_check(game.turrets.size() == 28 and game.dreadnoughts.size() == 2, "starting defenses")
 
 func _press(code: Key, echo := false) -> void:
 	for down in [true, false]:
@@ -72,12 +72,12 @@ func _press(code: Key, echo := false) -> void:
 
 func _check_shortcuts() -> void:
 	await _press(KEY_F5)
-	_check(game.combat_points == 500_000 and game.turrets.size() == 7, "F5 only supplies funds")
+	_check(game.combat_points == 500_000 and game.turret_tuning.upgrade_level(0) == 0, "F5 only supplies funds")
 	await _press(KEY_F6, true)
-	_check(game.turrets.size() == 7, "held F6 ignored")
+	_check(game.turret_tuning.upgrade_level(0) == 0, "held F6 ignored")
 	game.set_paused(true)
 	await _press(KEY_F6)
-	_check(game.paused and game.turrets.size() == 7, "F6 ignored in pause menu")
+	_check(game.paused and game.turret_tuning.upgrade_level(0) == 0, "F6 ignored in pause menu")
 	game.set_paused(false)
 
 	var station: Node3D = game.terminals[Page.BASE]
@@ -88,12 +88,12 @@ func _check_shortcuts() -> void:
 	player.eye.rotation.x = asin(direction.y)
 	game.set_tuning(true, Page.BASE)
 	await _press(KEY_F6)
-	_check(game.tuning_open and game.turrets.size() == 7, "F6 ignored in terminal")
+	_check(game.tuning_open and game.turret_tuning.upgrade_level(0) == 0, "F6 ignored in terminal")
 	game.set_tuning(false)
 	player.global_position = game.SPAWN
 	player.alive = false
 	await _press(KEY_F6)
-	_check(game.turrets.size() == 7, "F6 ignored before respawn")
+	_check(game.turret_tuning.upgrade_level(0) == 0, "F6 ignored before respawn")
 	player.alive = true
 
 func _prepare_orders() -> void:
@@ -107,8 +107,8 @@ func _prepare_orders() -> void:
 	game.get_node("THRESHER_01").wall.damage(1e8)
 	game.core.damage(100.0)
 	var site: AsterTurretSite = game.get_node("STINGER_01")
-	_check(site.begin() and site.repair(game.balance.construction_work[site.type] * .35)
-		and site in game.active_sites and site.progress < 1.0, "partly built emplacement")
+	site.turret.damage(25., INF)
+	_check(site.turret.hp < site.turret.max_hp and not site.can_order(), "damaged emplacement")
 	_check(game._queue_robot(game.ammo_fleet) and game._queue_robot(game.engineering), "both factories in production")
 	game.warehouse.take(0, 100)
 	_check(game._order_ammo(0, 50) and game.warehouse.reserved(0) == 50, "inbound order")
@@ -146,7 +146,7 @@ func _maximize(points: int, primary: int, occupy_breach := false) -> void:
 	if occupy_breach:
 		var installed := _units()
 		await _press(KEY_F6)
-		_check(_units() == installed and not empty.wall.blocking and not empty.turret, "second press waits for empty platform")
+		_check(_units() == installed and not empty.wall.blocking and empty.turret.rebuilding, "second press waits for a clear foundation")
 		_check(not wall.blocking and wall._solid.collision_layer == 0, "wall waits until player leaves")
 		occupant.free()
 		game.player.global_position = game.SPAWN
@@ -154,7 +154,7 @@ func _maximize(points: int, primary: int, occupy_breach := false) -> void:
 		for frame in 4:
 			await physics_frame
 		game.set_physics_process(false)
-		_check(wall.blocking and game.get_node("THRESHER_01").turret.visible and empty.turret != null, "breach recovers without another key press")
+		_check(wall.blocking and game.get_node("THRESHER_01").turret.visible and not empty.turret.rebuilding, "breach recovers without another key press")
 	_check(game.active_sites.is_empty() and game.turrets.size() == 28 and game.dreadnoughts.size() == 2, "all 30 positions installed")
 	_check_upgrades()
 	_check_fortress()
@@ -201,8 +201,7 @@ func _check_fortress() -> void:
 		for box: CollisionObject3D in (structure._gate_leaves if structure.is_gate else [structure._solid]):
 			_check(box.collision_layer == AsterArt.SOLID, structure.name + " solid")
 	for site: AsterTurretSite in game.turret_sites:
-		_check(not site.building and not site.can_order() and not site._frame.visible
-			and site._target_box.collision_layer == 0, site.name + " clear of construction")
+		_check(not site.building and not site.can_order() and not site._frame and not site._target_box, site.name + " clear of construction")
 		if site.type == AsterTurretTuning.Type.DREADNOUGHT:
 			_check(site.dreadnought in game.dreadnoughts and site.dreadnought.is_visible_in_tree()
 				and site.get_node("ServicePoint").collision_layer == 0, site.name + " mounted")
@@ -211,6 +210,9 @@ func _check_fortress() -> void:
 			_check(gun in game.turrets and gun.hp == gun.max_hp and not gun.rebuilding and gun.has_box
 				and gun._complete.is_visible_in_tree() and not gun._wreck.visible
 				and gun._target_box.collision_layer == AsterArt.TARGET, site.name + " operational")
+	for gun in game.turrets:
+		if gun.tuning.type == AsterTurretTuning.Type.BULBA:
+			_check(gun.air_pod and gun.air_pod.rounds == 18 and gun.ground_rounds() == 18, gun.name + " both pods at maximum")
 	for gun in game.turrets + game.dreadnoughts + game.player.emplacements:
 		_check(gun.rounds == gun.capacity() and gun.reload_left == 0.0, gun.name + " fully loaded")
 	for gun in game.player.emplacements:

@@ -1111,15 +1111,21 @@ func repair_target(delta: float) -> void:
 	if radius > 0.0:
 		area_target = _game.engineering.work_nearby(target, contact, eye.global_position, repair_tuning.stat(RepairPath.RANGE), radius, work, beams)
 	var job: Node3D = target.turret if target is AsterTurretSite and is_instance_valid(target.turret) else target
+	var jam: Fault
+	if job is AsterTurretSite and job.dreadnought:
+		jam = job.dreadnought.fault
+	elif job is AsterTurret and not job.rebuilding:
+		jam = job.fault
+	var clearing := jam != null and jam.severity != 0
 	var primary_worked: bool = _game.engineering.work(target, work, true)
 	if primary_worked:
 		beams.insert(0, contact)
-		if job is AsterTurretSite:
-			_game.hud.show_work(true, job.progress, false)
-		else:
-			_game.hud.show_work(false, job.hp / job.max_hp, false)
+		if clearing:
+			_game.hud.show_work(1. if not jam.severity else jam.work / Fault.SERVICE, false, true)
+		elif not job is AsterTurretSite:
+			_game.hud.show_work(job.hp / job.max_hp, false)
 	elif area_target != null:
-		_game.hud.show_work(false, area_target.hp / area_target.max_hp, true)
+		_game.hud.show_work(area_target.hp / area_target.max_hp, true)
 	if beams.is_empty():
 		_game.effects.gear.release()
 	elif _repair_effect_left <= 0.0:

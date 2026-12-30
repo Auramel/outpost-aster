@@ -80,8 +80,10 @@ func _run() -> void:
 	if hidden:
 		for node in [game.effects, game.dust, game.bug_fx, game.ballistics]:
 			node.hide()
-	for x: float in [-12.0, -10.8, -9.6, 22.0, 23.2, 24.4]:
-		var bug := game.assault.spawn_enemy(Vector3(x, 0.0, 54.0), AsterBug.Kind.GROUND)
+	# The east roof gun needs a group beyond the parapet for both barrels.
+	for point in [Vector2(-12,54), Vector2(-10.8,54), Vector2(-9.6,54), Vector2(22,54), Vector2(23.2,54),
+			Vector2(24.4,54), Vector2(20,72), Vector2(21.2,72), Vector2(22.4,72)]:
+		var bug := game.assault.spawn_enemy(Vector3(point.x, 0.0, point.y), AsterBug.Kind.GROUND)
 		bug.set_physics_process(false)
 		bug.hp = HP
 		for organ in bug._organs:
@@ -157,10 +159,10 @@ func _lifecycle() -> void:
 		gun.rounds = 1
 		gun._salvo_aim = aim
 		gun._salvo_left = 1
-	a._launch_bulba(a.detection_range())
+	a._launch_bulba(a.detection_range(), 1.)
 	var slot := game.effects._next
 	var before = b.charge.heat.duplicate()
-	b._launch_bulba(b.detection_range())
+	b._launch_bulba(b.detection_range(), 1.)
 	_check(game.effects._next == slot and game.ballistics._rounds.size() == 1 and b.rounds == 1
 		and b.charge.heat == before and b._salvo_left == 1, "denied launch has no effect")
 	_check(a.charge.last_bore == 0 and a.charge.heat[0] > 0.0 and a.rounds == 0, "cycle wraps after 12")

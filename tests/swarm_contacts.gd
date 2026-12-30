@@ -30,9 +30,6 @@ func _run() -> void:
 	game.assault.set_physics_process(false)
 	game.player.set_physics_process(false)
 	game.daylight.set_clock(150., true)
-	var site: AsterTurretSite = game.get_node("DREADNOUGHT_01")
-	site.begin()
-	site.repair(game.balance.construction_work[site.type])
 	for i in 4:
 		await physics_frame
 	trial.game = game

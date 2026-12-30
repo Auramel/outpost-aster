@@ -13,7 +13,7 @@ const TACTICS := [
 	"Прикрывает стену от Стрелков и обычных жуков. Если на земле нет целей, переключается на летунов.",
 	"Дротик бьёт по самой толстой броне на земле. С пробитием растёт урон. Выстрел даёт голубую вспышку. Нужны прямой обзор и защита от мелких жуков.",
 	"Сначала сбивает Камикадзе, затем носителей с десантом. Четыре ствола быстро расходуют патроны. Указан их суммарный темп. Нагрев его не снижает.",
-	"Бьёт по Катапультам и группам по дуге. Ракеты выходят из двух блоков поочерёдно. По приказу с карты каждая готовая установка расходует 12 ракет.",
+	"Поднимает кассеты и бьёт по дуге. В приоритете Катапульты и группы жуков. С ПВО даёт залп 6 + 6. По приказу с карты тратит 12 ракет, с ПВО — 6 наземных.",
 	"Бьёт по Сверхтанкам, группам и тяжёлым целям. Стволы стреляют по очереди и откатываются вместе. У каждого орудия своя перезарядка."
 ]
 const Equipment = preload("res://scripts/codex_equipment.gd")
@@ -27,18 +27,28 @@ func _init(game: Node) -> void:
 	balance = game.balance if game else load("res://scenes/balance.tres") as AsterBalance
 	_fortification = game.fortification_tuning if game else AsterFortificationTuning.new(balance)
 	var turrets := []
+	var counts := PackedInt32Array()
+	counts.resize(Type.size())
+	for mount: Dictionary in AsterOutpost.DEFENSE_POSITIONS.data:
+		counts[int(mount.tier) - 1] += 1
 	for kind: int in Type.values():
 		var tuning: AsterTurretTuning = game.turret_tunings[kind] if game else AsterTurretTuning.new(balance, kind)
 		turrets.append({
 			"key": StringName(FAMILIES[kind]), "tab": kind, "title": AsterTurretTuning.TITLES[kind],
 			"role": Products.ROWS[FAMILIES[kind]].role, "summary": TACTICS[kind], "tuning": tuning,
 			"fields": _turret_fields(kind), "details": [
-				["Установка", "%s БО" % AsterUI.count(balance.construction_prices[kind])],
-				["Сборка", "%s ед. работы" % AsterUI.amount(balance.construction_work[kind])],
+				["В строю с начала боя", "%d шт." % counts[kind]],
+				["Стартовый боезапас", "Полный магазин у каждой установки"],
 				["Спецбоеприпас", AsterTuningPanel.AMMO_TITLES[kind]],
 				["Эффект", AsterTuningPanel.payload_effect(kind, balance)]
 			]
 		})
+	var bulba: Dictionary = turrets[Type.BULBA]
+	bulba.details = [
+		bulba.details[0],
+		["БК на старте", "Полный у каждой установки"],
+		["Приоритет ПВО", "Громокрыл, Смертник, Хватун с десантом, Шершень, пустой Хватун"]
+	]
 	groups = [Fauna.entries(balance), Weapons.entries(balance, game), turrets, Equipment.entries(balance, game)]
 	for group in [Group.WEAPONS, Group.TURRETS, Group.EQUIPMENT]:
 		for entry: Dictionary in groups[group]:
@@ -99,8 +109,12 @@ func _turret_stats(t: AsterTurretTuning) -> Array:
 			rows.append(["Радиус взрыва", "%s м" % AsterUI.amount(t.stat(Support.BLAST_RADIUS))])
 		Type.BULBA:
 			rows.append(["Пауза после залпа", "%s с" % AsterUI.amount(t.stat(Salvo.SALVO_PAUSE), 4)])
-			rows.append(["Ракет в залпе", AsterUI.amount(t.stat(Salvo.SALVO_SIZE))])
-			rows.append(["Радиус взрыва", "%s м" % AsterUI.amount(t.rocket_radius(), 3)])
+			rows.append(["Ракет в залпе", "6 + 6" if t.dual_launch() else AsterUI.amount(t.stat(Salvo.SALVO_SIZE))])
+			rows.append(["Интервал пуска в блоке", "%s с" % AsterUI.amount(t.launch_interval()) if t.dual_launch() else "—"])
+			var air_damage := AsterUI.amount(balance.bulba_air_damage) if t.dual_launch() else "—"
+			var air_radius := AsterUI.amount(t.stat(Salvo.BLAST_RADIUS)) if t.dual_launch() else "—"
+			rows[0] = ["Урон · земля / ПВО", "%s / %s" % [AsterUI.amount(t.damage()), air_damage]]
+			rows.append(["Радиус · земля / ПВО", "%s / %s м" % [AsterUI.amount(t.rocket_radius(), 3), air_radius]])
 		_:
 			rows.append(["Скорострельность", "%s выстр./с" % AsterUI.amount(t.firing_rate())])
 			if t.level_cap(Path.STABILITY):
@@ -108,7 +122,7 @@ func _turret_stats(t: AsterTurretTuning) -> Array:
 	if kind != Type.DREADNOUGHT:
 		rows.append(["Прочность", "%s HP" % AsterUI.amount(AsterTurret.base_health(balance, kind) * _fortification.turret_hp_factor())])
 		rows.append(["Броня", AsterUI.amount(_fortification.turret_armor())])
-	rows.append(["Спецбоеприпас", "Установлен" if t.upgrade_level(Path.SPECIAL_AMMO) else "Нет"])
+	rows.append(["Кассетный боеприпас" if kind == Type.BULBA else "Спецбоеприпас", "Установлен" if t.upgrade_level(Path.SPECIAL_AMMO) else "Нет"])
 	return rows
 
 static func _turret_fields(kind: int) -> Array:
@@ -120,7 +134,9 @@ static func _turret_fields(kind: int) -> Array:
 		Type.BULBA:
 			fields[0] = ["Пауза залпа, с", 1.0]
 			fields[3] = ["Радиус взрыва, м", 1.0]
+			fields[Path.SPECIAL_AMMO] = ["Кассетные ракеты", 1.0]
 			fields.append(["Ракет в залпе", 1.0])
+			fields.append(["ПВО", 1.0])
 		Type.DREADNOUGHT:
 			fields[0] = ["Перезарядка, с", 1.0]
 			fields[2] = ["Радиус взрыва, м", 1.0]
@@ -129,7 +145,9 @@ static func _turret_fields(kind: int) -> Array:
 
 static func figure(t: AsterTuning, path: int, level: int, factor: float) -> String:
 	if t is AsterTurretTuning:
-		if path == Path.SPECIAL_AMMO:
+		if t.type == Type.BULBA and path == Salvo.SALVO_SIZE and t.dual_launch():
+			return AsterUI.amount(t.launch_interval(level))
+		if t.is_ammo(path):
 			return "Да" if level > 0 else "Нет"
 		if t.type == Type.BULBA and path == Salvo.BLAST_RADIUS:
 			return AsterUI.amount(t.rocket_radius(level), 3)

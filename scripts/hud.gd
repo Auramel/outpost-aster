@@ -429,9 +429,9 @@ func _report_player_kill(reward: int) -> void:
 	_kill_line.text = "%s    +%d БО" % [entry, _kill_reward]
 	_kill_left = 2.25
 
-func show_work(building: bool, progress: float, area: bool) -> void:
+func show_work(progress: float, area: bool, clearing := false) -> void:
 	var percent := 100 if progress >= 1.0 else clampi(floori(progress * 100.0), 1, 99)
-	var action := "СТРОИТЕЛЬСТВО" if building else ("ПЛОЩАДНОЙ РЕМОНТ" if area else "РЕМОНТ")
+	var action := "УСТРАНЕНИЕ КЛИНА" if clearing else ("ПЛОЩАДНОЙ РЕМОНТ" if area else "РЕМОНТ")
 	_work_line.text = "%s  %d%%" % [action, percent]
 	_work_left = 0.68 if percent == 100 else 0.17
 

@@ -4,7 +4,7 @@ extends AsterTuning
 enum Type { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT }
 enum Path { RATE, RANGE, CAPACITY, STABILITY, SPECIAL_AMMO }
 enum StingerPath { PENETRATION, RANGE, CAPACITY }
-enum BulbaPath { SALVO_PAUSE, RANGE, CAPACITY, BLAST_RADIUS, SPECIAL_AMMO, SALVO_SIZE }
+enum BulbaPath { SALVO_PAUSE, RANGE, CAPACITY, BLAST_RADIUS, SPECIAL_AMMO, SALVO_SIZE, AIR_MISSILES }
 enum SupportPath { RELOAD, RANGE, BLAST_RADIUS, CAPACITY, SPECIAL_AMMO }
 enum Payload { STANDARD, INCENDIARY, PIERCING, FRAGMENTATION, CLUSTER, HIGH_EXPLOSIVE }
 
@@ -24,8 +24,18 @@ func _init(balance: AsterBalance, model := Type.THRESHER) -> void:
 		count = BulbaPath.size()
 	configure(balance, count)
 
+func is_ammo(path: int) -> bool:
+	return path == Path.SPECIAL_AMMO or type == Type.BULBA and path == BulbaPath.AIR_MISSILES
+
+func dual_launch() -> bool:
+	return type == Type.BULBA and upgrade_level(BulbaPath.AIR_MISSILES) == 1
+
+func launch_interval(level := -1) -> float:
+	var rank := upgrade_level(BulbaPath.SALVO_SIZE) if level < 0 else level
+	return _balance.bulba_dual_intervals[rank]
+
 func upgrade_price(path: int) -> int:
-	if path == Path.SPECIAL_AMMO:
+	if is_ammo(path):
 		return _balance.special_ammo_price if upgrade_level(path) == 0 else 0
 	if type == Type.BULBA and path == BulbaPath.SALVO_SIZE:
 		var rank := upgrade_level(path)
@@ -37,10 +47,10 @@ func level_cap(path: int) -> int:
 		return 0
 	if type == Type.BULBA and path == BulbaPath.SALVO_SIZE:
 		return _balance.bulba_salvo_prices.size()
-	return 1 if path == Path.SPECIAL_AMMO else super.level_cap(path)
+	return 1 if is_ammo(path) else super.level_cap(path)
 
 func upgrade_time(path: int) -> float:
-	if path == Path.SPECIAL_AMMO:
+	if is_ammo(path):
 		return maxf(0.01, _balance.special_ammo_time) if upgrade_level(path) == 0 else 0.0
 	return super.upgrade_time(path)
 
@@ -73,7 +83,7 @@ func rocket_radius(preview_level: int = -1) -> float:
 	return stat(BulbaPath.BLAST_RADIUS, preview_level) * (_balance.cluster_radius_factor if payload() == Payload.CLUSTER else 1.0)
 
 func stat(path: int, preview_level: int = -1) -> float:
-	if path < 0 or path >= path_count() or path == Path.SPECIAL_AMMO or level_cap(path) == 0:
+	if path < 0 or path >= path_count() or is_ammo(path) or level_cap(path) == 0:
 		return 0.0
 	var level := upgrade_level(path) if preview_level < 0 else preview_level
 	var gain := _balance.tuning_gain(level)
@@ -93,7 +103,7 @@ func stat(path: int, preview_level: int = -1) -> float:
 		return base + gain * profile.y
 	if type == Type.BULBA:
 		if path == BulbaPath.SALVO_SIZE:
-			return _balance.bulba_stock_salvo + mini(level, level_cap(path))
+			return AsterBulbaKit.PORTS_PER_POD if dual_launch() else _balance.bulba_stock_salvo + mini(level, level_cap(path))
 		var profile := _balance.bulba_stats[path]
 		return profile.x + gain * profile.y
 	if path == Path.STABILITY:

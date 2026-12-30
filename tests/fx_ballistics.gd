@@ -57,7 +57,7 @@ func _run() -> void:
 	_budget()
 	_projectile_budget()
 	var site := game.get_node("DREADNOUGHT_01") as AsterTurretSite
-	_check(site.begin() and site.repair(game.balance.construction_work[site.type]), "install T-5 for live shell tests")
+	_check(is_instance_valid(site.dreadnought) and not site.can_order(), "installed T-5 for live shell tests")
 	_heavy_flight(site.dreadnought)
 	_heavy_budget(site.dreadnought)
 	floor_body.collision_layer = 0
@@ -285,10 +285,17 @@ func _shell(gun: AsterDreadnought, payload: AsterTurretTuning.Payload) -> void:
 	ammo.fire(PORT, Vector3.DOWN, 10.0, 0.0, true, PORT, Vector3.ZERO, 2.0, false, 30.0, payload, gun)
 
 func _heavy_flight(gun: AsterDreadnought) -> void:
-	var marker := PORT + Vector3(.20, -.24, -.35)
-	var axis := Vector3(0, .30, -1).normalized()
+	for offset: Vector3 in [Vector3(0, -8, -10), Vector3(0, -50, -65)]:
+		var end := PORT + offset
+		var duration := AsterBallistics.launch_duration(PORT, end)
+		var launch := AsterBallistics.rocket_velocity(PORT, end)
+		var pitch := AsterBulbaKit.MAX_PITCH if offset.z == -10 else AsterBulbaKit.MIN_PITCH
+		var impact := PORT + launch * duration - Vector3.UP * (.5 * AsterBallistics.ROCKET_GRAVITY * duration ** 2)
+		_check(is_equal_approx(launch.normalized().y, sin(pitch)) and impact.distance_to(end) < .001,
+			"Bulba preserves the impact at the %.0f degree stop" % rad_to_deg(pitch))
 	var target := PORT + Vector3.FORWARD * 42.0
-	var velocity := ammo.fire_rocket(PORT, target, 0.0, 2.0, 10.0, Payload.CLUSTER, null, marker, axis)
+	var axis := AsterBallistics.rocket_velocity(PORT, target).normalized()
+	var velocity := ammo.fire_rocket(PORT, target, 0.0, 2.0, 10.0, Payload.CLUSTER, null, axis)
 	var rocket := ammo._rounds[0]
 	_shell(gun, Payload.STANDARD)
 	_shell(gun, Payload.HIGH_EXPLOSIVE)
@@ -296,16 +303,16 @@ func _heavy_flight(gun: AsterDreadnought) -> void:
 	var batches := ammo._flight._batches
 	ammo._draw_rounds(PORT)
 	_check(ammo._flight._drawn == 0 and ammo._cases.is_empty() and rocket.position == PORT
-		and rocket.flight_pose().origin == marker and shell.fx03 and shell.marker_point == PORT
+		and rocket.flight_pose().origin == PORT and shell.fx03 and shell.marker_point == PORT
 		and shell.marker_axis == Vector3.DOWN, "launch snapshots precede any drawing or motion")
 	ammo.tick(.004)
 	ammo._draw_rounds(PORT)
 	var pose := rocket.flight_pose()
 	var physical := PORT + velocity * .004 - Vector3.UP * (.5 * AsterBallistics.ROCKET_GRAVITY * .004 ** 2)
 	_check(rocket.position.distance_to(physical) < .001 and rocket.traveled < Flight.ROCKET_LENGTH
-		and pose.origin.distance_to(marker + axis * rocket.traveled) < .001
+		and pose.origin == rocket.position and (-pose.basis.z).dot(rocket.direction) > .99999
 		and (-pose.basis.z).dot(axis) > .9999 and shell.flight_pose().origin == shell.position,
-		"only the T-4 model follows the launch tube, T-5 uses the exact simulated nose")
+		"both heavy models follow their physical trajectories from the muzzle")
 	_check(ammo._flight._counts == PackedInt32Array([0, 1, 1, 1, 0, 2])
 		and ammo._tapered_mesh.visible_instance_count == 0 and ammo._round_mesh.visible_instance_count == 0,
 		"CLST motor stays inside the tube while each T-5 body has just its own tail")
@@ -325,9 +332,9 @@ func _heavy_flight(gun: AsterDreadnought) -> void:
 		and batches[Flight.ENGINE].visible_instance_count == 1, "hidden T-4 sample is consumed and the live motor resumes")
 	ammo.tick(.10)
 	pose = rocket.flight_pose()
-	_check(rocket.traveled >= Flight.JOIN and pose.origin == rocket.position
+	_check(rocket.traveled >= 7.0 and pose.origin == rocket.position and rocket.direction.y < axis.y
 		and (-pose.basis.z).dot(rocket.direction) > .9999 and ammo.rocket_impacts()[0].distance_to(target) < .001,
-		"visible path rejoins the physical arc without changing the predicted impact")
+		"gravity lowers the visible trajectory and preserves the predicted impact")
 	ammo.tick(3.0)
 	ammo._draw_rounds(PORT)
 	var empty := true

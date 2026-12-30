@@ -1,8 +1,6 @@
 extends SceneTree
 
 const GAME := preload("res://scenes/outpost.tscn")
-const START := ["THRESHER_01", "THRESHER_02", "THRESHER_03", "THRESHER_04",
-	"THRESHER_05", "THRESHER_06", "DRAGONFLY_03"]
 const SECOND_TIER := ["THRESHER_09", "STINGER_02", "THRESHER_07", "STINGER_01", "STINGER_04",
 	"THRESHER_08", "STINGER_03", "THRESHER_10"]
 
@@ -22,14 +20,14 @@ func _check(passed: bool, label: String) -> void:
 func _run() -> void:
 	AsterSettings.config_path = OS.get_temp_dir().path_join("aster-defenses-%d.cfg" % OS.get_process_id())
 	await _start()
-	await _build_all()
+	await _check_garrison()
 	if game.turrets.size() == 28:
 		await _resupply()
 		await _operator_repairs()
 		await _gate_pair()
 		await _breach()
 	await _start()
-	await _reverse_build()
+	_independent_guns()
 	current_scene = null
 	game.free()
 	for tick in 6:
@@ -50,7 +48,13 @@ func _start() -> void:
 	game.assault.set_physics_process(false)
 	await physics_frame
 	await physics_frame
-	_check(game.turrets.size() == START.size() and game.dreadnoughts.is_empty() and game.turret_sites.size() == 30, "starting roster")
+	_check(game.turrets.size() == 28 and game.dreadnoughts.size() == 2 and game.turret_sites.size() == 30, "starting roster")
+	_check(game.combat_points == 0 and game.active_sites.is_empty(), "no orders or starting credits")
+	for kind in AsterTurretTuning.Type.values():
+		_check(game.warehouse.stock(kind) == game.warehouse.capacity(kind), "stock intact %d" % kind)
+		var tuning: AsterTurretTuning = game.turret_tunings[kind]
+		for path in tuning.path_count():
+			_check(tuning.upgrade_level(path) == 0, "base rank %d.%d" % [kind, path])
 	_check(game.engineering.population() == 1 and game.ammo_fleet.population() == 2, "initial fleets")
 	_check(game.find_child("FullOccupancy_Preview", true, false) == null, "preview excluded")
 	var lower := [[], []]
@@ -70,16 +74,16 @@ func _start() -> void:
 		var tier: int = node.type + 1
 		counts[tier - 1] += 1
 		_check(tier == record.tier and node.global_position.distance_to(at) < .001, id + " placement")
-		_check(live == (id in START), id + " initial state")
+		_check(live and not node.building and not node.can_order() and not node._frame, id + " initial state")
 		if node.type == AsterTurretTuning.Type.THRESHER and node.wall.is_outwork:
 			lower[0 if at.x < 0 else 1].append(at)
 		if record.has("foundation_m"):
 			var post := game.get_node("RedCanyonFortress/" + id) as MeshInstance3D
 			_check(post.global_position.is_equal_approx(at), id + " tower alignment")
-		if node.type == AsterTurretTuning.Type.THRESHER and id in START:
+		if node.type == AsterTurretTuning.Type.THRESHER:
 			_check(live and not node.can_order() and node.turret in node.wall.mounted_turrets
 				and node.turret.hp == node.turret.max_hp and node.turret.rounds == node.turret.capacity(),
-				id + " ready on lower wall with full health and ammunition")
+				id + " ready on wall with full health and ammunition")
 		var deck := AsterArt.ray(node.get_world_3d(), at + Vector3.UP * .1, at + Vector3.DOWN * .1, AsterArt.SOLID)
 		_check(not deck.is_empty() and absf(deck.position.y - at.y) < .002, id + " socket level")
 	_check(lower[0].size() == 4 and lower[1].size() == 5 and game.walls.size() == 14, "lower wall distribution")
@@ -101,39 +105,31 @@ func _start() -> void:
 		left = site.position.x
 	print("R5 start ", counts, " installed ", game.turrets.size() + game.dreadnoughts.size())
 
-func _build_all() -> void:
+func _check_garrison() -> void:
 	game.set_test_funds()
 	var station: Node3D = game.terminals[AsterTuningPanel.Page.BASE]
 	game.player.global_position = station.global_position + station.global_basis.z * 1.85
 	game.player.position.y = AsterCommandLift.FLOOR_Y + .06
 	game.set_tuning(true, AsterTuningPanel.Page.BASE)
 	_check(game.tuning_open, "base terminal opens")
-	for site: AsterTurretSite in game.turret_sites:
-		if site.can_order():
-			var points: int = game.combat_points
-			_check(game.purchase_site(site.slot) and not game.purchase_site(site.slot)
-				and points - game.combat_points == game.balance.construction_prices[site.type], site.name + " paid once")
+	_check(game.hud._tuning.base_tab == AsterTuningPanel.BaseTab.ECONOMY and not game.has_method("purchase_site"), "base opens on upgrades only")
 	game.set_tuning(false)
-	_check(game.active_sites.size() == 23, "23 simultaneous orders including the two T-5 positions")
 	for index in range(5):
 		_check(game.engineering.enqueue(game.combat_points), "engineer order")
 	for index in range(8):
 		_check(game.ammo_fleet.enqueue(game.combat_points), "loader order")
 	_check(not game.engineering.enqueue(game.combat_points) and not game.ammo_fleet.enqueue(game.combat_points), "fleet limits")
 	for frame in range(360 * 60):
-		if game.active_sites.is_empty():
+		if game.engineering.robots.size() == 6 and game.ammo_fleet.drones.size() == 10:
 			break
 		await physics_frame
 	_check(game.engineering.robots.size() == 6 and game.ammo_fleet.drones.size() == 10, "fleet capacity")
 	for site: AsterTurretSite in game.turret_sites:
 		var mount: Node3D = site.dreadnought if site.type == AsterTurretTuning.Type.DREADNOUGHT else site.turret
-		_check(is_instance_valid(mount) and mount.tuning.type == site.type
+		_check(is_instance_valid(mount) and mount.tuning.type == site.type and mount.rounds == mount.capacity()
 			and mount.global_position.distance_to(site.global_position) < .001
 			and game.get_node_or_null(String(site.name) + "_Installed") == mount
 			and not site.can_order(), site.name + " fully constructed")
-	if not game.active_sites.is_empty():
-		for robot: AsterEngineer in game.engineering.robots:
-			printerr(robot.name, " ", robot.position, " target ", robot.assignment, " ", robot._route)
 	_check(game.turrets.size() == 28 and game.dreadnoughts.size() == 2, "full roster")
 	print("R5 built ", game.turrets.size() + game.dreadnoughts.size(), " pending ", game.active_sites.size())
 
@@ -240,12 +236,10 @@ func _gate_pair() -> void:
 			and mount.rounds == loaded and mount.has_box and mount._target_box.collision_layer == AsterArt.TARGET,
 			mount.name + " rebuilt by engineers and resupplied")
 
-func _reverse_build() -> void:
+func _independent_guns() -> void:
 	var left := game.get_node("STINGER_01") as AsterTurretSite
 	var right := game.get_node("STINGER_04") as AsterTurretSite
 	game.set_physics_process(false)
-	for site: AsterTurretSite in [right, left]:
-		_check(site.begin() and site.repair(game.balance.construction_work[site.type]), site.name + " reverse build")
 	_check(left.turret != right.turret and left.service_point.distance_to(right.service_point) > 1.0,
 		"independent guns and repair contacts")
 	var hp := left.turret.hp
@@ -254,4 +248,4 @@ func _reverse_build() -> void:
 		and left.turret.rounds == left.turret.capacity() and game.gate.nearest_turret(right.position) == left.turret,
 		"losing one gun preserves the other")
 	game.gate.damage(game.gate.max_hp, INF)
-	_check(left.turret.rebuilding and not right.turret.visible and not left.turret.visible, "reverse order loses both")
+	_check(left.turret.rebuilding and not right.turret.visible and not left.turret.visible, "gate loss disables both")

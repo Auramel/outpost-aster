@@ -17,17 +17,12 @@ func _check(value: bool, label: String) -> void:
 func _run() -> void:
 	var game = load("res://scenes/outpost.tscn").instantiate()
 	game.balance = game.balance.duplicate()
-	game.balance.initial_turrets = PackedInt32Array([13,4,7,4])
 	root.add_child(game)
 	current_scene = game
 	game.set_physics_process(false)
 	game.assault.set_physics_process(false)
 	var player: AsterPlayer = game.player
 	player.set_physics_process(false)
-	for site: AsterTurretSite in game.turret_sites:
-		if site.type == AsterTurretTuning.Type.DREADNOUGHT:
-			site.begin()
-			site.repair(game.balance.construction_work[site.type])
 	await physics_frame
 	await physics_frame
 	var clock := Fault.new()
@@ -70,7 +65,8 @@ func _run() -> void:
 			player.fire_rifle()
 			_check(player.magazine == 0 and player.reserve == 2 and player.reload_left > 0., "resume and auto reload")
 			player._advance_reload(player.reload_left)
-			_check(player.magazine == 2 and player.reserve == 0, "one debit")
+			var loaded := mini(2, player.magazine_capacity())
+			_check(player.magazine == loaded and player.reserve == 2 - loaded, "one debit " + str(Catalog.IDS[id]))
 	var gun: Node3D = player.emplacements[0]
 	player.global_position = gun.to_global(Vector3(0, .014, 1.65))
 	_check(gun.board(), "seat")

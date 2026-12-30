@@ -1,5 +1,17 @@
 # Карта систем
 
+## ПВО Т-4 · 30 декабря 2026 года · от `f863573`
+
+[Покупка](../../scripts/tuning_panel.gd) · [Ранги и цена](../../scripts/turret_tuning.gd) · [Два запаса](../../scripts/turret.gd) · [Порядок целей](../../native/src/swarm_combat.h) · [Распределение ракет](../../scripts/bulba_air.gd) · [Самонаведение](../../scripts/ballistics.gd) · [Приказ с карты](../../scripts/field_support.gd) · [Оценка угрозы](../../scripts/threat.gd).
+
+[Проверка боя и снабжения](../../tests/bulba_air.gd) использует --headless --fixed-fps 60 --script tests/bulba_air.gd -- --automated. Стенд сам создаёт нативный пул и в конце проверяет контрольный режим. [Пусковые шахты](../../tests/turret_art.gd) · [F6](../../tests/full_base.gd) · [Боевой терминал](../../tests/bulk_upgrades.gd) · [Энциклопедия](../../tests/encyclopedia.gd).
+
+## Начало партии · 30 декабря 2026 года · от `f863573`
+
+[Начальный состав и интервалы](../../scripts/balance.gd) · [Установка и БК](../../scripts/outpost.gd) · [Терминал базы](../../scripts/tuning_panel.gd) · [Обычные подкрепления](../../scripts/assault.gd) · [Редкий штурм](../../scripts/horde.gd).
+
+[Позиции и ремонт](../../tests/red_canyon_defenses.gd) · [F6](../../tests/full_base.gd) · [Поток в нативном матче](../../tests/assault_stream.gd) · [Занятые пещеры, погода и лимиты в HQ-14](../../tests/siege_groups.gd) · [Замеры](../PERFORMANCE.md#поток-от-улья).
+
 ## Рой 4–6 · 30 декабря 2026 года · от 344a711
 
 [Начало матча](../../scripts/game.gd) · [выпуск и учёт](../../scripts/swarm_match.gd) · [общий шаг и события](../../scripts/swarm_runtime.gd) · [план волны](../../scripts/horde.gd) · [наземные выходы](../../scripts/horde_ground.gd) · [эшелоны полёта](../../scripts/horde_air.gd) · [профили и загрузка](../../scripts/swarm_air.gd).

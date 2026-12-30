@@ -53,14 +53,9 @@ var supply_jammed: bool:
 			return battle_trial.pool.role_jammed()
 		var guard: AsterBug = _guard_posts.get(AsterBug.Kind.STARBREAKER)
 		return is_instance_valid(guard) and guard.hp > 0. and guard.jamming
-var _timer := 0.65
-var _ground_timer := 0.65
-var _group_left := 0
-var _lead := -1
-var _approach := Vector2.INF
-var _rush_start := 0.0
-var _rush_members := 0
-var _lanes := PackedFloat32Array()
+var _timer := 0.
+var _ground_timer := 0.
+var _next_cave := -1
 # X at MEETING_Z, ordinary distance and equivalent distances at both march rates.
 var _route_costs: Array[PackedVector4Array] = []
 var _grid_timer := 0.0
@@ -107,6 +102,8 @@ var _super_tank_routes_ready := false
 func setup(game: Node) -> void:
 	_game = game
 	_balance = game.balance
+	_ground_timer = _balance.assault_first_departure.x
+	_timer = _balance.assault_first_departure.y
 	horde.setup(self)
 	_entry_query.shape = _entry_box
 	_entry_query.collision_mask = AsterArt.SPAWN_SCREEN
@@ -155,12 +152,7 @@ func pressure() -> float:
 func target_population(cap: int, flying := false) -> int:
 	var opening := _balance.assault_opening_flyer_population if flying else _balance.assault_opening_population
 	var growth := pow(pressure(), 1.55 if flying else _balance.assault_ground_growth)
-	var base := mini(cap, AsterBalance.BASE_GROUND_CAP)
-	var extra := 0.0
-	if not flying and cap > base:
-		var ramp := _balance.assault_ramp_time
-		extra = (cap - base) * smoothstep(minf(300.0, ramp * 0.8), ramp, elapsed)
-	return mini(cap, roundi(lerpf(opening, base, growth) + extra))
+	return roundi(lerpf(mini(opening, cap), cap, growth))
 
 func spawn_interval() -> float:
 	return lerpf(_balance.assault_opening_interval, _balance.assault_peak_interval, pressure())
@@ -200,14 +192,19 @@ func _physics_process(delta: float) -> void:
 		return
 	_timer -= delta
 	if _timer <= 0.0:
-		_timer = spawn_interval() if _spawn_wave(true) else 0.23
+		_timer = _next_interval(true)
 	_ground_timer -= delta
 	if _ground_timer <= 0.0:
-		if not _spawn_wave(false):
-			_group_left = 0
-			_ground_timer = 0.23
-		else:
-			_ground_timer = _ground_interval()
+		_ground_timer = _next_interval(false)
+
+func _next_interval(flying: bool) -> float:
+	# Blocked exits, bad weather and full quotas never accrue a backlog.
+	if not _spawn_wave(flying):
+		return _balance.assault_retry_interval
+	var interval := spawn_interval() if flying else _ground_interval()
+	var rng := _flyer_rng if flying else _rng
+	var variation := _balance.assault_interval_variation
+	return interval * rng.randf_range(1. - variation, 1. + variation)
 
 func ground_counters() -> Dictionary:
 	return {
@@ -217,15 +214,7 @@ func ground_counters() -> Dictionary:
 	}
 
 func _ground_interval() -> float:
-	var peak := _balance.assault_ground_peak
-	var pause := lerpf(_balance.assault_ground_interval, peak, pressure())
-	if _group_left == 0:
-		return pause
-	var spacing := _balance.assault_member_interval
-	# Another triple can use the same mouths once the first has left.
-	if _rush_members % 3 == 0:
-		return _balance.assault_follow_interval + _rng.randf_range(0.0, 0.12)
-	return spacing
+	return lerpf(_balance.assault_ground_interval, _balance.assault_ground_peak, pressure())
 
 func _spawn_wave(flying: bool) -> bool:
 	if flying and _game.daylight.storm_active():
@@ -239,57 +228,27 @@ func _spawn_wave(flying: bool) -> bool:
 	if slots <= 0:
 		return false
 	if flying:
-		var packet := 1 + roundi(pressure() * 6.0)
-		return _spawn_flyers(mini(slots, _flyer_rng.randi_range(maxi(1, packet - 1), packet + 1)))
-	if _group_left == 0:
-		_group_left = mini(slots, _balance.assault_ground_group) - 1
-		# Adjacent small refills can join the same sector without reserving slots.
-		if elapsed - _rush_start > 5.0 or _rush_members >= _balance.assault_ground_group:
-			_approach = Vector2.INF
-		if not horde.active and _try_super_tank():
-			return true
-	else:
-		_group_left -= 1
+		return _spawn_flyers(1)
+	if not horde.active and _try_super_tank():
+		return true
 	return _spawn_ground(1)
 
 func _spawn_ground(count: int) -> bool:
-	var previous := _special_rng.state
-	var kind := _reinforcement_kind(false)
-	var speed := _balance.ground_speed
-	match kind:
-		AsterBug.Kind.RAM:
-			speed = _balance.ram_speed
-		AsterBug.Kind.CATAPULT:
-			speed = _balance.catapult_speed
-		AsterBug.Kind.TANK:
-			speed = _balance.tank_speed
-	var profiles := PackedVector4Array()
-	var routes := _scatter(count, speed, profiles)
-	if routes.is_empty():
-		_special_rng.state = previous
-		return false
 	var spawned := false
-	for index in routes.size():
-		var path := routes[index]
-		if index > 0:
-			kind = _reinforcement_kind(false)
+	for path in _scatter(count):
+		var kind := _reinforcement_kind(false)
 		var offset := Vector2(_rng.randf_range(-1.7, 1.7), _rng.randf_range(0.0, 1.50))
+		var rate := 1.
+		if kind == AsterBug.Kind.GROUND or kind == AsterBug.Kind.SHOOTER:
+			rate = _rng.randf_range(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST)
 		if native_match != null:
-			var rate := 1.
-			if kind == AsterBug.Kind.GROUND or kind == AsterBug.Kind.SHOOTER:
-				var target := _approach.y + (elapsed - _rush_start) * .82 + _rng.randf_range(-.32, .32)
-				rate = march_rate(profiles[index], target, _balance.ground_speed)
 			if native_match.send_ground(kind, path, _cave_throat_points(path), offset, rate):
-				_rush_members += 1
 				spawned = true
 			continue
 		var bug := spawn_enemy(path[0], kind, offset)
 		if bug != null:
 			bug.set_entry_path(path.slice(1), _cave_throat_points(path))
-			if kind == AsterBug.Kind.GROUND or kind == AsterBug.Kind.SHOOTER:
-				var target := _approach.y + (elapsed - _rush_start) * 0.82 + _rng.randf_range(-0.32, 0.32)
-				set_march_rate(bug, profiles[index], target)
-			_rush_members += 1
+			bug.march_scale = rate
 			spawned = true
 	return spawned
 
@@ -501,11 +460,10 @@ func _remove_enemy(bug: AsterBug) -> void:
 			bug_defeated.emit(bug.global_position, bug.kind, bug.killed_by)
 
 func delay_after_clear() -> void:
-	_group_left = 0
 	_ground_timer = _balance.assault_clear_delay
 	_timer = maxf(_timer, _balance.assault_clear_delay)
 
-func _scatter(count: int, speed := 0.0, profiles := PackedVector4Array()) -> Array[PackedVector3Array]:
+func _scatter(count: int) -> Array[PackedVector3Array]:
 	var routes: Array[PackedVector3Array] = []
 	var eye: Vector3 = _game.player.eye.global_position
 	var world: World3D = _game.get_world_3d()
@@ -514,59 +472,25 @@ func _scatter(count: int, speed := 0.0, profiles := PackedVector4Array()) -> Arr
 	while _cave_cursor < AsterRedCanyon.ground_size():
 		_prepare_cave(world)
 	_register_valley()
-	var available: Array[int] = []
-	for index in _cave_routes.size():
-		var point := _cave_routes[index][0]
-		if _clear_of_swarm(point, routes) and _is_screened(world, eye, point):
-			available.append(index)
-	if available.is_empty():
+	# Walk all exits in a staggered order, skipping occupied or exposed mouths.
+	# Each walker keeps its own travel time. Only the horde schedules a common front.
+	var mouths := _cave_routes.size()
+	if mouths == 0:
 		return routes
-	if speed <= 0.0:
-		speed = _balance.ground_speed
-	# Rotate the lead across the valley. No reservation survives a blocked exit.
-	if _approach == Vector2.INF:
-		if _lead < 0:
-			# Start with room to form up on both sides of the lead.
-			var margin := available.size() / 4
-			_lead = available[_rng.randi_range(margin, available.size() - margin - 1)]
-		else:
-			var step := maxi(1, _cave_routes.size() / 3)
-			_lead = (_lead + step + _rng.randi_range(-1, 1)) % _cave_routes.size()
-		while not available.has(_lead):
-			_lead = (_lead + 1) % _cave_routes.size()
-		var first := _route_costs[_lead][0]
-		_rush_start = elapsed
-		_rush_members = 0
-		_lanes.clear()
-		_approach = Vector2(first.x, elapsed + (first.z + first.w) * 0.5 / _balance.ground_speed)
-	var infantry := is_equal_approx(speed, _balance.ground_speed)
-	while routes.size() < count and not available.is_empty():
-		var best := INF
-		var selected := -1
-		var branch := 0
-		for index in available:
-			var costs := _route_costs[index]
-			for i in costs.size():
-				var path := costs[i]
-				var error := absf(elapsed + path.y / speed - _approach.y)
-				if infantry:
-					# Unreachable time is more costly than a slightly wider sector.
-					var eta := _approach.y - _rush_start
-					error = absf(eta - clampf(eta, path.w / speed, path.z / speed))
-				var cost := absf(path.x - _approach.x) + error * speed + _rng.randf_range(0.0, 3.0)
-				for lane in _lanes:
-					cost += maxf(0.0, 3.6 - absf(path.x - lane)) * 3.5
-				if cost < best:
-					best = cost
-					selected = index
-					branch = i
-		var route: PackedVector3Array = _cave_branches[selected][branch]
-		available.erase(selected)
-		if routes.is_empty() or _clear_of_swarm(route[0], routes):
-			routes.append(route)
-			profiles.append(_route_costs[selected][branch])
-			if _lanes.size() < _balance.assault_ground_group:
-				_lanes.append(_route_costs[selected][branch].x)
+	if _next_cave < 0:
+		_next_cave = _rng.randi_range(0, mouths - 1)
+	for step in mouths:
+		var index := (_next_cave + step) % mouths
+		var point := _cave_routes[index][0]
+		if not _clear_of_swarm(point, routes) or not _is_screened(world, eye, point):
+			continue
+		var branches: Array = _cave_branches[index]
+		routes.append(branches[_rng.randi_range(0, branches.size() - 1)])
+		if routes.size() == count:
+			# Five visits all twelve caves before repeating. Some maps can lose entrances.
+			var stride := 5 if mouths % 5 else 3 if mouths % 3 else 1
+			_next_cave = (index + stride) % mouths
+			break
 	return routes
 
 func _prepare_cave(world: World3D) -> void:

@@ -30,6 +30,7 @@ const Tracer = preload("res://assets/fx01/kit/tracer.gd")
 const Ammo = preload("res://assets/fx02/kit/ammo.gd")
 const Burst = preload("res://assets/fx01/kit/burst.gd")
 const Flight = preload("res://assets/fx03/kit/flight.gd")
+const AirPod = preload("res://scripts/bulba_air.gd")
 const OperatorFlight = preload("res://assets/fx04/kit/flight.gd")
 enum CaseKind { LEGACY, OPERATOR, THRESHER, DRAGONFLY }
 const Payload = AsterTurretTuning.Payload
@@ -63,6 +64,7 @@ class Round:
 	var marker_point := Vector3.ZERO
 	var marker_axis := Vector3.ZERO
 	var flight_age := 0.0
+	var air_id := 0
 	var operator_id: StringName = &""
 	var impact_id: StringName = &""
 	var operator_visible := false
@@ -74,9 +76,8 @@ class Round:
 		point.y -= 0.5 * g * time * time
 		return point
 
-	# The visible T-4 tube and the simulated launch point are deliberately distinct.
 	func flight_pose() -> Transform3D:
-		return Flight.pose(projectile == Projectile.ROCKET, position, direction, traveled, marker_point, marker_axis)
+		return Flight.pose(position, direction)
 
 class Casing:
 	var position: Vector3
@@ -257,17 +258,37 @@ static func rocket_duration(origin: Vector3, target: Vector3) -> float:
 	var distance := AsterArt.horizontal(target - origin).length()
 	return clampf(1.08 + distance * 0.019, 1.36, 3.65)
 
-static func rocket_velocity(origin: Vector3, target: Vector3) -> Vector3:
+# Keep the existing travel time where possible. At a mechanical stop,
+# solve for time again so the elevated tube still hits the chosen point.
+static func launch_duration(origin: Vector3, target: Vector3) -> float:
 	var duration := rocket_duration(origin, target)
+	var distance := AsterArt.horizontal(target - origin).length()
+	var height := target.y - origin.y
+	var rise := height + .5 * ROCKET_GRAVITY * duration * duration
+	var bounded := clampf(rise, distance * tan(AsterBulbaKit.MIN_PITCH), distance * tan(AsterBulbaKit.MAX_PITCH))
+	if rise == bounded or bounded <= height:
+		return duration
+	return sqrt(2. * (bounded - height) / ROCKET_GRAVITY)
+
+static func rocket_velocity(origin: Vector3, target: Vector3, duration := 0.) -> Vector3:
+	if duration <= 0.:
+		duration = launch_duration(origin, target)
 	return (target - origin) / duration + Vector3.UP * (ROCKET_GRAVITY * duration * 0.5)
 
 func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float, penetration: float,
-		payload := Payload.STANDARD, source: Node3D = null, marker_point := Vector3.INF,
-		marker_axis := Vector3.ZERO) -> Vector3:
-	var velocity := rocket_velocity(origin, target)
+		payload := Payload.STANDARD, source: Node3D = null, marker_axis := Vector3.ZERO, air_id := 0) -> Vector3:
+	var duration: float
+	var velocity: Vector3
+	if air_id:
+		duration = _game.balance.bulba_air_lifetime
+		velocity = marker_axis * _game.balance.bulba_air_speed
+	else:
+		duration = rocket_duration(origin, target) if marker_axis.is_zero_approx() else launch_duration(origin, target)
+		velocity = rocket_velocity(origin, target, duration)
 	var rocket := _new_round(origin, velocity, 0.0, damage, true, radius, penetration)
 	rocket.projectile = Projectile.ROCKET
-	rocket.duration = rocket_duration(origin, target)
+	rocket.air_id = air_id
+	rocket.duration = duration
 	rocket.initial_velocity = velocity
 	rocket.speed = velocity.length()
 	rocket.velocity = velocity
@@ -277,7 +298,7 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float,
 	rocket.source = source
 	rocket.fx03 = true
 	rocket.tapered = true
-	rocket.marker_point = marker_point if marker_point.is_finite() else origin
+	rocket.marker_point = origin
 	rocket.marker_axis = marker_axis.normalized() if not marker_axis.is_zero_approx() else rocket.direction
 	rocket.trail_left = Flight.TRAIL_STEP
 	return velocity
@@ -285,7 +306,7 @@ func fire_rocket(origin: Vector3, target: Vector3, damage: float, radius: float,
 func rocket_impacts() -> PackedVector3Array:
 	var impacts := PackedVector3Array()
 	for bullet in _rounds:
-		if bullet.projectile == Projectile.ROCKET:
+		if bullet.projectile == Projectile.ROCKET and not bullet.air_id:
 			impacts.append(bullet.point_at(bullet.duration))
 	return impacts
 
@@ -309,6 +330,7 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 	bullet.marker_point = Vector3.ZERO
 	bullet.marker_axis = Vector3.ZERO
 	bullet.flight_age = 0.0
+	bullet.air_id = 0
 	bullet.trail_left = 0.0
 	bullet.dragonfly = false
 	bullet.muzzle_delta = Vector3.ZERO
@@ -426,12 +448,39 @@ static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs 
 
 func _detonate(bullet: Round, point: Vector3, normal: Vector3, rocket: bool) -> void:
 	var source := bullet.source if is_instance_valid(bullet.source) else null
-	_game.artillery_impact(point, normal, bullet.damage, bullet.blast_radius, rocket, bullet.penetration, bullet.payload, source)
+	if bullet.air_id:
+		_game.effects.rocket_impact(point, normal, bullet.blast_radius, true)
+		_game.air_burst(point, normal, bullet.damage, bullet.blast_radius, bullet.penetration, source)
+	else:
+		_game.artillery_impact(point, normal, bullet.damage, bullet.blast_radius, rocket, bullet.penetration, bullet.payload, source)
 	if bullet.payload == Payload.HIGH_EXPLOSIVE or (bullet.enhanced and bullet.operator_id == &"launcher"):
 		_game.effects.payload_fx.he(_game.effects, point, normal, bullet.blast_radius, bullet.heavy)
 	if bullet.impact_id != &"":
 		_game.impact_audio.detonation(bullet.impact_id, point)
 		bullet.impact_id = &""
+
+# Follow the live generation, including after the launcher's destruction.
+# Loss of lock allows a new target only within the remaining flight budget.
+func _guide(bullet: Round, delta: float) -> Vector3:
+	var pair := AirPod.track(_game, bullet.air_id)
+	if pair.is_empty():
+		var reach := minf(_game.balance.bulba_air_retarget, (bullet.duration - bullet.flight_age) * bullet.speed)
+		var next := AirPod.acquire(_game, bullet.position, reach, _game.assault.enemies)
+		if not next:
+			return Vector3.INF
+		bullet.air_id = next
+		pair = AirPod.track(_game, next)
+	# Hold the tube axis until the missile has fully cleared the rack.
+	if bullet.traveled < Flight.ROCKET_LENGTH:
+		return pair[0]
+	var time := bullet.position.distance_to(pair[0]) / bullet.speed
+	var desired := bullet.position.direction_to(pair[0] + pair[1] * time)
+	var angle := bullet.direction.angle_to(desired)
+	if angle > .0001:
+		var turn: float = _game.balance.bulba_air_turn * delta
+		bullet.direction = bullet.direction.slerp(desired, minf(turn / angle, 1.)).normalized()
+	bullet.velocity = bullet.direction * bullet.speed
+	return pair[0]
 
 func tick(delta: float) -> void:
 	var world := get_world_3d()
@@ -449,7 +498,21 @@ func tick(delta: float) -> void:
 		while bullet.flight_age < stop:
 			var previous := bullet.flight_age
 			bullet.flight_age = minf(stop, previous + MAX_STEP)
-			var endpoint := bullet.point_at(bullet.flight_age)
+			var endpoint: Vector3
+			var fuse := false
+			if bullet.air_id:
+				var dt := bullet.flight_age - previous
+				var center := _guide(bullet, dt)
+				if not center.is_finite():
+					bullet.duration = bullet.flight_age
+					break
+				endpoint = bullet.position + bullet.velocity * dt
+				var closest := Geometry3D.get_closest_point_to_segment(center, bullet.position, endpoint)
+				if closest.distance_squared_to(center) <= _game.balance.bulba_air_fuse ** 2:
+					endpoint = closest
+					fuse = true
+			else:
+				endpoint = bullet.point_at(bullet.flight_age)
 			hit = trace(world, bullet.position, endpoint, mask, bullet.projectile == Projectile.BULLET)
 			if not hit.is_empty():
 				var chord := bullet.position.distance_to(endpoint)
@@ -461,8 +524,12 @@ func tick(delta: float) -> void:
 				break
 			bullet.traveled += bullet.position.distance_to(endpoint)
 			bullet.position = endpoint
-		bullet.velocity = bullet.initial_velocity
-		bullet.velocity.y -= (ROCKET_GRAVITY if rocket else GRAVITY) * bullet.flight_age
+			if fuse:
+				bullet.duration = bullet.flight_age
+				break
+		if not bullet.air_id:
+			bullet.velocity = bullet.initial_velocity
+			bullet.velocity.y -= (ROCKET_GRAVITY if rocket else GRAVITY) * bullet.flight_age
 		bullet.direction = bullet.velocity.normalized()
 		if not rocket:
 			bullet.remaining = (bullet.duration - bullet.flight_age) * bullet.speed

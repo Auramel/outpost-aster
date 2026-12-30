@@ -2,7 +2,6 @@ class_name AsterBalance
 extends Resource
 
 const COMMAND_PRICE_CAP := 5000
-const BASE_GROUND_CAP := 80
 const MAX_GROUND_CAP := 140
 const MAX_HORDE_CAP := 1500
 const MARCH_SLOW := 1.80
@@ -81,6 +80,14 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var bulba_damage: float = 79.0
 @export var bulba_stats: Array[Vector2] = [Vector2(13.75, -4.25), Vector2(83, 64), Vector2(12, 24), Vector2(4.2, 1.2)]
 @export var bulba_stock_salvo := 3
+@export var bulba_dual_intervals := PackedFloat32Array([.27, .21, .15])
+@export var bulba_air_damage := 128.
+@export var bulba_air_speed := 82.
+@export var bulba_air_turn := 5.5
+@export var bulba_air_lifetime := 3.
+@export var bulba_air_fuse := .8
+@export var bulba_air_retarget := 60.
+@export var bulba_air_expected_fraction := .85
 @export_range(1, 10) var bulba_group_minimum := 1
 @export var bulba_overlap_penalty := 2.0
 @export var bulba_salvo_prices := PackedInt32Array([1000, 2500])
@@ -116,22 +123,24 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var flyer_damage: float = 18.0
 @export var bug_attack_period: float = 0.88
 @export_range(1, MAX_GROUND_CAP) var active_limit: int = 125
-@export_range(1, 80) var assault_opening_population: int = 15
-@export var assault_ground_growth := 1.05
-@export_range(1, 12) var assault_ground_group := 9
-@export var assault_ground_interval := 13.5
-@export var assault_ground_peak := 1.5
-@export var assault_member_interval := 0.10
-@export var assault_follow_interval := 0.62
-@export_range(1, 40) var assault_opening_flyer_population: int = 4
+@export_range(1, MAX_GROUND_CAP) var assault_opening_population: int = 104
+@export_range(1, 40) var assault_opening_flyer_population: int = 25
 @export var assault_ramp_time: float = 3600.0
-@export var assault_opening_interval: float = 1.30
-@export var assault_peak_interval: float = 0.65
+@export var assault_ground_growth := 1.05
+## One departure per interval. Budget room for the entire approach before the first kills.
+@export var assault_first_departure := Vector2(.65, 1.15)
+@export var assault_retry_interval := .23
+@export var assault_ground_interval := 1.15
+@export var assault_ground_peak := .90
+@export var assault_opening_interval := 3.40
+@export var assault_peak_interval := 2.05
+@export_range(0., .5) var assault_interval_variation := .16
 @export var assault_clear_delay: float = 2.0
 
 @export_group("Орда")
 ## 1500 new participants. Smaller fixtures retain the historical 500-unit controller.
 @export var horde_limit := MAX_HORDE_CAP
+@export var assault_member_interval := 0.10
 @export var front_per_tick := 3
 @export var front_lull_lead := 138.
 # Ground walkers fill remaining slots. Passengers are deducted before distribution.
@@ -342,10 +351,9 @@ var front_weights := {
 @export_range(0.0, 1.0) var turret_reload_reduction := 0.5
 
 @export_group("Engineering")
-## T-1 to T-4, in map slot order.
-## Each entry overrides the map count for that family. Omitted families keep their authored mounts.
+## Empty installs every mount. Partial scenarios override family counts in map order.
+## Partial T-1 to T-4 fixtures predate the battery. They need explicit T-5 counts.
 @export var initial_turrets := PackedInt32Array()
-@export var construction_prices := PackedInt32Array([140, 245, 180, 375, 1300])
 @export var construction_work := PackedFloat32Array([200.0, 325.0, 260.0, 450.0, 900.0])
 @export var construction_initial_hp := 0.10
 @export_range(0.05, 1.0) var restoration_factor := 0.48
@@ -365,7 +373,6 @@ var front_weights := {
 @export_range(0.0, 0.95) var service_cost_reduction := 0.40
 @export var fleet_auto_price := 2000
 @export var fleet_auto_time := 15.0
-@export var manual_construction_points := 8
 @export var repair_hp_per_point := 150.0
 ## Perimeter walls, perimeter gate, bunker door.
 @export var fortification_hp_gain := PackedFloat32Array([1.35, 1.35, 1.25])
@@ -415,6 +422,14 @@ var front_weights := {
 @export var storm_duration := Vector2(25.0, 55.0)
 @export var storm_visibility := 44.0
 @export var storm_turret_visibility_bonus := 6.0
+
+func starts_installed(mount: Dictionary, index: int) -> bool:
+	if initial_turrets.is_empty():
+		return true
+	var kind := int(mount.tier) - 1
+	if kind < initial_turrets.size():
+		return index < initial_turrets[kind]
+	return kind != AsterTurretTuning.Type.DREADNOUGHT and mount.installed
 
 # Use the same speed envelope for travel estimates and actual movement.
 static func march_weight(z: float, exit_z: float) -> float:

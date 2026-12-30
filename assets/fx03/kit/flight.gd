@@ -7,7 +7,6 @@ const MODELS := [
 ]
 const LIMIT := 16
 const NEAR_SQ := 30.0 * 30.0
-const JOIN := 7.0
 const ROCKET_LENGTH := .78
 const SHELL_LENGTH := .56
 const TRAIL_STEP := .14
@@ -48,26 +47,12 @@ func _batch(root: Node3D, mesh: Mesh, label: String, colored := false) -> void:
 	root.add_child(node)
 	_batches.append(mm)
 
-## origin — нос, −Z — касательная. Т4 выходит вдоль оси стартовой ячейки.
-## После 7 м и на всём пути Т5 поза в точности следует физике.
-static func pose(rocket: bool, point: Vector3, direction: Vector3, traveled: float,
-		marker_point := Vector3.ZERO, marker_axis := Vector3.ZERO) -> Transform3D:
+## Нос и касательная совпадают с физикой с самого среза.
+static func pose(point: Vector3, direction: Vector3) -> Transform3D:
 	var axis := direction.normalized()
-	var nose := point
-	if rocket and traveled < JOIN and marker_point.is_finite() and marker_axis.is_finite() \
-			and not marker_axis.is_zero_approx():
-		var start := marker_axis.normalized()
-		var guide := marker_point + start * traveled
-		var u := clampf((traveled - ROCKET_LENGTH) / (JOIN - ROCKET_LENGTH), 0.0, 1.0)
-		var weight := u * u * (3.0 - 2.0 * u)
-		var slope := 6.0 * u * (1.0 - u) / (JOIN - ROCKET_LENGTH)
-		var tangent := start.lerp(axis, weight) + (point - guide) * slope
-		if not tangent.is_zero_approx():
-			axis = tangent.normalized()
-		nose = guide.lerp(point, weight)
 	if axis.is_zero_approx():
 		axis = Vector3.FORWARD
-	return Transform3D(Basis.looking_at(axis, Vector3.RIGHT if absf(axis.y) >= .98 else Vector3.UP), nose)
+	return Transform3D(Basis.looking_at(axis, Vector3.RIGHT if absf(axis.y) >= .98 else Vector3.UP), point)
 
 ## После успешного шага ещё живой ракеты и прибавления step к flight_age.
 ## Отказ вне кадра или нехватка квоты пропускают пробу навсегда.

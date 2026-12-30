@@ -149,12 +149,7 @@ func action_hint() -> String:
 			return "%s · Клин · РМ-4" % aimed.title
 		if is_instance_valid(aimed.turret):
 			return "%s  ·  %s · Ремкомплект" % [aimed.title, repair]
-		if aimed.building:
-			var action := "Ожидает восстановления опоры"
-			if aimed.can_build():
-				action = "%s · Строить" % AsterSettings.binding_name(&"fire") if player.tool == 2 else "%s · Ремкомплект" % repair
-			return "%s  ·  %d%%  ·  %s" % [aimed.title, floori(aimed.progress * 100.0), action]
-		return "%s  ·  База → Строительство" % aimed.title
+		return aimed.title
 	if aimed is AsterEngineer or aimed is AsterAmmoDrone or (game.recon and aimed == game.recon.flight):
 		if aimed.sand.down:
 			return "%s · Аварийная посадка · РМ-4" % aimed.title

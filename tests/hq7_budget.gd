@@ -69,45 +69,33 @@ func _catalog() -> Dictionary:
 				branches.append({"group":name,"path":path,"levels_bo_seconds":steps})
 	for id in Weapons.Kind.KNIFE:
 		personal += Weapons.PRICES[id]
-	var assembly := 0
 	for site: AsterTurretSite in game.turret_sites:
 		full[site.type] += 1
-		if site.can_order():
-			assembly += b.construction_prices[site.type]
-		else:
+		if is_instance_valid(site.turret) or is_instance_valid(site.dreadnought):
 			starting[site.type] += 1
+	_check(starting == full, "all positions fielded")
 	mine_count = Mine.survey(game.engineering).size()
 	var gear := Ammo.PRICE * Weapons.Kind.KNIFE
 	return {"tuning":branches,"gross_tuning_bo":total,"armory_rebate_bo":rebate,
-		"fielded":starting,"sites":full,"empty_mounts_bo":assembly,"mount_prices":Array(b.construction_prices),
-		"mount_work":Array(b.construction_work),"personal_special_ammo_bo":gear,"weapon_basket_bo":personal,
-		"upgrade_and_build_bo":total-rebate+assembly+gear+personal,
+		"fielded":starting,"sites":full,"empty_mounts_bo":0,
+		"personal_special_ammo_bo":gear,"weapon_basket_bo":personal,
+		"upgrade_and_build_bo":total-rebate+gear+personal,
 		"mine_slots":mine_count,"mine_bo":Mine.PRICE,"initial_field_bo":mine_count*Mine.PRICE,
 		"orbital_bo":b.orbital_price,"salvo_bo":b.salvo_price,"recovery_bo":b.recovery_price}
 
 func _service() -> Dictionary:
 	game.combat_points = 0
-	var sites := 0
-	for site: AsterTurretSite in game.turret_sites:
-		if site.can_order():
-			game.engineering._pay_for_construction(site, 1.)
-			sites += 1
-	var build: int = game.combat_points
-	_check(build == sites * b.manual_construction_points, "manual construction")
 	var restored := 0.
 	for wall: AsterStructure in game.walls:
 		game.engineering._pay_for_repair(wall, wall.max_hp)
 		restored += wall.max_hp
-	var repair: int = game.combat_points - build
+	var repair: int = game.combat_points
 	_check(repair == floori(restored / b.repair_hp_per_point), "repair pool")
 	for wall: AsterStructure in game.walls:
 		game.engineering._pay_for_repair(wall, wall.max_hp)
-	for site: AsterTurretSite in game.turret_sites:
-		if site.can_order():
-			game.engineering._pay_for_construction(site, 1.)
-	_check(game.combat_points == build + repair, "no double credit")
-	return {"empty_sites_once_bo":build,"walls_hp":restored,"walls_once_bo":repair,
-		"hp_per_bo":b.repair_hp_per_point,"manual_site_bo":b.manual_construction_points}
+	_check(game.combat_points == repair, "no double credit")
+	return {"empty_sites_once_bo":0,"walls_hp":restored,"walls_once_bo":repair,
+		"hp_per_bo":b.repair_hp_per_point}
 
 func _reset() -> void:
 	game.kills = 0
@@ -309,7 +297,7 @@ func _timeline(key: int) -> Dictionary:
 					continue
 				var target := flying if mode else ground
 				var delay := 83 if mode else 145
-				var ceiling := (1. + roundi(director.pressure() * 6.)) / director.spawn_interval() if mode else b.assault_ground_group / director._ground_interval()
+				var ceiling := 1. / (director.spawn_interval() if mode else director._ground_interval())
 				flow[mode] += minf(float(target) / delay,ceiling)
 				while flow[mode] >= 1.:
 					flow[mode] -= 1.
@@ -447,7 +435,7 @@ func _run() -> void:
 		"Target turnover 145 s ground / 83 s air. Special boss reaches after 420 s. Director pressure, species draws and weather use project APIs.",
 		"All targets paid except weather deaths. Horde priced at contact+25 s; air lost if storm by individual ETA+25 s.",
 		"After each horde replace one drone, one engineer and half perimeter if affordable. Reorder below 45% stock.",
-		"Direct manual construction and repair awards are separate probes. No survival time, defeat or net reinvestment inferred."],
+		"Manual repair awards are a separate probe. No survival time, defeat or net reinvestment inferred."],
 		"lead":lead,"catalog":_catalog(),"manual":_service(),"tiers":{},"runs":[]}
 	for tag in ["opening","maximum"]:
 		var rows := _payouts(tag == "maximum")

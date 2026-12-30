@@ -117,15 +117,31 @@ func _armory() -> void:
 	_check(rifle._pending.is_empty() and rifle.enhanced, "ammunition installs immediately")
 	_click(panel._ammo_tabs[AsterTuningPanel.AmmoTab.TURRETS])
 	await _layout(0)
-	_check(panel._cards.size() == Type.size() and not game.purchase_personal_ammo(1), "only turret modules on the turret subtab")
+	_check(panel._cards.size() == Type.size() + 1 and not game.purchase_personal_ammo(1), "only turret modules on the turret subtab")
 	for card in panel._cards:
-		_check(card.index == Path.SPECIAL_AMMO and panel._scroll.get_global_rect().encloses(card.get_global_rect()), "visible family module")
+		_check(card.tuning.is_ammo(card.index) and panel._scroll.get_global_rect().encloses(card.get_global_rect()), "visible family module")
 	await _capture("02-turret-ammo")
 	prior = game.combat_points
 	_click(panel.card_for(t1, Path.SPECIAL_AMMO).button)
 	await _layout(0)
 	_check(game.combat_points == prior - game.balance.special_ammo_price + 1 and t1.remaining(Path.SPECIAL_AMMO) > 0, "single paid installation")
 	await _capture("02-turret-install")
+	var t4: AsterTurretTuning = game.turret_tunings[Type.BULBA]
+	var air_path := AsterTurretTuning.BulbaPath.AIR_MISSILES
+	prior = game.combat_points
+	_click(panel.card_for(t4, air_path).button)
+	_check(not t4.dual_launch() and t4.remaining(air_path) == 15. and game.combat_points == prior - 9999
+		and not game.purchase_tuning(t4, air_path) and not t4.remaining(Path.SPECIAL_AMMO), "separate T4 air installation")
+	t4.advance_upgrades(15.)
+	panel.refresh()
+	_check(t4.dual_launch() and not game.purchase_tuning(t4, air_path) and t4.payload() == AsterTurretTuning.Payload.STANDARD, "one air module, no cassette")
+	panel.select_armory(Type.BULBA)
+	await _layout(1)
+	var cadence := panel.card_for(t4, AsterTurretTuning.BulbaPath.SALVO_SIZE)
+	_check(cadence.readout[0].text == "0,21" and cadence.readout[1].text == "0,15" and not panel.accepts(t4, air_path), "paid rank now improves cadence")
+	await _capture("02-dual-launch")
+	panel.select_armory(AsterTuningPanel.AMMO_TAB, AsterTuningPanel.AmmoTab.TURRETS)
+	await _layout(0)
 	_click(panel._ammo_tabs[AsterTuningPanel.AmmoTab.WEAPONS])
 	await _layout(0)
 	_check(panel._ammo_panel.buttons[0].disabled and not panel.accepts(t1, Path.SPECIAL_AMMO), "personal upgrade retained")
@@ -143,7 +159,7 @@ func _armory() -> void:
 		"bulk order charges only for the repair tool and leaves operator health fixed")
 
 func _base() -> void:
-	_check(panel._groups.is_empty(), "no upgrades in construction")
+	_check(panel.base_tab == Base.ECONOMY and panel._groups.size() == 1, "economy upgrades on opening")
 	panel.select_base(Base.DRONES)
 	for tab in [Drone.RELOAD, Drone.TECHNICAL]:
 		panel.select_drone(tab)
