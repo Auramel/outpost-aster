@@ -115,6 +115,8 @@ def analyse(trace, outwork=0):
     markers = {z: {} for z in (400, 200, 100, 60, 25.5, 15.62, 12, 6)}
     tunnel, blocked_exit = {}, {}
     longest_exit = {}
+    exit_start, last_depth, longest_search = {}, {}, {}
+    emerged = missing = 0
     exposed = {}
     open_stop = {}
     line_waiting, longest_line = {}, {}
@@ -131,6 +133,26 @@ def analyse(trace, outwork=0):
             raise ValueError(f"{trace} population mismatch at {tick}")
         tunnel = {i: tunnel.get(i, tick) for i, x, z in buried}
         blocked_exit = {i: blocked_exit.get(i, tick) for i, x, z in buried if z <= 26.55}
+        # A ram can leave the line to seek a free seat farther from
+        # the wall. Keep its generation on the clock until it surfaces.
+        # Between sparse snapshots a change to increasing Z also proves
+        # arrival: only a ram that reached the line may double back.
+        for i, x, z in buried:
+            if z <= 26.55 or z > last_depth.get(i, z):
+                exit_start.setdefault(i, tick)
+        last_depth = {i: z for i, x, z in buried}
+        for i, first in list(exit_start.items()):
+            # A generation lost between samples is not a confirmed exit.
+            surfaced = i in rows
+            if i not in tunnel:
+                del exit_start[i]
+                if not surfaced:
+                    missing += 1
+                    continue
+                emerged += 1
+            delay = (tick - first) / 60
+            if delay > longest_search.get("seconds", -1):
+                longest_search = dict(id=i, first=first, tick=tick, seconds=delay, surfaced=surfaced)
         for i, first in blocked_exit.items():
             delay = (tick - first) / 60
             if delay > longest_exit.get("seconds", 0):
@@ -261,7 +283,8 @@ def analyse(trace, outwork=0):
         peak = max(bins.values(), default=0)
         occupied.update(bins)
         records.append(dict(step=tick, count=len(rows), peak8=peak, peak1=max(groups.values(), default=0),
-                            underground=len(tunnel), blocked_exits=len(blocked_exit), flying=flying, carried=carried,
+                            underground=len(tunnel), blocked_exits=len(blocked_exit), pending_exits=len(exit_start),
+                            flying=flying, carried=carried,
                             free_stops=sum(tick - t >= 120 for t in alone.values()),
                             open_stops=len(unresolved), open_queues=sum(tick - t >= 120 for t in blocked.values()),
                             occupied8=len(bins), pairs=len(close), depth10=deep, affected=len(affected),
@@ -285,12 +308,13 @@ def analyse(trace, outwork=0):
                                  missing=sorted(group.difference(markers[z])))
     return dict(records=records, recoveries=recoveries, orbital_pins=pinned, attackers=attackers, through=len(through), max_depth=worst, longest=longest, slow=stuck, free_stop=open_stop,
                 unresolved=unresolved, rail_stop=worst_rail, open_queue=longest_line, tunnel_wait=longest_exit, crossings=profiles, gate_checks=priority_checks, gate_errors=wrong_priority,
+                tunnel_exit=dict(pending=len(exit_start), surfaced=emerged, missing=missing, longest=longest_search),
                 phases=phases, by_kind=kinds, headings=headings, wall_choices=fields, closest_by_kind=clearances,
                 stale_target=worst_target, queue=worst_queue, passed_waypoint={k:len(v) for k,v in entries.items()},
                 target_classes=targets, target_changes=changes, occupied8=len(occupied))
 
 
-def run(case, limit, period, label):
+def run(case, limit, period, label, size=1500):
     path = OUT / f"{label}-{case}"
     log = path.with_suffix(".log")
     trace = path.with_suffix(".jsonl")
@@ -299,7 +323,7 @@ def run(case, limit, period, label):
     with log.open("w") as out:
         p = subprocess.run([GODOT, "--headless", "--fixed-fps", "60", "--path", ROOT,
                             "--log-file", path.with_suffix(".godot.log"), "--script", "res://tests/swarm_density.gd",
-                            "--", "--automated", "--swarm-battle", "--battle-measure", *CASES[case]],
+                            "--", "--automated", "--swarm-battle", "--battle-measure", "--trial-size", str(size), *CASES[case]],
                            env=env, cwd=ROOT, timeout=max(180, limit * .18),
                            stdout=out, stderr=subprocess.STDOUT)
     if p.returncode:
@@ -307,7 +331,7 @@ def run(case, limit, period, label):
     return path
 
 
-def report(path):
+def report(path, size=1500):
     log = path.with_suffix(".log")
     text = log.read_text()
     if text.count("DENSITY RESULT ") != 1 or any(x in text for x in
@@ -317,11 +341,11 @@ def report(path):
     row.update(analyse(path.with_suffix(".jsonl"), row.get("outwork", 0)))
     failures = []
     end_step = row["step"]
-    if sum(row["roster"]) != {"west":360, "east":360, "gate":120, "switchback":11, "ramp":3, "frontage":48, "recover":9, "outcrops":16, "caves":300, "orbital":1000}.get(row["scenario"], 1500):
+    if sum(row["roster"]) != {"west":360, "east":360, "gate":120, "switchback":11, "ramp":3, "frontage":48, "recover":9, "outcrops":16, "caves":300, "orbital":1000}.get(row["scenario"], size):
         failures.append("wrong roster")
     if row["native_us"]["steps"] != end_step - 60 and not row["lost"]:
         failures.append("wrong native step count")
-    if row["scenario"] == "steady" and row["pool"] != 1500:
+    if row["scenario"] == "steady" and row["pool"] != size:
         failures.append("replenishment")
     if row["stale_target"].get("ticks", 0) > 60:
         failures.append("stale target")
@@ -402,14 +426,18 @@ def report(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cases", choices=CASES, nargs="+")
+    global OUT
+    parser.add_argument("--size", type=int, choices=range(10,3001,10), metavar="N", default=1500)
     parser.add_argument("--steps", type=int)
     parser.add_argument("--stress", action="store_true", help="Run long approaches, both flanks, gates and full-size waves")
     parser.add_argument("--period", type=int, default=30)
     parser.add_argument("--read", nargs="+", help="Analyse previously captured traces")
     parser.add_argument("--report-only", action="store_true")
     args = parser.parse_args()
+    if args.size != 1500:
+        OUT = ROOT / ".tools/tmp/swarm7" / f"density{args.size}"
     OUT.mkdir(parents=True, exist_ok=True)
-    label = time.strftime("%Y%m%d-%H%M%S")
+    label = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
     cases = args.cases or (CASES if args.stress else ["natural", "breach"])
     def limit(case):
         if args.steps is not None:
@@ -418,10 +446,10 @@ def main():
             return 1020
         return {"unblock": 2100, "switchback": 1020, "ramp": 1020, "caves": 14400, "steady": 7200}.get(case, 3600)
     paths = [OUT / Path(name).name for name in args.read] if args.read else (
-        run(case, limit(case), args.period, label) for case in cases)
+        run(case, limit(case), args.period, label, args.size) for case in cases)
     failures = {}
     for path in paths:
-        row = report(path)
+        row = report(path, args.size)
         if row["failures"]:
             failures[path.name] = row["failures"]
     if failures and not args.report_only:

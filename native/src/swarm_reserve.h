@@ -31,8 +31,7 @@
 		PackedVector3Array seats = starts;
 		PackedVector3Array normals;
 		normals.resize(n);
-		PackedInt32Array counts;
-		if (mixed) counts = composition();
+		auto counts = living;
 		// Reject the whole batch before consuming a generation or a free slot.
 		for (int i = 0; i < n; ++i) {
 			if (!seats[i].is_finite() || (!pair && !(mixed && air_kind(kinds[i])) && !floor.march_floor(seats[i], normals[i])) ||
@@ -43,7 +42,7 @@
 			}
 		}
 		admitted_ids.resize(n);
-		int slot = 0;
+		int slot = first_free;
 		const real_t full = walkers.front().max_hp;
 		for (int i = 0; i < n; ++i) {
 			Vector3 p = seats[i];
@@ -86,7 +85,10 @@
 			}
 			++slot;
 		}
+		first_free = slot;
 		indexed = false;
-		if (tick % 6) rebuild_spacing();
+		// An entire release tick shares one rebuild. A mid-tick round
+		// still refreshes the independent contact index on demand.
+		spacing_dirty = true;
 		return true;
 	}

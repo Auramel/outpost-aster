@@ -104,6 +104,7 @@
 	}
 
 	std::vector<Vector3> views;
+	std::vector<int> view_octants[8];
 	Array facing_indices(const PackedVector3Array &vertices, const PackedByteArray &indices, bool two_sided = false) {
 		if (indices.is_empty() || indices.size() % 6 || vertices.is_empty() || vertices.size() >= 65536) return Array();
 		if (views.empty()) {
@@ -111,6 +112,17 @@
 				for (int x = -1; x <= 1; ++x)
 					for (int z = -1; z <= 1; ++z)
 						if (x || y || z) views.push_back(Vector3(x, y, z).normalized());
+			// A mismatched nonzero component caps the dot at sqrt(2/3),
+			// below .92. Keep the original order where cones overlap.
+			for (int octant = 0; octant < 8; ++octant) {
+				for (int k = 0; k < int(views.size()); ++k) {
+					const Vector3 &v = views[k];
+					if ((octant & 1 ? v.x <= 0 : v.x >= 0) &&
+							(octant & 2 ? v.y <= 0 : v.y >= 0) &&
+							(octant & 4 ? v.z <= 0 : v.z >= 0))
+						view_octants[octant].push_back(k);
+				}
+			}
 		}
 		const Vector3 *v = vertices.ptr();
 		for (int j = 0; j < vertices.size(); ++j) {

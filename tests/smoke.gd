@@ -259,9 +259,13 @@ func _assets_are_live() -> void:
 	var wrist := rig.get_bone_global_pose(rig.find_bone("HandR")).origin
 	var knuckle := rig.get_bone_global_pose(rig.find_bone("MiddleR")).origin
 	var palm := rig.to_global(wrist.lerp(knuckle,.7))
-	var socket := player._rifle_visual.to_global(AsterPlayer.CARBINE_GRIP)
+	# The fitted KZ-05 glove seats against the side of the grip.
+	var socket := player._rifle_visual.to_global(AsterPlayer.CARBINE_GRIP) + player._weapon_slot.global_basis * Vector3(.0081,-.0156,.0082)
+	var trigger_tip := rig.get_bone_global_pose(rig.find_bone("TipIndexR"))
+	var finger := rig.to_global(trigger_tip * (Vector3.UP * .017))
 	_expect(sleeve.is_visible_in_tree() and (sleeve.layers & player.eye.cull_mask) != 0
-		and player._support_hand.mesh == null and palm.distance_to(socket) < .024,
+		and player._support_hand.mesh == null and palm.distance_to(socket) < .024
+		and finger.distance_to(player.trigger_pad().global_position) < .022,
 		"the skinned firing hand stays against the carbine grip")
 	var clear_sight := true
 	var into_mesh := carbine.transform.affine_inverse()
@@ -578,10 +582,10 @@ func _aim_and_tags() -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 	await _frames(5)
-	_expect(player.aim_amount > 0.0 and player.aim_amount < 1.0 and player.eye.fov < game.balance.hip_fov, "right mouse starts a gradual sight transition")
+	_expect(player.aim_amount > 0.0 and player.aim_amount < 1.0 and player.eye.fov < AsterPlayer.EYE_FOV, "right mouse starts a gradual sight transition")
 	await _frames(13)
 	var viewmodel: Node3D = player.get("_weapon_slot")
-	_expect(is_equal_approx(player.eye.fov, game.balance.aim_fov) and absf(viewmodel.position.x) < 0.001, "held aim centers the optic and narrows camera FOV")
+	_expect(is_equal_approx(player.eye.fov, 48.) and absf(viewmodel.position.x) < 0.001, "held aim centers the optic and narrows camera FOV")
 	var previous_yaw := player.rotation.y
 	player.look(Vector2(30, 0))
 	_expect(is_equal_approx(previous_yaw - player.rotation.y, player.sensitivity * 30.0 * game.balance.aim_sensitivity_factor), "mouse look applies aim sensitivity")
@@ -593,7 +597,7 @@ func _aim_and_tags() -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 	await _frames(14)
-	_expect(is_equal_approx(player.eye.fov, game.balance.hip_fov) and player.aim_amount == 0.0 and absf(viewmodel.position.x - AsterPlayer.HIP_POSITION.x) < .015, "release returns to normal FOV and weapon pose")
+	_expect(is_equal_approx(player.eye.fov, AsterPlayer.EYE_FOV) and player.aim_amount == 0.0 and absf(viewmodel.position.x - player.view.REST[0].x) < .015, "release returns to normal FOV and weapon pose")
 	Input.action_press(&"aim")
 	await _frames(14)
 	await _press(&"repair", 2)
@@ -602,6 +606,10 @@ func _aim_and_tags() -> void:
 	await _frames(14)
 	var magazine_mesh := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
 	var seated := player._rifle_visual.to_local(magazine_mesh.global_position)
+	var rig := player.view.body.skeleton
+	# The current A-02 clip keeps the left hand on the fore-end.
+	var hand := rig.find_bone("HandR")
+	var grip := player._rifle_visual.to_local(rig.to_global(rig.get_bone_global_pose(hand).origin))
 	await _press(&"reload", 2)
 	await _frames(14)
 	_expect(player.reload_left > 0.0 and player.aim_amount == 0.0, "reload lowers a raised optic")
@@ -612,8 +620,9 @@ func _aim_and_tags() -> void:
 	var exchange := player.view.exchange
 	_expect(exchange.active and exchange.outgoing != magazine_mesh and exchange.outgoing.visible
 		and player._rifle_visual.to_local(exchange.outgoing.global_position).y < seated.y - 0.10
-		and player._support_hand.position.distance_to(AsterPlayer.SUPPORT_GRIP) > 0.18 and viewmodel.rotation.z < -0.20,
-		"reload tilts the carbine while the off hand removes the magazine")
+		and player._rifle_visual.to_local(rig.to_global(rig.get_bone_global_pose(hand).origin)).distance_to(grip) > .18
+		and viewmodel.rotation.z > .20,
+		"reload tilts the carbine while the right hand removes the magazine")
 	await _frames(ceili(player.reload_left * Engine.physics_ticks_per_second) + 2)
 	_expect(player.reload_left == 0.0 and player.magazine == game.balance.rifle_magazine and player._rifle_magazine.position.is_equal_approx(AsterPlayer.MAGAZINE_SEAT) and player._support_hand.position.is_equal_approx(AsterPlayer.SUPPORT_GRIP), "reload reseats the magazine and returns the off hand to the grip")
 
@@ -724,7 +733,7 @@ func _binoculars() -> void:
 	await _frames(6)
 	await _press(&"binoculars", 2)
 	await _frames(6)
-	_expect(player.tool == 1 and player.magazine == rounds and is_equal_approx(player.eye.fov, game.balance.hip_fov),
+	_expect(player.tool == 1 and player.magazine == rounds and is_equal_approx(player.eye.fov, AsterPlayer.EYE_FOV),
 		"binoculars cannot fire and a held click cannot cause a shot when switching back")
 	Input.action_release(&"fire")
 	await _frames(3)
@@ -1507,8 +1516,10 @@ func _engineer_support() -> void:
 	await _aim(outer_site.attack_position())
 	var assisted := false
 	for frame in range(14):
+		# Measure the operator's contribution before the engineer gets its tick.
+		var before := outer_site.progress
 		player.repair_target(1.0 / 60.0)
-		assisted = assisted or game.hud._work_line.text.begins_with("СТРОИТЕЛЬСТВО")
+		assisted = assisted or (player.interaction.aimed == outer_site and outer_site.progress > before)
 		await physics_frame
 	_expect(outer_site.progress > initial_progress and assisted, "the operator can help build the Thresher by aiming at its live frame on the low deck")
 	outer_site.repair(game.balance.construction_work[outer_site.type])
@@ -2626,8 +2637,20 @@ func _flying_bugs() -> void:
 		return
 	_expect(game.nests.size() == 13 and flyer.state == &"launch" and flyer.global_position in game.nests,
 		"the flying bug starts on one of thirteen mountain nests before taking off")
-	await _frames(180)
-	_expect(director.flyer_count >= 3 and director.elapsed < 6.0, "airborne waves keep arriving at the opening siege cadence")
+	# Each departure now releases one flyer. Check two consecutive intervals.
+	var dt := 1. / Engine.physics_ticks_per_second
+	for count in [2,3]:
+		var start_time := director.elapsed
+		var interval := director.spawn_interval()
+		var variation: float = game.balance.assault_interval_variation
+		var latest := interval * (1. + variation) + dt
+		for tick in ceili(latest / dt):
+			if director.flyer_count >= count:
+				break
+			await physics_frame
+		var spacing := director.elapsed - start_time
+		_expect(director.flyer_count == count and spacing >= interval * (1. - variation) and spacing <= latest,
+			"airborne waves keep arriving at the opening siege cadence")
 	director.set_physics_process(false)
 	for bug in director.enemies:
 		if bug != flyer:
@@ -3073,11 +3096,16 @@ func _bastion_flanks() -> void:
 	var targets: Array[AsterBug] = []
 	for index in range(2):
 		var mount: AsterTurret = game.turrets[index]
-		# The flush R4 sockets put the old 16 m fixture below the parapet.
-		var blind := mount.global_position + mount.facing * 7.0
+		# The raised R5 sockets clear the parapet at 8 m west and 7 m east.
+		var blind := mount.global_position + mount.facing * (7. if index == 0 else 6.)
 		blind.y = AsterTerrain.surface_height(blind.x, blind.z) + .62
-		_expect(not AsterArt.ray(player.get_world_3d(), mount._head.global_position, blind, AsterArt.SOLID).is_empty(),
-			"the original parapet masks a close, low target in bay %d" % (index + 1))
+		var hit := AsterArt.ray(player.get_world_3d(), mount._head.global_position, blind, AsterArt.SOLID)
+		_expect(not hit.is_empty() and hit.collider == mount.wall._solid,
+			"the parapet masks a close, low target in bay %d" % (index + 1))
+		var clear := blind + mount.facing
+		clear.y = AsterTerrain.surface_height(clear.x, clear.z) + .62
+		_expect(AsterArt.ray(player.get_world_3d(), mount._head.global_position, clear, AsterArt.SOLID).is_empty(),
+			"one metre farther clears the parapet in bay %d" % (index + 1))
 		var at := mount.global_position + mount.facing * 22.0
 		at.y = AsterTerrain.surface_height(at.x, at.z) + .05
 		var target: AsterBug = game.assault.spawn_enemy(at)

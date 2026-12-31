@@ -5,6 +5,10 @@ const SIZE := Vector2i(3440, 1440)
 const WARM := 60
 const WINDOW := 960
 const KEY := 71
+var trial_key := KEY
+var gpu_sum := 0.
+var gpu_samples := 0
+var trial_size := 1500
 
 class End extends Node:
 	var trial: Node
@@ -43,8 +47,11 @@ var recent: Array[AsterBug] = []
 
 func _init() -> void:
 	full_native = "--swarm-battle" in args
-	count = 1500 if "--battle-1500" in args else 1000
-	maintained = full_native and count == 1500 and "--battle-measure" in args
+	trial_size = ground.air.trial_size(args)
+	if "--key" in args and args.find("--key") + 1 < args.size():
+		trial_key = int(args[args.find("--key") + 1])
+	count = trial_size if "--battle-1500" in args else 1000
+	maintained = full_native and count == trial_size and "--battle-measure" in args
 	native = full_native or "--hybrid-battle" in args
 
 func _ready() -> void:
@@ -68,18 +75,19 @@ func _setup() -> void:
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 		root.focus_exited.connect(func():
 			if measured:
 				focus_losses += 1)
 	Engine.max_fps = 0
-	seed(KEY)
+	seed(trial_key)
 	AsterEffects.prepare_fire()
 	game = load("res://scenes/outpost.tscn").instantiate()
 	game.balance = game.balance.duplicate()
 	if "--air-500" in args or "--air-all" in args or "--air-steady" in args or "--air-mixed" in args or "--air-storm" in args or "--air-breach" in args:
 		game.balance.initial_turrets = PackedInt32Array([13,4,7,4])
 	add_child(game)
-	if not ground.configure(args, game.balance, KEY):
+	if not ground.configure(args, game.balance, trial_key):
 		_fail("ground roster")
 		return
 	mixed = not ground.kinds.is_empty()
@@ -88,7 +96,7 @@ func _setup() -> void:
 			_fail("ground roster requires HQ-14 or native")
 			return
 		count = ground.kinds.size()
-		maintained = full_native and bench and count == 1500 and "--ground-natural" not in args and not ground.breach
+		maintained = full_native and bench and count == trial_size and "--ground-natural" not in args and not ground.breach
 		if ground.air.active:
 			maintained = full_native and bench and ground.air.steady
 	if root.close_requested.is_connected(game._close_match):
@@ -102,10 +110,10 @@ func _setup() -> void:
 		game.daylight._storm_left = 394.
 		game.daylight.storm_strength = 1.
 	game.daylight.set_clock(180. if ground.storm or ground.capacities[AsterBug.Kind.SUPER_TANK] else 116., mixed)
-	game.environment_audio._rng.seed = KEY
-	game.dust._rng.seed = KEY + 5
-	game.bug_movement_audio._rng.seed = KEY + 6
-	game.machine_audio._rng.seed = KEY + 7
+	game.environment_audio._rng.seed = trial_key
+	game.dust._rng.seed = trial_key + 5
+	game.bug_movement_audio._rng.seed = trial_key + 6
+	game.machine_audio._rng.seed = trial_key + 7
 	game.player.global_position = Vector3(0, 9.64, 13.18)
 	game.player.rotation.y = PI
 	game.player.eye.rotation.x = -.26
@@ -123,7 +131,7 @@ func _setup() -> void:
 	assault = game.assault
 	assault.regular_enabled = false
 	assault._cave_cursor = AsterRedCanyon.ground_size()
-	assault.horde.schedule(INF, KEY)
+	assault.horde.schedule(INF, trial_key)
 	assault.horde.active = true
 	assault.horde.ground_cap = count
 	if ground.air.active:
@@ -134,7 +142,7 @@ func _setup() -> void:
 		assault.elapsed = assault._next_super_tank
 	assault.process_physics_priority = 81
 	for i in game.turrets.size():
-		game.turrets[i].fault.rng.seed = KEY + 100 + i
+		game.turrets[i].fault.rng.seed = trial_key + 100 + i
 	if bench:
 		var camera := Camera3D.new()
 		add_child(camera)
@@ -163,7 +171,7 @@ func _setup() -> void:
 	if not _populate():
 		_fail("could not create all fighters")
 		return
-	seed(KEY)
+	seed(trial_key)
 	var end := End.new()
 	end.trial = self
 	end.process_priority = 82
@@ -178,6 +186,18 @@ func _setup() -> void:
 	print("BATTLE READY ", native, " pool=", pending, " detailed=", assault.enemies.size())
 
 func _preview() -> void:
+	if "--trial-near" in args:
+		var close_view := Camera3D.new()
+		add_child(close_view)
+		close_view.position = Vector3(0, AsterTerrain.surface_height(0, 27.) + 1.45, 27.)
+		close_view.rotation = Vector3(-.12, PI, 0)
+		close_view.make_current()
+	elif "--trial-above" in args or "--trial-far" in args:
+		var camera := Camera3D.new()
+		add_child(camera)
+		camera.position = Vector3(0, 115, 91) if "--trial-above" in args else Vector3(5, 28, -50)
+		camera.look_at(Vector3(0, 0, 95), Vector3.FORWARD if "--trial-above" in args else Vector3.UP)
+		camera.make_current()
 	for i in (12 if ground.air.active else 75):
 		await get_tree().physics_frame
 	await RenderingServer.frame_post_draw
@@ -189,16 +209,16 @@ func _preview() -> void:
 func _populate() -> bool:
 	var starts := PackedVector3Array()
 	var rates := PackedFloat32Array()
-	reserve_rng.seed = KEY + 1
+	reserve_rng.seed = trial_key + 1
 	var rng := RandomNumberGenerator.new()
-	rng.seed = KEY
+	rng.seed = trial_key
 	for i in count:
 		var col := i % 5 + (i / 40 % 5) * 5
 		var row := i / 5 % 8 + i / 200 * 8
 		var x := (col - 12) * 1.75 + rng.randf_range(-.16, .16)
 		var z := 32. + row * 1.66 + rng.randf_range(-.16, .16)
-		if mixed and not ground.air.active and (not ground.storm or i >= 1500):
-			x = float(i - 1501) * 5. if ground.storm else (float(i) - (count - 1) * .5) * 3.4
+		if mixed and not ground.air.active and (not ground.storm or i >= trial_size):
+			x = float(i - trial_size - 1) * 5. if ground.storm else (float(i) - (count - 1) * .5) * 3.4
 			z = 26. if ground.storm else (101. if close_gallery else 33.)
 		elif ground.breach or ground.air.landing:
 			z = 20.5 + row * 1.32 + rng.randf_range(-.1, .1)
@@ -208,7 +228,7 @@ func _populate() -> bool:
 		offsets.append(Vector2(rng.randf_range(-.90, .90), rng.randf_range(-.06, .16)))
 		rates.append(rng.randf_range(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST))
 	if ground.air.active:
-		ground.air.place(game, ground.kinds, starts, close_gallery, KEY)
+		ground.air.place(game, ground.kinds, starts, close_gallery, trial_key)
 	if not native:
 		if ground.posts or ground.arrival:
 			return true
@@ -248,7 +268,7 @@ func _replenish() -> void:
 		var col := reserves % 25
 		var row := reserves / 25
 		var x := (col - 12) * 1.75 + reserve_rng.randf_range(-.16, .16)
-		var z := 32. + (64 + row) * 1.66 + reserve_rng.randf_range(-.16, .16)
+		var z := 32. + (maxi(64, ceili(count / 200.) * 8 + 4) + row) * 1.66 + reserve_rng.randf_range(-.16, .16)
 		var y := 0.
 		if ground.air.active and ground.replacements[i] in ground.air.FLYING:
 			var k := ground.replacements[i]
@@ -474,7 +494,7 @@ func _physics_process(delta: float) -> void:
 	recent.clear()
 	if ground.arrival and step % 60 == 0:
 		assault._try_super_tank()
-	if step == 90 and count == 1000:
+	if step == 90 and count == 1000 and not mixed:
 		game.orbital.start(Vector2(0, game.balance.orbital_radius + 67.))
 	if (pending > 0 or pool.falling_count() > 0) and not game.lost:
 		dirty = true
@@ -626,6 +646,11 @@ func _drawn() -> void:
 	if step > WARM + WINDOW * 3 / 4:
 		contact_us += now - previous_frame
 		contact_frames += 1
+	if not headless:
+		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(get_window().get_viewport_rid())
+		if gpu > 0.:
+			gpu_sum += gpu
+			gpu_samples += 1
 	frame_times.append(now - previous_frame)
 	previous_frame = now
 	frames += 1
@@ -643,6 +668,8 @@ func _drawn() -> void:
 		duration += frame_times[-1 - i]
 	active = false
 	print("BATTLE RESULT ", JSON.stringify({"native":native, "full_native":full_native, "count":count,
+		"key":trial_key, "gpu_ms":gpu_sum / gpu_samples if gpu_samples else null, "cap":Engine.max_fps,
+		"driver":RenderingServer.get_current_rendering_driver_name(), "renderer":RenderingServer.get_current_rendering_method(),
 		"roster":ground.capacities, "maintained":maintained, "role_us":role_us, "view_us":frame_cpu,
 		"native_us":pool.role_costs() if mixed and full_native else {},
 		"physics_ms":physics_us * .001 / WINDOW, "physics_p99":physics_times[ceili(.99 * physics_times.size()) - 1] * .001,

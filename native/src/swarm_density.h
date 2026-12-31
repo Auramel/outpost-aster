@@ -7,11 +7,13 @@
 		int x = 0, z = 0, previous = -1, next = -1;
 	};
 	std::vector<Occupant> occupants;
-	std::array<int, 4096> occupancy;
+	std::array<int, 16384> occupancy;
 	real_t ground_reach = 0;
 
 	static int density_cell(real_t coordinate) { return int(std::floor(coordinate * .5f)); }
-	static int density_bucket(int x, int z) { return (unsigned(x)*73856093u ^ unsigned(z)*19349663u) & 4095; }
+	// Adjacent cells share cache lines. Check the full coordinates on
+	// lookup, including on maps wider than the wrapped table.
+	static int density_bucket(int x, int z) { return ((unsigned(z) & 127) << 7) | (unsigned(x) & 127); }
 
 	void density_remove(int i) {
 		if (size_t(i) >= occupants.size()) return;
@@ -24,7 +26,10 @@
 	}
 
 	void density_place(int i, Vector3 at) {
-		const BodyAxis a = body_axis(i, at);
+		density_place(i, body_axis(i, at));
+	}
+
+	void density_place(int i, const BodyAxis &a) {
 		auto &b = occupants[i];
 		const int x = density_cell(a.center.x), z = density_cell(a.center.z);
 		if (!b.reach || b.x != x || b.z != z) {
@@ -85,20 +90,12 @@
 		return !density_near(i, a, 0, [&](int, const BodyAxis &b) { return density_overlap(a,b); });
 	}
 
-	// Only initial placement, emergence and a falling passenger can arrive
-	// without a previous free seat. Check the actual capsule against Jolt,
-	// including the path to the candidate, before exposing a new contact.
-	bool density_landing(PhysicsDirectSpaceState3D *space, int i, Vector3 &at, bool tunnel = false) {
+	// Only initial placement and a falling passenger can arrive without
+	// a previous free seat. Check the capsule and path against Jolt.
+	bool density_landing(PhysicsDirectSpaceState3D *space, int i, Vector3 &at) {
 		Walker &w = walkers[i];
 		const Vector3 up = w.up, lift(0,.30f,0);
-		if (density_clear(i, at)) {
-			if (!tunnel) return true;
-			Vector3 end = at;
-			if (seat_body(space, i, end, lift.y, .62f) && density_clear(i,end)) {
-				at = end;
-				return true;
-			}
-		}
+		if (density_clear(i, at)) return true;
 		const real_t step = MAX(.32f, role_capsule(i).x * .60f);
 		const auto &q = body_probe(i).hull;
 		for (int ring = 1; ring <= 9; ++ring) {
@@ -106,7 +103,6 @@
 			for (int k = 0; k < samples; ++k) {
 				const real_t angle = Math_TAU * ((k + i) % samples) / samples;
 				const Vector3 delta = Vector3(Math::cos(angle), 0, Math::sin(angle)) * (ring * step);
-				if (tunnel && (delta.z < -.05f || std::abs(at.x + delta.x) > 25.f)) continue;
 				Vector3 point = at + delta;
 				if (!density_clear(i, point)) continue;
 				if (!seat_body(space, i, point, lift.y, .62f) || !density_clear(i, point)) continue;
@@ -223,34 +219,135 @@
 		return false;
 	}
 
-	// A free formation can reach the back of a stationary column well
-	// before the front. Let the following ranks fan out into unoccupied
-	// shoulders while they still have room to make a gradual turn.
-	void density_flank(PhysicsDirectSpaceState3D *space, int i, Vector3 at) {
+	// Look ahead while there is still space for a turn. A deployed
+	// catapult and ranks moving against the column obstruct more traffic
+	// than a file marching in the same direction. Re-evaluate the chosen
+	// lane after another five metres, without routing cave files off-track.
+	int flank_searches = 0;
+	void density_flank(PhysicsDirectSpaceState3D *space, int i, Vector3 at, bool stopped = false) {
 		Route &r = routes[i];
-		if (!mixed || r.flank || role_capsule(i).w) return;
+		if (!mixed || r.current < r.count || !free_formation(i) || role_capsule(i).w) return;
 		const auto &t = role_types[walkers[i].kind];
-		const real_t ahead = at.z - t.pass_z;
-		if (goals[i].z != t.pass_z || ahead < 18.f || ahead > 2.f*t.pass_x ||
-				std::abs(at.x) + 4.f > t.pass_x) return;
-		auto crowded = [&](Vector3 point) {
+		const real_t ahead = at.z - t.pass_z, span = t.pass_x - role_capsule(i).x;
+		if (goals[i].z != t.pass_z || ahead < 15.f || ahead > 2.4f*t.pass_x ||
+				std::abs(at.x) > span || flank_searches >= 24) return;
+		++flank_searches;
+		auto traffic = [&](Vector3 point) {
 			int count = 0;
 			const BodyAxis row{point,Vector3(),0};
-			return density_near(i,row,4.4f,[&](int, const BodyAxis &b) {
-				if (flat(b.center-point).length_squared() < 4.4f*4.4f) ++count;
-				return count >= 30;
+			density_near(i,row,4.4f,[&](int j, const BodyAxis &b) {
+				if (flat(b.center-point).length_squared() < 4.4f*4.4f) {
+					const auto &other = walkers[j];
+					count += other.kind == K_CATAPULT && roles[j].state != WALK ? 5 :
+							other.velocity.z > -.4f ? 2 : 1;
+				}
+				return false;
 			});
+			return count;
 		};
-		const Vector3 row = at + Vector3(0,0,-12);
-		if (!crowded(row)) return;
-		const real_t span = t.pass_x - role_capsule(i).x;
-		Vector3 side = row;
-		side.x = CLAMP(at.x + (at.x < 0 ? -10.f : 10.f),-span,span);
-		if (crowded(side)) return;
-		const Vector3 step = flat(side - at).limit_length(7.f);
-		if (density_clear(i,at + step.limit_length(.20f)) &&
-				lanes_clear(space,at,at+step,role_capsule(i).x+.10f))
-			r.flank = side.x;
+		const Vector3 row = at + Vector3(0,0,stopped ? -3.f : -10.f);
+		const int load = traffic(row);
+		if (!stopped && load < 27) return;
+		const int out = at.x < 0 ? -1 : 1;
+		int best = load - (stopped ? 0 : 4);
+		Vector3 lane;
+		for (int side : {out,-out}) {
+			for (real_t reach : {6.f,12.f}) {
+				Vector3 point = row;
+				point.x = CLAMP(at.x + side*reach,-span,span);
+				if (std::abs(point.x - at.x) < 2.f) continue;
+				// Prefer the outside of one's own file. Avoid two ranks
+				// trading places just because the next row is moving.
+				const int cost = traffic(point) + (side == out ? 0 : 10) + (reach > 6.f ? 4 : 0);
+				if (cost < best) { lane = point; best = cost; }
+			}
+		}
+		if (lane.is_zero_approx()) return;
+		const Vector3 heading = flat(lane - at).normalized();
+		const Vector3 step = heading * (stopped ? 2.f : 7.f);
+		if (!density_clear(i,at + heading*.16f) ||
+				!lanes_clear(space,at,at+step,role_capsule(i).x+.10f)) return;
+		r.flank = lane.x;
+		walkers[i].next = tick;
+		if (stopped) {
+			r.slide.heading = heading;
+			r.slide.distance = 1.8f;
+		}
+	}
+
+	// An anchored battery can block the full width of a file. Start
+	// the sidestep before the next rank removes the space to turn.
+	// Use a short local heading on surveyed routes too, but never
+	// replace a waypoint, cut across a bend or leave the cave throat.
+	int passing_checks = 0;
+	bool density_pass(PhysicsDirectSpaceState3D *space, int i, Vector3 at, Vector3 forward, bool stopped) {
+		Route &r = routes[i];
+		if (!mixed || r.current < r.count || r.slide.distance > 0 || passing_checks >= 12) return false;
+		const Role &a = roles[i];
+		const auto &t = role_types[walkers[i].kind];
+		if (a.cave || a.entry < a.confined || (!stopped && at.z > t.pass_z + 2.4f*t.pass_x)) return false;
+		const Vector4 body = role_capsule(i);
+		const Vector3 side(-forward.z,0,forward.x);
+		const BodyAxis row{at + forward * 3.f,Vector3(),0};
+		int left = 0, right = 0, waiting = 0, guns = 0;
+		real_t ahead = INFINITY, queue = INFINITY;
+		density_near(i,row,4.8f,[&](int j, const BodyAxis &b) {
+			const auto &other = walkers[j];
+			const Vector3 gap = b.center - occupants[i].axis.center;
+			const real_t along = gap.dot(forward), across = gap.dot(side);
+			if (along < -.35f || along > 6.4f || std::abs(across) > 4.f) return false;
+			const bool fixed = other.kind == K_CATAPULT && roles[j].state != WALK;
+			if (fixed && flat(gap).length_squared() < 2.f*2.f) ++guns;
+			const bool slow = flat(other.velocity).length_squared() < .25f;
+			if (across < 0) left += fixed ? 5 : slow ? 2 : 1;
+			else right += fixed ? 5 : slow ? 2 : 1;
+			if (slow) ++waiting;
+			if (along > 0 && std::abs(across) < body.x + occupants[j].reach + .25f) {
+				if (fixed || (slow && (routes[j].slide.attempt || routes[j].current < routes[j].count)))
+					ahead = MIN(ahead,along);
+				if (slow) queue = MIN(queue,along);
+			}
+			return false;
+		});
+		// Avoid compressing a stationary group even when the rear
+		// rank hides the actual obstruction farther down the file.
+		if (stopped || waiting >= 4) ahead = MIN(ahead,queue);
+		if (!std::isfinite(ahead) || (!stopped && ahead < .5f) || (stopped && waiting == 0)) return false;
+		const bool surveyed = !free_formation(i);
+		const Vector3 rim = density_edge(i,at);
+		const int preferred = left != right ? (left < right ? -1 : 1) : (at.x < 0 ? -1 : 1);
+		for (int sign : {preferred,-preferred}) {
+			const real_t run = CLAMP(ahead - body.y*.5f - .8f,0.f,2.4f);
+			Vector3 heading = (side * (2.f*sign) + forward*run).normalized();
+			if (!density_clear(i,at + heading*.18f)) {
+				if (!stopped) continue;
+				heading = (side * sign - forward*.5f).normalized();
+				if (!density_clear(i,at + heading*.18f)) {
+					// Between two deployed shells neither tangent
+					// may be free. Back out before taking the turn.
+					if (guns < 2) continue;
+					heading = (side * (.35f*sign) - forward).normalized();
+					if (!density_clear(i,at + heading*.18f)) continue;
+				}
+			}
+			// A fully boxed-in file must not consume the world-query
+			// allowance before a following rank can still turn.
+			if (heading.dot(rim) > .25f) continue;
+			if (passing_checks >= 12) return false;
+			++passing_checks;
+			const real_t distance = surveyed ? 1.65f : 2.4f;
+			Vector3 corner = at + heading * distance, up;
+			if (!floor.march_floor(corner,up) || up.y < .8f ||
+					!lanes_clear(space,at,corner,body.x+.08f)) continue;
+			if (surveyed && (!density_grade(nullptr,at,corner) ||
+					!lanes_clear(space,corner,corner+flat(goals[i]-corner).limit_length(2.f),body.x+.08f))) continue;
+			r.slide.heading = heading;
+			r.slide.distance = distance;
+			r.slide.attempt = 0;
+			walkers[i].next = tick;
+			return true;
+		}
+		return false;
 	}
 
 	// A formation deployed immediately behind a rock has no upstream
@@ -274,7 +371,8 @@
 			Object *body = hit["collider"];
 			if (body && body->has_meta("assault_rock")) { rock = true; break; }
 		}
-		const real_t width = (mixed && roles[i].cave ? role_types[walkers[i].kind].shape.x : role_capsule(i).x) + .10f;
+		const real_t width = (mixed && roles[i].cave ? role_types[walkers[i].kind].shape.x : role_capsule(i).x) +
+				(moving ? .28f : .10f);
 		// Sand alone can block the start of an uphill approach. Use
 		// indexed slope samples before paying for the clearance rays.
 		for (int k = 1; !rock && k <= 4; ++k) {
@@ -282,7 +380,11 @@
 			if (floor.march_floor(sample,normal) && normal.y < .74f && normal.dot(forward) < -.08f) rock = true;
 		}
 		if (!rock && moving) density_flank(space,i,at);
-		if (!rock || lanes_clear(space,at,at + forward * 7.f,width)) return;
+		if (!rock) return;
+		// The formation can turn towards a notch before the ordinary
+		// five-metre survey. Verify the shoulder again near an outcrop.
+		r.next_look = at.z - 2.f;
+		if (lanes_clear(space,at,at + forward * 7.f,width)) return;
 		// Give another flank a chance if a direct turn would cut
 		// through a neighbour. Compare both sides at equal distance.
 		real_t cost = INFINITY;
@@ -290,7 +392,16 @@
 			if (reach >= cost) break;
 			for (int sign : {1,-1}) {
 				const Vector3 across = side * sign;
-				const real_t occupied = moving && !density_clear(i,at + across * .36f) ? 3.f : 0.f;
+				real_t occupied = moving && !density_clear(i,at + across * .36f) ? 3.f : 0.f;
+				// A clear first step can still put a whole file into
+				// the same notch. Compare traffic at the turn itself.
+				if (moving) {
+					const BodyAxis bend{at + across*reach,Vector3(),0};
+					density_near(i,bend,1.8f,[&](int, const BodyAxis &) {
+						occupied += .40f;
+						return reach + occupied >= cost;
+					});
+				}
 				if (reach + occupied >= cost) continue;
 				Vector3 corner = at + across * reach, up;
 				if (!floor.march_floor(corner,up) || !lanes_clear(space,at,corner,width)) continue;
@@ -312,9 +423,11 @@
 		occupants.resize(walkers.size());
 		ground_reach = 0;
 		bool births = false;
-		for (int i = 0; i < ids.size(); ++i) {
+		const int count = int(walkers.size());
+		const int64_t *active = ids.ptr();
+		for (int i = 0; i < count; ++i) {
 			occupants[i].reach = 0;
-			if (!ids[i] || walkers[i].buried || off_ground(i)) continue;
+			if (!active[i] || walkers[i].buried || off_ground(i)) continue;
 			if (routes[i].new_seat) births = true;
 			else density_place(i,live[i]);
 		}
@@ -322,9 +435,9 @@
 		// Seat longer hulls first. Reinforcements never displace a living
 		// neighbour. Use occupancy at the actual seat after rock recovery.
 		for (int pass = 0; pass <= 1; ++pass) {
-			for (int i = 0; i < ids.size(); ++i) {
+			for (int i = 0; i < count; ++i) {
 				Route &r = routes[i];
-				if (!r.new_seat || !ids[i] || (role_capsule(i).w == 0) != bool(pass)) continue;
+				if (!r.new_seat || !active[i] || (role_capsule(i).w == 0) != bool(pass)) continue;
 				if (off_ground(i) || walkers[i].buried) { r.new_seat = false; continue; }
 				r.new_seat = !density_spawn(space,i,live[i]);
 				if (!r.new_seat) density_departure(space,i,live[i]);
@@ -381,15 +494,20 @@
 			if (local_clear(turn)) a = turn;
 			else w.yaw = old.yaw;
 		}
-		const real_t speed = motion.length();
 		const Vector3 intended = motion;
+		// Usually no contact plane is active. Only need another
+		// projected endpoint when the previous plane changed motion.
+		auto projected = [&]() {
+			BodyAxis candidate = a;
+			candidate.center += motion;
+			if (w.up.y > .7f) candidate.center.y -= motion.dot(w.up) / w.up.y;
+			return candidate;
+		};
 		for (int pass = 0; pass < 3; ++pass) {
 			bool changed = false;
+			BodyAxis candidate = projected();
 			for (int j : ground_nearby) {
 				const BodyAxis &b = occupants[j].axis;
-				BodyAxis candidate = a;
-				candidate.center += motion;
-				if (w.up.y > .7f) candidate.center.y -= motion.dot(w.up) / w.up.y;
 				const Vector3 d = density_gap(candidate,b);
 				const real_t radius = a.radius + b.radius;
 				if (d.length_squared() >= radius*radius) continue;
@@ -398,6 +516,7 @@
 				if (normal.is_zero_approx()) normal = Vector3(i < j ? 1 : -1, 0, 0);
 				const real_t reach = std::sqrt(MAX(0.f, radius*radius - d.y*d.y));
 				motion += normal * (reach - lateral + .001f);
+				const real_t speed = intended.length();
 				if (!pass && sidestep && motion.length_squared() < .16f * speed * speed) {
 					Vector3 tangent(-normal.z,0,normal.x);
 					if (intended.dot(tangent) < -.02f * speed) tangent = -tangent;
@@ -413,9 +532,10 @@
 					sidestep = false;
 				}
 				changed = true;
+				candidate = projected();
 			}
 			if (!changed) break;
-			motion = motion.limit_length(speed);
+			motion = motion.limit_length(intended.length());
 		}
 		return motion;
 	}
@@ -428,7 +548,7 @@
 		const bool turn = w.yaw != old.yaw && role_capsule(i).w;
 		if (!turn && end == at) return;
 		const Vector3 travel = flat(end - at);
-		const BodyAxis a = body_axis(i,end);
+		BodyAxis a = body_axis(i,end);
 		const bool changed = flat(a.center - old.axis.center).length_squared() > .48f * .48f;
 		bool clear = changed ? density_clear(i,end) : local_clear(a);
 		// Two opposing rock faces can form a pit narrower than one
@@ -477,7 +597,9 @@
 			}
 		}
 		if (clear && turn && travel.is_zero_approx()) {
-			clear = body_step(space,i,at,end,nullptr) && local_clear(body_axis(i,end));
+			clear = body_step(space,i,at,end,nullptr);
+			a = body_axis(i,end);
+			if (clear) clear = local_clear(a);
 		}
 		if (!clear) {
 			// A candidate rejected after seating did not start a
@@ -493,7 +615,7 @@
 			end = at;
 			return;
 		}
-		density_place(i,end);
+		density_place(i,a);
 	}
 
 	// On the outer shoulder of a surveyed leg, a lateral avoidance

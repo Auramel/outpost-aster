@@ -119,7 +119,13 @@ func _assign(enemies: Array[AsterBug]) -> void:
 		positions[index] = predicted
 		if weights[index] > 0:
 			heavies.append(predicted)
-	var densities := AsterAssault.cluster_sizes(positions, radius * radius)
+	var densities: PackedInt32Array
+	if trial != null and trial.full_native:
+		# T-5 shares one scan across guns. Total counts come first,
+		# followed by heavy counts for the same predicted contacts.
+		densities = trial.pool.artillery_counts(positions, weights, radius * radius)
+	else:
+		densities = AsterAssault.cluster_sizes(positions, radius * radius)
 	var claimed := PackedVector3Array()
 	for index in range(_guns.size()):
 		var gun := _guns[index]
@@ -153,7 +159,9 @@ func _choose_position(gun: AsterDreadnought, weights: PackedByteArray, protectio
 		var point := positions[index]
 		var total := densities[index]
 		var heavy := 0
-		if total >= _balance.barrage_group_minimum and heavies.size() >= _balance.barrage_heavy_minimum:
+		if densities.size() == 2 * positions.size():
+			heavy = densities[positions.size() + index]
+		elif total >= _balance.barrage_group_minimum and heavies.size() >= _balance.barrage_heavy_minimum:
 			for contact in heavies:
 				if point.distance_squared_to(contact) < radius_squared:
 					heavy += 1

@@ -26,6 +26,7 @@ var mode := ""
 var hold := false
 var exact := false
 var limit := 1500
+var wave_size := 1500
 var key := 71
 var start := 65.
 var contact := 240.
@@ -113,7 +114,8 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
 	AsterSettings.config_path = out.get_basename() + ".cfg"
 	AsterSettings.graphics_quality = AsterGraphics.Quality.LOW if low else AsterGraphics.Quality.HIGH
-	AsterSettings.horde_size = 1500
+	wave_size = preload("res://scripts/swarm_air.gd").trial_size(args) if limit == 1500 else limit
+	AsterSettings.horde_size = wave_size
 	if _native:
 		await _native_setup()
 	else:
@@ -210,7 +212,7 @@ func _run() -> void:
 	else:
 		event.released.connect(_release)
 	event.schedule(contact, key)
-	meta = {"mode":mode, "defense":defense, "hold":hold, "limit":limit, "key":key, "seconds":seconds,
+	meta = {"mode":mode, "defense":defense, "hold":hold, "limit":limit, "wave_size":AsterSettings.horde_size, "key":key, "seconds":seconds,
 		"operator":str(game.player.global_position), "operator_hp":game.player.hp, "operator_armor":game.balance.player_armor,
 		"warmup":warmup, "jump":start-warmup, "start":start, "contact":contact, "sample":interval / 60.,
 		"gates_z":lines, "cuts_x":CUTS, "exact":exact, "camera":str(eye.global_transform), "fov":eye.fov, "far":eye.far,
@@ -250,7 +252,7 @@ func _run() -> void:
 			_sample()
 		if step % 600 == 0:
 			print("FIELD ", step, " clock=", assault.elapsed, " issued=", issued, " peak=", peak, " live=", live.size())
-		if hold and peak == limit:
+		if hold and peak == wave_size:
 			break
 	if samples.is_empty() or samples[-1].step != step:
 		_sample()
@@ -366,7 +368,7 @@ func _record(id: int, kind: int, pos: Vector3, air: bool, bug: AsterBug) -> void
 	seen[id] = true
 	releases.append(row)
 	peak = maxi(peak, live.size())
-	if live.size() == limit and first_full < 0.:
+	if live.size() == wave_size and first_full < 0.:
 		first_full = assault.elapsed
 
 func _death(bug: AsterBug) -> void:
@@ -547,7 +549,9 @@ func _finish() -> void:
 	if drifts > .02:
 		errors.append("assault/daylight clock drift")
 	if limit == 1500 and first_number:
-		var expected := Vector2i(1500,0) if mode == "storm" else Vector2i(1000,500)
+		var size := wave_size
+		var air := 0 if mode == "storm" else roundi(size / 3.)
+		var expected := Vector2i(size - air, air)
 		if event.plan != expected or event.issued != issued or event.losses != losses or event.living != issued-losses:
 			errors.append("event ledger mismatch")
 		if issued.x > expected.x or issued.y > expected.y or ((event.finished or hold) and issued != expected):
@@ -559,7 +563,7 @@ func _finish() -> void:
 		errors.append("excluded species issued")
 	if limit == 1500 and assault.elapsed >= contact and first_number == 0:
 		errors.append("no event at contact")
-	if hold and (peak != limit or max_real != limit or losses != Vector2i.ZERO):
+	if hold and (peak != wave_size or max_real != wave_size or losses != Vector2i.ZERO):
 		errors.append("no full live roster")
 	if _native:
 		var atlas: Image = game.dust.history._image

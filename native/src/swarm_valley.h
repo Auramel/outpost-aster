@@ -122,6 +122,73 @@
 		}
 	}
 
+
+	// An anchored battery can close a whole bend before the next
+	// rank gets there. Check the two upcoming open pins only when
+	// advancing the guide, and retain its original return point.
+	int valley_probes = 0;
+	void valley_bypass(PhysicsDirectSpaceState3D *space, int i, Vector3 at) {
+		Role &a = roles[i];
+		const Route &r = routes[i];
+		const int k = a.entry;
+		if (valley.empty() || a.cave || k <= a.confined || k + 2 >= a.path.size() ||
+				r.current < r.count || valley_probes) return;
+		const auto &t = role_types[walkers[i].kind];
+		if (at.z > t.pass_z + 2.4f*t.pass_x) return;
+		const Vector3 first = goals[i], second = a.path[k+1], back = a.path[k+2];
+		if (at.z - first.z < 5.f || first.z - second.z < 5.f || second.z - back.z < 5.f ||
+				at.z - back.z > 46.f) return;
+		const Vector3 middle = (first+second)*.5f;
+		auto traffic = [&](Vector3 point, int &guns) {
+			int cost = 0;
+			const BodyAxis row{point,Vector3(),0};
+			density_near(i,row,4.2f,[&](int j, const BodyAxis &b) {
+				const real_t d = flat(point-b.center).length_squared();
+				if (d > 4.2f*4.2f) return false;
+				const Walker &w = walkers[j];
+				if (w.kind == K_CATAPULT && roles[j].state != WALK) {
+					++guns;
+					cost += d < 2.f*2.f ? 15 : 5;
+				} else cost += flat(w.velocity).length_squared() < .25f ? 3 : 1;
+				return false;
+			});
+			return cost;
+		};
+		int guns = 0;
+		int best = traffic(middle,guns);
+		if (guns < 3) return;
+		Vector3 shift;
+		const int outside = at.x < 0 ? -1 : 1;
+		for (real_t reach : {2.8f,5.6f,8.4f}) {
+			for (int side : {outside,-outside}) {
+				const Vector3 move(side*reach,0,0);
+				if (std::abs(first.x + move.x - at.x) > 1.25f*(at.z-first.z) ||
+						std::abs(second.x + move.x - back.x) > 1.25f*(second.z-back.z)) continue;
+				int blockers = 0;
+				const int load = traffic(middle+move,blockers) + int(reach*2);
+				if (blockers < guns && load < best) { best = load; shift = move; }
+			}
+		}
+		if (shift.is_zero_approx()) return;
+		Vector3 p = first + shift, q = second + shift;
+		if (!density_clear(i,at + flat(p-at).limit_length(.16f))) return;
+		++valley_probes;
+		// At most one full corridor per tick. The same 4.2 m probe
+		// as valley_strip covers the shoulders between samples.
+		auto clear = [&](Vector3 from, Vector3 to) {
+			const int steps = int(std::ceil(flat(to-from).length() / 2.5f));
+			if (!steps || steps > 12) return false;
+			for (int j = 0; j <= steps; ++j)
+				if (!valley_clear(space,from.lerp(to,real_t(j)/steps))) return false;
+			return true;
+		};
+		Vector3 up;
+		if (!floor.march_floor(p,up) || !floor.march_floor(q,up) ||
+				!clear(at,p) || !clear(p,q) || !clear(q,back)) return;
+		a.path[k] = goals[i] = p;
+		a.path[k+1] = q;
+	}
+
 	void valley_spread(int i) {
 		Role &a = roles[i];
 		if (a.confined < 1 || a.entry != a.confined || a.entry + 3 >= a.path.size() ||

@@ -11,6 +11,7 @@ class Probe extends "res://scripts/swarm_battle.gd":
 	var caught := 0
 	var mines := 0
 	var guns := 0
+	var artillery := 0
 	var area := 0
 	var income := 0
 	var failures := 0
@@ -42,10 +43,12 @@ class Probe extends "res://scripts/swarm_battle.gd":
 					expected.erase(pos)
 		elif source == game.support:
 			mines += 1
-		elif source is AsterTurret:
+		elif source is AsterDreadnought and source in game.dreadnoughts:
+			artillery += 1
+		elif source is AsterTurret and source in game.turrets:
 			guns += 1
 		else:
-			_check(false, "unknown kill source")
+			_check(false, "unknown kill source %s" % source)
 
 	func _award(id: int, source: Node3D, splash_hit: bool, at: Vector3) -> void:
 		if source is AsterTurret and splash_hit:
@@ -135,10 +138,10 @@ class Probe extends "res://scripts/swarm_battle.gd":
 			if balance.kill_bonus_interval > 0:
 				earned += floori(float(kills) / balance.kill_bonus_interval) * balance.kill_bonus_combat_points
 			print("CASUALTIES native=", full_native, " orbital=", caught, " mines=", mines,
-				" direct=", guns - area, " area=", area, " awards=", game.kills, " income=", income)
+				" artillery=", artillery, " direct=", guns - area, " area=", area, " awards=", game.kills, " income=", income)
 			_check(impact_step > 0 and expected.is_empty() and caught > 0, "orbital coverage")
 			_check(mines > 0 and guns > 0, "perimeter and turret fire")
-			_check(kills == caught + mines + guns and kills == game.kills and earned == income, "one reward per casualty")
+			_check(kills == caught + mines + guns + artillery and kills == game.kills and earned == income, "one reward per casualty")
 		super.finish_step()
 
 	func _shutdown() -> void:

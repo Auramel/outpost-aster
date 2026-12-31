@@ -35,18 +35,19 @@ func _run() -> void:
 	if not "--automated" in args or not "--native-swarm" in args or Engine.physics_ticks_per_second != 60:
 		quit(2)
 		return
-	var dir := ProjectSettings.globalize_path("res://.tools/tmp/swarm6/endurance")
+	var stage7 := "--stage7" in args
+	var dir := ProjectSettings.globalize_path("res://.tools/tmp/swarm7/ui/endurance" if stage7 else "res://.tools/tmp/swarm6/endurance")
 	DirAccess.make_dir_recursive_absolute(dir)
 	AsterSettings.config_path = dir.path_join("test-%d.cfg" % OS.get_process_id())
 	for i in KEYS.size():
-		await _session(i)
+		await _session(i, 3000 if stage7 else SIZES[i][1])
 	var file := FileAccess.open(dir.path_join("run-%d.json" % OS.get_process_id()), FileAccess.WRITE)
 	file.store_string(JSON.stringify(summary))
 	file.close()
 	print("ASTER ENDURANCE checks=", checks, " failures=", failed)
 	quit(int(failed > 0))
 
-func _session(index: int) -> void:
+func _session(index: int, second_size: int) -> void:
 	var key: int = KEYS[index]
 	seen.clear()
 	ledger.clear()
@@ -80,6 +81,8 @@ func _session(index: int) -> void:
 		# operator idle on the exposed spawn point can exhaust all respawns
 		# before the second wave. Damage, respawn rules and HP stay unchanged.
 		scene.player.global_position = Vector3(1.13, 7.02, -9.56)
+	var flyers := 0 if index else roundi(second_size / 3.)
+	var expected := Vector2i(second_size - flyers, flyers)
 	var peak := 0
 	var max_slots := 0
 	var used := 0
@@ -101,7 +104,7 @@ func _session(index: int) -> void:
 			first_count = seen.size()
 			_check(first_count == SIZES[index][0], "exact first roster")
 			last_departures = sim.departures
-			AsterSettings.horde_size = SIZES[index][1]
+			AsterSettings.horde_size = second_size
 		if first_complete and not resumed and sim.departures > last_departures:
 			resumed = true
 			wave.schedule(a.elapsed + 225., key+1)
@@ -109,10 +112,10 @@ func _session(index: int) -> void:
 				# Forecast storm before the last scheduled arrival.
 				scene.daylight._storm_wait = 145.
 		if wave.number == 2 and step % 60 == 0:
-			_check(wave.plan == (Vector2i(1500,0) if index else Vector2i(1000,500)), "second event weather roster")
+			_check(wave.plan == expected, "second event weather roster")
 		if wave.finished and wave.number == 2 and not second_complete:
 			second_complete = true
-			_check(seen.size() - first_count == 1500, "exact second roster")
+			_check(seen.size() - first_count == second_size, "exact second roster")
 		if step % 60:
 			continue
 		var contacts: Array = sim.pool.contacts()
@@ -139,6 +142,7 @@ func _session(index: int) -> void:
 			print("ENDURANCE ", key, " ", samples[-1])
 	_check(first_complete and resumed, "ordinary reinforcements return")
 	_check(second_complete or (scene.lost and wave.number == 2 and wave.issued == wave.plan), "second event fully issued before completion or defeat")
+	_check(wave.issued == expected and seen.size() == first_count + second_size, "complete second roster including passengers")
 	var result := {"key":key, "ticks":ticks, "seconds":a.elapsed, "peak":peak, "max_slots":max_slots, "memory_bytes":used,
 		"issued":seen.size(), "total":sim.departures, "losses":sim.casualties, "killed":scene.kills,"remaining":sim.pending, "reason":scene.loss_reason,
 		"flights":sim.pool.flight_totals(), "samples":samples}

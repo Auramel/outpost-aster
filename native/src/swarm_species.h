@@ -10,6 +10,8 @@
 	Profile profiles[KIND_COUNT];
 	Dictionary species_data[KIND_COUNT];
 	int species_counts[KIND_COUNT] = {};
+	std::array<int, KIND_COUNT> living{};
+	int first_free = 0;
 	bool mixed = false;
 
 	static void bind_species() {
@@ -56,6 +58,8 @@
 
 	bool empty_entries() {
 		ids.fill(0);
+		living.fill(0);
+		first_free = 0;
 		for (int i = 0; i < ids.size(); ++i) {
 			walkers[i].detailed = true;
 			points[i] = Vector3(INFINITY, INFINITY, INFINITY);
@@ -66,6 +70,8 @@
 
 	void clear_species() {
 		admitted_ids.clear();
+		living.fill(0);
+		first_free = 0;
 		mixed = false;
 		air_enabled = air_storm = false;
 		air_revision = 0;
@@ -93,9 +99,12 @@
 	PackedInt32Array composition() const {
 		PackedInt32Array counts;
 		counts.resize(KIND_COUNT);
-		counts.fill(0);
-		for (int i = 0; i < ids.size(); ++i)
-			if (ids[i]) ++counts[walkers[i].kind];
+		if (mixed) std::copy(living.begin(),living.end(),counts.ptrw());
+		else {
+			counts.fill(0);
+			for (int i = 0; i < ids.size(); ++i)
+				if (ids[i]) ++counts[walkers[i].kind];
+		}
 		return counts;
 	}
 
@@ -109,6 +118,7 @@
 	void identify(int i, int kind) {
 		Walker &w = walkers[i];
 		const Profile &p = profiles[kind];
+		++living[kind];
 		w.kind = kind;
 		if (air_kind(kind)) {
 			air_enabled = true;
@@ -121,6 +131,21 @@
 		w.hp = w.max_hp = p.health;
 		w.base_speed = p.speed;
 		tanks[i] = p.heavy;
+	}
+
+	// Keep the lowest recyclable slot, preserving the original scan order.
+	// An expired handle no longer counts against its kind's quota, but
+	// the slot remains reserved until its falling animation completes.
+	void retire(int i) {
+		if (mixed) --living[walkers[i].kind];
+		ids[i] = 0;
+		points[i] = Vector3(INFINITY, INFINITY, INFINITY);
+		if (walkers[i].fall_left <= 0) first_free = MIN(first_free,i);
+	}
+
+	void species_fall_finished(int i) {
+		--falling;
+		first_free = MIN(first_free,i);
 	}
 
 	bool species(const PackedInt32Array &kinds, const Array &stats) {

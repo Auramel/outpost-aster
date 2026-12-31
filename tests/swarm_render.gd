@@ -38,7 +38,10 @@ func _run() -> void:
 	root.content_scale_size = size
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	# Match run_probe.py even when launching the script directly.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	AsterSettings.graphics_quality = AsterGraphics.Quality.HIGH
+	AsterSettings.graphics_overrides.clear()
 	var profile := AsterSettings.profile()
 	AsterGraphics.apply_profile(root,profile)
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
@@ -70,7 +73,8 @@ func _run() -> void:
 	if moon.render_sample == null or moon.render_sample.last.get("viewport") != size \
 			or moon.render_sample.last.get("internal") != size or moon.render_sample.last.get("aa") != AsterGraphics.AA.SMAA \
 			or moon.render_sample.last.get("upscale") != AsterGraphics.Upscale.NATIVE or DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED:
-		printerr("FAIL unexpected rendering configuration")
+		printerr("FAIL unexpected rendering configuration, expected ",size," High, buffers ",
+			moon.render_sample.last if moon.render_sample else {}, " vsync ",DisplayServer.window_get_vsync_mode())
 		quit(1)
 		return
 	print("ASTER SWARM CONFIG ",moon.render_sample.last," driver ",RenderingServer.get_current_rendering_driver_name(),
@@ -78,8 +82,9 @@ func _run() -> void:
 	var unique := {}
 	for part: MeshInstance3D in parts.front():
 		unique[part.mesh.get_rid()] = true
-	if unique.size() != 7 or parts.front().size() != 11:
-		printerr("FAIL ground model changed")
+	# R2 adds a mirrored pair of lancets sharing the Fork mesh.
+	if unique.size() != 8 or parts.front().size() != 13:
+		printerr("FAIL ground model changed, meshes ",unique.size()," parts ",parts.front().size())
 		quit(1)
 		return
 	# Compare the actual shared resources to the same surfaces with an
@@ -102,6 +107,7 @@ func _run() -> void:
 	start = Time.get_ticks_usec()
 	_build_pose()
 	print("ASTER SWARM BUILD ",JSON.stringify({"sector_us":sector_us,"pose_us":Time.get_ticks_usec()-start,
+		"meshes":unique.size(),"parts":parts.front().size(),
 		"batches":batches.size(),"surfaces":baked[0].mesh.get_surface_count()}))
 	var initial := _organ_hash()
 	for mode: String in ["shared","sector","pose","pose","sector","shared"]:

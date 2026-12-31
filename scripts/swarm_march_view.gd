@@ -540,13 +540,16 @@ func render_parts(camera: Camera3D) -> void:
 		planes = camera.get_frustum()
 	var casts: bool = _daylight._quality != AsterGraphics.Quality.LOW
 	var pixel := 0.
+	var scale_3d := 1.
 	if camera and camera.projection == Camera3D.PROJECTION_PERSPECTIVE:
 		var viewport := camera.get_viewport()
 		var width := viewport.get_visible_rect().size.x
 		if width > 0. and viewport.debug_draw != Viewport.DEBUG_DRAW_DISABLE_LOD:
 			var projection := camera.get_camera_projection()
 			pixel = 2. * viewport.mesh_lod_threshold / (projection.x.x * width)
-	if not _pool.render_parts(transform, planes, casts, pixel):
+			if not casts and is_equal_approx(viewport.mesh_lod_threshold, AsterGraphics.LOD_THRESHOLD[AsterGraphics.Quality.LOW]):
+				scale_3d = clampf(viewport.scaling_3d_scale, .55, 1.)
+	if not _pool.render_parts(transform, planes, casts, pixel, scale_3d):
 		push_error("Invalid swarm render batch")
 	var added: Array = _pool.view_growth()
 	for i in range(0, added.size(), 2):

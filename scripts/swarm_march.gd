@@ -3,7 +3,6 @@ extends Node
 # Stage 1 only. Both flags run the same strip of the real canyon. No
 # regular waves, attacks, telemetry in the match, or writes to user settings.
 const SIZE := Vector2i(3440, 1440)
-const COUNT := 1000
 const STEPS := 960
 const WARM := 60
 const FRONT := 159.
@@ -21,6 +20,7 @@ class EndMarker extends Node:
 		trial.finish_view()
 
 var args := OS.get_cmdline_user_args()
+var count := preload("res://scripts/swarm_air.gd").trial_size(args, 1000)
 var native := NEW in args
 var close := "--march-close" in args
 var headless := DisplayServer.get_name() == "headless"
@@ -118,7 +118,7 @@ func _populate() -> bool:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 71
 	# Twenty-five spatial batches of 5 columns by 8 rows.
-	for i in COUNT:
+	for i in count:
 		var col := i % 5 + (i / 40 % 5) * 5
 		var row := i / 5 % 8 + i / 200 * 8
 		var x := (col - 12) * 1.75 + 9. + rng.randf_range(-.16, .16)
@@ -134,13 +134,13 @@ func _populate() -> bool:
 			return false
 		view = VIEW.new()
 		add_child(view)
-		view.setup(game, COUNT)
+		view.setup(game, count)
 		view.update_instances(march.instances())
 		return true
 	assault.horde.active = true
-	assault.horde.ground_cap = COUNT
+	assault.horde.ground_cap = count
 	assault.process_physics_priority = 81
-	for i in COUNT:
+	for i in count:
 		var bug := assault.spawn_enemy(starts[i])
 		if not bug:
 			return false
@@ -184,7 +184,7 @@ func _process(_delta: float) -> void:
 	if not headless:
 		Engine.max_physics_steps_per_frame = clampi(STEPS - steps if measuring else WARM - warm, 1, 8)
 	start_us = Time.get_ticks_usec()
-	if native:
+	if native and not headless:
 		view.update_instances(march.instances())
 
 func finish_view() -> void:
@@ -209,7 +209,7 @@ func _sample() -> void:
 		crossed += int(points[i].z <= 150.)
 		var key := Vector2i(floori(points[i].x / 8.), floori(points[i].z / 8.))
 		cells[key] = cells.get(key, 0) + 1
-	snapshots.append({"step":steps, "count":points.size(), "mean_m":progress / COUNT,
+	snapshots.append({"step":steps, "count":points.size(), "mean_m":progress / count,
 		"first":str(points[0]), "min_m":slowest, "z150":crossed, "peak_8m":cells.values().max()})
 
 func _frame() -> void:
@@ -262,6 +262,7 @@ func _frame() -> void:
 		result.driver = RenderingServer.get_current_rendering_driver_name()
 		result.display = game.daylight.render_sample.last if game.daylight.render_sample else {}
 		frames.sort()
+		result.p99_ms = frames[ceili(frames.size() * .99) - 1] * .001
 		result.p95_ms = frames[floori(frames.size() * .95)] * .001
 		var worst := ceili(frames.size() * .01)
 		var total_us := 0
@@ -272,10 +273,12 @@ func _frame() -> void:
 	_shutdown.call_deferred()
 
 func _shutdown() -> void:
-	game.environment_audio.stop_all()
+	game._stop_audio()
 	game.queue_free()
-	for i in 6:
+	# Fixed-tick runs can end before the mixer retires its last voices.
+	for i in 10:
 		await get_tree().process_frame
+		OS.delay_msec(20)
 	get_tree().quit()
 
 func _unhandled_key_input(event: InputEvent) -> void:

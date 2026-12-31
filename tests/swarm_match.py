@@ -29,14 +29,20 @@ def inputs():
 def roster(base, data, mixed):
     records = data["releases"]
     kinds = Counter(r["kind"] for r in records)
-    expected = dict(GROUND=707, SHOOTER=165, RAM=75, TANK=20, CATAPULT=22, STORMCALLER=11,
-                    FLYER=260, KAMIKAZE=150, TRANSPORTER=60, THUNDERWING=30) if mixed else dict(
-                        GROUND=1032, SHOOTER=263, RAM=120, TANK=32, CATAPULT=35, STORMCALLER=18)
-    if kinds != expected or len(records) != 1500 or len({r["id"] for r in records}) != 1500:
+    n = data["meta"].get("wave_size", 1500)
+    air = (n + 1) // 3 if mixed else 0
+    # Positive half ties round up. Reconstruct the ticket counts independently.
+    a, b, c = ((air * x + 50) // 100 for x in (52, 82, 94))
+    walkers = n - air - (c - b)
+    expected = Counter({k:(walkers * x + 500) // 1000 for k, x in
+                        dict(SHOOTER=175, RAM=80, TANK=21, CATAPULT=23, STORMCALLER=12).items()})
+    expected["GROUND"] = n - air - sum(expected.values())
+    expected.update(FLYER=a, KAMIKAZE=b-a, TRANSPORTER=c-b, THUNDERWING=air-c)
+    if kinds != expected or len(records) != n or len({r["id"] for r in records}) != n:
         raise RuntimeError("Incorrect roster " + str(base))
     final = data["samples"][-1]
-    if not (sum(final["issued"]) == 1500 and final["flight"]["launches"] == (500 if mixed else 0)
-            and final["active_total"] + final["losses_total"] == 1500 + int(not mixed)
+    if not (sum(final["issued"]) == n and final["flight"]["launches"] == air
+            and final["active_total"] + final["losses_total"] == n + int(not mixed)
             and final["unawarded"] + final["kills"] == final["losses_total"]
             and sum(data["losses"]) == sum("death" in r for r in records)):
         raise RuntimeError("Account mismatch " + str(base))

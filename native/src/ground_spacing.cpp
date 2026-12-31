@@ -58,6 +58,23 @@ class SandMesh {
 	};
 	std::vector<Triangle> triangles;
 	std::vector<uint32_t> offsets, indices;
+
+	// At most two million source triangles. Keep the remaining bits
+	// of each cell entry for conservative culling, in source order.
+	// Each bit in the X and Z masks covers half a metre of the tile.
+	// The two ownership flags skip duplicate prism faces for long hulls.
+	static constexpr uint32_t INDEX = (1u << 21) - 1;
+	static constexpr int X_BITS = 21, Z_BITS = 25;
+	static constexpr uint32_t FIRST_X = 1u << 29, FIRST_Z = 1u << 30;
+	static uint32_t march_mask(real_t lo, real_t hi, int cell) {
+		const real_t start = real_t(2 * cell), radius = STANDARD.x + MARGIN;
+		uint32_t mask = 0;
+		for (int k = 0; k < 4; ++k)
+			if (lo <= (start + (k+1) * .5f) + radius && hi >= (start + k * .5f) - radius)
+				mask |= 1u << k;
+		return mask;
+	}
+
 	int x0 = 0, z0 = 0, nx = 0, nz = 0;
 	static int tile(real_t x) { return int(std::floor(x * .5f)); }
 
@@ -71,7 +88,7 @@ class SandMesh {
 		const int f = std::min(nz - 1, tile(t.z1 + PAD) - z0);
 		for (int z = b; z <= f; ++z) {
 			for (int x = l; x <= r; ++x) {
-				if (!visit(size_t(z) * nx + x)) return false;
+				if (!visit(size_t(z) * nx + x, x, z, l, b)) return false;
 			}
 		}
 		return true;
@@ -105,7 +122,7 @@ class SandMesh {
 				std::swap(t.b, t.c);
 				t.normal = -t.normal;
 			}
-			if (!tiles(t, [&](size_t j) {
+			if (!tiles(t, [&](size_t j, int, int, int, int) {
 				++offsets[j + 1];
 				return ++total <= 32000000;
 			})) return false;
@@ -115,8 +132,12 @@ class SandMesh {
 		indices.resize(total);
 		auto cursor = offsets;
 		for (uint32_t i = 0; i < triangles.size(); ++i) {
-			tiles(triangles[i], [&](size_t j) {
-				indices[cursor[j]++] = i;
+			const Triangle &t = triangles[i];
+			tiles(t, [&](size_t j, int x, int z, int l, int b) {
+				const uint32_t mx = march_mask(t.x0, t.x1, x + x0);
+				const uint32_t mz = march_mask(t.z0, t.z1, z + z0);
+				indices[cursor[j]++] = i | (mx << X_BITS) | (mz << Z_BITS) |
+						(x == l ? FIRST_X : 0u) | (z == b ? FIRST_Z : 0u);
 				return true;
 			});
 		}
@@ -355,8 +376,13 @@ public:
 		const size_t cell = size_t(z) * nx + x;
 		Contact support;
 		const real_t r = STANDARD.x + MARGIN;
+		const unsigned column = unsigned(int(std::floor(at.x * 2.f))) & 3u;
+		const unsigned row = unsigned(int(std::floor(at.z * 2.f))) & 3u;
+		const uint32_t mask = (1u << (X_BITS + column)) | (1u << (Z_BITS + row));
 		for (uint32_t j = offsets[cell]; j < offsets[cell + 1]; ++j) {
-			const Triangle &t = triangles[indices[j]];
+			const uint32_t entry = indices[j];
+			if ((entry & mask) != mask) continue;
+			const Triangle &t = triangles[entry & INDEX];
 			if (t.x0 > at.x + r || t.x1 < at.x - r || t.z0 > at.z + r || t.z1 < at.z - r) continue;
 			if (t.normal.y > .25f) support.triangle(t, at, r);
 		}
@@ -395,14 +421,15 @@ public:
 		Coverage covered;
 		Contact start, finish;
 		for (uint32_t j = offsets[cell]; j < offsets[cell + 1]; ++j) {
-			const Triangle &t = triangles[indices[j]];
+			const uint32_t index = indices[j] & INDEX;
+			const Triangle &t = triangles[index];
 			if (t.x0 > right || t.x1 < left || t.z0 > front || t.z1 < back) continue;
 			if (t.normal.y <= 0) return {SLOPE, {}, {}, FACE_SLOPE};
 			if (misses(t, at, end, contact)) continue;
 			// Retain steep adjacent faces in the support envelope AND sweep.
 			if (t.normal.y < .25f) return {SLOPE, {}, {}, FACE_SLOPE};
 			if (n == local.size()) return {SWEEP, {}, {}, CAPACITY};
-			local[n++] = indices[j];
+			local[n++] = index;
 			covered.add(t, at, end);
 			start.triangle(t, at, contact);
 			finish.triangle(t, end, contact);
@@ -483,11 +510,12 @@ private:
 		for (int z = b; z <= f; ++z) {
 			for (int x = l; x <= r; ++x) {
 				const size_t cell = size_t(z) * nx + x;
+				const uint32_t first = (x > l ? FIRST_X : 0u) | (z > b ? FIRST_Z : 0u);
 				for (uint32_t j = offsets[cell]; j < offsets[cell + 1]; ++j) {
-					const Triangle &t = triangles[indices[j]];
+					const uint32_t entry = indices[j];
+					if ((entry & first) != first) continue;
+					const Triangle &t = triangles[entry & INDEX];
 					if (t.x0 > hi.x || t.x1 < lo.x || t.z0 > hi.z || t.z1 < lo.z) continue;
-					if ((x > l && tile(t.x0 - PAD) - x0 < x) ||
-							(z > b && tile(t.z0 - PAD) - z0 < z)) continue;
 					if (t.normal.y < .25f) return {SLOPE, {}, {}, FACE_SLOPE};
 					middle.add(t, at + centre, end + centre);
 					nose.add(t, at + (centre - axis), end + (centre - axis));

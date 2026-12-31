@@ -19,6 +19,13 @@ var launches := 0
 var last_revision := 0
 var storm := false
 var initial := 0
+var wave_size := 1500
+
+static func trial_size(args: PackedStringArray, fallback := 1500) -> int:
+	var i := args.find("--trial-size")
+	if i < 0 or i + 1 >= args.size():
+		return fallback
+	return clampi(int(args[i + 1]), AsterSettings.MIN_HORDE_SIZE, AsterSettings.MAX_HORDE_SIZE)
 
 func configure(args: PackedStringArray, b: AsterBalance, key: int) -> PackedInt32Array:
 	var roster := PackedInt32Array()
@@ -32,12 +39,15 @@ func configure(args: PackedStringArray, b: AsterBalance, key: int) -> PackedInt3
 	rng.seed = key
 	if heavy:
 		var alone := "--air-500" in args
+		wave_size = trial_size(args)
+		var total := Air.COUNT if alone else roundi(wave_size / 3.)
+		var passengers := roundi(total * .94) - roundi(total * .82)
 		if not alone:
-			# 940 march from caves. Each reserved passenger is a distinct slot.
-			roster = Formation.roster(b, 1000 - 60, rng)
+			# 940 march from caves at the default size. Each reserved passenger is a distinct slot.
+			roster = Formation.roster(b, wave_size - total - passengers, rng)
 		var flyers := PackedInt32Array()
-		for i in Air.COUNT:
-			flyers.append(Air._kind(i))
+		for i in total:
+			flyers.append(Air._kind(i, total))
 		for i in range(flyers.size() - 1, 0, -1):
 			var j := rng.randi_range(0, i)
 			var saved := flyers[i]
@@ -76,8 +86,8 @@ func place(game: Node, roster: PackedInt32Array, points: PackedVector3Array, clo
 	for i in roster.size():
 		var kind := roster[i]
 		if kind not in FLYING:
-			if i >= 1500:
-				var side := float(i - 1501) * 5.
+			if i >= wave_size:
+				var side := float(i - wave_size - 1) * 5.
 				points[i] = Vector3(side, AsterTerrain.surface_height(side, 26.) + .025, 26.)
 			continue
 		if nests:
@@ -103,8 +113,8 @@ func place(game: Node, roster: PackedInt32Array, points: PackedVector3Array, clo
 				x = (order % 25 - 12) * 2.6 + rng.randf_range(-.24, .24)
 				var row := float(order / 25)
 				var speed := b.kamikaze_speed if kind == K.KAMIKAZE else b.flyer_speed
-				# Distribute the airborne approach over the same twenty-second
-				# arrival interval as the nest planner. The vanguard is at Z 61.
+				# Twenty-five flyers per row. Larger stress loads extend
+				# the column behind the same vanguard at Z 61.
 				z = Air.ATTACK_Z + row * speed + rng.randf_range(-.25, .25)
 				if landing and kind == K.TRANSPORTER:
 					z = 26. + row * 2.85

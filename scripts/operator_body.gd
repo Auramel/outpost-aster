@@ -167,6 +167,9 @@ static func _desert(figure: Node3D) -> void:
 				else:
 					continue
 			mesh.set_surface_override_material(i,materials[base])
+	# The dummy renderer queries surface overrides while retiring each
+	# skinned mesh. Keep its finishes alive until all children are gone.
+	figure.set_meta(&"_desert_materials", materials.values())
 
 
 static func preview(parent: Node3D, display := true) -> Node3D:

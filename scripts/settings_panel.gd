@@ -85,7 +85,7 @@ func _make_horde_size(body: VBoxContainer) -> void:
 	horde_size = HSlider.new()
 	horde_size.accessibility_name = title.text
 	horde_size.min_value = AsterSettings.MIN_HORDE_SIZE
-	horde_size.max_value = AsterBalance.MAX_HORDE_CAP
+	horde_size.max_value = AsterSettings.MAX_HORDE_SIZE
 	horde_size.step = AsterSettings.HORDE_STEP
 	horde_size.value = AsterSettings.horde_size
 	horde_size.custom_minimum_size.y = 31

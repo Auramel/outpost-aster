@@ -58,8 +58,15 @@ def collect(path):
         reasons.append("counters")
     if len(runs)>=6 and len({runs[i]["primitives"] for i in [2,4,5]})!=1:
         reasons.append("split_geometry")
-    if build and (build[0]["batches"] != 55 or build[0]["surfaces"] != 2):
-        reasons.append("model_layout")
+    if build:
+        # Logs predating the paired R2 lancets recorded only batches and surfaces.
+        layout = build[0]
+        if "parts" in layout or "meshes" in layout:
+            valid = (layout.get("meshes"),layout.get("parts"),layout["batches"]) == (8,13,65)
+        else:
+            valid = layout["batches"] == 55
+        if not valid or layout["surfaces"] != 2:
+            reasons.append("model_layout")
     route = [(phase,d) for phase in ("light","dark","storm") for d in (160,96,79,16,6.5,5,6.5,8,16,79,96,160)]
     if [(r["weather"],r["meters"]) for r in views] != route:
         reasons.append("transitions")

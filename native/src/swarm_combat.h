@@ -34,6 +34,7 @@
 
 	static void bind_combat() {
 		ClassDB::bind_method(D_METHOD("artillery", "min_z", "max_z"), &AsterSwarmMarch::artillery);
+		ClassDB::bind_method(D_METHOD("artillery_counts", "predicted", "weights", "radius_squared"), &AsterSwarmMarch::artillery_counts);
 		ClassDB::bind_method(D_METHOD("area_hits", "point", "normal", "amount", "radius", "penetration", "blast", "mask", "mine", "fragments", "direct"), &AsterSwarmMarch::area_hits, DEFVAL(false), DEFVAL(false), DEFVAL(0));
 		ClassDB::bind_method(D_METHOD("rig", "poses", "triangles", "names", "organs", "samples"), &AsterSwarmMarch::rig);
 		ClassDB::bind_method(D_METHOD("reindex"), &AsterSwarmMarch::reindex);
@@ -174,8 +175,7 @@
 		w.kick = 0;
 		w.fall_left = flyer ? profiles[w.kind].duration : w.airborne ? 1.2 : fall_time;
 		w.detailed = true;
-		ids[i] = 0;
-		points[i] = Vector3(INFINITY, INFINITY, INFINITY);
+		retire(i);
 		++falling;
 	}
 
@@ -208,7 +208,7 @@
 				}
 			}
 			if (air_kind(w.kind)) wing_fall(int(&w - walkers.data()), delta);
-			if (w.fall_left <= 0) --falling;
+			if (w.fall_left <= 0) species_fall_finished(int(&w - walkers.data()));
 		}
 	}
 
@@ -767,6 +767,50 @@
 		result.push_back(velocities);
 		result.push_back(weights);
 		result.push_back(armor);
+		return result;
+	}
+
+	// T-5 shares one count for both guns. The first n entries are
+	// group sizes, the next n count heavy members (a super tank counts
+	// once). Use the predicted contacts in caller order. The live hit
+	// grid represents a different instant and must remain untouched.
+	PackedInt32Array artillery_counts(const PackedVector3Array &predicted, const PackedByteArray &weights,
+			double radius_squared) const {
+		const int64_t n = predicted.size();
+		if (!n || n > INT32_MAX || weights.size() != n || !(radius_squared > 0) || !std::isfinite(radius_squared)) return {};
+		PackedInt32Array result;
+		if (result.resize(2 * n) != 0) return {};
+		int32_t *total = result.ptrw(), *heavy = total + n;
+		const Vector3 *p = predicted.ptr();
+		const uint8_t *weight = weights.ptr();
+		// As in cluster_sizes, cells only reject distant pairs. Padding
+		// covers rounding at a boundary. The 3D test stays strict.
+		const double width = std::max(1., std::sqrt(radius_squared) * 1.000001);
+		auto cell = [width](real_t v) {
+			return int(std::clamp(std::floor(double(v) / width), double(INT32_MIN + 1), double(INT32_MAX - 1)));
+		};
+		std::unordered_map<uint64_t, std::vector<int>> bins;
+		for (int i = 0; i < n; ++i) {
+			if (!p[i].is_finite()) return {};
+			const int x = cell(p[i].x), z = cell(p[i].z);
+			int count = 1, heavy_count = weight[i] != 0;
+			for (int dx = -1; dx <= 1; ++dx) {
+				for (int dz = -1; dz <= 1; ++dz) {
+					auto it = bins.find(key_at(x + dx, z + dz));
+					if (it == bins.end()) continue;
+					for (int j : it->second) {
+						if (p[i].distance_squared_to(p[j]) >= radius_squared) continue;
+						++count;
+						++total[j];
+						heavy_count += weight[j] != 0;
+						heavy[j] += weight[i] != 0;
+					}
+				}
+			}
+			total[i] = count;
+			heavy[i] = heavy_count;
+			bins[key_at(x,z)].push_back(i);
+		}
 		return result;
 	}
 

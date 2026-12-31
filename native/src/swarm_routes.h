@@ -50,7 +50,8 @@
 		int x = 0, y = 0, z = 0, frame = -1;
 		bool clear = false;
 	};
-	std::vector<Sector> sectors;
+	std::vector<Sector> sectors, districts;
+	Ref<PhysicsShapeQueryParameters3D> district_probe;
 
 	// A repeated vertical cast at a rock can reject the exact same
 	// motion for many frames. Remember only that failure, never an
@@ -166,7 +167,16 @@
 		corridor->set_shape(envelope);
 		corridor->set_collision_mask(clearance->get_collision_mask());
 		corridor->set_exclude(clearance->get_exclude());
-		sectors.assign(2048, Sector{});
+		sectors.assign(4096, Sector{});
+		districts.assign(1024, Sector{});
+		district_probe.instantiate();
+		Ref<CapsuleShape3D> district;
+		district.instantiate();
+		district->set_height(14.6f);
+		district->set_radius(7.3f);
+		district_probe->set_shape(district);
+		district_probe->set_collision_mask(clearance->get_collision_mask());
+		district_probe->set_exclude(clearance->get_exclude());
 		broad.instantiate();
 		Ref<CapsuleShape3D> sphere;
 		sphere.instantiate();
@@ -382,6 +392,21 @@
 		}
 	}
 
+	// Eight adjacent sectors share a negative world query. Each
+	// centre is at most 3 m from the parent centre, so a 7.3 m
+	// sphere contains all eight 4.2 m probes. Never reuse a positive
+	// contact or retain a clearance across a gate or physics update.
+	bool district_clear(PhysicsDirectSpaceState3D *space, Vector3 center) {
+		const int x = int(std::floor(center.x * .125f)), y = int(std::floor(center.y * .25f)), z = int(std::floor(center.z * .125f));
+		const uint32_t key = uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u ^ uint32_t(z) * 83492791u;
+		Sector &district = districts[key & (districts.size() - 1)];
+		if (district.frame != tick || district.x != x || district.y != y || district.z != z) {
+			district_probe->set_transform(Transform3D(Basis(), Vector3(8*x + 4, 4*y + 2, 8*z + 4)));
+			district = {x, y, z, tick, space->intersect_shape(district_probe, 1).is_empty()};
+		}
+		return district.clear;
+	}
+
 	// One negative query covers every standard sweep centred in this
 	// 4 x 2 x 4 sector. The box corner is at most (2.67,1.79,2.67)
 	// from its centre. Never reuse this result across physics steps.
@@ -390,8 +415,11 @@
 		const uint32_t key = uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u ^ uint32_t(z) * 83492791u;
 		Sector &sector = sectors[key & (sectors.size() - 1)];
 		if (sector.frame != tick || sector.x != x || sector.y != y || sector.z != z) {
-			broad->set_transform(Transform3D(Basis(), Vector3(4*x + 2, 2*y + 1, 4*z + 2)));
-			sector = {x, y, z, tick, space->intersect_shape(broad, 1).is_empty()};
+			sector = {x, y, z, tick, walkers.size() >= 512 && district_clear(space,center)};
+			if (!sector.clear) {
+				broad->set_transform(Transform3D(Basis(), Vector3(4*x + 2, 2*y + 1, 4*z + 2)));
+				sector.clear = space->intersect_shape(broad, 1).is_empty();
+			}
 		}
 		if (sector.clear) return true;
 		const auto &sweep = flat(motion).length_squared() <= .09f * .09f ? corridor : clearance;
@@ -478,13 +506,17 @@
 		player = state[0];
 		const Vector3 eye = player + vertical * state[1].y;
 		Vector3 *live = points.ptrw();
+		const int64_t *active = ids.ptr();
+		const int count = int(walkers.size());
+		const uint8_t *heavy = tanks.ptr();
+		const Vector3 *offsets = layout.ptr() + 11 + 3*sections.size();
 		for (size_t i = 0; i < walkers.size(); ++i) {
 			Walker &w = walkers[i];
 			if (w.detailed) continue;
 			Route &r = routes[i];
-			if (r.generation != ids[i]) {
+			if (r.generation != active[i]) {
 				r = Route{};
-				r.generation = ids[i];
+				r.generation = active[i];
 				r.sight = (i % 37 % 7) * .018;
 				r.delay = .25;
 				w.next = tick;
@@ -494,7 +526,6 @@
 				}
 				if (mixed && (w.kind == K_REAPER || w.kind == K_STAR) && roles[i].path.is_empty()) r.stage = FRONT;
 			}
-			const Vector3 head = role_head(i);
 			plans[i] = Order{};
 			plans[i].goal = live[i];
 			plans[i].previous = r.stage;
@@ -510,6 +541,7 @@
 			r.sight -= delta;
 			if (r.sight <= 0) {
 				r.sight = .13;
+				const Vector3 head = role_head(i);
 				const real_t range = (air_kind(w.kind) ? air_sight : w.kind == K_SHOOTER ? role_types[K_SHOOTER].sight : state[1].z) * (r.visible ? vision.x : 1);
 				r.visible = head.distance_squared_to(eye) <= range*range && clear_line(space, head, eye);
 				if (r.visible) {
@@ -519,20 +551,24 @@
 			}
 		}
 		timer.add(timer.decisions);
+		tunnel_searches = 0;
+		flank_searches = 0;
+		passing_checks = 0;
+		valley_probes = 0;
 		density_start(space,live);
 		timer.add(timer.movement);
 		if (mixed) {
 			if (!shields.empty()) index_shields();
-			for (int i = 0; i < ids.size(); ++i) {
-				if (!ids[i] || !walkers[i].kind || air_kind(walkers[i].kind)) continue;
+			for (int i = 0; i < count; ++i) {
+				if (!active[i] || !walkers[i].kind || air_kind(walkers[i].kind)) continue;
 				prepare_role(space, i, plans[i], state[1].x != 0, delta);
 				if (walkers[i].kind == K_TANK) density_unfold(space,i,live[i]);
 			}
 			if (spacing_dirty) rebuild_spacing();
 			timer.add(timer.abilities);
 		}
-		for (int i = 0; i < ids.size(); ++i) {
-			if (!ids[i] || ground_paused(i)) continue;
+		for (int i = 0; i < count; ++i) {
+			if (!active[i] || ground_paused(i)) continue;
 			Order &plan = plans[i];
 			if (plan.engaged || !plan.pursue) continue;
 			const Route &r = routes[i];
@@ -558,18 +594,18 @@
 		}
 		timer.add(timer.decisions);
 		if (mixed) {
-			for (int i = 0; i < ids.size(); ++i)
-				if (ids[i] && walkers[i].kind && !air_kind(walkers[i].kind)) finish_role(space, i, plans[i], delta, layout[11 + 3*sections.size() + i].z);
+			for (int i = 0; i < count; ++i)
+				if (active[i] && walkers[i].kind && !air_kind(walkers[i].kind)) finish_role(space, i, plans[i], delta, offsets[i].z);
 			timer.add(timer.abilities);
 		}
-		for (int i = 0; i < ids.size(); ++i) {
+		for (int i = 0; i < count; ++i) {
 			Walker &w = walkers[i];
-			if (!ids[i] || w.buried || ground_paused(i)) continue;
+			if (!active[i] || w.buried || ground_paused(i)) continue;
 			Route &r = routes[i];
 			Order &plan = plans[i];
 			plan.start = live[i];
 			const Vector3 at = plan.start, head = role_head(i);
-			const Vector3 offset = layout[11 + 3*sections.size() + i];
+			const Vector3 offset = offsets[i];
 			const real_t reach = mixed ? role_types[w.kind].reach : timing.z;
 			const real_t stand = mixed ? role_types[w.kind].stand : 1.02f;
 			Vector3 &goal = plan.goal, &facing = plan.facing;
@@ -598,6 +634,7 @@
 						next_entry(i);
 						if (mixed && !valley.empty() && r.stage == INCOMING && roles[i].entry == roles[i].confined)
 							valley_spread(i);
+						if (mixed && r.stage == INCOMING) valley_bypass(space,i,at);
 						if (mixed && w.kind == K_TANK) {
 							density_unfold(space,i,live[i]);
 							plan.start = goal = live[i];
@@ -618,7 +655,7 @@
 						r.update -= delta;
 						if (r.update <= 0 || r.wall < 0) {
 							r.update = .44;
-							const int next = assault_wall(at.x, !r.past, tanks[i]);
+							const int next = assault_wall(at.x, !r.past, heavy[i]);
 							if (r.stage == FRONT) r.wall = density_front(i,at,next);
 							else if (!sections[next].blocking) {
 								r.wall = next;
@@ -628,7 +665,7 @@
 						}
 					}
 					const Section &s = sections[r.wall];
-					if (!tanks[i] && !s.gate && !s.blocking && (s.terrace >= 0 ||
+					if (!heavy[i] && !s.gate && !s.blocking && (s.terrace >= 0 ||
 							(r.breach >= 0 && sections[r.breach].terrace >= 0))) {
 						if (s.outer) r.breach = r.wall;
 						return_to_gate(r,at,false);
@@ -659,9 +696,9 @@
 							r.update = 0;
 							if (s.outer) {
 								r.breach = r.wall;
-								r.wall = s.gate && !tanks[i] ? inner_gate : assault_wall(at.x, false, tanks[i]);
+								r.wall = s.gate && !heavy[i] ? inner_gate : assault_wall(at.x, false, heavy[i]);
 								r.stage = APPROACH;
-							} else if (!s.gate && at.y < layout[4].y - .85f) return_to_gate(r, at, tanks[i]);
+							} else if (!s.gate && at.y < layout[4].y - .85f) return_to_gate(r, at, heavy[i]);
 							else r.stage = INSIDE;
 						} else {
 							goal = p;
@@ -806,16 +843,18 @@
 			if (w.kind == K_TANK) screen_swarm(i, plan);
 		}
 		timer.add(timer.decisions);
-		for (int i = 0; i < ids.size(); ++i) {
+		for (int i = 0; i < count; ++i) {
 			Walker &w = walkers[i];
-			if (!ids[i] || w.buried || ground_paused(i)) continue;
+			if (!active[i] || w.buried || ground_paused(i)) continue;
 			Route &r = routes[i];
 			const Order &plan = plans[i];
 			const Stage previous = plan.previous;
 			const Vector3 at = plan.start, head = at + vertical * w.aim_y;
 			const Vector3 old_up = w.up;
-			density_query(i);
 			Vector3 goal = plan.goal;
+			// A stationary upright body cannot change its footprint.
+			// A direct order can still be turned into a lateral yield.
+			if (goal != at || live[i] != at || plan.direct || role_capsule(i).w) density_query(i);
 			if (plan.direct && !plan.engaged && (r.stage == APPROACH || r.stage == CROSS) &&
 					(r.wall == inner_gate || r.wall == outer_gate) && std::abs(at.x) > 1.13f)
 				density_yield(i,at,goal);
@@ -847,6 +886,10 @@
 			}
 			if (r.current < r.count && detour_arrived(space,r,at,goal,shape.x)) ++r.current;
 			if (r.current < r.count) path = flat(r.detour[r.current] - at);
+			// Turn now, before the next rank closes the shoulder. Keep
+			// the original destination for rock bypasses and recovery.
+			else if (r.flank && !engaged && r.stage == INCOMING && std::abs(path.x) > 1.f)
+				path.z = MAX(path.z,-10.f);
 			const real_t remaining = path.length();
 			w.velocity = Vector3();
 			if (remaining > .0001f) {
@@ -855,7 +898,7 @@
 					w.gait = direction;
 					if (!plan.direct && !plan.confined && r.current >= r.count && (r.stage <= APPROACH || r.stage == INSIDE)) {
 						const real_t blend = Math::smoothstep(.48f, 1.85f, remaining);
-						if (blend > 0) w.gait = direction.lerp(grid->steer(points, epoch, ids[i], tanks[i], at, direction), blend);
+						if (blend > 0) w.gait = direction.lerp(grid->steer(points, epoch, active[i], heavy[i], at, direction), blend);
 						if (!engaged && w.gait != direction) {
 							const Vector3 rim = density_edge(i,at);
 							const real_t drift = w.gait.dot(rim);
@@ -880,6 +923,8 @@
 					r.slide.anchor = at;
 				}
 				bool stalled = incoming && blocked_march(r, at, stride);
+				if (incoming && r.stage == INCOMING && (stalled || (tick+i)%20 == 0) &&
+						density_pass(space,i,at,direction,stalled)) stalled = false;
 				// Rear ranks can be stationary in a valid queue. If there
 				// is a supported unobstructed corridor behind the leader,
 				// do not issue a long reverse walk across the next rank.
@@ -902,6 +947,7 @@
 				}
 				if (stalled && !crossing && w.up.y > .97f && !density_clear(i,at + path.limit_length(.30f)) &&
 						lanes_clear(space,at,at+path.limit_length(4.f),shape.x + .04f)) {
+					if (r.stage == INCOMING) density_flank(space,i,at,true);
 					r.slide.attempt = 0;
 					stalled = false;
 				}
@@ -1011,7 +1057,7 @@
 							probe = !body || (body->get_collision_layer() & (32 | 64)) || body->has_meta("assault_rock") ||
 									body->get_meta("footstep_surface", StringName()) == Variant(StringName("sand"));
 						}
-						if (probe) bypass(space, r, at, goal, normal, tanks[i] ? shape.x + .14f : .63f);
+						if (probe) bypass(space, r, at, goal, normal, heavy[i] ? shape.x + .14f : .63f);
 					}
 				}
 				if (!detour || (live[i] - at).dot(direction) >= rate * delta * .38) r.stuck = 0;
@@ -1031,7 +1077,7 @@
 					// climb. Retracing here would block the oncoming lane.
 					r.blocked = 0;
 					const Vector3 ahead = flat(goal - live[i]).limit_length(.25f);
-					if (density_clear(i,live[i]+ahead)) return_to_gate(r,live[i],tanks[i]);
+					if (density_clear(i,live[i]+ahead)) return_to_gate(r,live[i],heavy[i]);
 				}
 			}
 			if (previous != r.stage) w.next = tick;

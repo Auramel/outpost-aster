@@ -37,7 +37,7 @@ func configure(args: PackedStringArray, balance: AsterBalance, key: int) -> bool
 		# Same apportionment, round() and Fisher–Yates order as the front director.
 		var random := RandomNumberGenerator.new()
 		random.seed = key
-		kinds = preload("res://scripts/horde_ground.gd").roster(balance, 1500, random)
+		kinds = preload("res://scripts/horde_ground.gd").roster(balance, air.trial_size(args), random)
 		if "--ground-all" in args:
 			kinds.append_array(PackedInt32Array([K.SUPER_TANK, K.REAPER, K.STARBREAKER]))
 	elif "--ground-squad" in args:

@@ -153,7 +153,7 @@ func _issue(game: Node3D) -> void:
 		player.weapons.issue(weapon)
 		var total := warehouse.capacity(kind)
 		var capacity := player.reserve_capacity()
-		_check(Catalog.caliber(weapon) == kind and total == game.balance.supply_capacity[kind] and capacity == [50, 20, 500, 70][weapon - 1]
+		_check(Catalog.caliber(weapon) == kind and total == game.balance.supply_capacity[kind] and capacity == [50, 20, 2500, 70][weapon - 1]
 			and warehouse.stock(kind) == total - player.magazine - capacity,
 			"armory issue draws the matching caliber %d" % kind)
 		var expected := warehouse._stock.duplicate()

@@ -158,8 +158,22 @@ func _burst(ear: Vector3) -> Dictionary:
 	var fleet: AsterAmmoFleet = game.ammo_fleet
 	mounts[0].rounds = maxi(1, floori(mounts[0].capacity() * 0.5))
 	fleet.drones[0].dispatch(mounts[0])
-	game.assault.spawn_enemy(ear + Vector3(-5, 2, 8), AsterBug.Kind.FLYER)
-	game.assault.spawn_enemy(ear + Vector3(-2, -4, 9), AsterBug.Kind.GROUND)
+	var director: AsterAssault = game.assault
+	var flyer := ear + Vector3(-5, 2, 8)
+	if "--native-swarm" in OS.get_cmdline_user_args():
+		var sim := director.native_match
+		_check(sim != null and sim.active, "missing native match")
+		if sim != null and sim.active:
+			# The native roster accepts an entry path on the valley floor,
+			# not an individual physics actor on the drone deck.
+			var path := PackedVector3Array()
+			for z in [38., 28.]:
+				path.append(Vector3(29., AsterTerrain.surface_height(29., z) + .04, z))
+			_check(sim.send_flight(AsterBug.Kind.FLYER, flyer), "native flyer admission")
+			_check(sim.send_ground(AsterBug.Kind.GROUND, path, 0, Vector2.ZERO, 1.), "native ground admission")
+	else:
+		_check(director.spawn_enemy(flyer, AsterBug.Kind.FLYER) != null, "flyer admission")
+		_check(director.spawn_enemy(ear + Vector3(-2, -4, 9), AsterBug.Kind.GROUND) != null, "ground admission")
 	var totals := {"near":{}, "far":{}, "extra_pair":{}}
 	var next_t1 := 0.0
 	var next_rifle := 0.0
@@ -198,6 +212,9 @@ func _burst(ear: Vector3) -> Dictionary:
 		and totals.extra_pair.far.rate == 1, "fast repeat did not discriminate by distance")
 	var meters := {"Weapon":player.weapon_audio.metrics, "Machines":game.machine_audio.metrics,
 		"Bugs":game.bug_movement_audio.metrics}
+	if "--native-swarm" in OS.get_cmdline_user_args():
+		var cues: Dictionary = game.bug_movement_audio.metrics.cues
+		_check(cues.get(&"flyer", 0) > 0 and cues.get(&"scuttle", 0) > 0, "native wings and footfalls")
 	for key in meters:
 		totals[key] = {"cues":meters[key].cues, "counts":meters[key].totals}
 	return totals

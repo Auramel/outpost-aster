@@ -26,13 +26,13 @@ def execute(log, script, flags, limit):
         raise RuntimeError(log)
 
 
-def field(folder, key, mixed):
+def field(folder, key, mixed, size=1500):
     case = "mixed" if mixed else "heavy"
     base = folder / f"field-{case}-{key}"
     flags = ["--mode", "mixed", "--defense", "full"] if mixed else ["--mode", "storm", "--defense", "heavy", "--breach"]
     result = base.with_suffix(".json")
     execute(base.with_suffix(".log"), "horde_field",
-            [*flags, "--key", str(key), "--seconds", "205", "--sample", "2", "--out", str(result)], 15000)
+            [*flags, "--trial-size", str(size), "--key", str(key), "--seconds", "205", "--sample", "2", "--out", str(result)], 15000)
     return result
 
 
@@ -96,7 +96,7 @@ def inspect(path):
     if not final["shots_hit"] or not final["hp_lost"] or not sum(data["losses"]):
         errors.append("no damage")
     if mixed:
-        if flights["pickups"] < 60 or not all(flights[k] for k in ("eggs", "deliveries", "falls", "needles")):
+        if flights["pickups"] < sum(r["kind"] == "TRANSPORTER" for r in actors) or not all(flights[k] for k in ("eggs", "deliveries", "falls", "needles")):
             errors.append("air abilities")
     elif not all(k in data["events"] for k in ("breach", "down", "fault")) or not final["base"]["hmg"]:
         errors.append("siege or service")
@@ -108,7 +108,7 @@ def inspect(path):
     lost_before = sum(len(r["cross"]) < 4 and "death" in r for r in actors)
     eligible = len(actors) - lost_before
     late = eligible - crosses[3]
-    if (crosses[2] < 750 or crosses[3] < .97 * eligible
+    if (crosses[2] < len(actors) // 2 or crosses[3] < .97 * eligible
             or sum(size >= .05 * crosses[3] for size in distribution.values()) < 3):
         errors.append("missing routes")
     if any(not r["cross"] and "death" not in r for r in actors):
@@ -139,13 +139,14 @@ def inspect(path):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--keys", nargs="+", type=int, default=[71, 83])
+    cli.add_argument("--size", type=int, choices=[1500,3000], default=1500)
     cli.add_argument("--endurance", action="store_true")
     cli.add_argument("--read", nargs="+", type=Path)
     opt = cli.parse_args()
-    folder = probe.ROOT / ".tools/tmp/swarm6" / time.strftime("run-%Y%m%d-%H%M%S")
+    folder = probe.ROOT / (".tools/tmp/swarm7" if opt.size == 3000 else ".tools/tmp/swarm6") / time.strftime("run-%Y%m%d-%H%M%S")
     folder.mkdir(parents=True)
     print(folder, flush=True)
-    files = opt.read or (field(folder, k, m) for k in opt.keys for m in (True, False))
+    files = opt.read or (field(folder, k, m, opt.size) for k in opt.keys for m in (True, False))
     rows = []
     for path in files:
         rows.append(inspect(path))
@@ -155,6 +156,6 @@ if __name__ == "__main__":
         writer.writeheader()
         writer.writerows(rows)
     if opt.endurance:
-        execute(folder / "endurance.log", "swarm_endurance", [], 74000)
+        execute(folder / "endurance.log", "swarm_endurance", ["--stage7"] if opt.size == 3000 else [], 74000)
     if any(row["errors"] for row in rows):
         raise SystemExit(1)

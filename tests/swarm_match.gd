@@ -18,7 +18,7 @@ func _run() -> void:
 	if not "--native-swarm" in OS.get_cmdline_user_args() or not "--automated" in OS.get_cmdline_user_args():
 		quit(2)
 		return
-	var dir := ProjectSettings.globalize_path("res://.tools/tmp/swarm4/match")
+	var dir := ProjectSettings.globalize_path("res://.tools/tmp/swarm7/ui/match")
 	DirAccess.make_dir_recursive_absolute(dir)
 	AsterSettings.config_path = dir.path_join("test-%d.cfg" % OS.get_process_id())
 	seed(71)
@@ -91,6 +91,12 @@ func _run() -> void:
 				await physics_frame
 		_check(not sim.actors and not sim.bodies and not sim.areas, "no actor nodes")
 		_check(sim.departures == sim.pending + sim.casualties and sim.pending == pool.population()[0], "balanced roster")
+		var background := Vector2i(a.ground_count(), a.flyer_count)
+		AsterSettings.horde_size = 3000
+		wave._freeze(a.elapsed)
+		_check(wave.background == background and wave.guards_at_start == a.guard_count, "existing combatants retained separately")
+		_check(wave.plan == Vector2i(2000,1000) and wave.issued == Vector2i.ZERO and wave._members.is_empty(), "new event excludes background")
+		AsterSettings.horde_size = 1500
 		node_added.disconnect(sim._audit)
 		var world: World3D = scene.get_world_3d()
 		failures += await preload("res://tests/match_teardown.gd").finish(self, scene)

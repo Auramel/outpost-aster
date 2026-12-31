@@ -120,6 +120,7 @@ public:
 		ids.resize(n);
 		tanks.resize(n);
 		tanks.fill(0);
+		first_free = int(n);
 		walkers.reserve(n);
 		for (int32_t i = 0; i < n; ++i) {
 			Walker w;
@@ -186,13 +187,12 @@ public:
 		if (samples || slot < 0 || size_t(slot) >= walkers.size() || walkers[slot].detailed) return result;
 		Walker &w = walkers[slot];
 		w.detailed = true;
-		ids[slot] = 0;
 		result.push_back(points[slot]);
 		result.push_back(w.up);
 		result.push_back(Vector3(w.tilt.x, w.yaw, w.tilt.y));
 		result.push_back(Vector3(real_t(w.stride), w.rate, w.exit_z));
 		result.push_back(w.velocity);
-		points[slot] = Vector3(INFINITY, INFINITY, INFINITY);
+		retire(slot);
 		return result;
 	}
 
@@ -212,8 +212,7 @@ public:
 			w.corpse = points[slot];
 			w.fall_left = duration;
 			w.detailed = true;
-			ids[slot] = 0;
-			points[slot] = Vector3(INFINITY, INFINITY, INFINITY);
+			retire(slot);
 			++falling;
 		}
 		return hits;
@@ -256,7 +255,7 @@ public:
 
 	bool advance(double delta) {
 		if (walkers.empty() || !(delta > 0 && delta <= .017)) return false;
-		if (tick % 6 == 0) epoch = grid->rebuild(points, ids, tanks, distances.x, distances.y, distances.z);
+		if (tick % 6 == 0 || spacing_dirty) rebuild_spacing();
 		PhysicsDirectSpaceState3D *space = world.is_valid() ? world->get_direct_space_state() : nullptr;
 		if (world.is_valid() && !space) return false;
 		Vector3 *live = points.ptrw();
@@ -265,7 +264,7 @@ public:
 			Walker &w = walkers[i];
 			if (w.fall_left > 0) {
 				w.fall_left -= delta;
-				if (w.fall_left <= 0) --falling;
+				if (w.fall_left <= 0) species_fall_finished(int(i));
 			}
 			if (w.detailed) continue;
 			const Vector3 at = live[i];

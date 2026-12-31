@@ -7,6 +7,7 @@
 	struct Page {
 		Ref<MultiMesh> mesh;
 		PackedFloat32Array data;
+		float *rows = nullptr;
 		std::vector<Translucent> blend;
 		AABB bounds;
 		int visible = 0, count = 0, model = 0, next = -1;
@@ -61,7 +62,7 @@
 		ClassDB::bind_method(D_METHOD("facing_indices", "vertices", "triangles", "two_sided"), &AsterSwarmMarch::facing_indices, DEFVAL(false));
 		ClassDB::bind_method(D_METHOD("view_lods", "stream", "meshes", "edges", "savings"), &AsterSwarmMarch::view_lods, DEFVAL(PackedInt32Array()));
 		ClassDB::bind_method(D_METHOD("view_setup", "pages", "parts", "casts", "capacity", "alternates"), &AsterSwarmMarch::view_setup, DEFVAL(PackedInt32Array()));
-		ClassDB::bind_method(D_METHOD("render_parts", "camera", "frustum", "shadows", "pixel"), &AsterSwarmMarch::render_parts, DEFVAL(0.));
+		ClassDB::bind_method(D_METHOD("render_parts", "camera", "frustum", "shadows", "pixel", "render_scale"), &AsterSwarmMarch::render_parts, DEFVAL(0.), DEFVAL(1.));
 	}
 
 #include "swarm_facets.h"
@@ -216,11 +217,16 @@
 	// Match Forward+ in Godot 4.7.2. The distance is to the nearest
 	// point of this posed AABB, before merging unrelated instances.
 	int select_model(const Stream &s, const Transform3D &pose, const AABB &bounds,
-			const Vector3 &camera, real_t pixel, bool outside, bool interior_safe, int &bucket) const {
+			const Vector3 &camera, real_t pixel, real_t scale, bool outside, bool interior_safe, int &bucket) const {
 		bucket = 0;
 		if (pixel <= 0 || s.edges.empty()) return 0;
 		const Vector3 delta = (bounds.get_center() - camera).abs() - bounds.size * .5f;
-		const real_t distance = delta.max(Vector3()).length() * pixel;
+		real_t distance = delta.max(Vector3()).length() * pixel;
+		// In the distance the imported error bounds are in pixels of the
+		// 3D buffer. Keep full output precision near the eye and in optics.
+		// Use projected size, so there is no hard world-space switch.
+		if (scale < 1.f && distance > .035f)
+			distance /= Math::lerp(1.f, scale, Math::smoothstep(.035f, .09f, distance));
 		int lod = 0;
 		while (lod < int(s.edges.size()) && s.edges[lod] <= distance) ++lod;
 		int model = lod ? 1 + (lod - 1) * s.stride : 0;
@@ -236,7 +242,8 @@
 			const Vector3 eye = pose.affine_inverse().xform(camera);
 			if (eye.length_squared() >= 100.f) {
 				const Vector3 ray = eye.normalized();
-				for (int k = 0; k < int(views.size()); ++k) {
+				const int octant = (ray.x < 0) | ((ray.y < 0) << 1) | ((ray.z < 0) << 2);
+				for (int k : view_octants[octant]) {
 					if (views[k].dot(ray) < .92f) continue;
 					if (s.models[model + k + 1] != s.models[model]) model += k + 1;
 					break;
@@ -247,18 +254,19 @@
 		return model;
 	}
 
-	bool render_parts(Transform3D camera, const TypedArray<Plane> &frustum, bool shadows, double pixel = 0.) {
-		if (streams.empty() || !samples) return false;
+	bool render_parts(Transform3D camera, const TypedArray<Plane> &frustum, bool shadows, double pixel = 0., double render_scale = 1.) {
+		if (streams.empty() || !samples || !std::isfinite(render_scale) || render_scale <= 0.) return false;
 		submitted = ViewMetrics{};
 		visibility.resize(walkers.size());
 		Vector3 normals[6], axes[6];
-		real_t depths[6];
+		real_t depths[6], spans[6];
 		const int planes = MIN(6, int(frustum.size()));
 		for (int j = 0; j < planes; ++j) {
 			const Plane plane = frustum[j];
 			normals[j] = plane.normal;
 			axes[j] = plane.normal.abs() * .5f;
 			depths[j] = plane.d + .025f;
+			spans[j] = 2.f * (axes[j].x + axes[j].y + axes[j].z);
 		}
 		const Vector3 ahead = -camera.basis.get_column(2), right = camera.basis.get_column(0);
 		draw_order.clear();
@@ -307,16 +315,38 @@
 				const real_t limit = v.shadows ? 16.75f : 15.25f;
 				v.shadows = distance <= limit * limit;
 			}
+			// A rigid root preserves measure_rig's swept radius. The cube
+			// enclosing that sphere includes every posed part AABB as well.
+			// Keep the full per-part test for procedural motion and blends.
+			int checks = planes;
+			bool beyond = false;
+			if (rig.meshes.empty() && rig.toes.empty() && tick - w.blend_tick >= 6 && w.kick <= 0) {
+				checks = 0;
+				for (int k = 0; k < planes; ++k) {
+					const real_t d = normals[k].dot(root.origin) - depths[k];
+					const real_t extent = spans[k] * rig.reach;
+					if (d > extent) {
+						beyond = true;
+						checks = 0;
+						break;
+					}
+					if (d >= -extent) checks = planes;
+				}
+			}
 			for (int j = 0; j < int(rig.surfaces.size()); ++j) {
 				if (!part_visible(i, j)) continue;
-				const Transform3D pose = root * local_pose(i, animation, j);
-				const AABB bounds = pose.xform(rig.surfaces[j].box);
 				const int alt = rig.distant[j];
 				const int stream = alt > 0 && !v.shadows ? alt - 1 : (alt < 0 && v.close ? -alt - 1 : rig.streams[j]);
 				Stream &s = streams[stream];
+				if (beyond && (!s.casts || !shadows)) {
+					++submitted.hidden;
+					continue;
+				}
+				const Transform3D pose = root * local_pose(i, animation, j);
+				const AABB bounds = pose.xform(rig.surfaces[j].box);
 				const Vector3 center = bounds.get_center();
-				bool outside = false;
-				for (int k = 0; k < planes; ++k) {
+				bool outside = beyond;
+				for (int k = 0; k < checks; ++k) {
 					if (normals[k].dot(center) <= depths[k] + axes[k].dot(bounds.size)) continue;
 					outside = true;
 					break;
@@ -331,7 +361,7 @@
 						normals[0].dot(center) + axes[0].dot(bounds.size) < depths[0] - .05f &&
 						(center - camera.origin).length_squared() > 100.f);
 				int bucket;
-				const int model = select_model(s, pose, bounds, camera.origin, pixel, outside, safe, bucket);
+				const int model = select_model(s, pose, bounds, camera.origin, pixel, render_scale, outside, safe, bucket);
 				const bool mirrored = pose.basis.determinant() < 0;
 				++submitted.parts;
 				if (model > 0) {
@@ -368,7 +398,12 @@
 				if (s.translucent) {
 					p.blend[index].depth = ahead.dot(center - camera.origin);
 					row = p.blend[index].data.data();
-				} else row = p.data.ptrw() + 16 * index;
+				} else {
+					// Acquire writable storage once per page, before any
+					// submission can share its packed buffer with the server.
+					if (!index) p.rows = p.data.ptrw();
+					row = p.rows + 16 * index;
+				}
 				for (int r = 0; r < 3; ++r) {
 					for (int c = 0; c < 3; ++c) *row++ = pose.basis[r][c];
 					*row++ = pose.origin[r];
@@ -403,6 +438,7 @@
 						for (int j = 0; j < n; ++j)
 							out = std::copy(p.blend[j].data.begin(), p.blend[j].data.end(), out);
 					}
+					p.rows = nullptr;
 					p.mesh->set_custom_aabb(p.bounds);
 					p.mesh->set_buffer(p.data);
 				}

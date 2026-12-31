@@ -68,6 +68,15 @@ class Probe extends "res://scripts/swarm_battle.gd":
 		return true
 
 	func _populate() -> bool:
+		# A stalled service robot can divert incoming fire and change the
+		# last observation by several ticks. Match the field probe's seeds.
+		var sequence := 0
+		for gun in game.turrets + game.dreadnoughts:
+			sequence += 1
+			gun.fault.rng.seed = trial_key + 100 + sequence
+		for bot in game.engineering.robots + game.ammo_fleet.drones:
+			sequence += 1
+			bot.sand._rng.seed = trial_key + 200 + sequence
 		if scenario in ["west", "east", "gate", "caves", "ramp", "recover", "frontage", "outcrops", "switchback"]:
 			count = 120 if scenario == "gate" else 360
 			if scenario == "ramp":
@@ -271,7 +280,7 @@ class Probe extends "res://scripts/swarm_battle.gd":
 			timeline.sort()
 			interval.sort()
 			print("DENSITY RESULT ", JSON.stringify({"scenario":scenario, "step":step,
-				"lost":game.lost, "roster":ground.capacities if mixed else [count], "samples":observed, "seed":KEY,
+				"lost":game.lost, "roster":ground.capacities if mixed else [count], "samples":observed, "seed":trial_key,
 				"outwork":frontage.get_instance_id() if frontage else 0,
 				"native_us":pool.role_costs(), "physics_us":_summary(timeline), "interval_us":_summary(interval),
 				"breach":breach_step, "kills":game.kills, "reserves":reserves,

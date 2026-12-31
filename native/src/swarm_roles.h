@@ -308,7 +308,7 @@
 				if (!role_disabled(i) && (r.visible || a.state == BURST || r.stage != INCOMING || points[i].z <= 119.f)) quill_action(space, i, order, delta);
 				break;
 			case K_RAM:
-				if (!a.spent) burrow(i, order, delta);
+				if (!a.spent) burrow(space, i, order, delta);
 				break;
 			case K_CATAPULT:
 				if (!role_disabled(i)) prepare_catapult(i, order);

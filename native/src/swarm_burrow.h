@@ -1,23 +1,40 @@
 // The only body-free interval starts after the dig telegraph. A generation
 // that has emerged (or spawned past the exit) cannot dig a second time.
-	// If the original exit filled up, look along the same emergence
-	// line. This is only a steering target under sand. The visible
-	// capsule is seated and swept independently at the actual exit.
-	real_t tunnel_lane(int i, Vector3 at) {
-		const real_t span = role_capsule(i).x * 2.f + .10f;
-		const real_t origin = CLAMP(at.x,-25.f,25.f);
-		const int side = i % 2 ? 1 : -1;
-		for (int k = 1; k * span <= 50.f; ++k) {
+	// Look for an exit only after reaching the original line. A crowded
+	// rank can extend across the entire approach. Search the shoulders
+	// and successive ranks farther from the walls. Never reserve a seat
+	// or move the visible shell to a sample: dig to it at normal speed.
+	int tunnel_searches = 0;
+	void tunnel_lane(PhysicsDirectSpaceState3D *space, int i, Vector3 at) {
+		Pocket &s = routes[i].slide;
+		if (tick < s.check || tunnel_searches >= 4) return;
+		++tunnel_searches;
+		s.check = tick + 9 + i % 5;
+		const auto &t = role_types[K_RAM];
+		const real_t span = role_capsule(i).x + .05f;
+		const real_t edge = MAX(25.f,t.pass_x - role_capsule(i).x);
+		const int side = at.x < 0 ? -1 : 1;
+		// Check one row per search. A surface that was previously full
+		// can reopen before the next circuit of the approach.
+		const real_t z = t.pass_z + 1.f + (s.attempt++ % 12) * t.shape.y;
+		int probes = 0;
+		// If another ram takes a seat, continue up the near shoulder
+		// instead of digging across the whole formation and back.
+		for (int k = 0; k * span <= MAX(8.f,edge - std::abs(at.x)); ++k) {
 			for (int sign : {side, -side}) {
-				Vector3 point(origin + sign * k * span, at.y, at.z), up;
-				if (std::abs(point.x) > 25.f || !floor.march_floor(point,up) || up.y < .707107f) continue;
-				if (density_clear(i,point)) return point.x;
+				if (sign != side && (!k || k * span > 8.f)) continue;
+				Vector3 point(at.x + sign * k * span, at.y, z), up;
+				if (std::abs(point.x) > edge || !density_clear(i,point)) continue;
+				if (!floor.march_floor(point,up) || up.y < .707107f || !density_clear(i,point)) continue;
+				if (++probes > 3) return;
+				if (density_spawn_rock(space,i,point)) continue;
+				s.anchor = point;
+				return;
 			}
 		}
-		return origin;
 	}
 
-	void burrow(int i, Order &order, double delta) {
+	void burrow(PhysicsDirectSpaceState3D *space, int i, Order &order, double delta) {
 		Walker &w = walkers[i];
 		Role &a = roles[i];
 		Route &r = routes[i];
@@ -43,11 +60,11 @@
 			a.state = UNDERGROUND;
 			w.buried = true;
 			r.slide = Pocket{};
+			r.slide.anchor = Vector3(CLAMP(at.x,-25.f,25.f),at.y,exit_z);
 			density_remove(i);
 			spacing_dirty = true;
 		}
-		const real_t lane = r.slide.check ? r.slide.anchor.x : CLAMP(at.x, -25.f, 25.f);
-		const Vector3 end(lane, at.y, exit_z);
+		const Vector3 end(r.slide.anchor.x, at.y, r.slide.anchor.z);
 		Vector3 next = at.move_toward(end, real_t(w.base_speed * t.factor * delta));
 		Vector3 normal;
 		if (!floor.march_floor(next, normal)) return;
@@ -63,19 +80,19 @@
 			role_event(i, "plume", next);
 			a.plume = next;
 		}
-		if (next.z <= exit_z + .05f) {
-			// A column may have filled the exit since the dig started.
-			// Keep the ram underground until its whole shell has a seat.
+		if (next.z <= exit_z + .05f || r.slide.check) {
+			// A newly cleared strip can release a ram in transit too.
+			// The horizontal position never changes during emergence.
 			if (tick < r.slide.retry) return;
-			w.up = normal;
-			if (!density_landing(world->get_direct_space_state(), i, next, true)) {
-				if (r.slide.check <= tick) {
-					r.slide.anchor.x = tunnel_lane(i,next);
-					r.slide.check = tick + 28 + i % 9;
-				}
-				r.slide.retry = tick + 6;
+			Vector3 seat = next;
+			if (!density_clear(i,next) || !seat_body(space,i,seat,.30f,.62f) ||
+					!density_clear(i,seat) || density_spawn_rock(space,i,seat,true)) {
+				w.up = normal;
+				if (flat(end-next).length_squared() < .05f*.05f) tunnel_lane(space,i,next);
+				r.slide.retry = tick + 3 + i % 3;
 				return;
 			}
+			next = seat;
 			points[i] = next;
 			density_place(i,next);
 			r.slide = Pocket{};

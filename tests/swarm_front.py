@@ -20,7 +20,7 @@ CELL = 4
 def widths(path, phase):
     data = json.loads(path.read_text())
     meta = data["meta"]
-    if data["steps"] != 12300 or data["errors"] or len(data["releases"]) != 1500:
+    if data["steps"] != 12300 or data["errors"] or len(data["releases"]) != meta.get("wave_size", 1500):
         raise ValueError(f"Incomplete field replay {path}")
     # Count the surface march only. Do not let a passenger's air route
     # or the ram's underground motion make a narrow column look wide.
@@ -61,9 +61,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--before", type=Path, nargs="+", default=[])
     parser.add_argument("--after", type=Path, nargs="+", required=True)
+    parser.add_argument("--out", type=Path, help="Name for the CSV of all route widths")
     opt = parser.parse_args()
     root = Path(__file__).resolve().parents[1] / ".tools/tmp/swarm6"
-    out = root / time.strftime("front-%Y%m%d-%H%M%S.csv")
+    out = opt.out or root / time.strftime("front-%Y%m%d-%H%M%S.csv")
     out.parent.mkdir(parents=True,exist_ok=True)
     rows = [r for phase, files in (("before",opt.before),("after",opt.after))
             for path in sorted(files) for r in widths(path,phase)]
