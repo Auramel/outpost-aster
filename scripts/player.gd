@@ -18,6 +18,9 @@ const BOLT_CYCLE := 0.092
 const HIP_FLASH_SIZE := Vector3(1.42, 1.46, 1.32)
 const Burst = preload("res://assets/fx01/kit/burst.gd")
 const REPAIR_TIP := Vector3(0, 0.028, -0.53)
+const WORLD_RUN_LEAD := .31
+const RIFLE_RUN_LEAD := .46
+const JOG_BLEND := .57
 const WEAPON_CLEARANCE := .13
 const WEAPON_COVER := AsterArt.SOLID | AsterArt.ACCESS
 const TOOL_TIP_MARGIN := Vector3.FORWARD * .065
@@ -102,6 +105,8 @@ var _sprint_blend := 0.0
 var _weapon_slot := Node3D.new()
 var _weapon_sweep := PhysicsShapeQueryParameters3D.new()
 var _weapon_retract := 0.0
+var _fire_depth := 1.
+var _display_depth := 1.
 var _rifle := Node3D.new()
 var _rifle_visual := Node3D.new()
 var _carbine := AsterCarbineModel.new()
@@ -450,6 +455,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = _balance.jump_speed
 	elif not is_on_floor():
 		velocity.y -= 18.0 * delta
+	_guard_weapon_step(delta)
 	var vertical := velocity.y
 	var trial: Node = _game.assault.battle_trial
 	if trial != null and trial.full_native and delta > 0.:
@@ -562,6 +568,10 @@ func _physics_process(delta: float) -> void:
 			weapons.strike(not cut)
 	elif firing and not _await_fire_release:
 		if tool == 1:
+			# Consume even an early pull. Holding through a cycle or reload
+			# must never queue the next SV-12 shot.
+			if weapons.primary == Kind.SNIPER:
+				_await_fire_release = true
 			fire_rifle()
 		elif tool == 2:
 			repair_target(delta)
@@ -650,7 +660,13 @@ func _set_trigger(value: float) -> void:
 func firing_transform() -> Transform3D:
 	# Compose the original scene chain from its root, in the engine's order.
 	# Applying the same matrices in reverse to a point can perturb a distant hit.
-	return _weapon_slot.global_transform if view.third or bipod.active else eye.global_transform * _weapon_slot.transform
+	# While the legs move the eye follows the receiver. Use the actual
+	# muzzle continuously through touchdown and lift as well as on rest.
+	if view.third or bipod._tracking or bipod._seat > 0.:
+		return _weapon_slot.global_transform
+	if _fire_depth < 1.:
+		return eye.global_transform * _weapon_slot.transform.scaled(Vector3.ONE * _fire_depth)
+	return eye.global_transform * _weapon_slot.transform
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
@@ -821,8 +837,8 @@ func _primary_pose(delta: float) -> void:
 		# The world stock is behind the first-person mount. Keep the rear
 		# grip ahead of the chest as the sprint leans the whole rig forward.
 		var run := view.body._sprint
-		var forward := -.46 if kind == Kind.RIFLE else -.31
-		pose += Vector3(.085,-.14,forward)*(run+.57*view._jog*(1.-run))*(1.-blend)
+		var forward := -RIFLE_RUN_LEAD if kind == Kind.RIFLE else -WORLD_RUN_LEAD
+		pose += Vector3(.085,-.14,forward)*(run+JOG_BLEND*view._jog*(1.-run))*(1.-blend)
 	var base := Transform3D(Basis.from_euler(rotation+bipod.tilt),pose+bipod.offset)
 	if motion.loading:
 		var t := 1.-reload_left/_reload_duration
@@ -855,10 +871,9 @@ func _primary_pose(delta: float) -> void:
 		var turn := Basis(Vector3.RIGHT,-.285*show)*Basis(Vector3.UP,-.25*show)*Basis(Vector3.BACK,.08*show)
 		_weapon_slot.basis = turn*_weapon_slot.basis
 		_weapon_slot.position = point+offset*show-_weapon_slot.basis*pivot
-	_place_tool(_weapon_slot.position,_weapon_slot.rotation,delta)
 	motion.transfer.apply(self)
 	if kind == Kind.RIFLE:
-		_rifle_visual.position.y = (_carbine.optic_lift(SIGHT_HEIGHT)-.12*smoothstep(.08,.45,_weapon_retract))*blend
+		_rifle_visual.position.y = _carbine.optic_lift(SIGHT_HEIGHT)*blend
 		_rifle_magazine.transform = motion.magazine
 		_rifle_magazine.position += MAGAZINE_SEAT
 		_bolt.position.z = BOLT_SEAT.z + motion.action.x*.092
@@ -880,22 +895,125 @@ func _primary_pose(delta: float) -> void:
 			permitted = AsterArt.ray(get_world_3d(), eye.global_position, weapon_view._flash.global_position, WEAPON_COVER).is_empty()
 		weapon_view.set_fire_fx_visible(permitted, _game.daylight.sky_brightness)
 
+	_guard_primary_pose()
+
+# Reserve the longer of the standing and aiming holds, even while the
+# weapon swings on a running step. Slide on the contact plane, so looking
+# at a wall never locks movement along it or away from it.
+func _guard_weapon_step(delta: float) -> void:
+	var step := AsterArt.horizontal(velocity) * delta
+	if step.is_zero_approx() or tool != 1 or view.remote:
+		return
+	var kind := weapons.primary
+	var tip := _primary_tip() + TOOL_TIP_MARGIN
+	var rest := HIP_POSITION if kind == Kind.RIFLE else weapon_view.hip
+	var ads := AIM_POSITION if kind == Kind.RIFLE else weapon_view.ads
+	if not view.third:
+		rest = view.REST[kind]
+		ads.z += view.RELIEF[kind]
+	elif kind == Kind.LAUNCHER:
+		rest += Vector3(.117,.014,-.148)
+		ads += Vector3(.372,-.008,-.058)
+	else:
+		var lead := RIFLE_RUN_LEAD if kind == Kind.RIFLE else WORLD_RUN_LEAD
+		rest.z -= lead * (1. if sprinting else JOG_BLEND) * (1.-aim_amount)
+	var reach := minf(ads.z, rest.z) + tip.z
+	# Both camera mounts share a physical scale. Leave room for the
+	# envelope, including the sideways offset of a hip hold.
+	var end := view.carry.transform * Vector3((rest.x+ads.x)*.5+tip.x, (ads.y+rest.y)*.5+tip.y, reach-.095)
+	var sweep := eye.global_basis * end
+	var origin := eye.global_position + step
+	_weapon_sweep.transform = Transform3D(Basis.IDENTITY, origin)
+	_weapon_sweep.motion = sweep
+	var space := get_world_3d().direct_space_state
+	var fractions := space.cast_motion(_weapon_sweep)
+	if fractions.is_empty() or fractions[0] >= 1.:
+		return
+	_weapon_sweep.motion = Vector3.ZERO
+	_weapon_sweep.transform.origin = origin + sweep * fractions[1] + sweep.normalized() * .004
+	var contact := space.get_rest_info(_weapon_sweep)
+	if contact.is_empty():
+		return
+	var normal: Vector3 = contact.normal
+	if absf(normal.y) > .67:
+		return
+	var wall := AsterArt.horizontal(normal).normalized()
+	var inward := -step.dot(wall)
+	if inward > 0.:
+		var depth := maxf(0., -sweep.dot(wall) * (1.-fractions[0]))
+		velocity += wall * (minf(inward, depth+.001) / delta)
+
+
+func _primary_tip() -> Vector3:
+	if weapons.primary == Kind.RIFLE:
+		return _rifle.transform * _rifle_visual.transform * _carbine.muzzle_offset.transform * MUZZLE
+	return weapon_view.muzzle()
+
+
+# A turn, a moving door or a tool change can place a stationary operator
+# inside the clearance distance. Only the depth of the F1 projection needs
+# adjustment. Keep the screen position of the authored grips and sights.
+func _guard_primary_pose() -> void:
+	_weapon_retract = 0.
+	_fire_depth = 1.
+	_display_depth = 1.
+	if bipod._tracking or bipod._seat > 0.:
+		return
+	var tip := _primary_tip() + TOOL_TIP_MARGIN
+	var pose := _weapon_slot.transform
+	var end := pose * tip
+	var safe := _tool_clear_fraction(end)
+	if safe >= 1.:
+		return
+	if not view.third:
+		_fire_depth = safe
+		var display := clampf(safe / view.EYE_GRIP.basis.x.x, .04, 1.)
+		if display < 1.:
+			_weapon_slot.transform = pose.scaled(Vector3.ONE * display)
+			_display_depth = display
+			_fire_depth /= display
+			eye.near *= display
+		return
+	# External view keeps the weapon at full size. Turn the muzzle down
+	# beside the obstacle or up off the ground in the prone position.
+	# Pivot at the stock below the eye, so the wrist stays forward of
+	# the armour as the muzzle passes beside the chest.
+	var pivot := Vector3(0.,-.235,-.055)
+	var down := 1. if prone or eye.rotation.x < -.45 else -1.
+	var best := safe
+	var candidate := pose
+	for sign_y: float in [down, -down]:
+		var limit := sign_y * 1.55 - eye.rotation.x
+		var turn := Basis(Vector3.RIGHT, limit)
+		var room := _tool_clear_fraction(pivot + turn * (end-pivot))
+		if room > best:
+			best = room
+			candidate = Transform3D(turn, pivot - turn*pivot) * pose
+		if room < 1.:
+			continue
+		var low := 0.
+		for i in 6:
+			var middle := (limit + low) * .5
+			if _tool_clear_fraction(pivot + Basis(Vector3.RIGHT,middle) * (end-pivot)) < 1.:
+				low = middle
+			else:
+				limit = middle
+		turn = Basis(Vector3.RIGHT,limit)
+		_weapon_slot.transform = Transform3D(turn,pivot-turn*pivot) * pose
+		return
+	# Boxed in on both sides, slide along the remaining clear segment.
+	var carry := view.carry.transform
+	candidate.origin -= carry.basis.inverse() * (carry * (candidate * tip)) * (1.-best)
+	_weapon_slot.transform = candidate
+
 func _place_tool(pose: Vector3, rotation: Vector3, delta: float) -> void:
-	var tip := (MUZZLE if tool == 1 else REPAIR_TIP) + TOOL_TIP_MARGIN
+	var tip := REPAIR_TIP + TOOL_TIP_MARGIN
 	if tool == KNIFE_SLOT:
 		tip = weapon_view.blade_pose(delta) * weapon_view.tip + TOOL_TIP_MARGIN
 	elif weapons.item(tool) > Kind.RIFLE:
 		tip = weapon_view.tip + TOOL_TIP_MARGIN
 	var nominal_tip := pose + Basis.from_euler(rotation) * tip
 	var overlap := 1.0 - _tool_clear_fraction(nominal_tip)
-	# In a prone hip hold the original downward tuck drives the tip into
-	# rising terrain. Pivot at the grip only if a second sweep is clear.
-	if overlap > 0. and (prone or view.body.prone_amount > 0.) and tool == 1 and not bipod.active and aim_amount < .9:
-		var higher := rotation
-		higher.x += minf(.38, .82*overlap+.03) * (1.-aim_amount)
-		if _tool_clear_fraction(pose + Basis.from_euler(higher) * tip) >= 1.:
-			rotation = higher
-			overlap = 0.
 	# Tuck the weapon immediately on contact and ease it back when there is room.
 	_weapon_retract = maxf(overlap, move_toward(_weapon_retract, 0.0, delta * 5.5))
 	if _weapon_retract > 0.0:
@@ -910,8 +1028,8 @@ func _place_tool(pose: Vector3, rotation: Vector3, delta: float) -> void:
 
 func _tool_clear_fraction(local_tip: Vector3) -> float:
 	_weapon_sweep.transform = Transform3D(Basis.IDENTITY, eye.global_position)
-	# Sweep to the same muzzle used by firing_transform(). Only F2/F3
-	# use the scaled shoulder mount for both collision and ballistics.
+	# F1 sweeps the virtual muzzle first. The projection only needs
+	# shortening when the physical model would also touch the wall.
 	var end := view.carry.transform * local_tip if view.third or bipod.active else local_tip
 	_weapon_sweep.motion = eye.global_basis * end
 	var fractions := get_world_3d().direct_space_state.cast_motion(_weapon_sweep)
@@ -978,6 +1096,9 @@ func clear_aim() -> void:
 	_sprint_blend = 0.0
 	aim_amount = 0.0
 	_weapon_retract = 0.0
+	_fire_depth = 1.
+	_display_depth = 1.
+	_weapon_slot.scale = Vector3.ONE
 	eye.fov = _balance.hip_fov
 	_weapon_slot.position = HIP_POSITION if tool == 1 else REPAIR_POSITION
 	if weapons.item(tool) > Kind.RIFLE:
@@ -1026,7 +1147,7 @@ func set_tool(slot: int, exchange := false) -> void:
 		_game.effects.gear.release()
 		reload_left = 0.0
 		weapon_audio.cancel_reload()
-		if tool >= 3 or slot >= 3 or exchange:
+		if tool >= 3 or slot >= 3 or exchange or (slot == 1 and weapons.primary == Kind.SNIPER):
 			suppress_held_fire()
 		if slot == BINOCULAR_SLOT:
 			if _binoculars == null:

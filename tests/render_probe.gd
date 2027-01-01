@@ -249,6 +249,10 @@ func _measure() -> void:
 				kind = Kind.SUPER_TANK
 			else:
 				kind = MIXED_GROUND[slot % MIXED_GROUND.size()]
+		# The close FX grid sits below the rear AA positions. Keep the
+		# same 40 fliers, with one on each flank at cruise height.
+		if "--fx-arsenal" in args and kind == Kind.FLYER and slot in [0,1]:
+			at = Vector3(-32. if slot==0 else 34.,game.balance.flyer_cruise_height,38.)
 		if "--two-groups" in args and kind == Kind.TANK and count_by_kind[kind] < 2:
 			# Put two of the existing tanks into distinct sectors reachable
 			# from the command roof. They move and take damage normally.
@@ -292,7 +296,12 @@ func _measure() -> void:
 			"gpu":RenderingServer.get_video_adapter_name(), "quality":AsterSettings.graphics_quality,
 			"audio":AudioServer.call("get_driver_name") if AudioServer.has_method("get_driver_name") else "",
 			"time_scale":Engine.time_scale, "hz":Engine.physics_ticks_per_second}
-		if not siege and (not mixed or actual != count_by_kind or 0 in actual or ground != requested or airborne != 40 or assault.flyer_count != airborne or assault.flyer_cap() != airborne):
+		# This historical mix intentionally spawns nine types. Check
+		# every included type and still compare the complete roster.
+		var complete := true
+		for species in MIXED_GROUND + MIXED_AIR + [Kind.SUPER_TANK]:
+			complete = complete and actual[species] > 0
+		if not siege and (not mixed or actual != count_by_kind or not complete or ground != requested or airborne != 40 or assault.flyer_count != airborne or assault.flyer_cap() != airborne):
 			printerr("FAIL swarm composition ",fixture)
 			return
 	if mixed:
@@ -703,7 +712,8 @@ func _shots() -> Array:
 func _state() -> Dictionary:
 	var drones := 0
 	var workers := 0
-	var units := [0,0,0,0,0,0,0,0,0]
+	var units := PackedInt32Array()
+	units.resize(Kind.size())
 	var states := {}
 	var ranges := [0,0,0,0]
 	var near := 0
@@ -721,7 +731,7 @@ func _state() -> Dictionary:
 	for robot: AsterEngineer in game.engineering.robots:
 		workers += int(robot.assignment != null)
 	var view := root.get_viewport_rid()
-	return {"at":Time.get_ticks_msec(), "active":game.assault.enemies.size(),"near":near, "units":units,
+	return {"at":Time.get_ticks_msec(), "active":game.assault.enemies.size(),"near":near, "units":Array(units),
 		"states":states,"ranges":ranges,"look":str(-game.player.eye.global_basis.z),"fov":game.player.eye.fov,
 		"yaw":game.player.rotation.y, "pitch":game.player.eye.rotation.x - game.player._view_kick,
 		"kick":game.player._view_kick,

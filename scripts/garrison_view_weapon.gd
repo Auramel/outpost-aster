@@ -192,7 +192,7 @@ func present(activity: StringName, target: Vector3, phase: float, pace: float, w
 		pull(_pull)
 	# Only local hardware is stationary after both the bolt stroke and
 	# the sniper's hand return. World sockets still follow the weapon.
-	var settled := progress == 1. and _age >= (.637 if _key == &"sniper" else .09)
+	var settled := progress == 1. and _age >= (Catalog.SNIPER_RELEASE if _key == &"sniper" else .09)
 	if not settled or not _settled:
 		_action(progress)
 	_settled = settled

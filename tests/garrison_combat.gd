@@ -105,7 +105,9 @@ func _send(kind: int, point: Vector3) -> int:
 
 
 func _shot(m: Dictionary) -> AsterBallistics.Round:
-	for i in 90:
+	# Two consecutive SV-12 discharges require a whole manual cycle.
+	var ticks := ceili(1. / .65 / DT) if m.weapon == &"sniper" else 90
+	for i in ticks:
 		_steps(1)
 		if m.shot:
 			return game.ballistics._rounds.back()

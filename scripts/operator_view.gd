@@ -182,6 +182,13 @@ func tick(delta: float) -> void:
 	if body.model == null:
 		body.setup(_player)
 	body.model.show()
+	# Solve the original grip at arm's length first. Only the local view
+	# projects the weapon and both sleeves around the eye for tight cover.
+	var depth: float = _player._display_depth if not (third or remote or _player.mounted) else 1.
+	var slot: Node3D = _player._weapon_slot
+	var shown := slot.transform
+	if depth < 1.:
+		slot.transform = shown.scaled(Vector3.ONE / depth)
 	var right := Vector3.INF
 	var left := Vector3.INF
 	if _player.mounted:
@@ -212,6 +219,9 @@ func tick(delta: float) -> void:
 			right = _player._rifle_visual.to_global(_player.CARBINE_GRIP)
 			left = _player._support_hand.global_position
 	body.update(_player, delta, right, left)
+	if depth < 1.:
+		slot.transform = shown
+		body.project_sleeves(_player.eye.global_position, depth)
 
 
 # Add the motion before the player's single clearance sweep. Full aim,

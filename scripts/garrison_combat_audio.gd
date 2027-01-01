@@ -60,7 +60,8 @@ func reload_progress(source: Node3D, key: StringName, before: float, after: floa
 
 func cycle(source: Node3D, previous: float, current: float, empty: bool) -> void:
 	var point := source.global_position + Vector3.UP
-	if previous < AsterWeaponAudio.BOLT_START and current >= AsterWeaponAudio.BOLT_START:
+	var opening := AsterWeaponAudio.EMPTY_LIFT if empty else AsterWeaponAudio.BOLT_START
+	if previous < opening and current >= opening:
 		_part(source, point, &"sniper", Personal.ACTIONS[&"sniper"][&"open"], 1.08)
 	if not empty and previous < AsterWeaponAudio.BOLT_RETURN and current >= AsterWeaponAudio.BOLT_RETURN:
 		_part(source, point, &"sniper", Personal.ACTIONS[&"sniper"][&"close"], 1.09)

@@ -299,7 +299,7 @@ func _prepare(i: int, m: Dictionary, delta: float) -> bool:
 		if a.salvo:
 			a.salvo.tick(delta)
 		if a.kind == Catalog.Kind.SNIPER and a.age < AsterWeaponAudio.BOLT_RETURN:
-			_audio.cycle(m.body, a.age, a.age + delta, m.magazine == 0)
+			_audio.cycle(m.body, a.age, a.age + delta, a.reload_left > 0.)
 	a.age += delta
 	a.retry = maxf(0., a.retry - delta)
 	a.trigger = maxf(-delta, a.trigger - delta)
@@ -501,7 +501,8 @@ func _track(m: Dictionary, a: Action, pool: AsterSwarmMarch, center: Vector3, ve
 		var payload := Payload.PIERCING if sniper else Payload.STANDARD
 		_game.ballistics.fire(origin, direction, a.reach, a.tuning.stat(P.DAMAGE), false, port, side, 0.,
 			sniper, a.tuning.stat(P.PENETRATION), payload, m.body, not sniper, false, origin, Vector3.ZERO, m.weapon, true)
-		a.trigger += 1. / a.tuning.stat(P.RATE)
+		var interval := 1. / a.tuning.stat(P.RATE)
+		a.trigger = interval if sniper else a.trigger + interval
 		if not m.braced:
 			var kick: float = Catalog.KICK[a.kind] * (1. - a.tuning.stat(P.RECOIL))
 			a.recoil = Catalog.sight_rise(a.recoil, kick, 1.)

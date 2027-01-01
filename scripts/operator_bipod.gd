@@ -50,6 +50,7 @@ var _near_timer := 0.
 var _held := false
 var _kind := -1
 var _height := 0.
+var _clearance := PhysicsShapeQueryParameters3D.new()
 
 
 func setup(slot: Node3D) -> void:
@@ -109,14 +110,18 @@ func reset() -> void:
 	root.hide()
 
 
+func _sector(yaw: float, pitch: float) -> Vector2:
+	var limit := deg_to_rad(Config.BIPOD_YAW)
+	return Vector2(_yaw + clampf(angle_difference(_yaw,yaw),-limit,limit),
+		clampf(pitch,maxf(MIN_PITCH,_pitch-deg_to_rad(Config.BIPOD_DOWN)),
+			minf(MAX_PITCH,_pitch+deg_to_rad(Config.BIPOD_UP))))
+
+
 func constrain(player: CharacterBody3D) -> void:
 	if active:
-		var limit := deg_to_rad(Config.BIPOD_YAW)
-		var yaw := _yaw + clampf(angle_difference(_yaw,player.rotation.y),-limit,limit)
-		var pitch := clampf(player.eye.rotation.x,maxf(MIN_PITCH,_pitch-deg_to_rad(Config.BIPOD_DOWN)),
-			minf(MAX_PITCH,_pitch+deg_to_rad(Config.BIPOD_UP)))
-		player.basis = Basis(Vector3.UP,yaw)
-		player.eye.basis = Basis(Vector3.RIGHT,pitch)
+		var angles := _sector(player.rotation.y,player.eye.rotation.x)
+		player.basis = Basis(Vector3.UP,angles.x)
+		player.eye.basis = Basis(Vector3.RIGHT,angles.y)
 
 
 static func impulse_curve(age: float) -> Vector2:
@@ -162,6 +167,7 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 			var h := AsterArt.ray(player.get_world_3d(), edge, edge + Vector3.DOWN * .48, MASK)
 			if not h.is_empty() and h.normal.y > .91 and player._legs_clear(player.global_transform):
 				_probe(player, false)
+	var was_tracking := _tracking
 	var keep := belt and active
 	var unseated: bool = belt and _tracking and (height != _height or player.fault.severity == 3)
 	if moving or unseated or not player.is_on_floor() or (not belt and not player.prone) or (
@@ -180,6 +186,10 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 				_height = height
 				_lift_from = 0.
 				_present = _present or player.aim_amount < .65
+	# Verify the locked pair before touchdown as well as after it. Never
+	# grant an active frame or clear the shooter's kick on a lost ledge.
+	if was_tracking and _tracking and (kind != _kind or player.global_position.distance_to(_anchor) > .05 or not _intact(player)):
+		release(true)
 	var seconds := Config.BIPOD_SET if _tracking else Config.BIPOD_LIFT
 	if not belt:
 		seconds = .36 if _tracking else .32
@@ -308,8 +318,6 @@ func solve(player: CharacterBody3D) -> void:
 		root.position = Vector3(0, -.048 + player._rifle_visual.position.y, SEATS[kind])
 	for part in _mount:
 		part.visible = not strut or _blend>0.
-	if active and (player.global_position.distance_to(_anchor) > .05 or kind != _kind or not _intact(player)):
-		release(true)
 	var slot: Node3D = player._weapon_slot
 	# Seat the centre bearing. The camera follows the stock, while the
 	# sight and receiver can pan and pitch above the stationary yoke.
@@ -383,31 +391,65 @@ func _notice(reason: String) -> void:
 func _find_support(player: CharacterBody3D) -> void:
 	_probe(player, true)
 
-func _clear(player: CharacterBody3D, eye: Vector3) -> bool:
-	var tip: Vector3 = player.MUZZLE if player.weapons.primary == Kind.RIFLE else player.weapon_view.tip
-	var aim: Vector3 = player.AIM_POSITION if player.weapons.primary == Kind.RIFLE else player.weapon_view.ads
-	var end: Vector3 = eye+player.eye.global_basis*(aim+tip+Vector3.DOWN*.025)*player.view.carry.scale.x
-	if active:
-		end = _pivot + player._weapon_slot.global_basis*(tip-root.position+Vector3.DOWN*.025)
-		eye = _pivot
+# Predict the settled geometry independently of the current ADS blend,
+# reload, recoil and camera offset. On the A-02 the optic lift translates
+# the muzzle and both hinges equally, so it cancels in their difference.
+func _clear(player: CharacterBody3D, pivot: Vector3) -> bool:
+	if _clearance.shape == null:
+		var envelope := SphereShape3D.new()
+		envelope.radius = player.WEAPON_CLEARANCE
+		_clearance.shape = envelope
+		_clearance.margin = .012
+		_clearance.collision_mask = MASK | player.WEAPON_COVER
+	var rifle: bool = player.weapons.primary == Kind.RIFLE
+	var mount := Vector3(0.,-.048,SEATS[Kind.RIFLE]) if rifle else root.position
+	var tip: Vector3 = player._carbine.muzzle_offset.transform * player.MUZZLE if rifle else player.weapon_view.tip
+	var angles := Vector2(player.rotation.y,player.eye.rotation.x-player._view_kick)
+	if _tracking:
+		angles = _sector(angles.x,angles.y)
+	var aim := Basis(Vector3.UP,angles.x) * Basis(Vector3.RIGHT,angles.y)
+	var receiver := pivot - aim * mount * _scale
+	var ads: Vector3 = player.AIM_POSITION if rifle else player.weapon_view.ads
+	if rifle:
+		ads.y += player._carbine.optic_lift(player.SIGHT_HEIGHT)
+	var shoulder := receiver - aim * ads * _scale
+	var end: Vector3 = receiver + aim * (tip + player.TOOL_TIP_MARGIN) * _scale
 	var world := player.get_world_3d()
-	return AsterArt.ray(world,eye,end,MASK).is_empty() and AsterArt.ray(
-		world,eye,eye-player.eye.global_basis.z*1.85,player.WEAPON_COVER).is_empty()
+	# A beam can clear the low bearing but cover the seated sight.
+	if not AsterArt.ray(world,shoulder,shoulder-aim.z*1.85,player.WEAPON_COVER).is_empty():
+		return false
+	if not AsterArt.ray(world,pivot,pivot-aim.z*1.85,player.WEAPON_COVER).is_empty():
+		return false
+	# cast_motion ignores shapes already intersecting at the start.
+	var space := world.direct_space_state
+	_clearance.transform = Transform3D(Basis.IDENTITY,shoulder)
+	_clearance.motion = Vector3.ZERO
+	if not space.intersect_shape(_clearance,1).is_empty():
+		return false
+	_clearance.motion = end-shoulder
+	var fraction := space.cast_motion(_clearance)
+	return not fraction.is_empty() and fraction[0] >= 1.
+
 
 func _probe(player: CharacterBody3D, engage: bool) -> void:
 	var eye: Vector3 = player.eye.global_position if player.prone or player.weapons.primary == Kind.LMG else player.global_position + Vector3.UP * player.PRONE_EYE
-	if not _clear(player, eye):
-		if player.prone:
-			_notice("Ствол закрыт")
-		return
 	var world := player.get_world_3d()
 	var forward := -player.global_basis.z
 	var step := player.global_basis.x * Config.BIPOD_HALF_WIDTH
 	var kind: int = player.weapons.primary
 	var reach := .96 if kind==Kind.RIFLE else .93 if not player.prone else .81
-	if absf(player.eye.rotation.x)>.34 or player.eye.rotation.x>.22:
+	var pitch: float = player.eye.rotation.x-player._view_kick
+	if pitch < MIN_PITCH or pitch > MAX_PITCH:
 		return
+	var width := .043
+	if kind != Kind.RIFLE:
+		var model: Node3D = player.weapon_view._model
+		if _trusses.is_empty() or _trusses[0].get_parent() != model:
+			_bind_trusses(model,kind)
+		width = absf(_hinges[0].x)
+	_size_legs(player.view.carry.scale.x,width)
 	var single := false
+	var blocked := false
 	for distance: float in [reach,reach-.075,reach+.075,.81,.69,1.02]:
 		var pads := PackedVector3Array()
 		for side: float in [-1.,1.]:
@@ -416,7 +458,7 @@ func _probe(player: CharacterBody3D, engage: bool) -> void:
 			if hit.is_empty() or hit.normal.y < .91 or eye.y - hit.position.y < .18:
 				continue
 			var point: Vector3 = hit.position
-			if not _contact(world, point + forward * .035) or not _contact(world, point - forward * .035):
+			if not _footprint(world,point,forward):
 				continue
 			if not AsterArt.ray(world, eye, point + Vector3.UP * .04, MASK).is_empty():
 				continue
@@ -424,20 +466,18 @@ func _probe(player: CharacterBody3D, engage: bool) -> void:
 		single = single or pads.size() == 1
 		if pads.size() != 2 or absf(pads[0].y - pads[1].y) > .003:
 			continue
+		var pivot := (pads[0]+pads[1])*.5-forward*Config.BIPOD_TOE+Vector3.UP*(_radius*_scale+PAD)
+		if not _clear(player,pivot):
+			blocked = true
+			continue
 		if not engage:
 			_notice("Упор доступен" if player.prone else "Лечь для упора")
 			return
 		feet = pads
-		_scale = player.view.carry.scale.x
-		var width := .043
-		if kind!=Kind.RIFLE:
-			_bind_trusses(player.weapon_view._model,kind)
-			width = absf(_hinges[0].x)
-		_size_legs(_scale,width)
 		_stand = player.global_basis.orthonormalized()
-		_pivot = (pads[0]+pads[1])*.5-forward*Config.BIPOD_TOE+Vector3.UP*(_radius*_scale+PAD)
+		_pivot = pivot
 		_yaw = player.rotation.y
-		_pitch = player.eye.rotation.x
+		_pitch = pitch
 		_anchor = player.global_position
 		_kind = kind
 		_tracking = true
@@ -445,7 +485,7 @@ func _probe(player: CharacterBody3D, engage: bool) -> void:
 		hint = ""
 		return
 	if player.prone and engage:
-		_notice("Нет второй опоры" if single else "Ближе к краю")
+		_notice("Ствол закрыт" if blocked else ("Нет второй опоры" if single else "Ближе к краю"))
 
 func _size_legs(scale: float, width: float) -> void:
 	_scale = scale
@@ -478,14 +518,20 @@ func on_rest(weapon: Node3D, seated: bool) -> void:
 
 func _intact(player: CharacterBody3D) -> bool:
 	var world := player.get_world_3d()
-	if not _clear(player, player.eye.global_position):
+	if feet.size() != 2:
+		return false
+	if not _clear(player,_pivot):
 		_notice("Ствол закрыт")
 		return false
 	for foot in feet:
-		if not _contact(world,foot):
+		if not _footprint(world,foot,-_stand.z):
 			return false
 	return true
 
-func _contact(world: World3D, at: Vector3) -> bool:
+func _footprint(world: World3D, at: Vector3, forward: Vector3) -> bool:
+	return _contact(world,at,.003) and _contact(world,at+forward*.035) and _contact(world,at-forward*.035)
+
+
+func _contact(world: World3D, at: Vector3, tolerance := .02) -> bool:
 	var hit := AsterArt.ray(world, at + Vector3.UP * .046, at + Vector3.DOWN * .046, MASK)
-	return not hit.is_empty() and hit.normal.y > .9 and absf(hit.position.y - at.y) < .02
+	return not hit.is_empty() and hit.normal.y >= .91 and absf(hit.position.y - at.y) < tolerance

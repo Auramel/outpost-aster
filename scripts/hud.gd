@@ -32,7 +32,6 @@ class Visor extends Control:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		show_behind_parent = true
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		lens.shader = preload("res://scripts/visor.gdshader")
 		var noise := FastNoiseLite.new()
@@ -105,6 +104,8 @@ var _wound_phase := 0.0
 var _wound_strength := 0.0
 var _exposure := PanelContainer.new()
 var _weather: Label
+var _masks := Control.new()
+var _compact_scene := BackBufferCopy.new()
 var _thermal_view := ColorRect.new()
 var _optic := ColorRect.new()
 var _scope := ShaderMaterial.new()
@@ -180,24 +181,35 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Keep every screen effect behind the hit marker and instruments.
+	# Child order here is also the compositing order within the masks.
+	_masks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_masks.show_behind_parent = true
+	add_child(_masks)
+	_masks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_thermal_target.shader = preload("res://assets/art/thermal_target.gdshader")
 	var thermal := ShaderMaterial.new()
 	thermal.shader = preload("res://assets/art/thermal_vision.gdshader")
 	_thermal_view.material = thermal
 	_thermal_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_thermal_view.show_behind_parent = true
 	_thermal_view.hide()
-	add_child(_thermal_view)
+	_masks.add_child(_thermal_view)
 	_thermal_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_visor.hide()
+	_masks.add_child(_visor)
+	# The M-75 samples the screen for peripheral blur. Refresh the
+	# screen texture after grading or thermal imaging and the visor.
+	_compact_scene.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_compact_scene.hide()
+	_masks.add_child(_compact_scene)
 	_scope.shader = preload("res://scripts/sniper_optic.gdshader")
 	_reflex.shader = preload("res://scripts/reflex.gdshader")
 	_reflex.set_shader_parameter("housing",preload("res://assets/optics/reflex.png"))
 	_compact.shader = preload("res://scripts/rest_optic.gdshader")
 	_compact.set_shader_parameter("housing",preload("res://assets/optics/compact.png"))
 	_optic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_optic.show_behind_parent = true
 	_optic.hide()
-	add_child(_optic)
+	_masks.add_child(_optic)
 	_optic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_binocular_mask = ColorRect.new()
 	var lens := ShaderMaterial.new()
@@ -205,11 +217,9 @@ func _ready() -> void:
 	_binocular_mask.material = lens
 	_binocular_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_binocular_mask.hide()
-	add_child(_binocular_mask)
+	_masks.add_child(_binocular_mask)
 	_binocular_mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_binocular_mask.visibility_changed.connect(_sync_eyepiece)
-	_visor.hide()
-	add_child(_visor)
 	_build_damage_vignette()
 	_fps = _label(self, "", 17, ACTIVE)
 	_fps.z_index = 1
@@ -768,7 +778,7 @@ func _process(delta: float) -> void:
 	_sync_optic(player)
 	_binocular_mask.visible = player.alive and not player.mounted and not player.view.remote and player.binoculars_raised() and not (game.paused or game.lost or game.tuning_open)
 	_visor.visible = player.alive and not (game.paused or game.lost or game.tuning_open) \
-		and not (player.view.third or player.view.remote or player.mounted or player.through_optic() or player.binoculars_raised())
+		and not (player.view.third or player.view.remote or player.mounted or player.scoped() or player.binoculars_raised())
 	if _visor.visible:
 		_visor.update_fit(player, 1. - game.daylight.sky_brightness, delta)
 	if _binocular_mask.visible:
@@ -780,6 +790,14 @@ func _sync_optic(player: AsterPlayer) -> void:
 	var sniper := player.weapons.primary == player.Kind.SNIPER
 	_optic.visible = player.alive and player.tool == 1 and not (game.paused or game.lost or game.tuning_open) \
 		and not (player.view.third or player.view.remote or player.mounted) and (player.through_optic() or (sniper and player.zoom > 0.))
+	var instruments := not (_optic.visible and sniper and player.scoped())
+	_points.visible = instruments
+	_vitals_panel.visible = instruments
+	_ammo_panel.visible = instruments
+	if not instruments:
+		_feed.hide()
+		_kill_feed.hide()
+	_compact_scene.visible = _optic.visible and player.weapons.primary == Kind.LMG
 	if not _optic.visible:
 		return
 	if sniper:
@@ -1001,20 +1019,27 @@ func _draw() -> void:
 		if player.binoculars_raised():
 			_draw_binocular_reticle(middle)
 		return
-	if _optic.visible or (player.tool == 1 and player.weapons.primary == player.Kind.LAUNCHER and not player.view.third and player.aim_amount > .45):
+	if (_optic.visible and _optic.material == _scope) or (player.tool == 1 and player.weapons.primary == player.Kind.LAUNCHER and not player.view.third and player.aim_amount > .45):
 		if player.hit_flash > 0.:
 			_draw_hit_marker(middle, player.hit_armored)
 		return
+	# Keep the fading hip reticle through the approach until the red
+	# ring or chevron appears, including the slower lift onto a bipod.
+	var aim := player.aim_amount
+	if player.tool == 1 and not player.view.third and player.weapons.primary in [Kind.RIFLE,Kind.LMG]:
+		aim = minf(aim,player.bipod.sight(aim))
 	var tone := ACTIVE if player.tool == 2 else INK
 	if player.hit_flash > 0.0:
 		_draw_hit_marker(middle, player.hit_armored)
-	elif player.aim_amount < 0.92 and not player.through_optic():
-		var fade := 0.93 * (1.0 - smoothstep(0.1, 0.92, player.aim_amount))
-		var gap := lerpf(_reticle_gap, 4.0, player.aim_amount)
+	elif aim < 0.92:
+		var fade := 0.93 * (1.0 - smoothstep(0.1, 0.92, aim))
+		var gap := lerpf(_reticle_gap, 4.0, aim)
 		for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			var length := 9.0 if direction.x != 0.0 else 7.0
 			draw_line(middle + direction * gap, middle + direction * (gap + length), Color(0.05, 0.09, 0.13, fade * 0.88), 3.9, true)
 			draw_line(middle + direction * gap, middle + direction * (gap + length), Color(tone, fade), 1.95, true)
+	if _optic.visible:
+		return
 	if player.view.third:
 		if player.aim_amount >= .86:
 			draw_circle(middle, 2.6, Color("#101419c0"))

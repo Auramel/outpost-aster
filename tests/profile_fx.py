@@ -64,14 +64,14 @@ def run(folder, variant, case, diagnostic=False, compact=False, once=False):
             require(f["mounts"] == [6, 0, 1, 0] and f["t5"] == 0 and r["seconds"] >= 120
                     and sum(r["shots"]) > 0, "unexpected starting garrison or no contact")
         else:
-            require(f["ground"] == 125 and f["air"] == 40 and f["units"] == expected_units(125) and
+            require(f["ground"] == 125 and f["air"] == 40 and f["units"] == expected_units(125) + [0, 0, 0, 0] and
                     len(r["per_mount"]) == 30 and min(r["per_mount"].values()) > 0 and
-                    f["drones"] == 8 and f["engineers"] == 5, "unexpected fixture or missing gun")
+                    f["drones"] == 10 and f["engineers"] == 6, "unexpected fixture or missing gun")
         if case == "arsenal":
             ev = r["operator_events"]
-            require([ev[k] for k in GUNS] == [17, 3, 4, 92, 4] and
+            require([ev[k] for k in GUNS] == [14, 1, 1, 78, 3] and
                     [ev[k] for k in ("frag", "pulse", "repair", "slash", "stab")] == [1, 1, 8, 1, 1] and
-                    ev["mounts_during_lmg"] > 0 and min(s["fov"] for s in r["samples"]) < 79,
+                    ev["mounts_during_lmg"] > 0 and min(s["fov"] for s in r["samples"]) < 56,
                     f"incomplete operator sequence {ev}")
             r["operator_rounds"] = sum(ev[k] for k in GUNS)
             data["arsenal_sha256"] = hashlib.sha256(ARSENAL.read_bytes()).hexdigest()

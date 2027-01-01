@@ -234,6 +234,15 @@ func setup(player: CharacterBody3D) -> void:
 	_leg_length = _rest.ThighL.origin.distance_to(_rest.ShinL.origin) + _rest.ShinL.origin.distance_to(_rest.FootL.origin) - .002
 
 
+# The clavicles are solved anew on each update. Project their complete
+# subtrees together for the eye camera, leaving the feet and chest alone.
+func project_sleeves(eye: Vector3, depth: float) -> void:
+	var pivot := skeleton.to_local(eye)
+	var project := Transform3D(Basis.from_scale(Vector3.ONE*depth),pivot*(1.-depth))
+	for bone: int in [_bones.ClavicleL,_bones.ClavicleR]:
+		skeleton.set_bone_global_pose(bone,project*skeleton.get_bone_global_pose(bone))
+
+
 func reset() -> void:
 	_stance = 0.
 	_bracing = 0.

@@ -26,8 +26,10 @@ const MOUNTED_FEED := AsterAudio05Bank.PROFILES[&"T1"][&"mech"]
 const MountedReport := preload("res://scripts/mounted_report.gd")
 const MOUNTED_PITCH := MountedReport.PITCH
 const MOUNTED := [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"reload_end"]]
-const BOLT_START := .12
-const BOLT_RETURN := .326
+const Catalog := preload("res://scripts/weapon_tuning.gd")
+const BOLT_START := Catalog.SNIPER_LIFT
+const BOLT_RETURN := Catalog.SNIPER_FEED
+const EMPTY_LIFT := .12  # reload_empty has its own timeline
 const CUES := {
 	&"out": &"reload_out", &"in": &"reload_in", &"end": &"reload_end",
 	&"lift": &"cover_lift", &"feed": &"belt", &"charge": &"charge",
@@ -192,10 +194,10 @@ func mounted_reload(previous: float, current: float) -> void:
 			_action(&"M75", event[1])
 
 func reload_progress(previous: float, current: float, id: StringName, retained: bool, duration: float) -> void:
-	if id == &"sniper" and not retained:
-		# The last shot leaves the action open until the fresh box is seated.
+	if id == &"sniper":
+		# Both reload clips replace "shots". Only the empty one lifts the bolt.
 		_pending_cycle = &""
-		if previous * duration < BOLT_START and current * duration >= BOLT_START:
+		if not retained and previous * duration < EMPTY_LIFT and current * duration >= EMPTY_LIFT:
 			_open_bolt()
 	# Drop a stale fabric cue rather than burst a whole reach in one frame.
 	var draw := .50 if id == &"launcher" else .505

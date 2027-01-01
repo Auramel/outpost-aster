@@ -165,10 +165,16 @@ func _guns() -> void:
 		if kind in [Kind.SNIPER, Kind.SHOTGUN]:
 			var cue := &"bolt" if kind == Kind.SNIPER else &"pump"
 			var before := _count(cue)
+			var opened := _count(&"bolt_open")
 			player._update_aim(.089, kind == Kind.SNIPER)
 			_check(_count(cue) == before, id + " no early cycle")
 			player._update_aim(.19, false)
+			if kind == Kind.SNIPER:
+				_check(_count(&"bolt_open") == opened, "SV-12 waits for the right hand")
 			player._update_aim(.30, false)
+			if kind == Kind.SNIPER:
+				_check(_count(&"bolt_open") == opened+1 and _count(cue) == before, "SV-12 lifts before returning")
+				player._update_aim(.23, false)
 			_check(_count(cue) == before + int(kind == Kind.SNIPER), id + " only the sniper cycles after firing")
 		_fire()
 		_check(audio._previous[family] != index, id + " no immediate repeat")
@@ -228,7 +234,7 @@ func _interrupt() -> void:
 	prior = _count(&"bolt")
 	player.set_tool(2)
 	player.set_tool(1)
-	player._update_aim(.4, false)
+	player._update_aim(1., false)
 	_check(_count(&"bolt") == prior, "no deferred bolt on return")
 	player.magazine = 0
 	player.reserve = 0

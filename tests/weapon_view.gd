@@ -151,6 +151,8 @@ func _exercise(key: StringName) -> void:
 		_check(not view._model.has_node("Pump") and not view._model.has_node("Shells") and view._bolt.position.x == 0., "DK-12 self-loading action returned")
 		await _capture(key + "-cycle")
 	if key == &"sniper":
+		_check(view._bolt.transform.is_equal_approx(Transform3D.IDENTITY), "SV-12 stays locked through recoil")
+		view.animate(.47, 0., 1.)
 		_check(view._bolt.position.x > .03 and view._bolt.rotation.x > .5 and view.right_bolt > .95 and view.bolt_grasp == 0., "right hand lifts and draws the bolt")
 		view.animate(.48, 0., .35, true, null, true)
 		_check(view._bolt.transform.is_equal_approx(Transform3D.IDENTITY) and view.right_bolt == 0., "SV-12 retained reload leaves closed bolt")

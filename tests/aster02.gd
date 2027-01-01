@@ -103,7 +103,10 @@ func _state() -> void:
 	_check(player._carbine._glass.visible and player._carbine._optic.visible, "factory optic")
 	player._update_aim(.4, true)
 	_check(player.window_mark_alpha() > 0.0, "factory mark")
-	_check(player.eye.fov == game.balance.aim_fov and player._weapon_slot.position.is_equal_approx(AsterPlayer.AIM_POSITION), "presentation only")
+	# F1 puts the factory sight at its eye relief. Both the original
+	# cartridge and its enhanced variant must have the same hold.
+	var seat := AsterPlayer.AIM_POSITION + Vector3.BACK*.191
+	_check(is_equal_approx(player.eye.fov,48.) and player._weapon_slot.position.is_equal_approx(seat), "factory F1 sight and relief")
 	_optic(3)
 	const LIP_Z := -.998
 	var lip := player._rifle_visual.to_local(player._gun_flash.global_position)

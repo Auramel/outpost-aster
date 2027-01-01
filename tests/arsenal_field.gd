@@ -109,8 +109,11 @@ func _field(id: int) -> void:
 	player.rotation.y = PI / 2.
 	await _frames(18)
 	_capture(key + "-wall", false)
-	_check(player._weapon_retract > 0., key + " wall retraction")
-	print("FIELD ", key, " retraction=", player._weapon_retract)
+	var muzzle := player._weapon_slot.to_global(player._primary_tip())
+	_check(player._weapon_retract == 0. and player._weapon_slot.is_visible_in_tree()
+		and AsterArt.ray(player.get_world_3d(),player.eye.global_position,muzzle,player.WEAPON_COVER).is_empty(),
+		key + " visible muzzle clear of wall")
+	print("FIELD ", key, " clearance=", player._fire_depth)
 
 func _frame(key: String, index: int) -> void:
 	var folder := output.path_join(key)

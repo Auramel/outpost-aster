@@ -404,21 +404,21 @@ func _clear_action(jam: Vector3) -> void:
 # On the last shot the bolt stays back until the replacement box is seated.
 func _sniper_cycle(t: float, retained: bool) -> void:
 	var loading := t < 1. and not retained
-	var age := _age
-	if loading and not is_finite(age):
-		age = t*Catalog.RELOAD[Catalog.Kind.SNIPER]
-	var open := smoothstep(.12,.19,age)
-	var rear := smoothstep(.18,.294,age)
-	var grasp := smoothstep(.012,.13,age)
+	var open := 0.
+	var rear := 0.
+	var grasp := 0.
 	if loading:
-		grasp *= 1.-smoothstep(.285,.48,age)
+		var age := _age if is_finite(_age) else t*Catalog.RELOAD[Catalog.Kind.SNIPER]
+		grasp = smoothstep(.012,.13,age)*(1.-smoothstep(.285,.48,age))
 		grasp = maxf(grasp,smoothstep(.745,.809,t)*(1.-smoothstep(.93,.994,t)))
-		rear *= 1.-smoothstep(.81,.878,t)
-		open *= 1.-smoothstep(.874,.932,t)
-	else:
-		rear *= 1.-smoothstep(.326,.439,age)
-		open *= 1.-smoothstep(.425,.507,age)
-		grasp *= 1.-smoothstep(.507,.637,age)
+		rear = smoothstep(.18,.294,age)*(1.-smoothstep(.81,.878,t))
+		open = smoothstep(.12,.19,age)*(1.-smoothstep(.874,.932,t))
+	elif t >= 1.:
+		# Match the imported Action track and the right-hand window in bake.gd.
+		var step := Catalog.SNIPER_FRAME
+		open = smoothstep(Catalog.SNIPER_LIFT,21.*step,_age)*(1.-smoothstep(33.*step,36.*step,_age))
+		rear = smoothstep(24.*step,26.*step,_age)*(1.-smoothstep(Catalog.SNIPER_FEED,32.*step,_age))
+		grasp = smoothstep(8.*step,13.*step,_age)*(1.-smoothstep(38.*step,Catalog.SNIPER_RELEASE,_age))
 	var pivot := Vector3(0.,.027,0.)
 	var turn := Basis(Vector3.RIGHT,open*.81)
 	_bolt.transform = Transform3D(turn,pivot-turn*pivot+Vector3.RIGHT*.065*rear)

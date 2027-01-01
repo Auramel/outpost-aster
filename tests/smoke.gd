@@ -558,16 +558,16 @@ func _weapon_clearance() -> void:
 	var free_muzzle := player._rifle.to_global(AsterPlayer.MUZZLE)
 	var barrier := AsterArt.collider(game, Vector3(2.0, 3.20, .16), player.global_position + Vector3(0, 1.60, -.53), AsterArt.SOLID)
 	await _frames(5)
-	var tucked := player._rifle.to_global(AsterPlayer.MUZZLE)
-	_expect(player._weapon_retract > .35 and tucked.z > barrier.global_position.z + .08
-		and AsterArt.ray(world, player.eye.global_position, tucked, AsterArt.SOLID).is_empty(),
-		"near cover retracts the visible rifle before the muzzle goes inside")
+	var actual := player._rifle.to_global(AsterPlayer.MUZZLE)
+	_expect(player._weapon_retract == 0. and player._weapon_slot.visible and actual.z > barrier.global_position.z + .08
+		and AsterArt.ray(world, player.eye.global_position, actual, AsterArt.SOLID).is_empty(),
+		"sudden cover keeps the visible rifle clear without a tuck")
 	var target: AsterBug = game.assault.spawn_enemy(_sand_point(0.0, 22.7))
 	target.set_physics_process(false)
 	var health := target.hp
 	player.fire_rifle()
 	await _frames(12)
-	_expect(target.hp == health and game.ballistics._rounds.is_empty(), "tucking the gun never lets a shot bypass solid cover")
+	_expect(target.hp == health and game.ballistics._rounds.is_empty(), "a close shot never bypasses solid cover")
 	barrier.queue_free()
 	await _frames(30)
 	_expect(player._weapon_retract == 0.0 and player._rifle.to_global(AsterPlayer.MUZZLE).distance_to(free_muzzle) < .08,

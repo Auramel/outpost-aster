@@ -20,6 +20,13 @@ const THROW_GRAVITY := 18.0
 const THROW_TIME := .55
 const RELEASE_TIME := .18
 const SNIPER_POWER := 8.
+# The operator plays all 59 frames of L96A1 "shots" over one firing cycle.
+# Its Action track also times the crew bolt and both sets of mechanical cues.
+const SNIPER_RATE := .65
+const SNIPER_FRAME := 1. / (59. * SNIPER_RATE)
+const SNIPER_LIFT := 18. * SNIPER_FRAME
+const SNIPER_FEED := 30. * SNIPER_FRAME
+const SNIPER_RELEASE := 44. * SNIPER_FRAME
 const LMG_POWER := 2.
 const LAUNCHER_POWER := 1.6
 const PELLETS := 9
@@ -32,11 +39,11 @@ const ADS_LIMIT := .068
 const ADS_VIEW_RETURN := 7.5
 const ADS_WEAPON_RETURN := 12.0
 const PITCH := [1., .66, .52, .87, .71]
-# Values formerly controlled by the armory are fixed at the midpoint, with rounded ammo counts.
+# Former armory midpoints, except the manual SV-12 cycle. Ammo counts are rounded.
 const LAUNCHER_CAPACITY := 1
 const FIXED_STATS := {
 	Kind.SNIPER: {
-		P.DAMAGE: 125., P.RATE: 1.425, P.PENETRATION: 68., P.RANGE: 242.5,
+		P.DAMAGE: 125., P.RATE: SNIPER_RATE, P.PENETRATION: 68., P.RANGE: 242.5,
 		P.MAGAZINE: 10, P.RESERVE: 50, P.ACCURACY: .35, P.RECOIL: .325},
 	Kind.LAUNCHER: {
 		P.DAMAGE: 145., P.RATE: 1.275, P.PENETRATION: 27., P.RANGE: 122.5,

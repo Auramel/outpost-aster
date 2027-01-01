@@ -116,7 +116,9 @@ func fire() -> void:
 	_player.weapon_view.fire(show_flash)
 	_game.effects.operator_gas(_player.weapon_view.salvo, lip, axis, show_flash)
 	_player.weapon_audio.shot(Catalog.IDS[primary])
-	_player._shot_timer += 1.0 / tuning.stat(P.RATE)
+	# Automatic fire carries fractional ticks. A manual cycle starts at the shot.
+	var interval := 1.0 / tuning.stat(P.RATE)
+	_player._shot_timer = interval if sniper else _player._shot_timer + interval
 	var phase := randf() * TAU
 	for index in pellet_count:
 		# Distribute a shell over the cone, rotating the pattern on each shot.

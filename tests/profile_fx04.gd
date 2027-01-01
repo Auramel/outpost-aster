@@ -72,11 +72,12 @@ func _step() -> void:
 	_observe()
 	_tick += 1
 	match _tick:
-		1, 73, 149, 317, 576, 748, 834:
+		1, 75, 170, 317, 576, 748, 834:
 			Input.action_press(&"fire")
 		37, 98, 212, 439, 609, 872:
 			Input.action_press(&"aim")
 		71: _issue(Kind.SNIPER)
+		77: Input.action_release(&"fire")
 		147: _issue(Kind.LAUNCHER)
 		315:
 			_issue(Kind.LMG)
