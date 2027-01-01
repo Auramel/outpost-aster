@@ -47,10 +47,9 @@ func _run() -> void:
 				aimed_frames += 1
 				aim = maxf(aim,absf(offset.x+.095))
 		_check(lateral < .075 and fore < .13, "stock follows shoulder during turn "+Catalog.IDS[id])
-		if id == Kind.SNIPER:
-			_check(aimed_frames == 0, "scope switches back to the eye")
-		else:
-			_check(aimed_frames > 0 and aim < .143, "stock at shoulder on ADS "+Catalog.IDS[id])
+		# The magnified SV-12 overlay belongs to F1. F2 retains the
+		# shoulder camera and must meet the same stock limit as the rifle.
+		_check(aimed_frames > 0 and aim < .143, "stock at shoulder on ADS "+Catalog.IDS[id])
 		print("STOCK ", Catalog.IDS[id]," turn x/z ",lateral," ",fore," sight ",aim," frames ",aimed_frames)
 	current_scene = null
 	game.free()

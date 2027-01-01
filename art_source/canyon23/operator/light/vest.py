@@ -335,8 +335,10 @@ def pelvic():
     # Bridge behind the two lapped thigh leaves. The bottom floats off the crotch.
     def place(u,y,d):return u,y,125+d-.00153*u*u+.029*(1010-y)+1.4*cos(.099*y+.019*u)
     def bias(x,y,d):
-        k=.38*(1-smooth(848,980,y))
-        return {0:1-k,49 if x<0 else 54:k}
+        # Blend across the centre seam, including the piping on both sides.
+        k=.16*(1-smooth(840,990,y))
+        right=smooth(-55,55,x)
+        return {0:1-k,49:k*(1-right),54:k*right}
     outline=[(840,4),(847,22),(863,39),(883,59),(920,85),(956,99),(977,100),(1022,86),(1045,77)]
     def leaf(at,outline,b):
         rims=[]
@@ -352,10 +354,14 @@ def pelvic():
         def flap(u,y,d):
             x=s*(63+u+.14*(1027-y))
             return x,y+.22*u,146+d-.00185*(u+13)**2+1.8*cos(.068*y+.035*u)+.014*(1027-y)
-        leaf(flap,[(888,4),(895,20),(908,31),(938,51),(971,55),(1014,54),(1047,45),(1056,40)],leg)
+        def hanging(x,y,d):
+            # Anchor the web loops and their rolled hardware to the belt.
+            k=.13*(1-smooth(882,984,y))
+            return {0:1-k,leg:k}
+        leaf(flap,[(888,4),(895,20),(908,31),(938,51),(971,55),(1014,54),(1047,45),(1056,40)],hanging)
         for k in (-1,1):
-            strip('web',[flap(k*23,y,d) for y,d in [(991,1),(1002,4),(1028,4),(1044,2),(1052,-10)]],19,3,bone=leg)
-            pad('edge',flap,23*k,996,21,6,2,6,2,leg)
-        cord('sandcloth',[flap(-34,1010,-1),flap(-36,970,0),flap(-30,946,0),flap(-20,915,1)],1.2,leg)
+            strip('web',[flap(k*23,y,d) for y,d in [(991,1),(1002,4),(1028,4),(1044,2),(1052,-10)]],19,3,bone=hanging)
+            pad('edge',flap,23*k,996,21,6,2,6,2,hanging)
+        cord('sandcloth',[flap(-34,1010,-1),flap(-36,970,0),flap(-30,946,0),flap(-20,915,1)],1.2,hanging)
 def build():
     shell();collar();harness();magazines();pauldrons()

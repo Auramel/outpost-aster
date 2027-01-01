@@ -9,6 +9,9 @@ import struct
 import sys
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE.parent / 'canyon23/operator/light'))
+import garment
+
 MODELS = HERE.parents[1] / 'assets/art/models/canyon23'
 OUTPUT = MODELS / 'garrison'
 SOURCE = MODELS / 'operator/operator.glb'
@@ -38,8 +41,47 @@ def collect(doc, data, index):
     return view(doc, data, acc['bufferView'])
 
 
-def pack(path, rig, bind, check):
+def fit_uniform(src, data, rig, source_data):
+    # All three uniforms use the same trouser pattern as Light without its
+    # five apron surfaces. Check topology and UV order before transferring
+    # the fit. Keep each role's own materials and baked vertex colours.
+    lower = src['meshes'][4]
+    pattern = rig['meshes'][4]
+    assert lower['name'] == pattern['name'] == 'Lowerbody'
+    assert len(lower['primitives']) == len(pattern['primitives']) - 5 == 15
+    fitted = memoryview(bytearray(data))
+    for mesh in src['meshes'][:4]:
+        for part in mesh['primitives']:
+            material = src['materials'][part['material']]['name']
+            if material == 'KZ-05 technical glove':
+                continue
+            if mesh['name'] == 'Helmet' and material != 'rubber':
+                continue
+            fn = {'Cuirass': garment.shoulder, 'Helmet': garment.gaiter,
+                  'Arms': garment.sleeve, 'LeftSleeve': garment.sleeve}[mesh['name']]
+            attr = part['attributes']
+            pos,normal,tangent = [collect(src,fitted,attr[key]).cast('f')
+                                  for key in ('POSITION','NORMAL','TANGENT')]
+            garment.deform(fn,pos,normal,tangent)
+            for key,reduce in (('min',min),('max',max)):
+                src['accessors'][attr['POSITION']][key] = [reduce(pos[c::3]) for c in range(3)]
+    for part, template in zip(lower['primitives'], pattern['primitives']):
+        assert part['material'] == template['material']
+        assert collect(src, data, part['indices']) == collect(rig, source_data, template['indices'])
+        dst, ref = part['attributes'], template['attributes']
+        assert collect(src, data, dst['TEXCOORD_0']) == collect(rig, source_data, ref['TEXCOORD_0'])
+        for key in ('POSITION', 'NORMAL', 'TANGENT', 'JOINTS_0', 'WEIGHTS_0'):
+            collect(src, fitted, dst[key])[:] = collect(rig, source_data, ref[key])
+        for key in ('min','max'):
+            src['accessors'][dst['POSITION']][key] = rig['accessors'][ref['POSITION']][key]
+    return fitted
+
+
+def pack(path, rig, source_data, check):
     src, data = read(path)
+    if path != SOURCE:
+        data = fit_uniform(src, data, rig, source_data)
+    bind = collect(rig, source_data, 0)
     out = deepcopy(src)
     # The five original mesh nodes are untransformed siblings bound to one skeleton.
     assert src['skins'] == rig['skins'] and src['nodes'] == rig['nodes']
@@ -128,8 +170,6 @@ if __name__ == '__main__':
         assert sha256(path.read_bytes()).hexdigest() == digest
         paths.append(path)
     rig, source_data = read(SOURCE)
-    bind_pose = bytes(collect(rig, source_data, 0))
-    del source_data
     OUTPUT.mkdir(exist_ok=True)
     for path in paths:
-        pack(path, rig, bind_pose, '--check' in sys.argv)
+        pack(path, rig, source_data, '--check' in sys.argv)

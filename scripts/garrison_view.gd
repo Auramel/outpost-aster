@@ -24,9 +24,12 @@ var _delivered := false
 var _held := false
 var _shelf := Vector3.INF
 var _work_time := 0.
+var _bend := 0.
+var _shelf_at := Vector3.ZERO
 var _crate_offset := Vector3.ZERO
 var _in_frame := false
 var _seat_phase := 0.
+var _lift_time := 0.
 
 
 func setup(game: Node, body: CharacterBody3D, slot: int) -> void:
@@ -116,6 +119,10 @@ func tick(delta: float, activity: StringName, look_at_world: Vector3, speed: flo
 		elif not _held and activity == &"work" and _shelf.is_finite() and _shelf.distance_to(look_at_world) > .25:
 			activity = &"inspect"
 	var changed := _last != activity
+	if changed:
+		# Finish presenting the weapon within the target acquisition time.
+		# A return from a reload already has the stock at the shoulder.
+		_lift_time = .132 if activity == &"repair" or (activity == &"fire" and _last in [&"walk",&"watch",&"shelter"]) else 0.
 	if activity == &"bed":
 		_bed = Transform3D(_body.global_basis.orthonormalized(),look_at_world)
 	if activity != &"dead":
@@ -142,7 +149,9 @@ func tick(delta: float, activity: StringName, look_at_world: Vector3, speed: flo
 		if exact or sample_pose:
 			var local := _body.to_local(look_at_world) if look_at_world.is_finite() else Vector3.INF
 			var wave := .29*rig._pace*cos(2.*rig._step) + .09*sin(_clock*2.08)
-			weapon.present(activity,local,phase,rig._pace,wave,1.-exp(-_elapsed*17.))
+			var lift := minf(1.,delta/_lift_time) if _lift_time > 0. else 1.
+			weapon.present(activity,local,phase,rig._pace,wave,1.-exp(-_elapsed*17.),lift)
+			_lift_time = maxf(0.,_lift_time-delta)
 			if rig.chair > .01:
 				weapon.hide()
 	if not sample_pose:
@@ -169,6 +178,14 @@ func tick(delta: float, activity: StringName, look_at_world: Vector3, speed: flo
 		rig.model.global_transform = Transform3D(stance.scaled(Vector3.ONE*Pose.Config.BODY_SCALE),feet)
 	if crate:
 		_box(activity,look_at_world,phase)
+		# The crate can already be on the shelf as the worker arrives.
+		# The body must still bend into and rise out of that pose.
+		if rig.transfer > 0.:
+			_shelf_at = look_at_world
+		_bend = move_toward(_bend,rig.transfer,dt*1.94)
+		rig.transfer = smoothstep(0.,1.,_bend)
+		if rig.transfer > 0. and rig.chair == 0. and rig.falling == 0.:
+			_reach_shelf(_shelf_at)
 	if at_gun:
 		# The fork can stay traversed when a target disappears. Neither a
 		# rejected target nor receiver recoil should turn the operator away.
@@ -232,7 +249,6 @@ func _box(activity: StringName, target: Vector3, t: float) -> void:
 	crate.top_level = activity != &"carry"
 	if activity == &"inspect":
 		rig.transfer = smoothstep(0.,.76,t)*(1.-smoothstep(3.21,3.98,t))
-		_reach_shelf(target)
 	if activity not in [&"work",&"carry"]:
 		if _held:
 			# Incapacitated workers can no longer support their load.
@@ -246,7 +262,6 @@ func _box(activity: StringName, target: Vector3, t: float) -> void:
 		var set_down := smoothstep(.03,.78,t) if _delivered else 1.
 		var lift := smoothstep(3.21,3.98,t)
 		rig.transfer = set_down*(1.-lift)
-		_reach_shelf(target)
 		center = carried.lerp(target+Vector3.UP*CRATE.y*.5,rig.transfer)
 		center.y += .043*sin(PI*rig.transfer)
 	if rig.transfer >= 1.:
@@ -282,7 +297,7 @@ func _gesture(i: int, activity: StringName, target: Vector3, detail: bool) -> vo
 		var grip := Vector3(side*CRATE.x*.5,-.036,0.)
 		grip = grip.lerp(Vector3(.047*sin(4.*time),.108,.06*cos(time)),check)
 		point = center + box_frame*grip
-		direction = Vector3.DOWN.slerp(Vector3.FORWARD,check)
+		direction = Vector3(0.,-.17,-1.).normalized().slerp(Vector3.FORWARD,check)
 		face = (Vector3.LEFT*side).slerp(Vector3.DOWN,check)
 		flex = LOADED.lerp(RELAXED,check)
 	elif activity == &"inspect":

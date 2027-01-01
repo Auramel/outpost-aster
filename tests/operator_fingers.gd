@@ -31,17 +31,26 @@ func _run() -> void:
 			var marker := ""
 			for i in 84:
 				if i == 6: Input.action_press("aim")
-				if i == 34: Input.action_release("aim")
+				if i == 34:
+					if mode == Mode.FIRST and id == Kind.LAUNCHER:
+						_sight_clear()
+					Input.action_release("aim")
 				if i == 55: Input.action_press("forward")
 				if i == 73: Input.action_release("forward")
 				if i == 82: Input.action_press("fire")
 				await _frames(1)
 				if i == 82: Input.action_release("fire")
 				var now := _fingers(model)
+				if id == Kind.LAUNCHER and i == 83:
+					_check(player.reload_left > 0. and player.motion.weight(0) > 0.,label+" automatic transfer starts")
 				for key: String in now:
 					# Only the trigger finger can take up slack. The bolt
 					# hand deliberately leaves the grip after an SV shot.
 					if i >= 82 and (key.ends_with("IndexR") or (key.ends_with("R") and id == Kind.SNIPER)):
+						continue
+					# The single-shot launcher is already reloading one tick
+					# after discharge. Its left glove starts to leave the tube.
+					if id == Kind.LAUNCHER and key.ends_with("L") and player.reload_left > 0. and player.motion.weight(0) > 0.:
 						continue
 					var start: Transform3D = initial[key]
 					var finish: Transform3D = now[key]
@@ -109,3 +118,16 @@ func _contacts(id: int, model: Node3D, label: String) -> void:
 							best = minf(best,(q*1000.).distance_to(hit.position))
 			var mm := best * part.global_basis.x.length()
 			_check(mm <= 2.5, label+" %s%s gap %.3f mm" % [digit,hand,mm])
+
+
+func _sight_clear() -> void:
+	_check(player.aim_amount > .99,"full launcher aim")
+	for sleeve in ["Arms","LeftSleeve"]:
+		var points := _skin(sleeve,player.eye.global_transform.affine_inverse())
+		var nearest := INF
+		for key in points:
+			for vertex: Vector3 in points[key]:
+				if vertex.z < -player.eye.near:
+					nearest = minf(nearest,Vector2(vertex.x,vertex.y).length()/-vertex.z)
+		print("SIGHT ",sleeve," clearance degrees=",rad_to_deg(atan(nearest)))
+		_check(is_finite(nearest) and nearest > tan(deg_to_rad(2.)),sleeve+" clear of launcher sight")

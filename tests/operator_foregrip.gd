@@ -62,12 +62,18 @@ func _run() -> void:
 		var lid := false
 		while player.reload_left > 0.:
 			await _frames(6)
-			var box: float = player.carbine_grasp if id == Kind.RIFLE else player.weapon_view.magazine_grasp
-			var cover: float = 0. if id == Kind.RIFLE else maxf(player.weapon_view.cover_grasp,player.weapon_view.feed_grasp)
-			exchange = exchange or box > .95
-			lid = lid or cover > .95
-			if box > .95 and cover == 0.:
-				_slip(key+" box",frame,reference,false,true)
+			if not player.motion.loading:
+				continue
+			# Both current clips exchange magazines with the right hand.
+			# The left glove stays on the fore-end, including during pickup.
+			var motion: RefCounted = player.motion
+			var box: float = motion.transfer.blend(1) if id == Kind.RIFLE else player.weapon_view.feed.grip
+			var feed: float = 0. if id == Kind.RIFLE else player.weapon_view.feed.pinch
+			var released: bool = motion.weight(1) > .95
+			exchange = exchange or (released and box > .95 and motion.transfer.active)
+			lid = lid or (released and feed > .95 and absf(motion.action.z) > .95)
+			if box > .95 and feed == 0.:
+				_slip(key+" box",frame,reference,true,false)
 		_check(exchange and (id == Kind.RIFLE or lid),key+" released to reload")
 		await _frames(6)
 		_slip(key+" return",frame,reference)
@@ -121,6 +127,7 @@ func _patch(state: String, frame: Node3D, tree: TriangleMesh, left: bool) -> voi
 	var suffix := "L" if left else "R"
 	var contact := {}
 	var deepest := 0.
+	var who := ""
 	var phalanges := 0
 	for digit: String in ["Hand","Index","Middle","Ring","Little","Thumb"]:
 		var samples := {}
@@ -132,7 +139,9 @@ func _patch(state: String, frame: Node3D, tree: TriangleMesh, left: bool) -> voi
 				continue
 			for p: Vector3 in glove[label]:
 				var distance := _clearance(tree,p)
-				deepest = minf(distance,deepest)
+				if distance < deepest:
+					deepest = distance
+					who = label
 				if left and player.weapons.primary == Kind.RIFLE:
 					# Keep the original contact bands on the lower rail
 					# and opposite cheeks. Check depth outside them too.
@@ -162,7 +171,7 @@ func _patch(state: String, frame: Node3D, tree: TriangleMesh, left: bool) -> voi
 		if digit != "Thumb" and joints.size() >= 2:
 			phalanges += 1
 	print("PATCH ",state," [cells, span mm, gap mm, joints] ",contact," depth mm ",deepest)
-	_check(deepest >= -2.,state+" penetration")
+	_check(deepest >= -2.,state+" penetration "+who)
 	_check(phalanges >= 2,state+" distributed phalanges")
 
 

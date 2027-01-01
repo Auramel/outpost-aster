@@ -2,7 +2,7 @@ from info import *
 from pathlib import Path
 import copy,ctypes,sys,math,subprocess
 from array import array
-import geo,helmet,vest,scene
+import geo,helmet,vest,scene,garment
 from geo import smooth
 from itertools import chain
 from functools import lru_cache
@@ -102,8 +102,8 @@ def original(index,p):
     col=raw(a['COLOR_0']) if 'COLOR_0' in a else [65535]*(len(J))
     C=array('B',(min(255,round(255*(.56+.44*i/65535))) for i in col))
     if index==4:
-        from lower import leaf_ids
-        remove=leaf_ids(P,idx,J)
+        from lower import leaf_ids, fit as skin_fit
+        remove=leaf_ids(P,idx,g["materials"][key]["name"])
         if remove:
             keep=[k for k in range(len(P)//3) if k not in remove]; remap={k:i for i,k in enumerate(keep)}
             def compact(a,dim):return array(a.typecode,chain.from_iterable(a[dim*k:dim*k+dim] for k in keep))
@@ -128,6 +128,11 @@ def original(index,p):
             f=1-.121*fit;cx=.238+.203*(1.526-y)+.12*max(0,1.23-y)
             P[k]=x*f+s*cx*(1-f)-s*.008*smooth(1.267,1.33,y)*(1-smooth(1.40,1.56,y));P[k+2]=z*f
             N[k]/=f;N[k+2]/=f
+    if index==4:
+        skin_fit(key,P,N,J,W)
+        garment.tailor_lower(key,P,idx,N)
+    elif index in (0,3) and key!='KZ-05 technical glove':
+        garment.deform(garment.sleeve,P,N)
     return surface(key,P,idx,N,U,C,J,W)
 def built(fn,save=False):
     geo.groups.clear()
@@ -151,6 +156,7 @@ def built(fn,save=False):
                 side=.011*smooth(.145,.195,d)*(1-smooth(.210,.241,d))*(1-smooth(1.29,1.36,y))
                 arm=(.0155-.008*smooth(1.374,1.492,y))*smooth(.245,.351,d)*smooth(1.19,1.32,y)*(1-smooth(1.494,1.59,y))
                 P[k]-=s*(side+arm)
+        if fn==torso:garment.deform(garment.shoulder,P,None)
         C=array('B',[255])*(len(P)//3*4)
         if save:yield key,P,I,U,C,J,W
         else:yield surface(key,P,I,None,U,C,J,W)
@@ -184,7 +190,9 @@ def head():
         helmet.refit(P)
         append(helmet.finish(key),P,I,None,U,C,J,W)
     vest.rng.setstate(rng)
-    for key,bufs in buckets.items():yield surface(key,*bufs)
+    for key,bufs in buckets.items():
+        if key=='rubber':garment.deform(garment.gaiter,bufs[0],bufs[2])
+        yield surface(key,*bufs)
 def torso():
     vest.build()
 for i,m in enumerate(glb['meshes']):

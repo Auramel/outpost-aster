@@ -9,6 +9,7 @@ const View := preload("res://scripts/operator_view.gd")
 const Hmg := preload("res://scripts/manual_hmg.gd")
 var bipod: Bipod
 var _post := Vector3.INF
+var _rest_target := Vector3.INF
 var mount: Node3D
 var butt := Vector3.ZERO
 var contact := [Vector3.INF,Vector3.INF]
@@ -106,10 +107,11 @@ func _handles() -> void:
 	contact[0] = left
 
 
-func present(activity: StringName, target: Vector3, phase: float, pace: float, wave: float, ease: float) -> void:
+func present(activity: StringName, target: Vector3, phase: float, pace: float, wave: float, ease: float, lift := 1.) -> void:
 	contact[0] = Vector3.INF
 	contact[1] = Vector3.INF
 	var tool := _key == &"repair"
+	var draw := tool and not visible
 	visible = activity not in [&"bed",&"dead"] and (not tool or activity == &"repair")
 	if not visible:
 		if bipod:
@@ -149,12 +151,31 @@ func present(activity: StringName, target: Vector3, phase: float, pace: float, w
 		var body := get_parent_node_3d()
 		seated = body.global_position.distance_squared_to(_post) <= .25*.25
 		if seated:
-			var aim := body.to_global(target) if aiming and target.is_finite() else Vector3.INF
-			var mount_frame := Rest.frame(_post,aim,_age,_kind)
+			# Keep the last barrel direction while changing the magazine.
+			# Returning to neutral in one tick also teleported both boots.
+			if aiming and target.is_finite():
+				_rest_target = body.to_global(target)
+			elif not loading and _rest_target.is_finite():
+				var pivot := Rest._pivot(_post,_key == &"sniper")
+				var direction := pivot.direction_to(_rest_target)
+				_rest_target = pivot+direction.slerp(Vector3.BACK,.29*ease)*100.
+			var mount_frame := Rest.frame(_post,_rest_target,_age,_kind)
 			var axes := mount_frame.basis*scale_frame
 			global_transform = Transform3D(axes,mount_frame.origin-axes*butt)
 	if not seated:
-		transform = desired if aiming or tool else transform.interpolate_with(desired,ease)
+		_rest_target = Vector3.INF
+		if aiming and lift < 1.:
+			# Raise the whole item with the hands. Interpolating the mesh
+			# origin instead would send a long stock through the shoulder.
+			var anchor := _grip_right if tool else butt
+			if draw:
+				var lowered := Basis(Vector3.RIGHT,-.72)*scale_frame
+				transform = Transform3D(lowered,Vector3(.269,.894,-.145)-lowered*anchor)
+			var seat := (transform*anchor).lerp(desired*anchor,lift)
+			var axes := transform.basis.orthonormalized().slerp(ready,lift)*scale_frame
+			transform = Transform3D(axes,seat-axes*anchor)
+		else:
+			transform = desired if aiming or tool else transform.interpolate_with(desired,ease)
 	if bipod:
 		bipod.on_rest(self,seated)
 	frame = global_basis.orthonormalized()
