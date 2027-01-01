@@ -146,9 +146,11 @@
 	bool body_step(PhysicsDirectSpaceState3D *space, int i, Vector3 at, Vector3 &end, Route *r) {
 		Walker &w = walkers[i];
 		const Vector4 shape = role_capsule(i);
-		if (shape == STANDARD) return supported_step(space, at, end, w.up, r);
+		const auto *prepared = r && ground_batch.group >= 0 ?
+				ground_batch.lookup(i,ids.ptr()[i],at,end,w.up,shape,w.yaw) : nullptr;
+		if (shape == STANDARD) return supported_step(space, at, end, w.up, r, prepared);
 		const Vector3 motion = flat(end - at);
-		const auto hit = floor.step(at, motion, w.up, shape, w.yaw);
+		const auto hit = prepared ? *prepared : floor.step(at, motion, w.up, shape, w.yaw);
 		if (hit.code == SandMesh::OK) {
 			const auto &sweep = body_probe(i).sweep;
 			sweep->set_transform(body_pose(i, (at + hit.point) * .5f));

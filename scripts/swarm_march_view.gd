@@ -354,16 +354,27 @@ func _finish(material: ShaderMaterial, source: StandardMaterial3D) -> void:
 	material.set_shader_parameter("gloss", source.metallic_specular)
 	material.set_shader_parameter("rough", source.roughness)
 
-# Reuse the imported vertex/attribute buffers verbatim. Each variant
-# selects an existing 16-bit index buffer, with no second LOD selection.
+# Compact the fixed index selection on the private descriptor. Source data,
+# shadow proxies and the original meshes used by other cameras stay intact.
 func _indexed(surface: Dictionary, indices: PackedByteArray) -> ArrayMesh:
 	var copy := ArrayMesh.new()
 	var desc := surface.duplicate()
 	desc.erase("lods")
 	desc.index_data = indices
 	desc.index_count = indices.size() / 2
+	_pool.compact_lod(desc)
 	copy.set("_surfaces", [desc])
 	return copy
+
+const LOD_LIMITS := preload("res://scripts/swarm_lod.gd").LIMITS
+
+# A reimport can change the vertex order or topology while retaining the
+# same resource name. Only use the precomputed bounds on the exact streams.
+func _bounds(mesh: ArrayMesh, surface: Dictionary, levels: Array) -> Dictionary:
+	var data: Array = LOD_LIMITS.get(mesh.resource_name, [])
+	if data.is_empty() or hash([surface.vertex_data, surface.index_data, levels]) != data[0]:
+		return {}
+	return data[1]
 
 func _levels(mesh: ArrayMesh, bias: float, casts: bool, directional: bool, enclosed := false, report := false) -> Array:
 	var surface: Dictionary = mesh.get("_surfaces")[0]
@@ -380,6 +391,7 @@ func _levels(mesh: ArrayMesh, bias: float, casts: bool, directional: bool, enclo
 	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var models := [mesh]
 	var savings := PackedInt32Array([0])
+	var limits := _bounds(mesh, surface, levels)
 	var edges := PackedFloat32Array()
 	for j in range(0, levels.size(), 2):
 		var indices: PackedByteArray = levels[j + 1]
@@ -390,7 +402,11 @@ func _levels(mesh: ArrayMesh, bias: float, casts: bool, directional: bool, enclo
 			copy.shadow_mesh = _indexed(shadow, shadow.lods[j + 1])
 		models.append(copy)
 		savings.append(0)
-		edges.append(levels[j] * bias)
+		var edge := float(levels[j]) * bias
+		var error := float(limits.get(1 + (j >> 1), 0.))
+		if error > 0. and not edges.is_empty():
+			edge = minf(edge, maxf(maxf(edge * .4, error), edges[-1] * 1.25))
+		edges.append(edge)
 		if directional or enclosed:
 			var cuts: Array = _pool.facing_indices(vertices, indices, enclosed)
 			if cuts.is_empty():

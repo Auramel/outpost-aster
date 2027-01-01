@@ -8,6 +8,7 @@ const INTERVAL := .25
 var _image: Image
 var _texture: ImageTexture
 var _material := ShaderMaterial.new()
+var _tiles: Array[MeshInstance3D] = []
 var _dirty := false
 var _refresh := 0.0
 var deposited := 0.0
@@ -18,9 +19,7 @@ func setup(ground: Node3D) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_image = Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
-	_texture = ImageTexture.create_from_image(_image)
 	_material.shader = preload("res://assets/art/ground_history.gdshader")
-	_material.set_shader_parameter(&"history", _texture)
 	_material.set_shader_parameter(&"start", START)
 	_material.set_shader_parameter(&"uv_scale", Vector2.ONE * SCALE / Vector2(SIZE))
 	var field := Rect2(START, Vector2(SIZE) / SCALE)
@@ -29,7 +28,7 @@ func setup(ground: Node3D) -> void:
 			continue
 		var b := tile.global_transform * tile.get_aabb()
 		if field.intersects(Rect2(Vector2(b.position.x, b.position.z), Vector2(b.size.x, b.size.z))):
-			tile.material_overlay = _material
+			_tiles.append(tile)
 
 func tick(delta: float, sky: AsterDaylight) -> void:
 	if not _image:
@@ -41,6 +40,17 @@ func tick(delta: float, sky: AsterDaylight) -> void:
 	if _refresh > 0.0:
 		return
 	_refresh = INTERVAL
+	# Until the first stain or storm, every overlay pixel has alpha zero.
+	# Install the overlay on its original update boundary, never per mark.
+	if _texture == null:
+		if not _dirty and deposited == 0. and sky.storm_strength == 0.:
+			return
+		_texture = ImageTexture.create_from_image(_image)
+		_material.set_shader_parameter(&"history", _texture)
+		for tile in _tiles:
+			tile.material_overlay = _material
+		_tiles.clear()
+		_dirty = false
 	_material.set_shader_parameter(&"sand", deposited)
 	_material.set_shader_parameter(&"wind", sky.storm_strength)
 	if _dirty:

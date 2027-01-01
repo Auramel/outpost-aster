@@ -31,8 +31,5 @@ func _run() -> void:
 					if detected <= 0. or detected > rated or tuning.stat(Rating, rank) != rated:
 						failed = true
 			print("DETECTION ", JSON.stringify({"time":time,"dust":strength,"ground":ground.player_sight_range(),"flyer":air.player_sight_range(),"turrets":rows}))
-	current_scene = null
-	game.queue_free()
-	for i in 5:
-		await process_frame
-	quit(int(failed))
+	var errors := await preload("res://tests/match_teardown.gd").finish(self, game)
+	quit(int(failed or errors > 0))

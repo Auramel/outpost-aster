@@ -1,11 +1,13 @@
 #!/bin/bash
 set -euo pipefail
+source "$(dirname "$0")/../../../scripts/oa_task.sh"
+oa_supervise_task arsenal-motion 0.8 "$@"
 
 src="$(cd "$(dirname "$0")" && pwd)"
 project="$(cd "$src/../../.." && pwd)"
 data="$(cd "${1:?Укажите путь до gamedata в STCS WP 3.6}" && pwd)"
 godot="${GODOT:-$project/.tools/Godot.app/Contents/MacOS/Godot}"
-export W="$project/.tools/tmp/arsenal-motion"
+export W="$OA_TASK_DIR"
 export P="$W/pkm" C="$data/configs/weapons"
 mkdir -p "$P" "$W/stcs"
 cp "$src/rest.bin" "$W/stcs/"

@@ -79,6 +79,9 @@
 		f = empty;
 		Walker &w = walkers[i];
 		if (!air_kind(w.kind)) return;
+		// Flights joining the column downstream of the shafts already have
+		// a lateral approach. Use the same offset as an ordinary formation.
+		if (bool(species_data[w.kind].get("approach_lanes", false))) f.lane = goals[i].x;
 		w.airborne = true;
 		w.up = Vector3(0,1,0);
 		w.tilt = Vector2();

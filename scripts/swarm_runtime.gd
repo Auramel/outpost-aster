@@ -167,11 +167,14 @@ func select_target(gun: AsterTurret, pivot: Vector3, reach: float) -> int:
 	var impacts: PackedVector3Array = game.ballistics.rocket_impacts() if indirect else PackedVector3Array()
 	var ids := pool.rank_gun(pivot, reach, radius, AsterTerrain.FRONT_APPROACH_Z, game.balance.bulba_group_minimum,
 		game.balance.bulba_overlap_penalty, impacts, gun.tuning.type)
+	# The carriage cannot move during this scan. Resolve the second
+	# bore lazily, only when the first shot path is obstructed.
 	var side := gun._launch_side()
+	var muzzle := gun._muzzle(side) if not indirect and not ids.is_empty() else Vector3.ZERO
+	var alternate := Vector3.INF
 	var result := 0
 	for id in ids:
 		var pair := pool.track(id)
-		var muzzle := gun._muzzle(side)
 		var point := gun._intercept(pivot, pair[0], pair[1], muzzle.z)
 		if indirect:
 			if game.daylight.storm_strength > 0. and pivot.distance_squared_to(point) > reach * reach:
@@ -187,7 +190,9 @@ func select_target(gun: AsterTurret, pivot: Vector3, reach: float) -> int:
 				result = id
 				break
 			if gun.tuning.type != AsterTurretTuning.Type.STINGER:
-				tip = pivot + aim * gun._muzzle(-side)
+				if alternate == Vector3.INF:
+					alternate = gun._muzzle(-side)
+				tip = pivot + aim * alternate
 				if gun._clear_shot_path(space, pivot, tip, gun._intercept(tip, pair[0], pair[1], 0.)):
 					result = id
 					break

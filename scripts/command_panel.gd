@@ -307,7 +307,7 @@ func _refresh_defense() -> void:
 	elif ready == 0:
 		reason = "Вне дальности или нет дуги" if rockets and placed and not service.candidates(Vector2.INF).is_empty() else "Нет готовых %s с %d ракетами" % [Products.code(&"bulba"), service.salvo_size()]
 	elif game.combat_points < b.salvo_price:
-		reason = "Недостаточно БО"
+		reason = "Недостаточно средств"
 	elif rockets and not placed:
 		reason = "Укажите точку перед стеной"
 	_support_state(_salvo, service.salvo_left, b.salvo_cooldown, reason,
@@ -324,10 +324,10 @@ func _refresh_defense() -> void:
 	elif missing > 0:
 		status = "Две линии перед стеной"
 	if _mine_quote > game.combat_points:
-		status += " · Не хватает БО"
+		status += " · Не хватает средств"
 	_mines.details.text = "Активно %d/%d · %s" % [armed, total, status]
 	if missing > 0:
-		_mines.details.text += "\nЗаказать %d × МП-10 · %s БО" % [missing, AsterUI.count(_mine_quote)]
+		_mines.details.text += "\nЗаказать %d × МП-10 · %s" % [missing, AsterUI.count(_mine_quote)]
 	else:
 		_mines.details.text += "\nМП-10 · всё оплачено" if total else ""
 	var fraction := float(armed) / maxi(total, 1)
@@ -368,7 +368,7 @@ func _process(delta: float) -> void:
 		_refresh()
 
 func _refresh() -> void:
-	_funds.text = "%s БО" % AsterUI.count(game.combat_points)
+	_funds.text = AsterUI.count(game.combat_points)
 	if _map_page.visible:
 		_refresh_support()
 	elif current_tab == Tab.STATUS:
@@ -392,7 +392,7 @@ func _refresh_support() -> void:
 	var balance: AsterBalance = game.balance
 	var storm: bool = game.daylight.storm_active()
 	var pending: bool = game.orbital.point.is_finite()
-	var strike_state := "Приостановлен · буря" if storm and pending else "Недоступен · буря" if storm else "Удар в пути" if pending else "Недостаточно БО" if game.combat_points < balance.orbital_price else ""
+	var strike_state := "Приостановлен · буря" if storm and pending else "Недоступен · буря" if storm else "Удар в пути" if pending else "Недостаточно средств" if game.combat_points < balance.orbital_price else ""
 	var aiming := _map.targeting
 	var point := "X %d · Z %d м" % [roundi(_selection.x), roundi(_selection.y)] if _selection.is_finite() else "Укажите точку" if aiming else "Радиус %d м" % roundi(balance.orbital_radius)
 	_support_state(_strike, game.orbital.cooldown, balance.orbital_cooldown, strike_state, point, balance.orbital_price,
@@ -400,7 +400,7 @@ func _refresh_support() -> void:
 		or game.combat_points < balance.orbital_price or (aiming and not _selection.is_finite()))
 	_cancel_strike.disabled = not aiming
 	var targets: int = game.recovery_targets().size()
-	var repair_state := "Нет повреждённых целей" if targets == 0 else "Недостаточно БО" if game.combat_points < balance.recovery_price else ""
+	var repair_state := "Нет повреждённых целей" if targets == 0 else "Недостаточно средств" if game.combat_points < balance.recovery_price else ""
 	_support_state(_recovery, game.recovery_left, balance.recovery_cooldown, repair_state,
 		"До %d%% HP · объектов %d" % [roundi(balance.recovery_fraction * 100), targets], balance.recovery_price,
 		"Активировать", game.recovery_left > 0.0 or not repair_state.is_empty())
@@ -409,7 +409,7 @@ func _support_state(card: SupportCard, left: float, period: float, reason: Strin
 		price: int, action: String, blocked: bool) -> void:
 	var timing := AsterUI.timer(left) if left > 0.00001 else "Готово"
 	var status := reason if not reason.is_empty() else "Перезарядка · %s" % timing if left > 0.00001 else "Готово"
-	card.details.text = "%s\n%s · %s БО" % [status, detail, AsterUI.count(price)]
+	card.details.text = "%s\n%s · %s" % [status, detail, AsterUI.count(price)]
 	var unavailable := "буря" in reason
 	var label := timing if left > 0.00001 and not unavailable else "—" if blocked else "Готово"
 	card.ring.update_value(left / period if left > 0.00001 and not unavailable else 1.0, label,

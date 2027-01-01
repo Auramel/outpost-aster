@@ -88,7 +88,5 @@ func _run() -> void:
 	print("ASTER MARCH ROUTES ",JSON.stringify({"paths":paths.size(), "branches":hash(assault._cave_branches),
 		"suffix_bytes":bytes, "build_us":build_us, "lookup_extra_us":lookup_us,
 		"passes_per_block":PASSES, "median_us_per_spawn":medians, "blocks_us_per_spawn":costs}))
-	game.free()
-	await process_frame
-	await process_frame
-	quit()
+	var errors := await preload("res://tests/match_teardown.gd").finish(self, game)
+	quit(int(errors > 0))

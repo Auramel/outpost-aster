@@ -98,6 +98,45 @@ static func _route(balance: AsterBalance, nests: PackedVector3Array, index: int,
 	f.leg(Vector3(gate.x, over, gate.z), f.speed, hz)
 	return f
 
+# The authored shafts run west to east, and the visibility filter keeps
+# that order. Give each active shaft a strip of the same canyon cross-section
+# instead of aiming opposing columns across one another through the centre.
+# Half-widths at Z515, 237, 113 and 61 follow the bend above the west ledge.
+const APPROACH_HALF_WIDTHS := [106., 92., 65., 50.]
+const APPROACH_CENTER := 4.
+
+func _spread_approach(hz: int) -> void:
+	var strips := mini(shafts.size(), starts.size())
+	var sequence := PackedInt32Array()
+	sequence.resize(strips)
+	for f in starts:
+		var ordinal := sequence[f.nest]
+		sequence[f.nest] += 1
+		# Keep the last arrival that determined eligibility for this forecast.
+		if f.eta == last_eta:
+			continue
+		# A golden-ratio step fills the strip even over a short burst. Stagger
+		# adjacent strips without consuming any of the wave's random draws.
+		var fraction := fposmod(.5 + ordinal * .61803398875 + f.nest * .41421356237, 1.)
+		var side := 2. * (f.nest + fraction) / strips - 1.
+		var path := f.points
+		var clock := f.ticks
+		f.points = path.slice(0, 3)
+		f.ticks = clock.slice(0, 3)
+		for index in range(3, path.size()):
+			var vertex := path[index]
+			if index <= RUN_IN:
+				vertex.x = APPROACH_CENTER + side * APPROACH_HALF_WIDTHS[index - 3]
+			f.leg(vertex, f.speed, hz)
+		# Release and ascent are already booked. Never raise speed or extend
+		# the clear-weather window to fit a wider unopposed route.
+		var arrival := float(f.start_tick + f.ticks[-1]) / hz
+		if arrival <= last_eta:
+			f.eta = arrival
+		else:
+			f.points = path
+			f.ticks = clock
+
 static func _earlier(a: Flight, b: Flight) -> bool:
 	return a.start_tick < b.start_tick
 
@@ -139,7 +178,10 @@ func plan(game: Node, contact_in: float, key: int, available := PackedVector3Arr
 		last_eta = maxf(last_eta, f.eta)
 	starts.sort_custom(_earlier)
 	first_start = starts[0].start
-	return game.daylight.clear_through(last_eta)
+	if not game.daylight.clear_through(last_eta):
+		return false
+	_spread_approach(hz)
+	return true
 
 func launch(flyer: AsterFlyingBug, f: Flight, ground: AsterBug = null, unopposed := false) -> void:
 	assert(flyer.kind == f.kind and f.passenger == (ground != null))

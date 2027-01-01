@@ -48,10 +48,10 @@ class UpgradeGroup:
 			button.text = "Установка · %s" % AsterUI.timer(soonest) if is_finite(soonest) else "Все улучшения установлены"
 			button.tooltip_text = ""
 			return
-		button.text = "Улучшить все · %s БО" % AsterUI.count(price)
+		button.text = "Улучшить все · %s" % AsterUI.count(price)
 		button.tooltip_text = "По одному уровню каждой свободной ветки группы. Улучшений в заказе — %d." % available.size()
 		if price > funds:
-			button.tooltip_text += "\nНе хватает %s БО." % AsterUI.count(price - funds)
+			button.tooltip_text += "\nНе хватает %s." % AsterUI.count(price - funds)
 
 var base_tab := BaseTab.ECONOMY
 var drone_tab := DroneTab.RELOAD
@@ -181,9 +181,9 @@ func select_base(tab: int) -> void:
 	_start_page(false)
 	match base_tab:
 		BaseTab.ECONOMY:
-			_add(_game.economy_tuning, AsterEconomyTuning.Path.BASE, "Боевая экономика", "Бонус к основной части награды в БО",
+			_add(_game.economy_tuning, AsterEconomyTuning.Path.BASE, "Боевая экономика", "Бонус к основной части награды",
 				_economy_value.bind(AsterEconomyTuning.Path.BASE), null, "%")
-			_add(_game.economy_tuning, AsterEconomyTuning.Path.BOUNTY, "Премия за уничтожение", "Бонус к премиальной части награды в БО",
+			_add(_game.economy_tuning, AsterEconomyTuning.Path.BOUNTY, "Премия за уничтожение", "Бонус к премиальной части награды",
 				_economy_value.bind(AsterEconomyTuning.Path.BOUNTY), null, "%")
 		BaseTab.FORTIFICATIONS:
 			for kind in AsterFortificationTuning.Kind.values():
@@ -198,7 +198,7 @@ func select_base(tab: int) -> void:
 			var warehouse: AsterSupply = _game.warehouse
 			_add_stat(warehouse, AsterSupply.Path.CAPACITY, "Вместимость", "%", 100.0, 100.0)
 			_add_stat(warehouse, AsterSupply.Path.PRICE, "Скидка на боеприпасы", "%", 100.0)
-			_add(warehouse, AsterSupply.Path.AUTOMATION, "Автозакупка", "Пополняет наименее заполненный калибр за БО при доступной флотилии.")
+			_add(warehouse, AsterSupply.Path.AUTOMATION, "Автозакупка", "При связи с флотилией закупает боеприпасы с наименьшей долей запаса.")
 	refresh()
 
 func select_drone(tab: int) -> void:
@@ -213,7 +213,7 @@ func select_drone(tab: int) -> void:
 		_add_stat(tuning, AsterOrbitalTuning.Path.UNLOAD, "Время разгрузки", "с")
 	else:
 		_add_fleet(drone_tab == DroneTab.RELOAD)
-	_add(_game.fleet_tuning, 0, "Автопополнение парка", "Заказывает курьеров и КСМ за БО до полного состава парка.", Callable(), _fleet_footer)
+	_add(_game.fleet_tuning, 0, "Автопополнение парка", "Оплачивает заказы курьеров и КСМ до полного состава парка.", Callable(), _fleet_footer)
 	refresh()
 
 func _start_page(drones: bool) -> void:
@@ -407,7 +407,7 @@ func _add_fleet(reloading: bool) -> void:
 	var station: AsterEngineeringTuning = _game.ammo_fleet.station_tuning if reloading else _game.engineering.station_tuning
 	_add_stat(station, Station.HEAL, "Восстановление на станции", "HP/с")
 	_add_stat(station, Station.PRODUCTION, "Время производства", "с")
-	_add_stat(station, Station.PRICE, "Стоимость машины", "БО")
+	_add_stat(station, Station.PRICE, "Стоимость машины", "")
 	if reloading:
 		_add_stat(station, Station.LOADING, "Время загрузки", "с")
 
@@ -435,7 +435,7 @@ func _process(delta: float) -> void:
 		refresh()
 
 func refresh() -> void:
-	_funds.text = "%s БО" % AsterUI.count(_game.combat_points)
+	_funds.text = AsterUI.count(_game.combat_points)
 	if _game.terminal_page == Page.ARMORY:
 		if armory_tab < AsterTurretTuning.Type.size():
 			var tuning: AsterTurretTuning = _game.turret_tunings[armory_tab]
@@ -479,7 +479,7 @@ func _refresh_fleet() -> void:
 	var price := roundi(fleet.station_tuning.stat(Station.PRICE))
 	_fleet_summary.text = "Парк %d/%d  ·  В производстве %d  ·  В очереди %d  ·  Готовность %s" % [
 		alive, limit, int(reserved > 0), maxi(0, reserved - 1), AsterUI.timer(fleet.production_left) if reserved > 0 else "—"]
-	_fleet_buy.text = "Парк укомплектован" if alive >= limit else "Парк в производстве" if alive + reserved >= limit else "Заказать · %s БО" % AsterUI.count(price)
+	_fleet_buy.text = "Парк укомплектован" if alive >= limit else "Парк в производстве" if alive + reserved >= limit else "Заказать · %s" % AsterUI.count(price)
 	_fleet_buy.disabled = alive + reserved >= limit or _game.combat_points < price
 	if _game.combat_points < price and alive + reserved < limit:
-		_fleet_summary.text += "  ·  Недостаточно БО"
+		_fleet_summary.text += "  ·  Недостаточно средств"

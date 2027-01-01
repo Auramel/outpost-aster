@@ -18,6 +18,9 @@ void fragment() {
 		discard;
 	}
 	vec4 stain = texture(history, at);
+	if (sand == 0.0 && wind == 0.0 && all(equal(stain.rgb, vec3(0.0)))) {
+		discard;
+	}
 	vec3 cell = fract(floor(xz.xyx * 16.0) * vec3(0.1031, 0.1030, 0.0973));
 	cell += dot(cell, cell.yzx + 33.33);
 	float grit = mix(fract((cell.x + cell.y) * cell.z), 0.5, smoothstep(8.0, 58.0, -VERTEX.z));

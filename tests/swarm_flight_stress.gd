@@ -47,6 +47,7 @@ func exercise() -> void:
 	layout.place(game, list, points, false, KEY)
 	var roster := []
 	var starts := []
+	var approach := PackedFloat32Array()
 	var carriers := []
 	for i in list.size():
 		if list[i] not in Air.FLYING or (cargo and list[i] != K.TRANSPORTER):
@@ -57,6 +58,9 @@ func exercise() -> void:
 		if list[i] == K.TRANSPORTER:
 			carriers.append(index)
 		var point := points[i]
+		# Keep the approach as well as the start from the mixed battle.
+		if not cargo and side == 0:
+			approach.append(layout.approach_lanes[i])
 		if side != 0:
 			point.x = side * (18. + (index % 8) * 3.2)
 			point.z = 56. + (index / 8) * 5.
@@ -67,8 +71,10 @@ func exercise() -> void:
 	for i in carriers:
 		roster.append(K.GROUND)
 		starts.append(at(starts[i].x, starts[i].z))
-	if not spawn(roster, starts):
+	if not spawn(roster, starts, false, approach):
 		return
+	for i in approach.size():
+		check(pool.flight_info(pool.handle(i)).lane == approach[i], "preserved lateral approach")
 	var boarded := 0
 	for j in carriers.size():
 		boarded += int(pool.embark(pool.handle(carriers[j]), pool.handle(j+n)))

@@ -93,11 +93,16 @@ func _assign(enemies: Array[AsterBug]) -> void:
 		# Native targets have no node. Keep only the current scan, including
 		# on the firing tick, so deaths cannot leave a target in the battery.
 		var batch: Array = trial.pool.artillery(MIN_TARGET_Z, far_limit)
-		positions.append_array(batch[0])
-		velocities.append_array(batch[1])
-		weights.append_array(batch[2])
-		armor.append_array(batch[3])
-		candidates.resize(positions.size())
+		if positions.is_empty():
+			positions = batch[0]
+			velocities = batch[1]
+			weights = batch[2]
+			armor = batch[3]
+		else:
+			positions.append_array(batch[0])
+			velocities.append_array(batch[1])
+			weights.append_array(batch[2])
+			armor.append_array(batch[3])
 	# A target must be in range at its actual position as well as at the
 	# predicted impact. Once one is in range, all neighbours still count.
 	if not _any_in_range(positions):
@@ -105,10 +110,13 @@ func _assign(enemies: Array[AsterBug]) -> void:
 		for gun in _guns:
 			gun.aim_point = Vector3.INF
 		return
-	var contacts := positions.duplicate()
+	var contacts := positions
+	positions = PackedVector3Array()
+	positions.resize(contacts.size())
+	var native_counts: bool = trial != null and trial.full_native
 	var heavies := PackedVector3Array()
 	for index in range(positions.size()):
-		var point := positions[index]
+		var point := contacts[index]
 		# Use a common horizon for the group density calculation only.
 		# The final intercept uses the selected cannon and its firing tube.
 		var lead := point.z / AsterBallistics.ARTILLERY_SPEED
@@ -117,15 +125,18 @@ func _assign(enemies: Array[AsterBug]) -> void:
 		var destination := ground if predicted.x == point.x and predicted.z == point.z else AsterTerrain.surface_height(predicted.x, predicted.z)
 		predicted.y = destination + clampf(point.y - ground, 0.40, 1.8)
 		positions[index] = predicted
-		if weights[index] > 0:
+		if not native_counts and weights[index] > 0:
 			heavies.append(predicted)
 	var densities: PackedInt32Array
-	if trial != null and trial.full_native:
+	if native_counts:
 		# T-5 shares one scan across guns. Total counts come first,
 		# followed by heavy counts for the same predicted contacts.
 		densities = trial.pool.artillery_counts(positions, weights, radius * radius)
 	else:
 		densities = AsterAssault.cluster_sizes(positions, radius * radius)
+	# Only the group-to-neighbour rays share endpoints across guns.
+	# Discard the cache on return, even if we replan on the next tick.
+	var visible_groups: Dictionary[int, Vector2i] = {}
 	var claimed := PackedVector3Array()
 	for index in range(_guns.size()):
 		var gun := _guns[index]
@@ -133,9 +144,8 @@ func _assign(enemies: Array[AsterBug]) -> void:
 			gun.aim_point = Vector3.INF
 			_assigned[index] = null
 			continue
-		var best := _choose_position(gun, weights, armor, contacts, velocities, positions, densities, heavies, claimed, radius)
-		_assigned[index] = candidates[best] if best >= 0 else null
-		gun.aim_point = gun.predict(contacts[best], velocities[best]) if best >= 0 else Vector3.INF
+		var best := _choose_position(gun, weights, armor, contacts, velocities, positions, densities, heavies, claimed, radius, visible_groups)
+		_assigned[index] = candidates[best] if best >= 0 and best < candidates.size() else null
 		if best >= 0:
 			claimed.append(gun.aim_point)
 
@@ -148,19 +158,30 @@ func _priority(weight: int, total: int, heavy: int) -> Priority:
 
 func _choose_position(gun: AsterDreadnought, weights: PackedByteArray, protection: PackedFloat32Array, contacts: PackedVector3Array,
 		velocities: PackedVector3Array, positions: PackedVector3Array, densities: PackedInt32Array, heavies: PackedVector3Array,
-		claimed: PackedVector3Array, radius: float) -> int:
+		claimed: PackedVector3Array, radius: float, visible_groups: Dictionary[int, Vector2i]) -> int:
 	var best := -1
+	var best_aim := Vector3.INF
 	var best_priority := -Vector4.INF
 	var spread := radius * 1.7
 	var inner := radius * 0.40
 	var radius_squared := radius * radius
 	var ordered: Array[Vector4] = []
-	for index in range(positions.size()):
+	var origin := gun.global_position
+	var reach := gun.detection_range()
+	var limit := reach * reach
+	var n := positions.size()
+	var paired := densities.size() == 2 * n
+	for index in range(n):
+		# Keep out-of-range neighbours in the density and visibility
+		# tests, but do not sort them as candidate centres for this gun.
+		var distance := contacts[index].distance_squared_to(origin)
+		if distance > limit:
+			continue
 		var point := positions[index]
 		var total := densities[index]
 		var heavy := 0
-		if densities.size() == 2 * positions.size():
-			heavy = densities[positions.size() + index]
+		if paired:
+			heavy = densities[n + index]
 		elif total >= _balance.barrage_group_minimum and heavies.size() >= _balance.barrage_heavy_minimum:
 			for contact in heavies:
 				if point.distance_squared_to(contact) < radius_squared:
@@ -175,7 +196,7 @@ func _choose_position(gun: AsterDreadnought, weights: PackedByteArray, protectio
 			overlap += _balance.barrage_overlap_penalty * (1.0 - smoothstep(inner, spread, point.distance_to(previous)))
 		# A lone heavy keeps the original armour tie-break even next to one light escort.
 		var density := total if category != Priority.HEAVY else 1
-		ordered.append(Vector4(-category, overlap - density, contacts[index].distance_squared_to(gun.global_position), index))
+		ordered.append(Vector4(-category, overlap - density, distance, index))
 	ordered.sort()
 	for candidate in ordered:
 		if -candidate.x < best_priority.x or (-candidate.x == best_priority.x and -candidate.y < best_priority.y):
@@ -183,12 +204,19 @@ func _choose_position(gun: AsterDreadnought, weights: PackedByteArray, protectio
 		var index := int(candidate.w)
 		var armor := protection[index]
 		var score := Vector4(-candidate.x, -candidate.y, armor, -candidate.z)
-		if score <= best_priority or not gun.in_detection_range(contacts[index]) or not gun.can_hit(gun.predict(contacts[index], velocities[index])):
+		if score <= best_priority:
+			continue
+		# The range is fixed for this synchronous scan. Check the actual
+		# lead against the same limit as the original contact.
+		var intercept := gun.predict(contacts[index], velocities[index])
+		if not gun.can_hit(intercept, limit):
 			continue
 		# Density is an upper bound until screened or diverging neighbours
 		# are removed. Only cast rays for a candidate that can still win.
 		if densities[index] >= _balance.barrage_group_minimum:
-			var group := _visible_group(index, weights, contacts, positions, radius_squared)
+			if not visible_groups.has(index):
+				visible_groups[index] = _visible_group(index, weights, contacts, positions, radius_squared)
+			var group := visible_groups[index]
 			var category := _priority(weights[index], group.x, group.y)
 			if category == Priority.NONE:
 				continue
@@ -197,6 +225,8 @@ func _choose_position(gun: AsterDreadnought, weights: PackedByteArray, protectio
 		if score > best_priority:
 			best_priority = score
 			best = index
+			best_aim = intercept
+	gun.aim_point = best_aim
 	return best
 
 func _visible_group(index: int, weights: PackedByteArray, contacts: PackedVector3Array,

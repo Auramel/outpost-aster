@@ -1,8 +1,10 @@
 #!/bin/bash
 set -euo pipefail
+source "$(dirname "$0")/../../../scripts/oa_task.sh"
+oa_supervise_task hq7-anubis-build 1.5 "$@"
 cd "$(dirname "$0")"
 dest="$PWD/../../../.tools/tmp/hq7-anubis-build"
-export TMPDIR="$dest/temp" PYTHONDONTWRITEBYTECODE=1
+export TMPDIR="$OA_TASK_DIR" PYTHONDONTWRITEBYTECODE=1
 mkdir -p "$TMPDIR" "$dest/logs" "$dest/output"
 blender="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"
 for family in "$@"; do

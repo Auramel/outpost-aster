@@ -2,7 +2,7 @@
 import argparse
 import json
 import os
-from swarm_march import metal_time
+from swarm_march import trace_window
 from pathlib import Path
 import statistics
 import subprocess
@@ -83,40 +83,36 @@ def run(folder, mode, trace=False, executable=APP, pair=None, low=False, ground=
         args.append("--battle-trace")
     print(folder.name, flush=True)
     log = folder / "battle.log"
-    with log.open("w") as out:
+    with trace_window(folder, trace) as capture, log.open("w") as out:
         app = subprocess.Popen(args, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
                                env=dict(os.environ, ASTER_MARCH_DIR=str(folder)))
         deadline = time.monotonic() + 220
         peak = 0
-        recorder = None
         try:
             while app.poll() is None:
                 if time.monotonic() > deadline:
                     raise RuntimeError(log)
-                if trace and not recorder and (folder / "begin").exists():
+                if trace and capture.process is None and (folder / "begin").exists():
                     # On the mixed front, exporting the trace can saturate
                     # the CPU. Keep recording until the full app window ends.
                     duration = "16s" if any(flag.startswith("--air-") for flag in extra) else "11s"
-                    recorder = subprocess.Popen(["xcrun", "xctrace", "record", "--no-prompt", "--template",
-                                                 "Metal System Trace", "--output", folder / "gpu.trace",
-                                                 "--time-limit", duration, "--attach", str(app.pid)])
+                    capture.start(app.pid, duration)
                 rss = subprocess.run(["ps", "-o", "rss=", "-p", str(app.pid)], stdout=subprocess.PIPE, text=True)
                 if rss.stdout.strip():
                     peak = max(peak, int(rss.stdout))
                 time.sleep(.25)
             if app.returncode:
                 raise RuntimeError(f"Игра завершилась с кодом {app.returncode}, журнал {log}")
-            if trace and (not recorder or recorder.wait(timeout=180)):
-                raise RuntimeError(f"Не удалось записать Metal System Trace, журнал {log}")
+            if trace:
+                gpu = capture.finish()
         finally:
-            for process in (recorder, app):
-                if process and process.poll() is None:
-                    process.terminate()
-                    try:
-                        process.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait()
+            if app.poll() is None:
+                app.terminate()
+                try:
+                    app.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    app.kill()
+                    app.wait()
     text = log.read_text()
     problems = ("SCRIPT ERROR", "ERROR:", "WARNING:", "BATTLE FAILED", "Leaked instance:",
                 "ObjectDB instances leaked", "still in use at exit", "CrashHandlerException")
@@ -128,7 +124,7 @@ def run(folder, mode, trace=False, executable=APP, pair=None, low=False, ground=
     row["build"] = str(executable)
     row["pair"] = pair
     if trace:
-        row["metal"] = metal_time(folder, app.pid)
+        row["metal"] = gpu
         print(row["metal"])
     if row["lost_focus"]:
         print("Окно игры потеряло фокус. Этот запуск исключён.", flush=True)

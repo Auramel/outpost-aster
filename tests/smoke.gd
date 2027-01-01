@@ -397,7 +397,7 @@ func _special_ammunition() -> void:
 	var queued := true
 	for type in range(Type.size()):
 		var tuning: AsterTurretTuning = game.turret_tunings[type]
-		queued = queued and panel.card_for(tuning, Path).button.text == "Приобрести · 10 000 БО" and panel.card_for(tuning, Path)._time.text.ends_with("15 с")
+		queued = queued and panel.card_for(tuning, Path).button.text == "Приобрести · 10 000" and panel.card_for(tuning, Path)._time.text.ends_with("15 с")
 		panel.card_for(tuning, Path).button.pressed.emit()
 		queued = queued and tuning.upgrade_level(Path) == 0 and tuning.level_cap(Path) == 1 \
 			and tuning.payload() == Payload.STANDARD and tuning.remaining(Path) == 15.0 and not game.purchase_tuning(tuning, Path)
@@ -661,8 +661,8 @@ func _combat_hud() -> void:
 	game.notify("Уведомление о погоде")
 	await _frames(7)
 	_expect(hud._kill_line.visible and "×%d" % count in hud._kill_line.text
-		and "+%d БО" % reward in hud._kill_line.text
-		and "+%d БО" % game.balance.kill_bonus_combat_points in hud._bonus_line.text
+		and hud._kill_line.text.ends_with("    +%d" % reward)
+		and hud._bonus_line.text.ends_with("    +%d" % game.balance.kill_bonus_combat_points)
 		and game.combat_points == reward + game.balance.kill_bonus_combat_points, "kill bursts and the ten-kill bonus appear as separate HUD lines with the actual points")
 	game.assault.bug_defeated.emit(Vector3.ZERO, kind, game.turrets[0])
 	_expect(hud._kill_rows.size() == 5 and hud._kill_feed.get_parent() == hud
@@ -919,12 +919,12 @@ func _terminal_layout() -> void:
 	await _reach_tuning(false)
 	var panel: AsterTuningPanel = game.hud._tuning
 	_expect(game.tuning_open and panel._armory_tabs[0].is_visible_in_tree() and not panel._base_tabs[0].is_visible_in_tree()
-		and not paused and panel._funds.text.ends_with("БО"), "E opens the left station in combat mode on the command deck")
+		and not paused and panel._funds.text == AsterUI.count(game.combat_points), "E opens the left station in combat mode on the command deck")
 	_expect(not game.has_method("purchase_site") and not game.purchase_engineer()
 		and not game.purchase_ammo(AsterSupply.Ammo.RIFLE, 1), "command orders are excluded from the Armory page")
 	await _reach_base()
 	_expect(game.tuning_open and panel._base_tabs[0].is_visible_in_tree() and not panel._armory_tabs[0].is_visible_in_tree()
-		and panel.base_tab == AsterTuningPanel.BaseTab.ECONOMY and panel._funds.text.ends_with("БО"), "both stations show the shared balance")
+		and panel.base_tab == AsterTuningPanel.BaseTab.ECONOMY and panel._funds.text == AsterUI.count(game.combat_points), "both stations show the shared balance")
 	_expect(not game.purchase_tuning(game.turret_tuning, AsterTurretTuning.Path.RATE),
 		"combat purchases are excluded from the Base page")
 	panel.select_base(AsterTuningPanel.BaseTab.FORTIFICATIONS)
@@ -1076,7 +1076,7 @@ func _tuning_and_points() -> void:
 		"terminal explains that the combat paths apply to the entire turret family")
 	var price := tuning.upgrade_price(rate)
 	var stability_price := tuning.upgrade_price(stability)
-	_expect(price == 100 and panel.card_for(tuning, rate).button.text == "Улучшить · 100 БО" and panel.card_for(tuning, rate)._time.text.ends_with("2 с"), "the terminal shows price, currency and duration")
+	_expect(price == 100 and panel.card_for(tuning, rate).button.text == "Улучшить · 100" and panel.card_for(tuning, rate)._time.text.ends_with("2 с"), "the terminal shows the numeric price and duration")
 	_expect(not game.purchase_tuning(right, rate), "the terminal accepts only the shared turret tuning target")
 	panel.card_for(tuning, rate).button.pressed.emit()
 	_expect(tuning.upgrade_level(rate) == 0 and tuning.remaining(rate) == 2.0 and game.combat_points == 20000 - price + 1
@@ -1212,7 +1212,7 @@ func _economy() -> void:
 	const Pay = AsterEconomyTuning.Path
 	game.combat_points = economy.upgrade_price(Pay.BOUNTY) - 1
 	panel.refresh()
-	_expect(panel.card_for(economy, Pay.BASE).button.disabled and panel.card_for(economy, Pay.BOUNTY).button.text == "Улучшить · 65 БО", "economy upgrades use combat points")
+	_expect(panel.card_for(economy, Pay.BASE).button.disabled and panel.card_for(economy, Pay.BOUNTY).button.text == "Улучшить · 65", "economy upgrades use combat points")
 	game.combat_points = economy.upgrade_price(Pay.BASE) + economy.upgrade_price(Pay.BOUNTY)
 	_expect(game.purchase_tuning(economy, Pay.BASE) and game.purchase_tuning(economy, Pay.BOUNTY) and game.combat_points == 0, "both income branches draw from the same wallet without an immediate payout")
 	_expect(economy.income_bonus(Pay.BASE) == 0 and economy.income_bonus(Pay.BOUNTY) == 0, "income bonuses activate only at completion")
@@ -1640,7 +1640,7 @@ func _warehouse_orders() -> void:
 	_expect(warehouse.reserved(Rocket) == refill and warehouse.reserved(Rifle) == 0 and game.combat_points == 2000 - cost,
 		"the warehouse orders the lowest fill ratio by itself and charges the normal price")
 	_expect(game.hud._event_lines[0].visible and "Автозакупка" in game.hud._event_lines[0].text
-		and "−%d БО" % cost in game.hud._event_lines[0].text, "the HUD reports a successful automatic order and the combat points spent")
+		and game.hud._event_lines[0].text.ends_with("−%d" % cost), "the HUD reports a successful automatic order and the combat points spent")
 	await _frames(65)
 	_expect(warehouse.reserved(Rocket) == refill and game.combat_points == 2000 - cost,
 		"automatic orders wait for the pending flight instead of reserving more stock")
@@ -2034,7 +2034,7 @@ func _repair_tuning() -> void:
 	panel.select_armory(6)
 	game.combat_points = 20000
 	panel.refresh()
-	_expect(panel.card_for(tuning, Path.AREA).button.text == "Приобрести · 10 000 БО" and panel.card_for(tuning, Path.AREA)._time.text.ends_with("15 с"),
+	_expect(panel.card_for(tuning, Path.AREA).button.text == "Приобрести · 10 000" and panel.card_for(tuning, Path.AREA)._time.text.ends_with("15 с"),
 		"the repair tab exposes the area technology before other repairs are upgraded")
 	panel.card_for(tuning, Path.AREA).button.pressed.emit()
 	_expect(game.combat_points == 10001 and tuning.stat(Path.AREA) == 0.0 and not game.purchase_tuning(tuning, Path.AREA),
@@ -2287,7 +2287,7 @@ func _emergency_recovery() -> void:
 	var shells: int = game.warehouse.stock(AsterSupply.Ammo.DREADNOUGHT)
 	panel._refresh_support()
 	_expect(not panel._recovery.action.disabled, "the commander map shows emergency repair when affordable")
-	_expect("5 000 БО" in panel._recovery.details.text, "emergency repair costs 5000 combat points")
+	_expect(panel._recovery.details.text.ends_with(" · 5 000"), "emergency repair costs 5000 combat points")
 	panel._recovery.action.pressed.emit()
 	_expect(game.recovery_left == 95.0 and game.combat_points == 5000 and is_equal_approx(core.hp, core_hp + core.max_hp * 0.5)
 		and wall.hp == wall.max_hp and is_equal_approx(live.hp, turret_hp + live.max_hp * 0.5),

@@ -125,13 +125,13 @@ func _readout(id: int) -> String:
 	return stats + "\n%s %d   ·   Резерв %d" % [load_label, mag, reserve]
 
 func refresh() -> void:
-	funds.text = "%s БО" % AsterUI.count(game.combat_points)
+	funds.text = AsterUI.count(game.combat_points)
 	for id in buttons.size():
 		var button := buttons[id]
 		var reason: String = game.player.weapons.unavailable(id)
 		var price: int = Catalog.PRICES[id]
 		var action := "Купить" if id >= Kind.FRAG else "Сменить"
-		button.text = "%s  ·  %s" % [action, "%d БО" % price if price else "Бесплатно"]
+		button.text = "%s  ·  %s" % [action, AsterUI.count(price)]
 		button.disabled = not reason.is_empty()
 		button.tooltip_text = reason
 		if button.disabled and not reason.begins_with("Не хватает"):

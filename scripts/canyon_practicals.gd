@@ -47,6 +47,8 @@ static func install(outpost: Node3D) -> void:
 			AsterDaylight.fixture(light)
 			light.visibility_changed.connect(practicals._invalidate)
 			practicals._lights.append(light)
+			var angle := deg_to_rad(light.spot_angle)
+			practicals._sector.append(Vector2(cos(angle), sin(angle)))
 	for point: Vector3 in DECK_FILL:
 		var fill := OmniLight3D.new()
 		fill.name = "DeckFill%d" % practicals.get_child_count()
@@ -64,6 +66,7 @@ static func install(outpost: Node3D) -> void:
 # Only the fixed, unshadowed authored spotlights share this camera. The
 # moon bounce, moving lamps and shadow maps stay on their normal path.
 var _lights: Array[SpotLight3D] = []
+var _sector := PackedVector2Array()
 var _previous: Array[Plane] = []
 
 var _submitted := PackedByteArray()
@@ -88,13 +91,13 @@ func _cull_cones() -> void:
 	for i in _lights.size():
 		var light := _lights[i]
 		var in_view := light.is_visible_in_tree() and _intersects(planes, light.global_position,
-			light.global_basis.z, light.spot_range, deg_to_rad(light.spot_angle))
+			light.global_basis.z, light.spot_range, _sector[i])
 		# The game still sees a powered fixture. Only the renderer skips it.
 		if reset or int(in_view) != _submitted[i]:
 			RenderingServer.instance_set_visible(light.get_instance(), in_view)
 			_submitted[i] = int(in_view)
 
-static func _intersects(planes: Array[Plane], origin: Vector3, back: Vector3, reach: float, angle: float) -> bool:
+static func _intersects(planes: Array[Plane], origin: Vector3, back: Vector3, reach: float, sector: Vector2) -> bool:
 	# A spot's lit region is contained in the intersection of its range
 	# sphere and cone. Discard only if the entire sector lies past a plane.
 	for plane in planes:
@@ -103,7 +106,11 @@ static func _intersects(planes: Array[Plane], origin: Vector3, back: Vector3, re
 			continue
 		if outside > reach:
 			return false
-		var separation := acos(clampf(back.dot(plane.normal), -1.0, 1.0))
-		if separation > angle and outside > reach * cos(separation-angle):
+		# cos(separation - angle) without inverse trig. Round outward.
+		var c := clampf(back.dot(plane.normal), -1.0, 1.0)
+		if c >= sector.x:
+			continue
+		var support := c * sector.x + sqrt(1.0 - c * c) * sector.y
+		if outside > reach * (support + .000001):
 			return false
 	return true

@@ -74,30 +74,34 @@ void fragment() {
 	float softness = mix(0.009, 0.019, centre);
 	float seal = 1.0 - smoothstep(-softness, softness, d + irregular);
 	float flank = 1.0 - smoothstep(-0.032, 0.042, pad);
-	// Dark woven liner under the crown. The raised lining and the
-	// outer shell meet at different depths above the eye sockets.
-	float crown = upper + 0.026 + 0.012 * brow;
-	float crease = ridge(crown + irregular, 0.014);
-	float weave = 0.85 + (mottling - 0.5) * 0.38 + (grain - 0.5) * 0.27;
-	float rim = ridge(upper + 0.007, 0.008) * (0.34 + 0.66 * eye);
-	vec3 foam = vec3(0.017, 0.019, 0.021) + vec3(0.036, 0.033, 0.029) * crease;
-	foam += vec3(0.28, 0.218, 0.149) * rim * light;
-	foam += vec3(0.058, 0.053, 0.049) * ridge(upper + 0.017, 0.016);
-	// Faceted nose cup with rolled rubber lip, inset seam and inner folds.
-	float selvedge = lower + irregular + 0.011;
-	float bevel = ridge(selvedge, 0.017);
-	float joint = ridge(lower + 0.032, 0.013);
-	float facing = 0.78 + 0.16 * sin(11.0 * p.x) + 0.15 * cos(19.0 * x);
-	vec3 shell = vec3(0.026, 0.029, 0.033) + vec3(0.30, 0.295, 0.27) * bevel * facing * light;
-	shell += vec3(0.13, 0.114, 0.088) * ridge(lower + 0.024, 0.027) * light;
-	shell *= 1.0 - 0.70 * joint;
-	shell += vec3(0.12, 0.107, 0.091) * ridge(lower + 0.054, 0.014) * light * centre;
-	float cap = lower + 0.070 + 0.021 * smoothstep(0.01, 0.21, x);
-	float grill = (1.0 - smoothstep(-0.012, 0.012, cap)) * centre;
-	float ribs = smoothstep(-0.9, 0.9, cos(224.0 * (x + p.y * 0.2)));
-	shell += grill * vec3(0.041, 0.045, 0.047) * ribs;
-	shell *= mix(1.0, 0.52, smoothstep(0.022, 0.078, -lower));
-	vec3 lining = mix(foam, shell, step(lower, upper)) * weave;
+	float cover = max(seal, flank);
+	vec3 lining = vec3(0.0);
+	if (cover > 0.0) {
+		// Dark woven liner under the crown. The raised lining and the
+		// outer shell meet at different depths above the eye sockets.
+		float crown = upper + 0.026 + 0.012 * brow;
+		float crease = ridge(crown + irregular, 0.014);
+		float weave = 0.85 + (mottling - 0.5) * 0.38 + (grain - 0.5) * 0.27;
+		float rim = ridge(upper + 0.007, 0.008) * (0.34 + 0.66 * eye);
+		vec3 foam = vec3(0.017, 0.019, 0.021) + vec3(0.036, 0.033, 0.029) * crease;
+		foam += vec3(0.28, 0.218, 0.149) * rim * light;
+		foam += vec3(0.058, 0.053, 0.049) * ridge(upper + 0.017, 0.016);
+		// Faceted nose cup with rolled rubber lip, inset seam and inner folds.
+		float selvedge = lower + irregular + 0.011;
+		float bevel = ridge(selvedge, 0.017);
+		float joint = ridge(lower + 0.032, 0.013);
+		float facing = 0.78 + 0.16 * sin(11.0 * p.x) + 0.15 * cos(19.0 * x);
+		vec3 shell = vec3(0.026, 0.029, 0.033) + vec3(0.30, 0.295, 0.27) * bevel * facing * light;
+		shell += vec3(0.13, 0.114, 0.088) * ridge(lower + 0.024, 0.027) * light;
+		shell *= 1.0 - 0.70 * joint;
+		shell += vec3(0.12, 0.107, 0.091) * ridge(lower + 0.054, 0.014) * light * centre;
+		float cap = lower + 0.070 + 0.021 * smoothstep(0.01, 0.21, x);
+		float grill = (1.0 - smoothstep(-0.012, 0.012, cap)) * centre;
+		float ribs = smoothstep(-0.9, 0.9, cos(224.0 * (x + p.y * 0.2)));
+		shell += grill * vec3(0.041, 0.045, 0.047) * ribs;
+		shell *= mix(1.0, 0.52, smoothstep(0.022, 0.078, -lower));
+		lining = mix(foam, shell, step(lower, upper)) * weave;
+	}
 	// Sand on the outside and a faint, localised breath bloom on the inside.
 	// Keep the focus area optically clear. No background copy or tint there.
 	float damp = (1.0 - smoothstep(0.0, 0.10, lower)) * centre * motion.z;
@@ -145,13 +149,16 @@ void fragment() {
 	amount += trace + bank;
 	glass += (tint * trace + vec3(0.74,0.52,0.31) * bank) * light;
 	float dust = film.x * (0.045 + 0.24 * dirt + 0.18 * smoothstep(0.59, 0.79, grain));
-	vec2 blot = p + 0.036 * vec2(mottling - 0.5, speck - 0.5);
-	float stain = min(length((blot - vec2(-0.49, 0.16)) * vec2(0.7, 1.6)),
-		length((blot - vec2(0.30, -0.22)) * vec2(1.3, 0.8)));
-	stain = min(stain, length((blot - vec2(-0.08, -0.07)) * vec2(2.4, 2.3)));
-	float droplets = 1.0 - smoothstep(0.055, 0.073, stain + (0.50 - mottling) * 0.22);
-	droplets += smoothstep(0.84, 0.93, speck) * (1.0 - smoothstep(0.05, 0.31, stain));
-	float red = film.y * (0.92 * droplets + 0.012 * dirt);
+	float red = 0.0;
+	if (film.y != 0.0) {
+		vec2 blot = p + 0.036 * vec2(mottling - 0.5, speck - 0.5);
+		float stain = min(length((blot - vec2(-0.49, 0.16)) * vec2(0.7, 1.6)),
+			length((blot - vec2(0.30, -0.22)) * vec2(1.3, 0.8)));
+		stain = min(stain, length((blot - vec2(-0.08, -0.07)) * vec2(2.4, 2.3)));
+		float droplets = 1.0 - smoothstep(0.055, 0.073, stain + (0.50 - mottling) * 0.22);
+		droplets += smoothstep(0.84, 0.93, speck) * (1.0 - smoothstep(0.05, 0.31, stain));
+		red = film.y * (0.92 * droplets + 0.012 * dirt);
+	}
 	float soot = film.z * 0.52 * smoothstep(0.60, 0.92, mottling + grain * 0.10) * smoothstep(0.08, 0.52, length(p));
 	float edge = max(1.0 - smoothstep(0.04, 0.36, lower), 1.0 - smoothstep(0.02, 0.31, temple));
 	float steam = moisture * (0.11 + 0.21 * motion.z + 0.17 * dirt) * edge * smoothstep(0.13, 0.38, length(p));
@@ -159,7 +166,6 @@ void fragment() {
 	glass += (vec3(0.83, 0.61, 0.39) * dust + vec3(0.32, 0.065, 0.026) * red
 		+ vec3(0.058, 0.046, 0.038) * soot + vec3(0.73, 0.78, 0.81) * steam) * light;
 	float shadow = 0.33 * vig + 0.19 * (1.0 - smoothstep(0.0, 0.112, temple));
-	float cover = max(seal, flank);
 	float alpha = clamp(shadow + amount, 0.0, 1.0);
 	vec3 result = mix(glass, lining, cover);
 	COLOR = vec4(result / max(mix(alpha, 1.0, cover), 0.001), mix(alpha, 1.0, cover));

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Форпост Астер · Сравнение кадров</title>
+<style>
+*{box-sizing:border-box}body{background:#101517;color:#ece9dd;font:15px system-ui;margin:0;padding:2vw}
+main{max-width:1800px;margin:auto}header,nav,footer,.tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header{margin-bottom:20px}h1{font-size:clamp(18px,2.1vw,30px);margin:2px 0}
+small,a{color:#f2b768}small{font-weight:700;letter-spacing:2px}p,label{color:#b4c3c4}
+button,select{font:inherit;background:#1f292d;color:inherit;padding:9px 14px;border:1px solid #495154;border-radius:4px;cursor:pointer}
+button:hover,a:hover,button[aria-pressed=true]{color:#ffcb86;border-color:#ffcb86}a{text-decoration:none}
+#scene{margin-left:auto}nav{margin-bottom:12px}nav button{font-size:14px;padding:7px 10px}
+#window{width:100%;overflow:auto;background:#080b0f}
+#stage{aspect-ratio:3440/1440;position:relative;cursor:ew-resize;touch-action:pan-y}
+.zoom{width:3440px}#stage img{position:absolute;height:100%;width:100%;pointer-events:none;user-select:none}
+#rule{position:absolute;top:0;bottom:0;width:2px;background:#ffe8b5;box-shadow:0 0 2px #15181b}
+input{accent-color:#f6b55f;cursor:ew-resize;flex:1;min-width:80px}#split{width:100%;display:block}
+#status{margin-left:auto;font-variant-numeric:tabular-nums}footer{margin-top:20px;align-items:baseline;color:#a6b0b3}
+footer span{flex:1}p{line-height:1.55}.tools{margin-top:12px}
+</style>
+<main>
+<header><div><small>ФОРПОСТ АСТЕР　/　08</small><h1>Сравнение кадров</h1></div>
+<select id="scene" aria-label="Условия"></select><button id="zoom">Масштаб 1∶1</button></header>
+<nav id="views"></nav>
+<div id="window"><div id="stage"><img id="after" alt="После"><img id="before" alt="До"><div id="rule"></div></div></div>
+<input type="range" min="0" max="1000" value="500" id="split" aria-label="Разделитель кадров">
+<div class="tools"><button id="left">До</button><button id="both">Сравнить</button><button id="right">После</button>
+<button id="play">В движении</button><input id="seek" type="range" min="0" value="0" aria-label="Кадр"><span id="status"></span></div>
+<footer><span id="stats"></span><a id="rawA" target="_blank">Исходный PNG ↗</a><a id="rawB" target="_blank">Итоговый PNG ↗</a></footer>
+<p>Слева исходная версия, справа итоговая. Перетаскивайте границу или используйте клавиши A и B. Стрелки переключают кадры.
+В движении показан замедленный проход камеры. Счётчик FPS на таких снимках зависит от записи на диск.
+В разницу попадают частицы, HUD и все прочие изменения изображения.</p>
+</main>
+<script>
+const data=/*DATA*/[], $=id=>document.getElementById(id);
+let frames=[], playing=false, version=0;
+function split(n){
+  $('split').value=n;
+  $('before').style.clipPath='inset(0 '+(100-n/10)+'% 0 0)';
+  $('rule').style.left=n/10+'%';
+  $('rule').hidden=n==0 || n==1000;
+}
+function stop(){playing=false;$('play').textContent='В движении'}
+async function show(i){
+  const serial=++version;
+  $('seek').value=i;
+  const f=frames[i], a=new Image(), b=new Image();
+  a.src=f.a;b.src=f.b;
+  try {await Promise.all([a.decode(),b.decode()])} catch(e){stop();$('status').textContent='Не удалось открыть PNG';return}
+  if(serial!==version)return;
+  $('before').src=$('rawA').href=f.a;
+  $('after').src=$('rawB').href=f.b;
+  $('status').textContent=f.title+'  ·  шаг '+f.tick;
+  $('stats').textContent='Средняя разница RGB '+f.mae.toFixed(2)+' из 255  ·  разница более 16 в одном канале у '+f.gt16_pct.toFixed(2)+'% пикселей'+(f.same?'':'  ·  разное число живых или убийств');
+  for(const node of $('views').children) node.setAttribute('aria-pressed',+node.dataset.index===i);
+  if(playing)setTimeout(()=>{if(playing&&serial===version)show(frames[i].key==='179'?3:i+1)},95);
+}
+function pick(i){stop();show(i)}
+function choose(){
+  frames=data[$('scene').selectedIndex].frames;
+  $('seek').max=frames.length-1;
+  $('play').hidden=$('seek').hidden=frames.length<2;
+  $('views').replaceChildren();
+  frames.forEach((f,i)=>{
+    if(f.title==='Проход'||frames.length===1)return;
+    const b=document.createElement('button');b.textContent=f.title;b.dataset.index=i;b.onclick=()=>pick(i);$('views').append(b);
+  });
+  pick(0);
+}
+data.forEach(c=>$('scene').add(new Option(c.title)));
+$('scene').onchange=choose;
+$('seek').oninput=e=>pick(+e.target.value);
+$('play').onclick=()=>{if(playing){stop();return}playing=true;$('play').textContent='Пауза';show(3)};
+$('split').oninput=e=>split(+e.target.value);
+$('zoom').onclick=e=>{const z=$('stage').classList.toggle('zoom');e.target.textContent=z?'По ширине':'Масштаб 1∶1';$('stage').style.cursor=z?'auto':'ew-resize'};
+$('left').onclick=()=>split(1000); $('right').onclick=()=>split(0); $('both').onclick=()=>split(500);
+function move(e){
+  if($('stage').classList.contains('zoom'))return;
+  const rect=$('stage').getBoundingClientRect();split(Math.max(0,Math.min(1000,(e.clientX-rect.x)*1000/rect.width)));
+}
+$('stage').onpointerdown=e=>{$('stage').setPointerCapture(e.pointerId);move(e)};
+$('stage').onpointermove=e=>{if(e.buttons===1)move(e)};
+window.onkeydown=e=>{
+  if(e.code==='KeyA')split(1000);
+  if(e.code==='KeyB')split(0);
+  if(e.target.matches('input,select'))return;
+  if(e.key==='ArrowRight')pick(Math.min(frames.length-1,+$('seek').value+1));
+  if(e.key==='ArrowLeft')pick(Math.max(0,+$('seek').value-1));
+};
+choose(); split(500);
+</script></html>

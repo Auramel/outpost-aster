@@ -118,7 +118,7 @@ func _console() -> void:
 	var technology := panel.card_for(tuning, Support.SPECIAL_AMMO)
 	_check(technology != null and technology.caption.text.ends_with("Осколочно-фугасные снаряды")
 		and panel._scroll.get_global_rect().grow(1.0).encloses(technology.get_global_rect())
-		and technology.button.text == "Приобрести · 10 000 БО", "HE module available instead of salvos")
+		and technology.button.text == "Приобрести · 10 000", "HE module available instead of salvos")
 	technology.button.pressed.emit()
 	_check(game.combat_points == prior - 10000 + 1 and tuning.remaining(Support.SPECIAL_AMMO) == 15.0
 		and tuning.damage() == 440.0 and is_equal_approx(tuning.stat(Support.BLAST_RADIUS), 5.6)

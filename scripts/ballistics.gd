@@ -412,16 +412,23 @@ func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind, case_
 	_cases.append(casing)
 
 static func trace(world: World3D, from: Vector3, to: Vector3, mask: int, organs := true) -> Dictionary:
-	if (mask & AsterArt.ENEMY) == 0 or not organs and not world.has_meta(&"swarm_battle"):
+	if (mask & AsterArt.ENEMY) == 0:
 		return AsterArt.ray(world, from, to, mask, organs)
+	var trial: Node = world.get_meta(&"swarm_battle") if world.has_meta(&"swarm_battle") else null
+	if not organs and trial == null:
+		return AsterArt.ray(world, from, to, mask, false)
 	# Keep cover and splash queries separate from the direct-hit broad phase.
 	var cover := mask & ~AsterArt.ENEMY
 	var closest := AsterArt.ray(world, from, to, cover if organs else mask, organs) if cover or not organs else {}
 	if not closest.is_empty():
 		to = closest.position
 	# The wall already shortened the segment. Never accept native geometry behind it.
-	if world.has_meta(&"swarm_battle") and (organs or world.get_meta(&"swarm_battle").full_native):
-		var precise: Dictionary = world.get_meta(&"swarm_battle").trace(from, to)
+	if trial != null and (organs or trial.full_native):
+		var precise: Dictionary = trial.trace(from, to)
+		# Full native matches have no AsterBug organ areas. The exact
+		# mesh sweep above already stopped at the first piece of cover.
+		if trial.full_native:
+			return closest if precise.is_empty() else precise
 		if not precise.is_empty():
 			closest = precise
 			to = precise.position

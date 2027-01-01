@@ -1,5 +1,7 @@
 extends RefCounted
 
+const FRONTAGE := preload("res://scripts/swarm_frontage.gd")
+
 # Scenario inputs only. The pool owns all movement, pairing and releases.
 const K := AsterBug.Kind
 const Air := preload("res://scripts/horde_air.gd")
@@ -12,6 +14,7 @@ var landing := false
 var weather := false
 var nests := false
 var starts := {}
+var approach_lanes := PackedFloat32Array()
 var cargo := {}
 var egg_meshes: Array[Mesh] = []
 var casualties := 0
@@ -82,6 +85,8 @@ func place(game: Node, roster: PackedInt32Array, points: PackedVector3Array, clo
 	var count := 0
 	for kind in roster:
 		count += int(kind in FLYING)
+	if heavy and not landing:
+		approach_lanes.resize(roster.size())
 	var order := 0
 	for i in roster.size():
 		var kind := roster[i]
@@ -110,14 +115,17 @@ func place(game: Node, roster: PackedInt32Array, points: PackedVector3Array, clo
 			elif kind == K.THUNDERWING:
 				y = b.thunderwing_altitude
 			if heavy:
-				x = (order % 25 - 12) * 2.6 + rng.randf_range(-.24, .24)
-				var row := float(order / 25)
+				var lateral := rng.randf_range(-1., 1.)
+				var row := float(order / FRONTAGE.FILES)
 				var speed := b.kamikaze_speed if kind == K.KAMIKAZE else b.flyer_speed
 				# Twenty-five flyers per row. Larger stress loads extend
 				# the column behind the same vanguard at Z 61.
-				z = Air.ATTACK_Z + row * speed + rng.randf_range(-.25, .25)
+				z = Air.ATTACK_Z + row * speed + rng.randf_range(-.25, .25) * (1. if row == 0. else speed)
 				if landing and kind == K.TRANSPORTER:
 					z = 26. + row * 2.85
+				x = FRONTAGE.lane(order, z, lateral, true)
+				if not landing:
+					approach_lanes[i] = FRONTAGE.approach(x, z, AsterAssault.MEETING_Z)
 				y += rng.randf_range(-.8, 1.65)
 			elif close:
 				y = AsterTerrain.surface_height(x, z) + (4.4 if kind == K.TRANSPORTER else 3.6)
@@ -138,6 +146,9 @@ func deploy(pool: AsterSwarmMarch) -> bool:
 	return true
 
 func classic(bugs: Array[AsterBug]) -> void:
+	for i in approach_lanes.size():
+		if bugs[i] is AsterFlyingBug:
+			(bugs[i] as AsterFlyingBug).horde_lane = approach_lanes[i]
 	for i in cargo:
 		(bugs[i] as AsterSpecialFlyer).carry_from_nest(bugs[cargo[i]])
 	for i in starts:
@@ -150,6 +161,8 @@ func template(game: Node, model: AsterFlyingBug, data: Dictionary) -> void:
 	active = true
 	var family := AsterBugMovementAudio.flight_group(model.kind)
 	data.merge(preload("res://scripts/swarm_flight.gd").describe(game, model), true)
+	if not approach_lanes.is_empty():
+		data["approach_lanes"] = true
 	data.merge({"wing_loss":game.balance.wing_speed_loss, "air_fall":model._fall_time,
 		"air_audible":AsterBugMovementAudio.FLIGHT_PROFILE[family].z})
 	if model.kind == K.THUNDERWING:

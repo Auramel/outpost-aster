@@ -1,5 +1,7 @@
 extends Node
 
+const FRONTAGE := preload("res://scripts/swarm_frontage.gd")
+
 # Stage 1 only. Both flags run the same strip of the real canyon. No
 # regular waves, attacks, telemetry in the match, or writes to user settings.
 const SIZE := Vector2i(3440, 1440)
@@ -22,6 +24,7 @@ class EndMarker extends Node:
 var args := OS.get_cmdline_user_args()
 var count := preload("res://scripts/swarm_air.gd").trial_size(args, 1000)
 var native := NEW in args
+var trial_key := 71
 var close := "--march-close" in args
 var headless := DisplayServer.get_name() == "headless"
 var game: Node
@@ -68,7 +71,10 @@ func _setup() -> void:
 		root.focus_exited.connect(func():
 			if measuring:
 				focus_losses += 1)
-	seed(71)
+	var key_arg := args.find("--key")
+	if key_arg >= 0 and key_arg + 1 < args.size():
+		trial_key = int(args[key_arg + 1])
+	seed(trial_key)
 	AsterEffects.prepare_fire()
 	game = load("res://scenes/outpost.tscn").instantiate()
 	game.balance = game.balance.duplicate()
@@ -83,13 +89,13 @@ func _setup() -> void:
 	game.hud.set_physics_process(false)
 	game.hud.hide()
 	game.daylight.set_clock(116.)
-	game.environment_audio._rng.seed = 71
+	game.environment_audio._rng.seed = trial_key
 	game.environment_audio._gust_wait = 30.
 	assault = game.assault
 	assault.set_physics_process(not native)
 	assault.regular_enabled = false
 	assault._cave_cursor = AsterRedCanyon.ground_size()
-	assault.horde.schedule(INF, 71)
+	assault.horde.schedule(INF, trial_key)
 	camera.fov = game.player.eye.fov
 	camera.far = game.player.eye.far
 	add_child(camera)
@@ -116,15 +122,13 @@ func _populate() -> bool:
 	var targets := PackedVector3Array()
 	var phases := PackedFloat32Array()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 71
-	# Twenty-five spatial batches of 5 columns by 8 rows.
+	rng.seed = trial_key
 	for i in count:
-		var col := i % 5 + (i / 40 % 5) * 5
-		var row := i / 5 % 8 + i / 200 * 8
-		var x := (col - 12) * 1.75 + 9. + rng.randf_range(-.16, .16)
-		var z := FRONT + row * 1.66 + rng.randf_range(-.16, .16)
+		var jitter := rng.randf_range(-1., 1.)
+		var z := FRONT + (i / FRONTAGE.FILES) * 1.66 + rng.randf_range(-.38, .38)
+		var x := FRONTAGE.lane(i, z, jitter)
 		starts.append(Vector3(x, AsterTerrain.surface_height(x, z) + .025, z))
-		targets.append(Vector3(x, 0, 85.))
+		targets.append(Vector3(FRONTAGE.approach(x, z, 85.), 0, 85.))
 		phases.append(fmod((i % 37) * .27, 1.))
 	if native:
 		march = AsterSwarmMarch.new()
@@ -243,7 +247,7 @@ func _frame() -> void:
 		return
 	active = false
 	var wall := (now - begin) * .000001
-	var result := {"mode":"new" if native else "old", "cpu":OS.get_processor_name(), "headless":headless,
+	var result := {"key":trial_key, "mode":"new" if native else "old", "cpu":OS.get_processor_name(), "headless":headless,
 		"release":OS.has_feature("release"), "speed":game.balance.ground_speed, "bodies":assault.enemies.size(),
 		"warm":warm, "steps":steps, "samples":snapshots, "frames":frames.size(), "seconds":wall,
 		"fps":frames.size() / wall, "tick_ms":tick_us * .001 / steps, "view_ms_per_tick":view_us * .001 / steps,

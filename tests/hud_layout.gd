@@ -182,12 +182,15 @@ func _top_layout(count: int, points: int) -> void:
 	var left := hud._points.get_global_rect()
 	var stats := hud._fps.get_global_rect()
 	var center := screen.get_center().x
+	var caption: Label = hud._points._unit
+	_check(caption.text == "Очки" and caption.is_visible_in_tree() and left.encloses(caption.get_global_rect())
+		and caption.get_global_rect().end.x < hud._score.get_global_rect().position.x, "single caption before the balance")
 	_check(hud._score.text == AsterUI.count(points) and hud._score.is_visible_in_tree()
-		and left.encloses(hud._score.get_global_rect()), "BO fits %d" % points)
+		and left.encloses(hud._score.get_global_rect()), "Balance fits %d" % points)
 	_check(screen.encloses(left) and absf(left.position.x - vitals.position.x) <= 1.
-		and left.end.x < center and left.end.y <= stats.position.y, "BO aligned and clear of F4")
+		and left.end.x < center and left.end.y <= stats.position.y, "Balance aligned and clear of F4")
 	_check(hud._fps.is_visible_in_tree() and stats.has_area() and screen.encloses(stats)
-		and stats.end.x < center and stats.end.y < vitals.position.y, "F4 fits below BO")
+		and stats.end.x < center and stats.end.y < vitals.position.y, "F4 fits below the balance")
 	_check(hud._kill_rows.size() == AsterHUD.KILL_FEED_LIMIT and hud._kill_feed.is_visible_in_tree() == (count > 0), "feed visibility and pool")
 	var bottom := screen.position.y
 	var seen := 0

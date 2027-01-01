@@ -16,8 +16,8 @@ class Balance extends MarginContainer:
 		badge.atlas = BRAND
 		badge.region = Rect2(0,0,BRAND.get_width() * 174. / 784.,BRAND.get_height())
 		_logo = AsterUI.picture(_line,Vector2.ZERO,badge)
+		_unit = AsterUI.label(_line,"Очки",18,AsterUI.WARNING,&"UIHeading")
 		amount = AsterUI.label(_line,"0",28,AsterUI.INK,&"UIValue")
-		_unit = AsterUI.label(_line,"БО",18,AsterUI.WARNING,&"UIHeading")
 		amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_unit.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		minimum_size_changed.connect(reset_size)
@@ -48,7 +48,9 @@ class KillRow extends MarginContainer:
 	var left := 0.
 	var personal := false
 	var text: String:
-		get: return "%s → %s" % [_source.text,_target.text]
+		get: return "%s → %s" % [_killer,_victim]
+	var _killer := ""
+	var _victim := ""
 	var _source: Label
 	var _arrow: Label
 	var _target: Label
@@ -76,14 +78,18 @@ class KillRow extends MarginContainer:
 		_target.custom_minimum_size.x = target_width
 
 	func show_kill(killer: String, victim: String, own: bool, duration: float) -> void:
-		_source.text = killer
-		_target.text = victim
+		_killer = killer
+		_victim = victim
 		if personal != own:
 			personal = own
 			_source.add_theme_color_override(&"font_color",AsterUI.WARNING if own else Color("#cbd3da"))
 			_arrow.add_theme_color_override(&"font_color",AsterUI.WARNING if own else Color("#a3b6c4"))
 			queue_redraw()
 		left = duration
+
+	func publish() -> void:
+		_source.text = _killer
+		_target.text = _victim
 		modulate.a = 1.
 		show()
 

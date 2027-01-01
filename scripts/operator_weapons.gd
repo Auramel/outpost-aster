@@ -63,7 +63,7 @@ func unavailable(id: int) -> String:
 	if id > Kind.RIFLE and id < Kind.KNIFE and available(id) <= 0:
 		return "Нет боеприпасов"
 	var missing: int = Catalog.PRICES[id] - _game.combat_points
-	return "Не хватает %d БО" % missing if missing > 0 else ""
+	return "Не хватает %s" % AsterUI.count(missing) if missing > 0 else ""
 
 # Called only by the live, in-range rack transaction in game.gd.
 func issue(id: int) -> void:

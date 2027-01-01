@@ -48,6 +48,12 @@ func _run() -> void:
 	game.daylight.set_clock(AsterDaylight.LIGHT_NIGHT_LENGTH * 0.5)
 	game.set_test_funds()
 	await physics_frame
+	if not directory.is_empty():
+		game.hud.report_kill(15, 0, AsterBug.Kind.GROUND, game.player)
+		await _settle()
+		_check(game.hud._points._unit.text == "Очки" and game.hud._score.text == "500 000"
+			and game.hud._kill_line.text.ends_with("    +15"), "balance caption and signed award")
+		await _capture("00-balance")
 	await _card_layout()
 	await _initial_defenses()
 	await _tables()
@@ -58,6 +64,7 @@ func _run() -> void:
 func _card_layout() -> void:
 	_open(Page.ARMORY)
 	await _settle()
+	_check(panel._funds.text == AsterUI.count(game.combat_points), "numeric terminal balance")
 	var bounds: Rect2 = panel.get_child(0).get_global_rect()
 	var t1: AsterTurretTuning = game.turret_tunings[Type.THRESHER]
 	var rate := panel.card_for(t1, Path.RATE)
@@ -79,7 +86,7 @@ func _card_layout() -> void:
 	game.balance.tuning_prices = prices
 	panel.refresh()
 	await _settle()
-	_check("499 000 БО" in rate.button.text and rate.button.size == button_size, "a large price fits the reserved button slot")
+	_check(rate.button.text.ends_with(" · 499 000") and rate.button.size == button_size, "a large price fits the reserved button slot")
 	game.balance.tuning_prices = original_prices
 	panel.refresh()
 	_click(rate.button)
@@ -201,7 +208,7 @@ func _check_automation(tuning: AsterTuning, path: int) -> void:
 		"automation refuses 1999 combat points")
 	game.combat_points = 2000
 	panel.refresh()
-	_check(not card.button.disabled and "2 000 БО" in card.button.text and tuning.upgrade_time(path) == 15.0,
+	_check(not card.button.disabled and card.button.text.ends_with(" · 2 000") and tuning.upgrade_time(path) == 15.0,
 		"automation costs 2000 combat points with a 15 second install")
 	game.combat_points = funds
 	panel.refresh()
@@ -238,6 +245,8 @@ func _tables() -> void:
 	game.warehouse.take(AsterSupply.Ammo.THRESHER, 42_500)
 	_check(game._order_ammo(AsterSupply.Ammo.THRESHER, 18_000), "the warehouse accepts an ordinary resupply order")
 	commander.select_tab(Commander.STOCK)
+	_check(commander._funds.text == AsterUI.count(game.combat_points) and commander._stock._max.text == "На весь баланс",
+		"shared balance on the supply page")
 	var table: AsterDataTable = commander._stock._inventory
 	_check(table._rows.size() == AsterSupply.TITLES.size() and not table._row_rule.draw_center
 		and table._row_rule.border_width_bottom == 1 and table._rows[0].get_child(1).horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT,

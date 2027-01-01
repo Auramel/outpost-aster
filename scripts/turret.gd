@@ -514,7 +514,7 @@ func _track(delta: float, enemies: Array, scan: TargetScan) -> void:
 	var trial: Node = _game.assault.battle_trial if _game != null else null
 	var swarm := trial != null and bool(trial.full_native)
 	var pair := PackedVector3Array()
-	if swarm and _swarm_id:
+	if swarm and _swarm_id and not scanned:
 		pair = trial.pool.gun_track(_swarm_id, tuning.type, AsterTerrain.FRONT_APPROACH_Z)
 		scanned = scanned or pair.is_empty() or pivot.distance_squared_to(pair[0]) > detection * detection
 	if not scanned and is_instance_valid(target):

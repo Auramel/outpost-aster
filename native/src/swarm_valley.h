@@ -70,10 +70,10 @@
 	// The broad probe already excludes the indexed sand. Check its
 	// grade separately, including the shoulders. The 4.2 m sphere
 	// covers between samples and leaves clearance for wide bodies.
-	bool valley_clear(PhysicsDirectSpaceState3D *space, Vector3 p) {
+	bool valley_clear(PhysicsDirectSpaceState3D *space, Vector3 p, real_t lift = .68f) {
 		Vector3 normal;
 		if (!floor.march_floor(p,normal) || normal.y < .84f) return false;
-		broad->set_transform(Transform3D(Basis(),p + Vector3(0,.68f,0)));
+		broad->set_transform(Transform3D(Basis(),p + Vector3(0,lift,0)));
 		return space->intersect_shape(broad,1).is_empty();
 	}
 
@@ -175,11 +175,16 @@
 		++valley_probes;
 		// At most one full corridor per tick. The same 4.2 m probe
 		// as valley_strip covers the shoulders between samples.
+		// Near flat sand the 4.2 m sphere at 0.68 m touches the
+		// buried catch floor. Centre it higher for the local bypass
+		// of a deployed battery. At sole height this still leaves
+		// over 3.8 m of radius. The live step sweep remains unchanged.
+		const real_t lift = role_capsule(i) == STANDARD && walkers[i].kind != K_CATAPULT ? 1.68f : .68f;
 		auto clear = [&](Vector3 from, Vector3 to) {
 			const int steps = int(std::ceil(flat(to-from).length() / 2.5f));
 			if (!steps || steps > 12) return false;
 			for (int j = 0; j <= steps; ++j)
-				if (!valley_clear(space,from.lerp(to,real_t(j)/steps))) return false;
+				if (!valley_clear(space,from.lerp(to,real_t(j)/steps),lift)) return false;
 			return true;
 		};
 		Vector3 up;
@@ -213,13 +218,21 @@
 		const real_t fraction = real_t(std::fmod(.5 + (++guide->issued) * .618033988749895,1.));
 		const real_t rank = guide == &valley.back() ? 1.f-fraction : fraction;
 		const real_t phase = rank * Math_TAU + guide->mouth.x * .21f;
+		// During the open approach give successive walkers independent
+		// lateral phases. Correlating phase with rank bunches them inside
+		// each band. Ease back to the authored approach before the Wadi.
+		const real_t cycle = real_t(std::fmod(guide->issued * .414213562373095,1.));
+		const real_t sweep = cycle * Math_TAU + guide->mouth.x * .21f;
 		Vector3 *route = a.path.ptrw();
 		for (int j = a.entry + 1; j < last; ++j) {
 			const real_t z = route[j].z;
 			const real_t weight = Math::smoothstep(0.f,46.f,exit-z) * Math::smoothstep(0.f,22.f,z-finish);
 			if (weight <= 0) continue;
 			const ValleyPin pin = valley_at(*guide,z);
-			const real_t lane = rank + .38f * rank * (1.f-rank) * Math::sin(phase + .035f*z);
+			real_t bend = Math::sin(phase + .035f*z);
+			if (z > 130.f)
+				bend = Math::lerp(bend, Math::sin(sweep + .035f*z), Math::smoothstep(130.f,195.f,z));
+			const real_t lane = rank + .38f * rank * (1.f-rank) * bend;
 			const real_t x = pin.at.x + Math::lerp(-pin.extent.x,pin.extent.y,lane);
 			Vector3 p(Math::lerp(route[j].x,x,weight),route[j].y,z), normal;
 			if (floor.march_floor(p,normal) && normal.y >= .74f) route[j] = p;

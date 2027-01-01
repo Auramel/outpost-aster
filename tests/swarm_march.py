@@ -1,5 +1,6 @@
 """Run matched Release pairs, separate Metal traces or close-up checks on this Mac."""
 import argparse
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,13 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
+def trace_window(folder, enabled):
+    if not enabled:
+        return nullcontext()
+    from oa_trace import Capture
+    return Capture(folder)
+
+
 def run(folder, mode, trace=False, close=False):
     folder.mkdir(parents=True)
     print(folder.name, flush=True)
@@ -28,7 +36,7 @@ def run(folder, mode, trace=False, close=False):
         args.append("--march-trace")
     log = folder / "march.log"
     env = dict(os.environ, ASTER_MARCH_DIR=str(folder))
-    with log.open("w") as out:
+    with trace_window(folder, trace) as capture, log.open("w") as out:
         app = subprocess.Popen(args, env=env, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
         try:
             if trace:
@@ -36,18 +44,25 @@ def run(folder, mode, trace=False, close=False):
                 while not (folder / "begin").exists():
                     require(app.poll() is None and time.monotonic() < deadline, log)
                     time.sleep(.05)
-                subprocess.run(["xcrun", "xctrace", "record", "--no-prompt", "--template", "Metal System Trace",
-                                "--output", folder / "gpu.trace", "--time-limit", "5s", "--attach", str(app.pid)],
-                               check=True, timeout=100)
+                capture.start(app.pid, "5s")
+                capture.wait(100)
             require(app.wait(timeout=180) == 0, log)
         finally:
             if app.poll() is None:
                 app.terminate()
-                app.wait(timeout=10)
+                try:
+                    app.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    app.kill()
+                    app.wait()
+        if trace:
+            gpu = capture.finish()
     text = log.read_text()
     require("ERROR:" not in text and "MARCH RESULT " in text, log)
     data = json.loads(text.split("MARCH RESULT ")[1].splitlines()[0])
     data["pid"] = app.pid
+    if trace:
+        data["metal"] = gpu
     require(data["mode"] == mode and data["release"] and data["steps"] == 960 and data["warm"] == 60, log)
     require(data["bodies"] == (0 if mode == "new" else 1000) and data["close"] == close, log)
     require(not data["headless"] and data["driver"] == "metal" and data["vsync"] == 0, log)
@@ -130,7 +145,7 @@ def main():
             folder = base / mode
             row = run(folder, mode, trace=options.mode == "gpu", close=options.mode == "close")
             if options.mode == "gpu":
-                gpu = metal_time(folder, row["pid"])
+                gpu = row["metal"]
                 print("%s   %.2f мс на кадр   %d кадров" % (row["cpu"], gpu["gpu_ms"], gpu["frames"]), flush=True)
         return
     rows = []

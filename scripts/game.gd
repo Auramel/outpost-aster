@@ -347,7 +347,7 @@ func set_test_base() -> void:
 	# Installations and deliveries can draw stock. Fill last so automation
 	# does not immediately spend points replenishing the new equipment.
 	cargo_drops.fill_for_test()
-	notify("Форпост улучшен до максимума · Без затрат БО")
+	notify("Форпост улучшен до максимума · Без затрат")
 
 func purchase_personal_ammo(id: int) -> bool:
 	if not tuning_open or terminal_page != TerminalPage.ARMORY or lost or paused or not player.alive:
@@ -537,7 +537,7 @@ func _order_ammo(kind: int, quantity: int, automatic := false) -> bool:
 	if cost <= 0:
 		return false
 	combat_points -= cost
-	notify("%s · %s · %d ед. · −%d БО" % ["Автозакупка" if automatic else "Заказ принят", AsterSupply.TITLES[kind], quantity, cost])
+	notify("%s · %s · %d ед. · −%d" % ["Автозакупка" if automatic else "Заказ принят", AsterSupply.TITLES[kind], quantity, cost])
 	return true
 
 func _tick_supply(delta: float) -> void:

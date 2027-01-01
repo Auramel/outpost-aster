@@ -28,8 +28,11 @@
 	real_t trace_radius = 4.f;
 	int samples = 0;
 	uint32_t generation = 0;
-	mutable std::unordered_map<uint64_t, int> buckets;
-	mutable std::vector<int> links;
+	// Contacts refresh every step. Reuse dense bucket heads and retain
+	// the full grid coordinates in each link for wrapped maps.
+	struct ContactLink { int x, z, next; };
+	mutable std::vector<int> buckets;
+	mutable std::vector<ContactLink> links;
 	mutable bool indexed = false;
 
 	static void bind_combat() {
@@ -72,11 +75,16 @@
 	static int cell_at(real_t v) { return int(std::floor(v * .25f)); }
 	static uint64_t key_at(int x, int z) { return (uint64_t(uint32_t(x)) << 32) | uint32_t(z); }
 
+	static uint32_t contact_bucket(int x, int z) {
+		return ((uint32_t(x) & 127) << 7) | (uint32_t(z) & 127);
+	}
+
 	void index_contact(int i) const {
 		const Vector3 &p = points[i];
-		int &head = buckets[key_at(cell_at(p.x), cell_at(p.z))];
-		links[i] = head;
-		head = i + 1;
+		const int x = cell_at(p.x), z = cell_at(p.z);
+		int &head = buckets[contact_bucket(x,z)];
+		links[i] = {x, z, head};
+		head = i;
 	}
 
 	// A round can arrive after an admission, seat change or placement and
@@ -84,7 +92,7 @@
 	// footstep just to refresh this derived spatial cache.
 	void ensure_contacts() const {
 		if (indexed) return;
-		buckets.clear();
+		buckets.assign(128 * 128, -1);
 		links.resize(walkers.size());
 		for (int i = int(walkers.size()) - 1; i >= 0; --i)
 			if (ids[i]) index_contact(i);
@@ -92,7 +100,7 @@
 	}
 
 	void reindex() {
-		buckets.clear();
+		buckets.assign(128 * 128, -1);
 		links.resize(walkers.size());
 		for (int i = int(walkers.size()) - 1; i >= 0; --i) {
 			if (!ids[i]) continue;
@@ -130,14 +138,14 @@
 	template<class F>
 	void visit(Vector3 a, Vector3 b, real_t radius, F accept) const {
 		ensure_contacts();
+		if (walkers.empty()) return;
+		const int64_t *active = ids.ptr();
 		int x0 = cell_at(MIN(a.x,b.x) - radius), x1 = cell_at(MAX(a.x,b.x) + radius);
 		int z0 = cell_at(MIN(a.z,b.z) - radius), z1 = cell_at(MAX(a.z,b.z) + radius);
 		for (int x = x0; x <= x1; ++x) {
 			for (int z = z0; z <= z1; ++z) {
-				auto it = buckets.find(key_at(x, z));
-				if (it == buckets.end()) continue;
-				for (int i = it->second - 1; i >= 0; i = links[i] - 1)
-					if (ids[i]) accept(i);
+				for (int i = buckets[contact_bucket(x,z)]; i >= 0; i = links[i].next)
+					if (links[i].x == x && links[i].z == z && active[i]) accept(i);
 			}
 		}
 	}
@@ -440,17 +448,33 @@
 		return Transform3D(Basis::from_euler(angles), at);
 	}
 
-	Transform3D sample_pose(const Rig &r, Vector2 sample, int part) const {
+	// The phase and atlas stride are shared by all parts in this clip.
+	// Keep the atlas pointer local to the current native call.
+	struct PoseFrame {
+		const float *base = nullptr;
+		size_t stride = 0;
+		real_t weight = 0;
+
+		Transform3D sample(int part) const {
+			Transform3D local;
+			for (int row = 0; row < 3; ++row) {
+				const float *v = base + (size_t(part)*3 + row) * stride;
+				for (int c = 0; c < 3; ++c) local.basis[row][c] = Math::lerp(v[c], v[c+4], weight);
+				local.origin[row] = Math::lerp(v[3], v[7], weight);
+			}
+			return local;
+		}
+	};
+
+	PoseFrame pose_frame(const Rig &r, Vector2 sample) const {
 		const real_t frame = CLAMP(sample.x, 0.f, 1.f) * samples;
 		const int f = MIN(int(frame), samples - 1);
-		const float *base = r.poses.ptr() + ((int(sample.y) * r.surfaces.size() + part) * 3 * (samples + 1) + f) * 4;
-		Transform3D local;
-		for (int row = 0; row < 3; ++row) {
-			const float *v = base + row * (samples + 1) * 4;
-			for (int c = 0; c < 3; ++c) local.basis[row][c] = Math::lerp(v[c], v[c+4], frame - f);
-			local.origin[row] = Math::lerp(v[3], v[7], frame - f);
-		}
-		return local;
+		const size_t stride = size_t(samples + 1) * 4;
+		return {r.poses.ptr() + int(sample.y) * r.surfaces.size() * 3 * stride + f*4, stride, frame-f};
+	}
+
+	Transform3D sample_pose(const Rig &r, Vector2 sample, int part) const {
+		return pose_frame(r,sample).sample(part);
 	}
 
 	// Grounded Anubis rigs play a combat clip independently of their travel.
@@ -624,6 +648,15 @@
 
 	PackedInt64Array rank_gun(Vector3 pivot, double reach, double radius, double front,
 			int minimum, double penalty, const PackedVector3Array &impacts, int gun) const {
+		if (mixed && (gun == DRAGONFLY || gun == BULBA_AIR) && !living[K_FLYER] &&
+				!living[K_KAMIKAZE] && !living[K_TRANSPORTER] && !living[K_THUNDERWING]) {
+			// A later role query can observe the index even on an empty scan.
+			ensure_contacts();
+			return PackedInt64Array();
+		}
+		const Vector3 *positions = walkers.empty() ? nullptr : points.ptr();
+		const int impact_count = impacts.size();
+		const Vector3 *incoming = impact_count ? impacts.ptr() : nullptr;
 		struct Target { int i; double priority, density, distance; };
 		std::vector<Target> list;
 		visit(pivot, pivot, reach, [&](int i) {
@@ -635,7 +668,7 @@
 			if (gun == BULBA) {
 				if (!priority) {
 					visit(p, p, radius, [&](int j) {
-						if (rocket_candidate(j, front) && points[j].distance_squared_to(points[i]) < radius * radius) ++density;
+						if (positions[j].distance_squared_to(positions[i]) < radius * radius && rocket_candidate(j, front)) ++density;
 					});
 					if (density < minimum) return;
 				}
@@ -643,8 +676,8 @@
 				double time = CLAMP(1.08 + Vector2(d.x, d.z).length() * .019, 1.36, 3.65);
 				Vector3 predicted = p + walkers[i].velocity * (.75 * time);
 				predicted.z = MAX(predicted.z, front);
-				for (int j = 0; j < impacts.size(); ++j) {
-					Vector3 gap = predicted - impacts[j];
+				for (int j = 0; j < impact_count; ++j) {
+					Vector3 gap = predicted - incoming[j];
 					gap.y = 0;
 					if (gap.length_squared() < radius * radius) density -= penalty;
 				}
@@ -658,7 +691,10 @@
 		});
 		PackedInt64Array result;
 		result.resize(list.size());
-		for (int i = 0; i < int(list.size()); ++i) result[i] = ids[list[i].i];
+		if (list.empty()) return result;
+		int64_t *out = result.ptrw();
+		const int64_t *active = ids.ptr();
+		for (int i = 0; i < int(list.size()); ++i) out[i] = active[list[i].i];
 		return result;
 	}
 

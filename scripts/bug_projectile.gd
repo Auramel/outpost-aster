@@ -13,6 +13,7 @@ var _penetration := 0.0
 var _radius := 0.0
 var _left := 0.0
 var _source: RID
+var _query := PhysicsRayQueryParameters3D.new()
 var _swarm_source := 0
 
 static func flight_time(origin: Vector3, target: Vector3) -> float:
@@ -77,20 +78,28 @@ func _physics_process(delta: float) -> void:
 	var layers := COVER | AsterArt.PLAYER
 	if _radius > 0.0:
 		layers |= AsterArt.ENEMY
-	var query := PhysicsRayQueryParameters3D.create(global_position, ahead, layers)
+	var query := _query
+	query.from = global_position
+	query.to = ahead
+	query.collision_mask = layers
+	query.collide_with_areas = true
 	if _source.is_valid():
 		query.exclude = [_source]
-	query.collide_with_areas = true
 	var space := get_world_3d().direct_space_state
 	var hit := space.intersect_ray(query)
+	var skipped := false
 	while not hit.is_empty() and hit.collider is Area3D:
 		var marker := AsterArt.hit_target(hit.collider)
 		if not ((marker is AsterStructure and not marker.blocking) or (marker is AsterTurret and marker.hp <= 0.0)):
 			break
+		skipped = true
 		var excluded := query.exclude
 		excluded.append(hit.rid)
 		query.exclude = excluded
 		hit = space.intersect_ray(query)
+	if skipped:
+		# A ruined marker ignored on this chord may be rebuilt next tick.
+		query.exclude = []
 	if _swarm_source and _radius > 0.:
 		var trial: Node = _game.assault.battle_trial
 		if is_instance_valid(trial):

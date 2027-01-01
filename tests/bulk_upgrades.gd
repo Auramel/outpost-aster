@@ -73,7 +73,7 @@ func _armory() -> void:
 	game.combat_points = group.price - 1
 	group.button.pressed.emit()
 	_check(group.button.disabled and t1._pending.is_empty() and game.combat_points == 399
-		and "Не хватает 1 БО" in group.button.tooltip_text, "funds rechecked without a partial order")
+		and group.button.tooltip_text.ends_with("Не хватает 1."), "funds rechecked without a partial order")
 	game.set_test_funds()
 	panel.refresh()
 	await _layout(1)

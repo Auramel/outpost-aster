@@ -33,7 +33,7 @@ static func entries(balance: AsterBalance, game: Node) -> Array:
 		"tuning": game.player.repair_tuning if game else make_tuning(&"repair", balance), "tab": AsterTuningPanel.REPAIR_TAB,
 		"fields": [["Ремонт, HP/с", 1.0], ["Дальность, м", 1.0], ["Площадной ремонт, м", 1.0]],
 		"details": [
-			["Ремонт", "1 БО за %s зачтённых HP" % AsterUI.amount(balance.repair_hp_per_point)],
+			["За ремонт %s зачтённых HP" % AsterUI.amount(balance.repair_hp_per_point), "+1"],
 			["Площадной ремонт", "До %d соседних целей по %s%% мощности" % [balance.area_repair_secondary_limit, AsterUI.amount(balance.area_repair_fraction * 100.0)]],
 		],
 	})
@@ -107,7 +107,7 @@ static func stats(entry: Dictionary, tuning: AsterTuning, balance: AsterBalance)
 
 static func _details(kind: int, balance: AsterBalance) -> Array:
 	var price: int = Weapon.PRICES[kind]
-	var rows := [["Выдача на складе", "%s БО" % AsterUI.count(price) if price else "Бесплатно"]]
+	var rows := [["Выдача на складе", AsterUI.count(price)]]
 	if kind == Kind.KNIFE:
 		return [
 			["Выдача", "Со старта, без улучшений"],
@@ -127,7 +127,7 @@ static func _details(kind: int, balance: AsterBalance) -> Array:
 	if kind == Kind.RIFLE:
 		rows.append(["Коллиматор", "Штатный"])
 	if kind <= Kind.SHOTGUN:
-		rows.append(["Улучшение на матч", "%s · %s БО" % [Ammo.NAMES[kind], AsterUI.count(Ammo.PRICE)]])
+		rows.append(["Улучшение на матч", "%s · %s" % [Ammo.NAMES[kind], AsterUI.count(Ammo.PRICE)]])
 		rows.append(["Эффект", Ammo.effect(kind)])
 		var caliber := Weapon.caliber(kind)
 		rows.append(["Ёмкость склада", "%s шт. без улучшений" % AsterUI.count(balance.supply_capacity[caliber])])

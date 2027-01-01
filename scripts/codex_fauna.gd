@@ -172,7 +172,7 @@ static func _entry(b: AsterBalance, kind: AsterBug.Kind) -> Dictionary:
 	stats.append_array(attacks)
 	var parts := b.kill_reward(kind)
 	var reward := float(parts.x + parts.y) * b.kill_income_scale.x / b.kill_income_scale.y
-	stats.append(["Базовая награда", "%s БО" % AsterUI.amount(reward)])
+	stats.append(["Базовая награда", AsterUI.amount(reward)])
 	var details := [
 		["Корпус", _value(armor[Zone.BODY], "ед. брони")],
 		["Голова / спина", _pair(armor[Zone.HEAD], armor[Zone.BACK])],

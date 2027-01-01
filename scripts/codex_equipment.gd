@@ -32,7 +32,7 @@ static func entries(b: AsterBalance, game: Node) -> Array:
 		 "summary": "На карте во вкладке «Оборона» выберите «Заминировать периметр». КСМ устанавливают мины по одной. Оплачиваются только недостающие заряды. Срабатывают на наземных жуков.",
 		 "stats": [["Урон в центре", AsterUI.amount(b.mine_damage)], ["Пробитие", AsterUI.amount(b.mine_penetration)],
 			["Радиус поражения", "%s м" % AsterUI.amount(b.mine_radius)]],
-		 "details": [["Цена за мину", "%s БО" % AsterUI.count(Perimeter.PRICE)], ["Линий", str(Perimeter.ROWS)],
+		 "details": [["Цена за мину", AsterUI.count(Perimeter.PRICE)], ["Линий", str(Perimeter.ROWS)],
 			["Максимум мин", str(Perimeter.COLUMNS * Perimeter.ROWS)], ["Монтаж", "%s с" % AsterUI.amount(Perimeter.INSTALL_TIME)]]}]
 	result.append_array(Fleet.entries(b, game))
 	for entry: Dictionary in result:

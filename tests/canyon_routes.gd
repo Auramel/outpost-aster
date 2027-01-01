@@ -51,8 +51,5 @@ func _run() -> void:
 	print("R6 routes failures=", failed, " stalls=", pending.size())
 	var stalls := pending.size()
 	pending.clear()
-	current_scene = null
-	game.free()
-	for tick in 5:
-		await process_frame
+	failed += await preload("res://tests/match_teardown.gd").finish(self, game)
 	quit(int(failed > 0 or stalls > 0))

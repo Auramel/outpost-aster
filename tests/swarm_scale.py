@@ -29,10 +29,18 @@ def instrument(project):
 
 
 def validate(row, low, log):
+    if not low:
+        raise ValueError(f"Expected Low in stage 7: {log}")
+    validate_combat(row, low, log)
+
+
+def validate_combat(row, low, log):
+    display = dict(aa=0 if low else 6, internal="(1892, 792)" if low else "(3440, 1440)",
+                   upscale=int(low), viewport="(3440, 1440)")
     n = row["count"]
-    if not (row["release"] and low and row["full_native"] and not row["cap"] and not row["vsync"]
+    if not (row["release"] and row["full_native"] and not row["cap"] and not row["vsync"]
             and row["driver"] == "metal" and row["renderer"] == "forward_plus"
-            and row["display"] == dict(aa=0, internal="(1892, 792)", upscale=1, viewport="(3440, 1440)")
+            and row["display"] == display
             and row["native_us"]["steps"] == row["steps"] == 960 and abs(row["seconds"] - 16) <= .2
             and row["maintained"] and sum(row["roster"]) == n
             and [s["step"] for s in row["samples"]] == [0, 240, 480, 720, 960]):

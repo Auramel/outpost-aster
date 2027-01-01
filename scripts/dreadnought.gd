@@ -174,10 +174,16 @@ func _tip(pivot: Vector3, point: Vector3) -> Vector3:
 func predict(point: Vector3, velocity: Vector3) -> Vector3:
 	var ground := AsterTerrain.surface_height(point.x, point.z)
 	var height := clampf(point.y - ground, .40, 1.8)
+	# At exactly zero velocity the lead vanishes, but the height clamp
+	# still applies. A vertical velocity alone needs the full flight time.
+	if velocity == Vector3.ZERO:
+		point.y = ground + height
+		return point
 	var tip := _tip(_pivot(point), point)
 	var aim := AsterBallistics.intercept(tip, point, AsterArt.horizontal(velocity), SPEED)
 	var predicted := point + velocity * (tip.distance_to(aim) / SPEED)
-	predicted.y = AsterTerrain.surface_height(predicted.x, predicted.z) + height
+	var surface := ground if predicted.x == point.x and predicted.z == point.z else AsterTerrain.surface_height(predicted.x, predicted.z)
+	predicted.y = surface + height
 	return predicted
 
 func _clear_path(pivot: Vector3, tip: Vector3, aim: Vector3) -> bool:
@@ -185,8 +191,13 @@ func _clear_path(pivot: Vector3, tip: Vector3, aim: Vector3) -> bool:
 	return AsterArt.ray(world, pivot, tip, AsterArt.SOLID).is_empty() \
 		and AsterBallistics.clear_path(world, _path_query, tip, aim, SPEED)
 
-func can_hit(point: Vector3) -> bool:
-	if point.z <= AsterTerrain.FRONT_APPROACH_Z + 7.0 or not in_detection_range(point):
+func can_hit(point: Vector3, range_squared := -1.0) -> bool:
+	if point.z <= AsterTerrain.FRONT_APPROACH_Z + 7.0:
+		return false
+	if range_squared < 0.0:
+		if not in_detection_range(point):
+			return false
+	elif not (global_position.distance_squared_to(point) <= range_squared):
 		return false
 	var pivot := _pivot(point)
 	var tip := _tip(pivot, point)

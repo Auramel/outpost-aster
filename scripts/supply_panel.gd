@@ -53,7 +53,7 @@ func setup(game: Node) -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override(&"separation", 8)
 	order.add_child(actions)
-	_max = AsterUI.button(actions, "На все БО")
+	_max = AsterUI.button(actions, "На весь баланс")
 	_max.pressed.connect(func() -> void: _quantity.value = _warehouse.affordable(_type.selected, _game.combat_points))
 	_fill = AsterUI.button(actions, "Заполнить")
 	_fill.pressed.connect(func() -> void: _quantity.value = _warehouse.free_space(_type.selected))
@@ -95,8 +95,8 @@ func _update_quote() -> void:
 	_max.disabled = not ready or _warehouse.affordable(kind, _game.combat_points) == 0
 	_fill.disabled = not ready or free == 0
 	_buy.disabled = not ready or quantity <= 0 or quantity > free or cost > _game.combat_points
-	var timing := _warehouse.link_status() if not ready else "Недостаточно места" if quantity > free else "Недостаточно БО" if cost > _game.combat_points else "Последняя партия через %s" % AsterUI.timer(_warehouse.booking_delay(kind, quantity)) if quantity > 0 else "Выберите количество"
-	_quote.text = "%s ед.  ·  %s БО  ·  До %s ед. за рейс  ·  %s" % [
+	var timing := _warehouse.link_status() if not ready else "Недостаточно места" if quantity > free else "Недостаточно средств" if cost > _game.combat_points else "Последняя партия через %s" % AsterUI.timer(_warehouse.booking_delay(kind, quantity)) if quantity > 0 else "Выберите количество"
+	_quote.text = "%s ед.  ·  %s  ·  До %s ед. за рейс  ·  %s" % [
 		AsterUI.count(quantity), AsterUI.count(cost), AsterUI.count(_warehouse.transport.load_limit(kind)), timing]
 	_quote.add_theme_color_override(&"font_color", AsterUI.DANGER if not ready else AsterUI.MUTED)
 
@@ -127,7 +127,7 @@ func refresh() -> void:
 			["%d%%%s" % [roundi(float(stock) / capacity * 100.0), " · мало" if _warehouse.is_low(kind) else ""],
 			AsterUI.WARNING if _warehouse.is_low(kind) else AsterUI.INK],
 			AsterUI.count(order), AsterUI.count(_warehouse.free_space(kind)),
-			"%s БО" % AsterUI.amount(float(_warehouse.unit_price(kind)) / AsterSupply.MILLI_PER_POINT, 3),
+			AsterUI.amount(float(_warehouse.unit_price(kind)) / AsterSupply.MILLI_PER_POINT, 3),
 			shipment])
 	_inventory.update_rows(rows)
 	_deliveries.update_rows(delivery_rows(_warehouse))

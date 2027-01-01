@@ -29,6 +29,5 @@ func _run() -> void:
 	for actor in bugs:
 		print("BANK end=",actor.global_position)
 		_check(actor.global_position.z < (478. if actor.global_position.z > 350. else 212.),"bank still blocked")
-	current_scene = null
-	game.free()
+	failures += await preload("res://tests/match_teardown.gd").finish(self, game)
 	quit(int(failures > 0))

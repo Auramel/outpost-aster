@@ -23,6 +23,15 @@
 		bool casts = false, translucent = false, enclosed = false;
 	};
 	std::vector<Stream> streams;
+	// Numeric view of the directional alternatives. Only equivalence to
+	// the full model of the same LOD matters, including shared meshes.
+	struct ModelTable {
+		std::vector<real_t> edges;
+		std::vector<int> models;
+		int stride = 1;
+		bool casts = false, enclosed = false;
+	};
+	std::vector<ModelTable> view_models;
 	std::vector<std::pair<int, Ref<MultiMesh>>> additions;
 	std::vector<Transform3D> warnings;
 	struct Visibility {
@@ -55,7 +64,56 @@
 		return result;
 	}
 
+	// ArrayMesh allocates a vertex buffer per fixed LOD and per direction.
+	// Keep every input byte of every referenced vertex, including UV seams.
+	// Only the R2 uncompressed, unskinned Godot 4.7 layout is eligible.
+	void compact_lod(Dictionary surface) const {
+		const int64_t format = surface.get("format", 0);
+		const int64_t n = surface.get("vertex_count", 0);
+		// Format version 2, position, normal, tangent, UV, 16-bit indices.
+		if (format != 0x800001017LL || n < 3 || n >= 65536) return;
+		const PackedByteArray src = surface.get("vertex_data", PackedByteArray());
+		const PackedByteArray uv = surface.get("attribute_data", PackedByteArray());
+		const PackedByteArray idx = surface.get("index_data", PackedByteArray());
+		if (src.size() != n * 20 || uv.size() != n * 8 || idx.is_empty() || idx.size() % 6) return;
+		std::vector<uint16_t> lookup(n, 65535), order;
+		order.reserve(n);
+		const uint8_t *input = idx.ptr();
+		PackedByteArray indices;
+		indices.resize(idx.size());
+		uint8_t *out = indices.ptrw();
+		const int64_t bytes = idx.size();
+		for (int64_t j = 0; j < bytes; j += 2) {
+			const uint16_t old = input[j] | (uint16_t(input[j+1]) << 8);
+			if (old >= n) return;
+			if (lookup[old] == 65535) {
+				lookup[old] = uint16_t(order.size());
+				order.push_back(old);
+			}
+			out[j] = uint8_t(lookup[old]);
+			out[j+1] = uint8_t(lookup[old] >> 8);
+		}
+		const int count = int(order.size());
+		if (count < 3 || count == n) return;
+		PackedByteArray vertices, attributes;
+		vertices.resize(count * 20);
+		attributes.resize(count * 8);
+		uint8_t *v = vertices.ptrw(), *a = attributes.ptrw();
+		const uint8_t *source = src.ptr(), *coords = uv.ptr();
+		for (int i = 0; i < count; ++i) {
+			const int j = order[i];
+			std::copy_n(source + j * 12, 12, v + i * 12);
+			std::copy_n(source + n * 12 + j * 8, 8, v + count * 12 + i * 8);
+			std::copy_n(coords + j * 8, 8, a + i * 8);
+		}
+		surface["vertex_count"] = count;
+		surface["vertex_data"] = vertices;
+		surface["attribute_data"] = attributes;
+		surface["index_data"] = indices;
+	}
+
 	static void bind_view() {
+		ClassDB::bind_method(D_METHOD("compact_lod", "surface"), &AsterSwarmMarch::compact_lod);
 		ClassDB::bind_method(D_METHOD("view_lights", "cell", "spots"), &AsterSwarmMarch::view_lights);
 		ClassDB::bind_method(D_METHOD("view_metrics"), &AsterSwarmMarch::view_metrics);
 		ClassDB::bind_method(D_METHOD("view_growth"), &AsterSwarmMarch::view_growth);
@@ -134,6 +192,14 @@
 		s.stride = stride;
 		s.edges.assign(edges.ptr(), edges.ptr() + edges.size());
 		s.active.resize(s.models.size() + (s.casts ? s.edges.size() + 1 : 0));
+		ModelTable &table = view_models[stream];
+		table.edges = s.edges;
+		table.stride = stride;
+		table.models.resize(s.models.size());
+		for (int j = 1; j < int(s.models.size()); ++j) {
+			const int full = 1 + (j-1)/stride * stride;
+			table.models[j] = s.models[j] == s.models[full] ? full : j;
+		}
 		return true;
 	}
 
@@ -193,11 +259,14 @@
 		if (offset != parts.size()) return false;
 		page_size = capacity;
 		streams.resize(pages.size());
+		view_models.assign(pages.size(),ModelTable{});
 		for (int j = 0; j < pages.size(); ++j) {
 			Stream &stream = streams[j];
 			stream.casts = casts[j] & 1;
 			stream.translucent = casts[j] & 2;
 			stream.enclosed = casts[j] & 4;
+			view_models[j].casts = stream.casts;
+			view_models[j].enclosed = stream.enclosed;
 			stream.active.resize(1);
 			const Array groups = pages[j];
 			if (groups.is_empty()) return false;
@@ -216,8 +285,10 @@
 
 	// Match Forward+ in Godot 4.7.2. The distance is to the nearest
 	// point of this posed AABB, before merging unrelated instances.
-	int select_model(const Stream &s, const Transform3D &pose, const AABB &bounds,
-			const Vector3 &camera, real_t pixel, real_t scale, bool outside, bool interior_safe, int &bucket) const {
+	template <class Models>
+	static int select_model(const Models &s, const Transform3D &pose, const AABB &bounds,
+			const Vector3 &camera, real_t pixel, real_t scale, bool outside, bool interior_safe, int &bucket,
+			const std::vector<Vector3> &views, const std::vector<int> *view_octants) {
 		bucket = 0;
 		if (pixel <= 0 || s.edges.empty()) return 0;
 		const Vector3 delta = (bounds.get_center() - camera).abs() - bounds.size * .5f;
@@ -254,6 +325,142 @@
 		return model;
 	}
 
+	struct Projection {
+		const Vector3 *normals, *axes;
+		const real_t *depths;
+		int planes;
+		Vector3 camera;
+		real_t pixel, render_scale;
+		bool shadows;
+		const std::vector<Vector3> *directions;
+		const std::vector<int> *octants;
+
+		template <class Models>
+		int classify(const Models &s, const Transform3D &pose, const AABB &bounds,
+				bool beyond, int checks, int &bucket) const {
+			const Vector3 center = bounds.get_center();
+			bool outside = beyond;
+			for (int k = 0; k < checks; ++k) {
+				if (normals[k].dot(center) <= depths[k] + axes[k].dot(bounds.size)) continue;
+				outside = true;
+				break;
+			}
+			if (outside && (!s.casts || !shadows)) return -1;
+			// Full geometry in the near field and if the near plane
+			// can clip away the enclosing front surface.
+			const bool safe = !s.enclosed || (planes == 6 &&
+					normals[0].dot(center) + axes[0].dot(bounds.size) < depths[0] - .05f &&
+					(center - camera).length_squared() > 100.f);
+			return select_model(s, pose, bounds, camera, pixel, render_scale, outside, safe, bucket, *directions, octants);
+		}
+	};
+
+	struct ViewPart {
+		Transform3D pose;
+		AABB bounds;
+		int stream, part, model, bucket;
+	};
+	std::vector<ViewPart> staged_parts;
+	struct ViewActor {
+		Transform3D root;
+		PoseFrame frame;
+		size_t begin, end;
+		int checks;
+		bool beyond, falling;
+	};
+	std::vector<ViewActor> staged_actors;
+	struct ViewBatch {
+		const Projection &projection;
+		const ModelTable *models;
+		const ViewActor *actors;
+		ViewPart *parts;
+		size_t count;
+		static constexpr uint32_t WORKERS = 3;
+		static constexpr size_t CHUNK = 24;
+
+		// Workers read a numeric snapshot and immutable atlas floats.
+		// Each owns whole actors, including all their output slots.
+		static void prepare(void *context, uint32_t lane) {
+			const auto &batch = *static_cast<const ViewBatch *>(context);
+			for (size_t first = lane * CHUNK; first < batch.count; first += CHUNK * (WORKERS + 1)) {
+				const size_t end = std::min(first+CHUNK,batch.count);
+				for (size_t k = first; k < end; ++k) {
+					const auto &a = batch.actors[k];
+					for (size_t j = a.begin; j < a.end; ++j) {
+						auto &p = batch.parts[j];
+						p.pose = a.root * (a.frame.base ? a.frame.sample(p.part) : p.pose);
+						p.bounds = p.pose.xform(p.bounds);
+						p.model = batch.projection.classify(batch.models[p.stream],p.pose,p.bounds,a.beyond,a.checks,p.bucket);
+					}
+				}
+			}
+		}
+
+		void run(WorkerThreadPool *pool) {
+			const auto group = pool->add_native_group_task(prepare,this,WORKERS,WORKERS,true);
+			prepare(this,WORKERS);
+			if (group >= 0) pool->wait_for_group_task_completion(group);
+			else for (uint32_t lane = 0; lane < WORKERS; ++lane) prepare(this,lane);
+		}
+	};
+
+	void submit_part(int stream, const Transform3D &pose, const AABB &bounds, int model,
+			int bucket, bool falling, const Vector3 &camera, const Vector3 &ahead, bool shadows) {
+		Stream &s = streams[stream];
+		const Vector3 center = bounds.get_center();
+		const bool mirrored = pose.basis.determinant() < 0;
+		++submitted.parts;
+		if (model > 0) {
+			const int saved = s.savings[model];
+			if (s.enclosed) {
+				submitted.closed += saved;
+				if (mirrored) submitted.mirrored += saved;
+			} else submitted.single += saved;
+		}
+		const bool split = (cell_scale > 0 || !spot_groups.empty()) && shadows &&
+				s.casts && !s.translucent && model > 0;
+		const uint64_t region = split ? partition(center, bounds.size * .5f) : 0;
+		int cursor = s.active[bucket];
+		while (cursor >= 0 && s.pages[cursor].region != region)
+			cursor = s.pages[cursor].next;
+		if (cursor < 0 || s.pages[cursor].count == page_size) {
+			if (s.used >= int(s.pages.size())) grow_stream(stream);
+			cursor = s.used++;
+			Page &p = s.pages[cursor];
+			p.region = region;
+			p.next = s.active[bucket];
+			s.active[bucket] = cursor;
+			p.count = 0;
+			if (p.model != model) {
+				p.mesh->set("mesh", s.models[model]);
+				p.model = model;
+			}
+		}
+		Page &p = s.pages[cursor];
+		const int index = p.count++;
+		if (index) p.bounds.merge_with(bounds);
+		else p.bounds = bounds;
+		float *row;
+		if (s.translucent) {
+			p.blend[index].depth = ahead.dot(center - camera);
+			row = p.blend[index].data.data();
+		} else {
+			// Acquire writable storage once per page, before any
+			// submission can share its packed buffer with the server.
+			if (!index) p.rows = p.data.ptrw();
+			row = p.rows + 16 * index;
+		}
+		for (int r = 0; r < 3; ++r) {
+			for (int c = 0; c < 3; ++c) *row++ = pose.basis[r][c];
+			*row++ = pose.origin[r];
+		}
+		// COLOR carries winding and heat without a per-vertex pose fetch.
+		*row++ = mirrored ? 1.f : 0.f;
+		*row++ = falling ? 0.f : 1.f;
+		*row++ = 0.f;
+		*row = 1.f;
+	}
+
 	bool render_parts(Transform3D camera, const TypedArray<Plane> &frustum, bool shadows, double pixel = 0., double render_scale = 1.) {
 		if (streams.empty() || !samples || !std::isfinite(render_scale) || render_scale <= 0.) return false;
 		submitted = ViewMetrics{};
@@ -274,6 +481,9 @@
 		for (int i = 0; i < int(walkers.size()); ++i) {
 			const Walker &w = walkers[i];
 			if (w.buried || (!ids[i] && w.fall_left <= 0)) continue;
+			// Reject an incomplete rig before resetting pages or retaining
+			// any pose pointers for the worker batch.
+			if (rig_for(i).streams.empty()) return false;
 			const Vector3 at = (w.detailed ? w.corpse : points[i]) - camera.origin;
 			const int band = int(std::floor(at.dot(ahead) * .5f));
 			const int lateral = int(at.dot(right) * 4);
@@ -289,13 +499,17 @@
 		// and disappears immediately on release, interruption or death.
 		const auto &warning = rigs[K_THUNDERWING].warning;
 		warnings.clear();
+		const Projection projection{normals,axes,depths,planes,camera.origin,real_t(pixel),real_t(render_scale),shadows,&views,view_octants};
+		auto *pool = draw_order.size() >= 768 ? WorkerThreadPool::get_singleton() : nullptr;
+		auto &actors = staged_actors;
+		if (pool) actors.reserve(draw_order.size());
+		size_t count = 0;
 		for (const auto &entry : draw_order) {
 			const int i = entry.second;
 			const Walker &w = walkers[i];
 			const Transform3D root = root_pose(i);
 			const Vector2 animation = clip(i);
 			const Rig &rig = rig_for(i);
-			if (rig.streams.empty()) return false;
 			if (w.kind == K_THUNDERWING && ids[i] && flights[i].mode == BOMBING) {
 				const auto &f = flights[i];
 				int egg = f.egg;
@@ -320,7 +534,9 @@
 			// Keep the full per-part test for procedural motion and blends.
 			int checks = planes;
 			bool beyond = false;
-			if (rig.meshes.empty() && rig.toes.empty() && tick - w.blend_tick >= 6 && w.kick <= 0) {
+			const bool simple = rig.meshes.empty() && rig.toes.empty() && tick - w.blend_tick >= 6 && w.kick <= 0;
+			const PoseFrame frame = simple ? pose_frame(rig,animation) : PoseFrame{};
+			if (simple) {
 				checks = 0;
 				for (int k = 0; k < planes; ++k) {
 					const real_t d = normals[k].dot(root.origin) - depths[k];
@@ -333,6 +549,12 @@
 					if (d >= -extent) checks = planes;
 				}
 			}
+			if (pool) {
+				actors.push_back({root,frame,count,count,checks,beyond,w.fall_left > 0});
+				const size_t needed = count + rig.surfaces.size();
+				if (needed > staged_parts.size())
+					staged_parts.resize(std::max(needed,staged_parts.size()*3/2));
+			}
 			for (int j = 0; j < int(rig.surfaces.size()); ++j) {
 				if (!part_visible(i, j)) continue;
 				const int alt = rig.distant[j];
@@ -342,79 +564,38 @@
 					++submitted.hidden;
 					continue;
 				}
-				const Transform3D pose = root * local_pose(i, animation, j);
-				const AABB bounds = pose.xform(rig.surfaces[j].box);
-				const Vector3 center = bounds.get_center();
-				bool outside = beyond;
-				for (int k = 0; k < checks; ++k) {
-					if (normals[k].dot(center) <= depths[k] + axes[k].dot(bounds.size)) continue;
-					outside = true;
-					break;
-				}
-				if (outside && (!s.casts || !shadows)) {
-					++submitted.hidden;
+				if (pool) {
+					auto &p = staged_parts[count++];
+					p.stream = stream;
+					p.part = j;
+					p.bounds = rig.surfaces[j].box;
+					if (!simple) p.pose = local_pose(i,animation,j);
 					continue;
 				}
-				// Full geometry in the near field and if the near plane
-				// can clip away the enclosing front surface.
-				const bool safe = !s.enclosed || (planes == 6 &&
-						normals[0].dot(center) + axes[0].dot(bounds.size) < depths[0] - .05f &&
-						(center - camera.origin).length_squared() > 100.f);
+				const Transform3D pose = root * (simple ? frame.sample(j) : local_pose(i, animation, j));
+				const AABB bounds = pose.xform(rig.surfaces[j].box);
 				int bucket;
-				const int model = select_model(s, pose, bounds, camera.origin, pixel, render_scale, outside, safe, bucket);
-				const bool mirrored = pose.basis.determinant() < 0;
-				++submitted.parts;
-				if (model > 0) {
-					const int saved = s.savings[model];
-					if (s.enclosed) {
-						submitted.closed += saved;
-						if (mirrored) submitted.mirrored += saved;
-					} else submitted.single += saved;
+				const int model = projection.classify(s,pose,bounds,beyond,checks,bucket);
+				if (model < 0) { ++submitted.hidden; continue; }
+				submit_part(stream,pose,bounds,model,bucket,w.fall_left > 0,camera.origin,ahead,shadows);
+			}
+			if (pool) actors.back().end = count;
+		}
+		if (pool && count) {
+			ViewBatch batch{projection,view_models.data(),actors.data(),staged_parts.data(),actors.size()};
+			batch.run(pool);
+			// Publish only after the join, in the same original draw and part
+			// order. Page growth, winding, translucent sort and lights stay here.
+			for (const ViewActor &a : actors) {
+				for (size_t k = a.begin; k < a.end; ++k) {
+					const ViewPart &p = staged_parts[k];
+					if (p.model < 0) { ++submitted.hidden; continue; }
+					submit_part(p.stream,p.pose,p.bounds,p.model,p.bucket,a.falling,camera.origin,ahead,shadows);
 				}
-				const bool split = (cell_scale > 0 || !spot_groups.empty()) && shadows &&
-						s.casts && !s.translucent && model > 0;
-				const uint64_t region = split ? partition(center, bounds.size * .5f) : 0;
-				int cursor = s.active[bucket];
-				while (cursor >= 0 && s.pages[cursor].region != region)
-					cursor = s.pages[cursor].next;
-				if (cursor < 0 || s.pages[cursor].count == page_size) {
-					if (s.used >= int(s.pages.size())) grow_stream(stream);
-					cursor = s.used++;
-					Page &p = s.pages[cursor];
-					p.region = region;
-					p.next = s.active[bucket];
-					s.active[bucket] = cursor;
-					p.count = 0;
-					if (p.model != model) {
-						p.mesh->set("mesh", s.models[model]);
-						p.model = model;
-					}
-				}
-				Page &p = s.pages[cursor];
-				const int index = p.count++;
-				if (index) p.bounds.merge_with(bounds);
-				else p.bounds = bounds;
-				float *row;
-				if (s.translucent) {
-					p.blend[index].depth = ahead.dot(center - camera.origin);
-					row = p.blend[index].data.data();
-				} else {
-					// Acquire writable storage once per page, before any
-					// submission can share its packed buffer with the server.
-					if (!index) p.rows = p.data.ptrw();
-					row = p.rows + 16 * index;
-				}
-				for (int r = 0; r < 3; ++r) {
-					for (int c = 0; c < 3; ++c) *row++ = pose.basis[r][c];
-					*row++ = pose.origin[r];
-				}
-				// COLOR carries winding and heat without a per-vertex pose fetch.
-				*row++ = mirrored ? 1.f : 0.f;
-				*row++ = w.fall_left > 0 ? 0.f : 1.f;
-				*row++ = 0.f;
-				*row = 1.f;
 			}
 		}
+		// Drop the frame's atlas pointers but reuse the storage next draw.
+		actors.clear();
 		if (warning.is_valid()) {
 			const int pulses = int(warnings.size());
 			if (pulses > warning->get_instance_count())

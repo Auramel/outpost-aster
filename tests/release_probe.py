@@ -1,5 +1,6 @@
 """Build and run an isolated macOS release harness. Never edits the shipping pack."""
 import argparse
+from contextlib import nullcontext
 import fcntl
 import json
 import os
@@ -8,6 +9,7 @@ import re
 import subprocess
 import time
 import threading
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / ".tools/tmp/hq8"
@@ -15,8 +17,45 @@ ENGINE = os.environ.get("GODOT", str(ROOT / ".tools/Godot.app/Contents/MacOS/God
 CASES = ("ordinary", "h500", "mixed", "heavy")
 
 
-def build(folder, instrument=None):
-    project = folder / "probe"
+def build(folder, instrument=None, *, disposable=False):
+    # Several historical probes read files in the exported fixture again.
+    # Reserve room here and retain the fixture until its consumer is done.
+    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    if (scripts / "oa_workspace.py").exists():
+        import sys
+        sys.path.insert(0, str(scripts))
+        try:
+            from oa_workspace import preflight
+        finally:
+            sys.path.pop(0)
+        preflight("release-probe", expected_bytes=3_800_000_000)
+    folder = Path(folder).absolute()
+    if folder.resolve() != folder or not folder.is_relative_to(scripts.parent / ".tools/tmp"):
+        raise ValueError(folder)
+    if not disposable:
+        for name in ("probe", "Measure.app", "import.log", "export.log"):
+            if os.path.lexists(folder / name):
+                raise FileExistsError(folder / name)
+        return _build(folder, folder / "probe", instrument)
+    # Stage 8 needs the signed app and driver marker, never the imported
+    # asset tree. Publish only after a successful export and signature check.
+    if os.path.lexists(folder):
+        raise FileExistsError(folder)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".oa-probe-", dir=folder.parent) as tmp:
+        project = Path(tmp) / "probe"
+        pack = Path(tmp) / "pack"
+        pack.mkdir()
+        _build(pack, project, instrument)
+        if "ASTER_SOAK_ROUNDS" in (project / "drive.gd").read_text():
+            (pack / "probe").mkdir()
+            (project / "drive.gd").rename(pack / "probe/drive.gd")
+        if os.path.lexists(folder):
+            raise FileExistsError(folder)
+        pack.rename(folder)
+
+
+def _build(folder, project, instrument):
     project.mkdir(parents=True, exist_ok=False)
     for name in ("default_bus_layout.tres", "project.godot", "export_presets.cfg", "assets",
                  "scripts", "scenes", ".godot", "native"):
@@ -56,7 +95,7 @@ script = ExtResource("1")
     app = folder / "Measure.app"
     for stage, args in [("import", ["--editor", "--import"]), ("export", ["--export-release", "macOS", app])]:
         path = folder / (stage + ".log")
-        with path.open("w") as log:
+        with path.open("x") as log:
             subprocess.run([ENGINE, "--headless", "--path", project, *args], stdout=log,
                            stderr=subprocess.STDOUT, check=True)
         if "ERROR:" in path.read_text():
@@ -78,7 +117,7 @@ def clock_edges(path, stop, edges, start_trace=None):
                     return
 
 
-def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=(), trace=False):
+def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=(), trace=False, trace_until_exit=False):
     exe, = (folder / "Measure.app/Contents/MacOS").iterdir()
     base = OUT / (label + "-" + case)
     args = ["--clear", "--swarm", "--ground-limit", "125", "--contact", "150", "--seed", "723"]
@@ -96,7 +135,11 @@ def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=(), 
     marker = folder / "progress.txt"
     previous = marker.read_text() if marker.exists() else ""
     moved = 0.0
-    with path.open("x") as log:
+    window = nullcontext()
+    if trace:
+        from oa_trace import Capture
+        window = Capture(base.with_name(base.name + "-metal"))
+    with window as capture, path.open("x") as log:
         start = time.monotonic()
         command = [exe, "--log-file", str(base) + ".engine", "--disable-vsync",
                    "--", "--automated", "--probe-watch", "--spacing-proof", *args, *extra_args]
@@ -104,15 +147,16 @@ def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=(), 
         stop = threading.Event()
         edges = {}
         watcher = None
-        recorder = []
-        folder_gpu = base.with_name(base.name + "-metal")
+        errors = []
 
         def start_trace():
-            folder_gpu.mkdir()
-            recorder.append(subprocess.Popen(["xcrun", "xctrace", "record", "--no-prompt",
-                                               "--template", "Metal System Trace", "--output",
-                                               folder_gpu / "gpu.trace", "--time-limit", "10s",
-                                               "--attach", str(proc.pid)]))
+            # Saving a live Metal trace can stall the app for hundreds of
+            # milliseconds. For a fixed 16 s field stop when the app exits.
+            duration = f"{field_seconds}s" if trace_until_exit else "10s"
+            try:
+                capture.start(proc.pid, duration)
+            except Exception as error:
+                errors.append(error)
 
         if "--clock-edges" in args:
             marker_file = Path(str(base) + "-field.json.edge")
@@ -120,6 +164,8 @@ def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=(), 
             watcher.start()
         try:
             while proc.poll() is None:
+                if errors:
+                    raise errors[0]
                 elapsed = time.monotonic() - start
                 if marker.exists():
                     current = marker.read_text()
@@ -147,19 +193,11 @@ def run(folder, case, label, field_seconds=16, *, field_seed=71, extra_args=(), 
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
-    data = {"status": proc.returncode, "duration": time.monotonic() - start, "rss_mib": samples}
-    if trace:
-        from swarm_march import metal_time
-        if not recorder:
-            raise RuntimeError("Missing Metal capture for " + str(base))
-        try:
-            if recorder[0].wait(timeout=120):
-                raise RuntimeError("Failed Metal capture for " + str(base))
-        finally:
-            if recorder[0].poll() is None:
-                recorder[0].terminate()
-                recorder[0].wait(timeout=10)
-        data["metal"] = metal_time(folder_gpu, proc.pid)
+        data = {"status": proc.returncode, "duration": time.monotonic() - start, "rss_mib": samples}
+        if errors:
+            raise errors[0]
+        if trace:
+            data["metal"] = capture.finish(timeout=120)
     if "start" in edges and "end" in edges:
         data["external_seconds"] = (edges["end"] - edges["start"]) / 1e9
     base.with_suffix(".json").write_text(json.dumps(data))

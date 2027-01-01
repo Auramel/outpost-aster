@@ -1,0 +1,16 @@
+series,test,result
+screens,prices-encyclopedia,PASS
+screens,prices-encyclopedia-wide,PASS
+screens,prices-revision_02,PASS
+screens,prices-revision_02-ultrawide,PASS
+screens,prices-swarm_ui,PASS
+screens,prices-swarm_ui-hd,PASS
+money,armory_live,PASS
+money,armory_supply,PASS
+money,bulk_upgrades,PASS
+money,command_recon,PASS
+money,hud_layout,PASS
+money,kill_rewards,PASS
+money,revision_02,PASS
+money,smoke,PASS
+money,weapon_cycles,PASS

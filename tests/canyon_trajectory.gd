@@ -139,19 +139,24 @@ func _groups() -> void:
 			tuning.set("enhanced", loadout == 1)
 			_check(grouping == Vector2(tuning.stat(Path.ACCURACY), tuning.stat(Path.RECOIL)), "ammo retains spread and recoil")
 			var modes := ["single", "burst"]
+			# The braced muzzle follows the scaled eye mount. Compare pitch
+			# against singles from that same mount, with the same seed.
+			if id in [Kind.RIFLE, Kind.LMG]:
+				modes.append("supported_single")
 			if id in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]:
 				modes.append("supported")
 			var single_height := 0.
 			for mode: String in modes:
-				var single := mode == "single"
+				var single := mode in ["single", "supported_single"]
 				seed(723)
-				player._set_view_kick(0.)
-				player._recoil = 0.
+				# Start each group outside the draw clip, at the same idle phase.
+				player.motion.equip(id)
+				player.clear_aim()
 				if id != Kind.LAUNCHER:
 					player.magazine = player.magazine_capacity()
 				player._update_aim(.4, true)
 				# Isolate recoil and spread from stance acquisition.
-				player.bipod.active = mode == "supported"
+				player.bipod.active = mode in ["supported", "supported_single"]
 				var points := PackedVector2Array()
 				var centers := PackedVector2Array()
 				var distance := 25. if id == Kind.SHOTGUN else 50.

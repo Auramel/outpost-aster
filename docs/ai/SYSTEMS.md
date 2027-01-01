@@ -1,5 +1,9 @@
 # Карта систем
 
+## Рой и окружение · этап 8 · 1 января 2027 года · от `ad2d801`
+
+[Реальные выходы на земле](../../native/src/swarm_valley.h) · [вылет из шахт](../../scripts/horde_air.gd) · [изолированный старт](../../scripts/swarm_frontage.gd) · [контроль фронта](../../tests/stage8_frontage.gd) · [опора на рельеф](../../native/src/ground_survey.h) · [ошибка сеток](../../art_source/fauna/r2/lod_table.py) · [серии Release](../../tests/stage8_matrix.py) · [отчёт](../OPTIMIZATION_STAGE8.md).
+
 ## ПВО Т-4 · 30 декабря 2026 года · от `f863573`
 
 [Покупка](../../scripts/tuning_panel.gd) · [Ранги и цена](../../scripts/turret_tuning.gd) · [Два запаса](../../scripts/turret.gd) · [Порядок целей](../../native/src/swarm_combat.h) · [Распределение ракет](../../scripts/bulba_air.gd) · [Самонаведение](../../scripts/ballistics.gd) · [Приказ с карты](../../scripts/field_support.gd) · [Оценка угрозы](../../scripts/threat.gd).

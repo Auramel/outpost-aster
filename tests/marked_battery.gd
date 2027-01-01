@@ -44,7 +44,7 @@ func _run() -> void:
 	game.daylight.set_clock(72., true)
 	await _frames(5)
 	if not args.has("--pair"):
-		_manifest(11)
+		_manifest(34)
 		await _codex()
 		await _emplacements()
 		await _breach()
@@ -247,17 +247,22 @@ func _restore() -> void:
 
 func _breach() -> void:
 	var site := game.get_node("THRESHER_09") as AsterTurretSite
+	var gun := site.turret
+	var plate := gun.find_child("FactoryMark", true, false) as MeshInstance3D
+	_check(plate != null and plate.is_visible_in_tree(), "installed before breach")
 	site.wall.damage(site.wall.max_hp, INF)
 	player.global_position = site.wall.to_global(Vector3(0, .1, AsterStructure.WALL_CENTER))
 	player.set_physics_process(false)
 	await _press(KEY_F6)
-	_check(not site.wall.blocking and not site.turret, "occupied breach has no floating plate")
+	_check(not site.wall.blocking and site.turret == gun and gun.rebuilding
+		and is_instance_valid(plate) and not plate.is_visible_in_tree(), "occupied breach has no floating plate")
 	player.global_position = game.SPAWN
 	player.set_physics_process(true)
 	game.set_physics_process(true)
 	await _frames(4)
 	game.set_physics_process(false)
-	_check(site.wall.blocking and site.turret != null, "foundation completes once after actor leaves")
+	_check(site.wall.blocking and site.turret == gun and not gun.rebuilding
+		and is_instance_valid(plate) and plate.is_visible_in_tree(), "foundation completes once after actor leaves")
 
 func _emplacements() -> void:
 	for existing: AsterTurret in game.turrets:

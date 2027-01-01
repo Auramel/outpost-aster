@@ -17,39 +17,16 @@ static var _far := GroundSurvey.new("far")
 static var _ground_guides: Array = GUIDES.get_meta(&"ground")
 static var _collision_cache: Dictionary[Mesh, Shape3D] = {}
 
-class GroundSurvey:
+class GroundSurvey extends AsterGroundSurvey:
 	var start: Vector2
 	var step: float
 	var size: Vector2i
-	var heights: PackedFloat32Array
-	var diagonal: PackedByteArray
 
 	func _init(key: String) -> void:
 		start = SURVEY.get_meta(key + "_start")
 		step = SURVEY.get_meta(key + "_step")
 		size = SURVEY.get_meta(key + "_size")
-		heights = SURVEY.get_meta(key + "_height")
-		diagonal = SURVEY.get_meta(key + "_diagonal")
-
-	func sample(position: Vector2, fallback: float) -> float:
-		var offset := (position - start) / step
-		if (offset.x < 0.0 or offset.y < 0.0
-				or offset.x > size.x - 1 + .001 or offset.y > size.y - 1 + .001):
-			return fallback
-		var cell := Vector2i(offset.floor()).clamp(Vector2i.ZERO, size - Vector2i(2, 2))
-		var coord := (offset - Vector2(cell)).clamp(Vector2.ZERO, Vector2.ONE)
-		var left := cell.x * size.y + cell.y
-		var a := heights[left]
-		var b := heights[left + size.y]
-		var c := heights[left + size.y + 1]
-		var d := heights[left + 1]
-		if diagonal[cell.x * (size.y - 1) + cell.y] != 0:
-			if coord.x >= coord.y:
-				return lerpf(a, b, coord.x) + coord.y * (c - b)
-			return lerpf(a, d, coord.y) + coord.x * (c - d)
-		if coord.x + coord.y <= 1.0:
-			return a + coord.x * (b - a) + coord.y * (d - a)
-		return c + (1.0 - coord.x) * (d - c) + (1.0 - coord.y) * (b - c)
+		setup(start, step, size, SURVEY.get_meta(key + "_height"), SURVEY.get_meta(key + "_diagonal"))
 
 # Shared by the walkers of this map on the physics thread. Only the authored
 # Wadi and salt pan may be ignored by the clearance box. The support test uses

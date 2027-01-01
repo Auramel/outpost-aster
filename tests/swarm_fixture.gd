@@ -80,7 +80,7 @@ func _release() -> void:
 		if child is AsterBugProjectile:
 			child.free()
 
-func spawn(kinds: Array, points: Array, held := false) -> bool:
+func spawn(kinds: Array, points: Array, held := false, approach := PackedFloat32Array()) -> bool:
 	_release()
 	trial = Trial.new()
 	trial.full_native = true
@@ -94,6 +94,7 @@ func spawn(kinds: Array, points: Array, held := false) -> bool:
 	game.add_child(trial)
 	node_added.connect(trial._audit)
 	ground = trial.ground
+	ground.air.approach_lanes = approach
 	ground.kinds = PackedInt32Array(kinds)
 	ground.capacities.resize(ground.TYPES)
 	ground.posts = held and K.REAPER in kinds
@@ -104,7 +105,8 @@ func spawn(kinds: Array, points: Array, held := false) -> bool:
 	var rates := PackedFloat32Array()
 	for i in kinds.size():
 		ground.capacities[kinds[i]] += 1
-		trial.goals.append(Vector3(points[i].x, 0, AsterTerrain.FLANK_PASS_Z))
+		var x := approach[i] if i < approach.size() else float(points[i].x)
+		trial.goals.append(Vector3(x, 0, AsterTerrain.FLANK_PASS_Z))
 		trial.phases.append(0.)
 		trial.offsets.append(Vector2.ZERO)
 		rates.append(1.)

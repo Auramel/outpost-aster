@@ -175,6 +175,12 @@ static func apply_profile(viewport: Viewport, values: Dictionary) -> void:
 	viewport.use_taa = values.aa == AA.TAA
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if values.aa == AA.FXAA else (
 		Viewport.SCREEN_SPACE_AA_SMAA if values.aa == AA.SMAA else Viewport.SCREEN_SPACE_AA_DISABLED)
+	# On Apple tile GPUs the opaque depth pass can duplicate the entire
+	# swarm. Forward+ still needs it for screen-space effects. Re-evaluate
+	# the actual options on each profile change, including custom presets.
+	if forward_plus() and RenderingServer.get_current_rendering_driver_name() == "metal":
+		var needs_depth := int(values.ao) > 0 or int(values.reflections) > 0 or int(values.aa) != AA.OFF
+		ProjectSettings.set_setting("rendering/driver/depth_prepass/enable", needs_depth)
 	viewport.mesh_lod_threshold = LOD_THRESHOLD[values.models]
 	viewport.anisotropic_filtering_level = (values.texture + Viewport.ANISOTROPY_2X) as Viewport.AnisotropicFiltering
 	viewport.texture_mipmap_bias = TEXTURE_BIAS[values.texture]
@@ -182,6 +188,8 @@ static func apply_profile(viewport: Viewport, values: Dictionary) -> void:
 	# Light budget for the flashlight and authored local light fixtures.
 	viewport.set_positional_shadow_atlas_quadrant_subdiv(0, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1 if values.shadows < Quality.HIGH else Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4)
 	RenderingServer.directional_shadow_atlas_set_size(SUN_SHADOW_ATLAS[values.shadows], true)
+	# Keep these calls after the depth change even at the same shadow
+	# quality. In Forward+ 4.7.2 they invalidate cached depth-write state.
 	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[values.shadows])
 	RenderingServer.positional_soft_shadow_filter_set_quality(SHADOW_FILTER[values.shadows])
 	RenderingServer.environment_glow_set_use_bicubic_upscale(values.lighting >= Quality.HIGH)

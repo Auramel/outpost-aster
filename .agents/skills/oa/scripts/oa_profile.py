@@ -59,7 +59,11 @@ def main():
         return 0
     if not args.assignment or not args.assignment.strip():
         parser.error("Нужно поручение --assignment или пара фактических значений --observed")
-    request["message"] += "\n" + args.assignment.strip()
+    request["message"] += (
+        f"\nДля временных данных используй python3 -B scripts/oa_workspace.py run --task {args.task} "
+        "-- <команда>. Правила и критерии завершения в AGENTS.md и docs/WORKSPACE.md. "
+        "Сохрани результаты, освободи только свои временные файлы и отчитайся о месте.\n"
+        + args.assignment.strip())
     print(json.dumps(request, ensure_ascii=False, indent=2))
     return 0
 

@@ -24,6 +24,8 @@
 		int lane_wall = -1, lane_check = 0, redirect = 0, yield_until = 0;
 		real_t lane = 0, next_look = 0, flank = 0;
 		bool past = false, visible = false, new_seat = false;
+		bool sand_changed = false;
+		Vector2 sand_intent;
 		double update = 0, delay = 0, sight = 0, search = 0, blocked = 0;
 		Vector3 last, exit, detour_goal, refused, from;
 		int rock = -1;
@@ -48,10 +50,41 @@
 	Ref<PhysicsShapeQueryParameters3D> capsule, broad, corridor;
 	struct Sector {
 		int x = 0, y = 0, z = 0, frame = -1;
-		bool clear = false;
+		bool clear = false, wide = false;
 	};
 	std::vector<Sector> sectors, districts;
 	Ref<PhysicsShapeQueryParameters3D> district_probe;
+	Ref<PhysicsShapeQueryParameters3D> sector_box, district_box, field_box;
+	bool box_cover = false;
+
+	// Reuse the authored box type without altering a shared shape, the
+	// original clearance query, or the sphere used in route planning.
+	Ref<PhysicsShapeQueryParameters3D> cover_box(Vector3 size) const {
+		const Ref<Resource> shape = clearance->get_shape();
+		if (shape.is_null() || !shape->is_class("BoxShape3D")) return {};
+		const Ref<Resource> box = shape->duplicate();
+		if (box.is_null() || box == shape || box->get_rid() == shape->get_rid()) return {};
+		box->set("size",size);
+		if (Vector3(box->get("size")) != size || !(double(box->get("margin")) <= .05)) return {};
+		Ref<PhysicsShapeQueryParameters3D> probe;
+		probe.instantiate();
+		probe->set_shape(box);
+		probe->set_collision_mask(clearance->get_collision_mask());
+		probe->set_exclude(clearance->get_exclude());
+		return probe;
+	}
+
+	bool standard_cover() const {
+		if (sector_box.is_null() || district_box.is_null() || field_box.is_null()) return false;
+		const Ref<Resource> shape = clearance->get_shape();
+		return shape.is_valid() && shape->is_class("BoxShape3D") &&
+				clearance->get_shape_rid() == shape->get_rid() &&
+				Vector3(shape->get("size")) == Vector3(1.34f,1.58f,1.34f) &&
+				clearance->get_margin() == 0 && clearance->get_motion() == Vector3() &&
+				clearance->is_collide_with_bodies_enabled() && !clearance->is_collide_with_areas_enabled() &&
+				clearance->get_collision_mask() == corridor->get_collision_mask() &&
+				clearance->get_exclude() == corridor->get_exclude();
+	}
 
 	// A repeated vertical cast at a rock can reject the exact same
 	// motion for many frames. Remember only that failure, never an
@@ -74,6 +107,125 @@
 #include "swarm_density.h"
 #include "swarm_valley.h"
 	std::vector<Order> plans;
+
+	// Predict the first terrain probe, never the displacement that will be
+	// committed. The scene thread still chooses goals and gait, resolves
+	// live neighbours in slot order and checks all world sweeps.
+	static Vector3 sand_motion(Vector3 motion, Vector3 up) {
+		if (motion.dot(up) < 0)
+			motion = flat(Vector3(0,1,0).cross(motion).cross(up).normalized() * motion.slide(up).length());
+		return motion;
+	}
+
+	struct GroundBatch {
+		static constexpr size_t LANES = 3, CHUNK = 32, MIN_WORK = 384;
+		struct Probe {
+			int slot;
+			int64_t id;
+			Vector3 at, up, motion;
+			Vector4 shape;
+			real_t yaw;
+			Vector3 end;
+			SandMesh::Hit hit;
+		};
+		std::atomic<size_t> published[LANES]{};
+		const SandMesh *mesh = nullptr;
+		std::vector<Probe> work, next;
+		size_t cursor = 0;
+		int64_t group = -1;
+
+		// Workers read a numeric snapshot and the immutable sand index.
+		// One writer per strip of probes, no pointers to live arrays,
+		// no physics server, animation metadata, scene objects or RNG.
+		static void solve(void *context, uint32_t lane) {
+			auto &b = *static_cast<GroundBatch *>(context);
+			for (size_t j = lane * CHUNK; j < b.work.size(); j += CHUNK * LANES) {
+				const size_t limit = std::min(j + CHUNK, b.work.size());
+				for (size_t i = j; i < limit; ++i) {
+					Probe &p = b.work[i];
+					const bool standard = p.shape == STANDARD;
+					p.end = p.at + (standard ? sand_motion(p.motion,p.up) : p.motion);
+					if (standard) {
+						p.hit.point = p.end;
+						p.hit.code = b.mesh->march_floor(p.hit.point,p.hit.normal) ? SandMesh::OK : SandMesh::GAP;
+					} else {
+						p.hit = b.mesh->step(p.at,flat(p.end-p.at),p.up,p.shape,p.yaw);
+					}
+				}
+				b.published[lane].store(limit,std::memory_order_release);
+			}
+		}
+
+		// Launch only a complete batch from the preceding route step.
+		// Return whether to collect fresh candidates for the next one.
+		bool launch(const SandMesh &sand, WorkerThreadPool *pool) {
+			if (!pool || next.size() < MIN_WORK) {
+				next.clear();
+				return pool != nullptr;
+			}
+			work.swap(next);
+			next.clear();
+			cursor = 0;
+			mesh = &sand;
+			for (auto &limit : published) limit.store(0,std::memory_order_relaxed);
+			group = pool->add_native_group_task(solve,this,int(LANES),int(LANES),true);
+			return group >= 0;
+		}
+
+		// Treat signed zero as significant too. A representation mismatch
+		// can only cause a synchronous retry, never a tolerance-based hit.
+		template <typename T> static bool identical(const T &a, const T &b) {
+			return std::memcmp(&a,&b,sizeof(T)) == 0;
+		}
+
+		const SandMesh::Hit *lookup(int i, int64_t id, Vector3 at, Vector3 end, Vector3 up,
+				Vector4 shape, real_t yaw) {
+			// Slot numbers and generation tags are immutable. Read a worker's
+			// output only after the release of the complete matching chunk.
+			while (cursor < work.size() && work[cursor].slot < i) ++cursor;
+			if (cursor == work.size() || work[cursor].slot != i) return nullptr;
+			const size_t index = cursor++;
+			if (published[index / CHUNK % LANES].load(std::memory_order_acquire) <= index) return nullptr;
+			const Probe &p = work[index];
+			if (p.id != id || !identical(p.at,at) || !identical(p.up,up) || !identical(p.end,end) ||
+					!identical(p.shape,shape) || (shape != STANDARD && !identical(p.yaw,yaw))) return nullptr;
+			return &p.hit;
+		}
+
+		void schedule(int i, int64_t id, Vector3 at, Vector3 up, Vector3 motion, Vector4 shape,
+				real_t yaw, real_t old_yaw, Route &route) {
+			// Skip speculation on a continuously changing stride or turn.
+			// Compare pre-slope intents at a common origin, so a change of
+			// grade does not by itself suppress a useful prediction. Keep
+			// the first change and resume immediately on a repeated stride.
+			const bool changed = at.x + route.sand_intent.x != at.x + motion.x ||
+					at.z + route.sand_intent.y != at.z + motion.z || (shape != STANDARD && old_yaw != yaw);
+			const bool skip = changed && route.sand_changed;
+			route.sand_intent = Vector2(motion.x,motion.z);
+			route.sand_changed = changed;
+			if (skip) return;
+			next.push_back({i,id,at,up,motion,shape,yaw,{},{}});
+		}
+
+		void join(WorkerThreadPool *pool) {
+			if (group >= 0) pool->wait_for_group_task_completion(group);
+			group = -1;
+			mesh = nullptr;
+		}
+	} ground_batch;
+
+	WorkerThreadPool *ground_workers() const {
+		if (walkers.size() < 768) return nullptr;
+		// A large reserve may be empty or consist mostly of fliers.
+		// The single-species fixture does not maintain living counts.
+		if (mixed) {
+			size_t ground = 0;
+			for (int k = 0; k < KIND_COUNT; ++k)
+				if (!air_kind(k)) ground += living[k];
+			if (ground < GroundBatch::MIN_WORK) return nullptr;
+		}
+		return WorkerThreadPool::get_singleton();
+	}
 
 	void rock_changed() {
 		for (Rock &rock : rocks) rock.valid = false;
@@ -125,6 +277,7 @@
 	}
 
 	void route_setup(const PackedVector3Array &data, int count, const PackedVector3Array &perimeter) {
+		ground_batch.next.clear();
 		routes.clear();
 		valley.clear();
 		rocks.clear();
@@ -167,6 +320,9 @@
 		corridor->set_shape(envelope);
 		corridor->set_collision_mask(clearance->get_collision_mask());
 		corridor->set_exclude(clearance->get_exclude());
+		sector_box = cover_box(Vector3(6,4,6));
+		district_box = cover_box(Vector3(10,6,10));
+		field_box = cover_box(Vector3(18,6,18));
 		sectors.assign(4096, Sector{});
 		districts.assign(1024, Sector{});
 		district_probe.instantiate();
@@ -392,24 +548,30 @@
 		}
 	}
 
-	// Eight adjacent sectors share a negative world query. Each
-	// centre is at most 3 m from the parent centre, so a 7.3 m
-	// sphere contains all eight 4.2 m probes. Never reuse a positive
-	// contact or retain a clearance across a gate or physics update.
+	// Cover all possible standard sweeps, including the corners of
+	// the sector. One metre per side contains the clearance box
+	// (.67, .79, .67) and short corridor (.565, .685, .565), even
+	// allowing for a .05 m convex radius on the enclosing box.
+	// Keep the low roof on open ground too. Increasing the radius
+	// of a sphere would pick up the buried Hinterland slab.
 	bool district_clear(PhysicsDirectSpaceState3D *space, Vector3 center) {
-		const int x = int(std::floor(center.x * .125f)), y = int(std::floor(center.y * .25f)), z = int(std::floor(center.z * .125f));
+		const bool wide = box_cover && center.z >= 128.f;
+		const real_t scale = wide ? .0625f : .125f;
+		const int x = int(std::floor(center.x * scale)), y = int(std::floor(center.y * .25f)), z = int(std::floor(center.z * scale));
 		const uint32_t key = uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u ^ uint32_t(z) * 83492791u;
 		Sector &district = districts[key & (districts.size() - 1)];
-		if (district.frame != tick || district.x != x || district.y != y || district.z != z) {
-			district_probe->set_transform(Transform3D(Basis(), Vector3(8*x + 4, 4*y + 2, 8*z + 4)));
-			district = {x, y, z, tick, space->intersect_shape(district_probe, 1).is_empty()};
+		// Near and far districts can have identical integer coordinates.
+		if (district.frame != tick || district.x != x || district.y != y || district.z != z || district.wide != wide) {
+			const auto &probe = wide ? field_box : (box_cover ? district_box : district_probe);
+			const int size = wide ? 16 : 8;
+			probe->set_transform(Transform3D(Basis(), Vector3(size*x + size/2, 4*y + 2, size*z + size/2)));
+			district = {x, y, z, tick, space->intersect_shape(probe, 1).is_empty(), wide};
 		}
 		return district.clear;
 	}
 
-	// One negative query covers every standard sweep centred in this
-	// 4 x 2 x 4 sector. The box corner is at most (2.67,1.79,2.67)
-	// from its centre. Never reuse this result across physics steps.
+	// Every 4 x 2 x 4 sector lies in one district. A positive result
+	// always descends to the next test. Cache only within this tick.
 	bool sector_clear(PhysicsDirectSpaceState3D *space, Vector3 center, Vector3 motion) {
 		const int x = int(std::floor(center.x * .25f)), y = int(std::floor(center.y * .5f)), z = int(std::floor(center.z * .25f));
 		const uint32_t key = uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u ^ uint32_t(z) * 83492791u;
@@ -417,8 +579,9 @@
 		if (sector.frame != tick || sector.x != x || sector.y != y || sector.z != z) {
 			sector = {x, y, z, tick, walkers.size() >= 512 && district_clear(space,center)};
 			if (!sector.clear) {
-				broad->set_transform(Transform3D(Basis(), Vector3(4*x + 2, 2*y + 1, 4*z + 2)));
-				sector.clear = space->intersect_shape(broad, 1).is_empty();
+				const auto &probe = box_cover ? sector_box : broad;
+				probe->set_transform(Transform3D(Basis(), Vector3(4*x + 2, 2*y + 1, 4*z + 2)));
+				sector.clear = space->intersect_shape(probe, 1).is_empty();
 			}
 		}
 		if (sector.clear) return true;
@@ -427,10 +590,15 @@
 		return space->intersect_shape(sweep, 1).is_empty();
 	}
 
-	bool supported_step(PhysicsDirectSpaceState3D *space, Vector3 at, Vector3 &end, Vector3 &up, Route *route = nullptr) {
+	bool supported_step(PhysicsDirectSpaceState3D *space, Vector3 at, Vector3 &end, Vector3 &up, Route *route = nullptr,
+			const SandMesh::Hit *prepared = nullptr) {
 		const Vector3 vertical(0, 1, 0);
 		Vector3 ground = end, normal;
-		const bool on_sand = floor.march_floor(ground, normal);
+		const bool on_sand = prepared ? prepared->code == SandMesh::OK : floor.march_floor(ground, normal);
+		if (prepared && on_sand) {
+			ground = prepared->point;
+			normal = prepared->normal;
+		}
 		if (on_sand && std::abs(ground.y - at.y) <= .15f) {
 			// A formation slot can start on the steep side of a ridge.
 			// Permit sliding down the grade, never climbing up its face.
@@ -490,6 +658,8 @@
 		auto &timer = costs_by_role;
 		timer.begin();
 		if (timer.enabled) ++timer.steps;
+		WorkerThreadPool *const workers = ground_workers();
+		const bool predict = ground_batch.launch(floor,workers);
 		if (valley_guide < valley.size()) valley_survey(space);
 		if (tick % 6 == 0 || spacing_dirty) rebuild_spacing();
 		plans.resize(walkers.size());
@@ -509,6 +679,7 @@
 		const int64_t *active = ids.ptr();
 		const int count = int(walkers.size());
 		const uint8_t *heavy = tanks.ptr();
+		box_cover = count >= 512 && standard_cover();
 		const Vector3 *offsets = layout.ptr() + 11 + 3*sections.size();
 		for (size_t i = 0; i < walkers.size(); ++i) {
 			Walker &w = walkers[i];
@@ -891,6 +1062,8 @@
 			else if (r.flank && !engaged && r.stage == INCOMING && std::abs(path.x) > 1.f)
 				path.z = MAX(path.z,-10.f);
 			const real_t remaining = path.length();
+			Vector3 predicted;
+			const real_t old_yaw = w.yaw;
 			w.velocity = Vector3();
 			if (remaining > .0001f) {
 				const Vector3 direction = path / remaining;
@@ -966,7 +1139,9 @@
 				const bool on_ramp = r.wall == inner_gate && plan.direct && !engaged &&
 						(r.stage == CROSS || r.stage == INSIDE);
 				motion = density_motion(i, at, motion, !plan.charge && !plan.confined && !sliding && !on_ramp);
-				if (shape == STANDARD && motion.dot(w.up) < 0) motion = flat(vertical.cross(motion).cross(w.up).normalized() * motion.slide(w.up).length());
+				if (predict && march && !engaged && !stalled && !sliding && !plan.charge)
+					predicted = motion;
+				if (shape == STANDARD) motion = sand_motion(motion,w.up);
 				Vector3 end = at + motion;
 				if (stalled && escape_pocket(space, i, at, direction, stride, live[i])) {
 					if (!shape.w && !plan.fixed_heading) facing = r.slide.heading;
@@ -1083,6 +1258,8 @@
 			if (previous != r.stage) w.next = tick;
 			w.velocity = (live[i] - at) / real_t(delta);
 			w.moving = flat(w.velocity).length_squared() > .0001f;
+			if (predict && w.moving && predicted.length_squared() >= 1e-8f)
+				ground_batch.schedule(i,active[i],live[i],w.up,predicted,shape,w.yaw,old_yaw,r);
 			w.inside = r.stage == INSIDE || r.stage == RAMP;
 			w.airborne = r.stage == DROP;
 			const Vector3 up = Basis(vertical, w.yaw).xform_inv(w.up);
@@ -1118,6 +1295,7 @@
 			if (w.kind == K_REAPER) reaper_pose(i, started);
 		}
 		if (!storms.empty()) index_veils();
+		ground_batch.join(workers);
 		timer.add(timer.movement);
 		if (air_enabled) air_motion(space, delta);
 		++tick;

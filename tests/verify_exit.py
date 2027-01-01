@@ -3,6 +3,8 @@ import argparse
 from pathlib import Path
 import subprocess
 import tempfile
+import os
+import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,12 +16,16 @@ def main():
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--resolution", default="1920x1080")
     args = parser.parse_args()
+    if (ROOT / "scripts/oa_workspace.py").exists():
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from oa_workspace import supervise
+        supervise("verify-exit", 20_000_000)
     if args.release:
         app = ROOT / "dist/Outpost Aster.app/Contents/MacOS/Форпост Астер"
         command = [app, "--windowed", "--resolution", args.resolution]
     else:
         command = [ROOT / ".tools/Godot.app/Contents/MacOS/Godot", "--headless", "--path", ROOT]
-    work = ROOT / ".tools/tmp"
+    work = Path(os.environ.get("OA_TASK_DIR", ROOT / ".tools/tmp"))
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as folder:
         command += ["--", "--automated", "--hq14" if args.hq14 else "--native-swarm", "--verify-match", "--spacing-proof",

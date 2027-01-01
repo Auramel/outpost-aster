@@ -97,6 +97,20 @@ func _run() -> void:
 		_check(game.engineering.work(job, Fault.SERVICE*.5, true) and t.fault.severity != 0, "manual start")
 		_check(game.engineering.work(job, Fault.SERVICE*.5, false) and t.fault.severity == 0, "KSM completes")
 		_check(not game.engineering.work(job, 1., true) and not t.fault.marker.visible and t.rounds == ammo, "one finish")
+		if t is AsterDreadnought:
+			# The initial T-5 never went through the assembly phase.
+			_check(not site.building and not is_instance_valid(site._assembly), "preinstalled T-5")
+			var robot: AsterEngineer = game.engineering.robots[0]
+			robot.set_task(site, false, PackedVector3Array())
+			robot.global_position = site.attack_position() + Vector3.UP * .45
+			_check(not t.fault.attempt(1., 1.), "second jam")
+			robot.tick(1. / 60.)
+			_check(robot.working and t.fault.severity != 0, "KSM services installed T-5")
+			for i in 300:
+				if not t.fault.severity:
+					break
+				robot.tick(1. / 60.)
+			_check(robot.working and t.fault.severity == 0 and t.rounds == ammo, "KSM completes T-5 service")
 	_check(families.size() == 5, "all families")
 	print("FAULT checks=", checks, " failures=", failures)
 	current_scene = null

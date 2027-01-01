@@ -1,8 +1,10 @@
 #!/bin/bash
 set -eu
+source "$(dirname "$0")/../../scripts/oa_task.sh"
+oa_supervise_task hq11 3.8 "$@"
 cd "$(dirname "$0")/../.."
 h="$PWD/.tools/tmp/hq11"
-export TMPDIR="$h/tmp"
+export TMPDIR="$OA_TASK_DIR"
 g="$PWD/.tools/Godot.app/Contents/MacOS/Godot"
 label="$1"
 shift

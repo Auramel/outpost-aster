@@ -1,5 +1,7 @@
 set -eu
-H="$PWD/.tools/tmp/hq12";G="$PWD/.tools/Godot.app/Contents/MacOS/Godot";export TMPDIR="$H/tmp"
+source "$(dirname "$0")/../../scripts/oa_task.sh"
+oa_supervise_task hq12 0.1 "$@"
+H="$PWD/.tools/tmp/hq12";G="$PWD/.tools/Godot.app/Contents/MacOS/Godot";export TMPDIR="$OA_TASK_DIR"
 mkdir "$H/verbose"
 for v in A B B A;do
   i=$(ls "$H/verbose/"|grep -c stdout || :)

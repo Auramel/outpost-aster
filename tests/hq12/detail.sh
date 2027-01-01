@@ -1,7 +1,9 @@
 set -eu
+source "$(dirname "$0")/../../scripts/oa_task.sh"
+oa_supervise_task hq12 3.8 "$@"
 H="$PWD/.tools/tmp/hq12"
 case "$1" in A|B) ;; *) exit 2;; esac
-export TMPDIR="$H/tmp"
+export TMPDIR="$OA_TASK_DIR"
 export GODOT="$PWD/.tools/Godot.app/Contents/MacOS/Godot"
 out="$H/detail$1"
 mkdir "$out"

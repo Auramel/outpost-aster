@@ -72,7 +72,7 @@ func setup(game: Node, target: AsterTuning, path: int, title: String, descriptio
 	button.add_theme_font_size_override(&"font_size", 20)
 	var face := button.get_theme_font(&"font")
 	var points := button.get_theme_font_size(&"font_size")
-	var price_width := face.get_string_size("Приобрести · 999 999 999 БО", HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
+	var price_width := face.get_string_size("Приобрести · 999 999 999", HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
 	button.custom_minimum_size.x = ceilf(price_width + button.get_theme_stylebox(&"normal").get_minimum_size().x)
 	button.pressed.connect(func() -> void:
 		_game.purchase_tuning(tuning, index)
@@ -141,11 +141,11 @@ func refresh() -> void:
 	if left > 0.0:
 		button.text = "Установка · %s" % AsterUI.timer(left)
 	elif price > 0:
-		button.text = "%s · %s БО" % ["Приобрести" if cap == 1 else "Улучшить", AsterUI.count(price)]
+		button.text = "%s · %s" % ["Приобрести" if cap == 1 else "Улучшить", AsterUI.count(price)]
 	else:
 		button.text = "Приобретено" if cap == 1 else "Максимальный уровень"
 	button.disabled = price <= 0 or left > 0.0 or price > _game.combat_points
-	button.tooltip_text = "Недостаточно БО" if price > _game.combat_points else ""
+	button.tooltip_text = "Недостаточно средств" if price > _game.combat_points else ""
 
 func _refresh_values(level: int, cap: int) -> void:
 	var current: Array = _values.call(level)

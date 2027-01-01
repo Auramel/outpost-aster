@@ -221,7 +221,9 @@ func tick(delta: float) -> void:
 	_pulse.tick(delta, Vector3.INF)
 
 func _surface(tip: Vector3, contact: Vector3) -> Vector3:
-	if assignment is AsterTurretSite and assignment._assembly.is_visible_in_tree():
+	# Servicing a preinstalled T-5 uses the site contact. Its construction
+	# mesh is created only on the first actual building order.
+	if assignment is AsterTurretSite and assignment.building and is_instance_valid(assignment._assembly) and assignment._assembly.is_visible_in_tree():
 		contact = assignment._assembly.to_global(assignment._assembly.get_aabb().get_center())
 	var end := contact + tip.direction_to(contact) * .55
 	var mask := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.OPERATOR_BARRIER

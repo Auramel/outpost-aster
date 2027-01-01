@@ -156,6 +156,7 @@ var _bonus_left := 0.0
 var _bonus_points := 0
 var _bonus_kills := 0
 var _kill_feed: VBoxContainer
+var _feed_order_dirty := false
 var _kill_rows: Array[KillRow] = []
 var _reticle_gap := 13.0
 var _context: Label
@@ -421,7 +422,7 @@ func report_kill(reward: int, bonus: int, kind: AsterBug.Kind, source: Node3D) -
 	var row: KillRow = _kill_rows.pop_back()
 	row.show_kill(killer,BUG_NAMES[kind],source is AsterPlayer,NOTICE_TIME)
 	_kill_rows.push_front(row)
-	_kill_feed.move_child(row, 0)
+	_feed_order_dirty = true
 	_kill_feed.show()
 	if bonus > 0:
 		if _bonus_left < 2.1:
@@ -429,7 +430,7 @@ func report_kill(reward: int, bonus: int, kind: AsterBug.Kind, source: Node3D) -
 			_bonus_kills = 0
 		_bonus_points += bonus
 		_bonus_kills += game.balance.kill_bonus_interval
-		_bonus_line.text = "БОНУС ЗА %d УБИЙСТВ    +%d БО" % [_bonus_kills, _bonus_points]
+		_bonus_line.text = "БОНУС ЗА %d УБИЙСТВ    +%d" % [_bonus_kills, _bonus_points]
 		_bonus_left = 2.6
 
 func _report_player_kill(reward: int) -> void:
@@ -440,7 +441,7 @@ func _report_player_kill(reward: int) -> void:
 	_kill_count += 1
 	_kill_reward += reward
 	var entry := "ЖУК УНИЧТОЖЕН" if _kill_count == 1 else "УНИЧТОЖЕНО ×%d" % _kill_count
-	_kill_line.text = "%s    +%d БО" % [entry, _kill_reward]
+	_kill_line.text = "%s    +%d" % [entry, _kill_reward]
 	_kill_left = 2.25
 
 func show_work(progress: float, area: bool, clearing := false) -> void:
@@ -453,6 +454,15 @@ func _update_feed(delta: float) -> void:
 	_feed.visible = not (game.paused or game.lost or game.tuning_open) and game.player.alive
 	if game.paused:
 		return
+	# A salvo may replace the whole list many times in one physics step.
+	# Finalize only the five surviving entries before updating their fade.
+	if _feed_order_dirty:
+		for i in _kill_rows.size():
+			var entry := _kill_rows[i]
+			if entry.get_index() != i:
+				_kill_feed.move_child(entry, i)
+			entry.publish()
+		_feed_order_dirty = false
 	var has_kill := false
 	for row in _kill_rows:
 		row.left = maxf(0.0, row.left - delta)

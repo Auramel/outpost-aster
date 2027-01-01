@@ -94,6 +94,7 @@ public:
 			const PackedFloat32Array &phases, double rate, Vector3 spacing) {
 		const int64_t n = starts.size();
 		walkers.clear();
+		ground_batch.next.clear();
 		ids.clear();
 		indexed = false;
 		buckets.clear();
@@ -255,6 +256,7 @@ public:
 
 	bool advance(double delta) {
 		if (walkers.empty() || !(delta > 0 && delta <= .017)) return false;
+		ground_batch.next.clear();
 		if (tick % 6 == 0 || spacing_dirty) rebuild_spacing();
 		PhysicsDirectSpaceState3D *space = world.is_valid() ? world->get_direct_space_state() : nullptr;
 		if (world.is_valid() && !space) return false;

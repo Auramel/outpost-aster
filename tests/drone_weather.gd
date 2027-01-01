@@ -82,7 +82,6 @@ func _run() -> void:
 	var wind := AsterBattleDust.STORM_WIND.normalized()
 	robot.sand.update(robot, game, .01, true)
 	_check(robot.sand.speed(wind, 12.) < 12. and robot.sand.speed(-wind, 12.) < robot.sand.speed(wind, 12.), "wind compensation")
-	game.free()
-	await process_frame
+	failures += await preload("res://tests/match_teardown.gd").finish(self, game)
 	print("DRONE checks=", checks, " failures=", failures)
 	quit(int(failures > 0))

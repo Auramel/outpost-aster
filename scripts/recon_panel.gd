@@ -34,7 +34,7 @@ func setup(system: Node, parent: VBoxContainer, start_pick: Callable, cancel_pic
 	body.add_child(_fuel)
 	_message = AsterUI.label(body, "", 18, AsterUI.MUTED)
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_buy = AsterUI.button(body, "Купить   ·   %s БО" % AsterUI.count(Config.PRICE))
+	_buy = AsterUI.button(body, "Купить   ·   %s" % AsterUI.count(Config.PRICE))
 	_buy.pressed.connect(_system.purchase)
 	_point = AsterUI.button(body, "Выбрать точку")
 	_point.pressed.connect(_confirm)
@@ -73,7 +73,7 @@ func refresh(selection: Vector2, picking: bool) -> void:
 	_status.text = ship.status()
 	if not acquired:
 		if _buy.disabled:
-			_status.text = "Недостаточно БО"
+			_status.text = "Недостаточно средств"
 	elif picking:
 		if not selection.is_finite():
 			text = "Укажите центр патруля в зелёной рамке на карте."

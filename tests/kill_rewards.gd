@@ -25,7 +25,7 @@ func _run() -> void:
 			_check(hud._bonus_points == 200 * floori(kill / 10.0), "HUD %d" % kill)
 	if game.kills == 300:
 		_check(_total() == 15690 and hud._bonus_kills == 300
-			and "+6000 БО" in hud._bonus_line.text, "simultaneous awards")
+			and hud._bonus_line.text.ends_with("    +6000"), "simultaneous awards")
 	_check("Т-1" in hud._kill_rows[0].text, "turret attribution")
 	var before := _total()
 	hud._bonus_left = 0.0
@@ -34,7 +34,7 @@ func _run() -> void:
 	_check(_total() - before == 627 and hud._bonus_points == 200
 		and hud._kill_reward == 427, "rifle fractions and a separate fixed bonus")
 	_check(game._reward_remainder == 200 and game.last_kill_income == 243, "shared carry and fixed milestone")
-	# The two fractional BO components of this kill reach the next whole point together.
+	# The two fractional reward components of this kill reach the next whole point together.
 	game.combat_points = 0
 	game.kills = 0
 	game._reward_remainder = 0
@@ -69,7 +69,7 @@ func _verify_table(gun: AsterTurret) -> void:
 		var kind: int = Kind[row[0].to_upper()]
 		if not checked.has(kind):
 			var base := (int(row[3]) + int(row[4])) * 1.5
-			_check(["Базовая награда", "%s БО" % AsterUI.amount(base)] in cards[kind].stats, "codex bounty " + row[0])
+			_check(["Базовая награда", AsterUI.amount(base)] in cards[kind].stats, "codex bounty " + row[0])
 			checked[kind] = true
 		var source: Node3D = game.player if row[1] == "player" else gun
 		for i in int(row[2]):
@@ -94,7 +94,7 @@ func _verify_anubis(gun: AsterTurret, cards: Array, checked: Dictionary) -> void
 	for kind in PAYOUTS:
 		var income: Array = PAYOUTS[kind]
 		var species: String = Kind.keys()[kind]
-		_check(["Базовая награда", "%s БО" % AsterUI.amount(income[0])] in cards[kind].stats, "codex bounty " + species)
+		_check(["Базовая награда", AsterUI.amount(income[0])] in cards[kind].stats, "codex bounty " + species)
 		checked[kind] = true
 		for tier in RANKS.size():
 			game.economy_tuning = AsterEconomyTuning.new(game.balance)

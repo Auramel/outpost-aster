@@ -43,9 +43,9 @@ func refresh() -> void:
 	for id in buttons.size():
 		var installed: bool = _game.player.weapons.has_ammo_upgrade(id)
 		var button := buttons[id]
-		button.text = "Установлено" if installed else "Купить  ·  %s БО" % AsterUI.count(Ammo.PRICE)
+		button.text = "Установлено" if installed else "Купить  ·  %s" % AsterUI.count(Ammo.PRICE)
 		button.disabled = installed or _game.combat_points < Ammo.PRICE
-		button.tooltip_text = "Недостаточно БО" if button.disabled and not installed else ""
+		button.tooltip_text = "Недостаточно средств" if button.disabled and not installed else ""
 		if installed:
 			button.add_theme_color_override(&"font_disabled_color", AsterUI.READY)
 

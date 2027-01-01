@@ -1,5 +1,7 @@
 extends "res://scripts/swarm_runtime.gd"
 
+const FRONTAGE := preload("res://scripts/swarm_frontage.gd")
+
 const FIGHTER := preload("res://scripts/swarm_ripper.gd")
 const SIZE := Vector2i(3440, 1440)
 const WARM := 60
@@ -64,8 +66,14 @@ func _setup() -> void:
 	if native == ("--hq14-battle" in args) or Engine.physics_ticks_per_second != 60:
 		_fail("choose one battle at 60 Hz")
 		return
+	# Paired probes must not inherit view distance or camera shake from
+	# the player's settings. Each probe owns a fresh directory.
+	var trial_dir := OS.get_environment("ASTER_MARCH_DIR")
+	if not trial_dir.is_empty():
+		AsterSettings.config_path = trial_dir.path_join("swarm_trial.cfg")
 	AsterSettings.load_from_disk()
-	AsterSettings.config_path = "user://swarm_trial.cfg"
+	if trial_dir.is_empty():
+		AsterSettings.config_path = "user://swarm_trial.cfg"
 	AsterSettings.graphics_quality = AsterGraphics.Quality.LOW if OS.get_processor_name().contains("Apple M1") or "--battle-low" in args else AsterGraphics.Quality.HIGH
 	AsterSettings.graphics_overrides.clear()
 	var root := get_window()
@@ -212,23 +220,29 @@ func _populate() -> bool:
 	reserve_rng.seed = trial_key + 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = trial_key
+	# Keep the separate breach fixture packed at the broken gates.
+	var wide := (ground.storm or ground.air.heavy or not mixed) and not ground.breach and not ground.air.landing and not ground.posts and not ground.arrival
 	for i in count:
 		var col := i % 5 + (i / 40 % 5) * 5
-		var row := i / 5 % 8 + i / 200 * 8
-		var x := (col - 12) * 1.75 + rng.randf_range(-.16, .16)
-		var z := 32. + row * 1.66 + rng.randf_range(-.16, .16)
+		var row := i / FRONTAGE.FILES if wide else i / 5 % 8 + i / 200 * 8
+		var jitter := rng.randf_range(-1., 1.) if wide else rng.randf_range(-.16, .16)
+		var z := 32. + row * 1.66 + (rng.randf_range(-.38, .38) if wide else rng.randf_range(-.16, .16))
+		var x := FRONTAGE.lane(i, z, jitter) if wide else (col - 12) * 1.75 + jitter
 		if mixed and not ground.air.active and (not ground.storm or i >= trial_size):
 			x = float(i - trial_size - 1) * 5. if ground.storm else (float(i) - (count - 1) * .5) * 3.4
 			z = 26. if ground.storm else (101. if close_gallery else 33.)
 		elif ground.breach or ground.air.landing:
 			z = 20.5 + row * 1.32 + rng.randf_range(-.1, .1)
 		starts.append(Vector3(x, AsterTerrain.surface_height(x, z) + .025, z))
-		goals.append(Vector3(x, 0, AsterTerrain.FLANK_PASS_Z))
+		goals.append(Vector3(FRONTAGE.approach(x, z, AsterTerrain.FLANK_PASS_Z) if wide else x, 0, AsterTerrain.FLANK_PASS_Z))
 		phases.append(fmod((i % 37) * .27, 1.))
 		offsets.append(Vector2(rng.randf_range(-.90, .90), rng.randf_range(-.06, .16)))
 		rates.append(rng.randf_range(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST))
 	if ground.air.active:
 		ground.air.place(game, ground.kinds, starts, close_gallery, trial_key)
+		for i in ground.air.approach_lanes.size():
+			if ground.kinds[i] in ground.air.FLYING:
+				goals[i].x = ground.air.approach_lanes[i]
 	if not native:
 		if ground.posts or ground.arrival:
 			return true
@@ -265,17 +279,19 @@ func _replenish() -> void:
 	var attributes := PackedVector3Array()
 	var lanes := PackedVector2Array()
 	for i in count - pending:
-		var col := reserves % 25
-		var row := reserves / 25
-		var x := (col - 12) * 1.75 + reserve_rng.randf_range(-.16, .16)
-		var z := 32. + (maxi(64, ceili(count / 200.) * 8 + 4) + row) * 1.66 + reserve_rng.randf_range(-.16, .16)
+		var row := reserves / FRONTAGE.FILES
+		var jitter := reserve_rng.randf_range(-1., 1.)
+		var z := 32. + (maxi(64, ceili(count / 200.) * 8 + 4) + row) * 1.66 + reserve_rng.randf_range(-.38, .38)
 		var y := 0.
-		if ground.air.active and ground.replacements[i] in ground.air.FLYING:
+		var flying := ground.air.active and ground.replacements[i] in ground.air.FLYING
+		var x := FRONTAGE.lane(reserves, z, jitter, flying)
+		if flying:
 			var k := ground.replacements[i]
 			y = maxf(ground.stats[k].altitude, AsterTerrain.surface_height(x,z) + 2.)
 			assault.flyer_count += 1
 		starts.append(Vector3(x, y, z))
-		destinations.append(Vector3(x, 0, AsterTerrain.FLANK_PASS_Z))
+		var approach := AsterAssault.MEETING_Z if flying else AsterTerrain.FLANK_PASS_Z
+		destinations.append(Vector3(FRONTAGE.approach(x, z, approach), 0, AsterTerrain.FLANK_PASS_Z))
 		attributes.append(Vector3(fmod((reserves % 37) * .27, 1.), reserves % 37,
 			reserve_rng.randf_range(AsterBalance.MARCH_SLOW, AsterBalance.MARCH_FAST)))
 		lanes.append(Vector2(reserve_rng.randf_range(-.90, .90), reserve_rng.randf_range(-.06, .16)))

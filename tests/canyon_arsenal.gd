@@ -52,7 +52,7 @@ func _run() -> void:
 		if special:
 			t3.tuning.apply_upgrade(Path.SPECIAL_AMMO)
 		for kind in [Kind.FLYER, Kind.KAMIKAZE, Kind.TRANSPORTER]:
-			for damage: float in [7., 7. / 1.5]:
+			for damage: float in [7., 7. / 1.5, 6.5]:
 				await _flak(kind, damage)
 	await _crossing()
 	current_scene = null
@@ -73,7 +73,7 @@ func _ranks() -> void:
 		_check(is_equal_approx(t1.tuning.firing_rate(), T1_RATES[rank]), "T1 rate " + str(rank))
 		_check(t1.rounds == 1000 and t3.rounds == 1350, "upgrades grant no rounds")
 		print("RANK ", rank, " T1=", t1.tuning.firing_rate(), "/", t1.capacity(), " T3=", t3.tuning.firing_rate(), "/", t3.capacity())
-	_check(t3.tuning.firing_rate() == 48. and t3.tuning.damage() == 7. / 1.5, "T3 unrounded and 48 total")
+	_check(t3.tuning.firing_rate() == 48. and t3.tuning.damage() == 6.5, "T3 unrounded and 48 total")
 
 func _partial_load() -> void:
 	var warehouse: AsterSupply = game.warehouse
@@ -121,11 +121,11 @@ func _armor() -> void:
 	var t2 := AsterTurretTuning.new(balance, Type.STINGER)
 	for rank in 5:
 		t2.apply_upgrade(AsterTurretTuning.StingerPath.PENETRATION)
-	_check(is_equal_approx(t2.firing_rate(), .52) and t2.damage() == 103. and t2.penetration() == 80., "T2 maximum standard")
+	_check(is_equal_approx(t2.firing_rate(), .52) and t2.damage() == 119. and t2.penetration() == 80., "T2 maximum standard")
 	t2.apply_upgrade(Path.SPECIAL_AMMO)
 	_check(t2.penetration() > balance.super_tank_zone_armor[Zone.BODY]
 		and t2.penetration() < balance.super_tank_zone_armor[Zone.HEAD], "only some plates defeated")
-	_check(sniper.stat(AsterRifleTuning.Path.PENETRATION) == 68. and sniper.stat(AsterRifleTuning.Path.DAMAGE) == 115., "S12 independent")
+	_check(sniper.stat(AsterRifleTuning.Path.PENETRATION) == 68. and sniper.stat(AsterRifleTuning.Path.DAMAGE) == 125., "S12 independent")
 	for kind in [Kind.TANK, Kind.SUPER_TANK]:
 		var hp := balance.tank_hp if kind == Kind.TANK else balance.super_tank_hp
 		for profile in [Vector2(83., 48.), Vector2(83., 88.), Vector2(83., 72.), Vector2(83., 112.),
@@ -137,7 +137,7 @@ func _armor() -> void:
 			print("T2 ", Kind.keys()[kind], " dmg/pen=", profile, " rounds(body/head/back/side)=", hits)
 
 func _flak(kind: AsterBug.Kind, damage: float) -> void:
-	# A fresh static target and an identical seed for both damage settings.
+	# A fresh static target and an identical seed for historical and current damage settings.
 	# Count actual shots, including ones already airborne on the lethal tick.
 	seed(723)
 	game.balance.dragonfly_damage = damage
@@ -170,7 +170,7 @@ func _flak(kind: AsterBug.Kind, damage: float) -> void:
 	if t3.tuning.payload() == Payload.FRAGMENTATION:
 		game.special_round_impact(Payload.FRAGMENTATION, point + Vector3.RIGHT * 2., Vector3.UP, damage, pen, null, false, t3)
 		fragment = hp - bug.hp
-		_check(is_equal_approx(fragment, AsterDamage.after_armor(damage * .65 * .725, armor, pen)), "T3 fragments at 2m")
+		_check(is_equal_approx(fragment, AsterDamage.after_armor(damage * .72 * .725, armor, pen)), "T3 fragments at 2m")
 		bug.hp = hp
 	seed(723)
 	var ticks := 0

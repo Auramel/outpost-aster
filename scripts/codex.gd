@@ -15,6 +15,8 @@ const MOUSE_HINT := "ЛКМ  Вращение      ПКМ  Сдвиг      Ко�
 const TARGET_HINT := "Наведите на жука, чтобы увидеть броню и урон"
 
 var _game: Node
+var _covered_view: Viewport
+var _covered_film: ColorRect
 var _catalog: Catalog
 var _station := false
 var _group := 0
@@ -105,6 +107,33 @@ func open(game: Node = null, station := false) -> void:
 	select_group(initial)
 	_back.grab_focus()
 	set_process(_station)
+	visibility_changed.connect(_sync_background)
+	_sync_background()
+
+# The opaque book covers the entire viewport. Its rotating exhibit renders
+# into its own SubViewport, independent of the menu or outpost camera.
+func _sync_background() -> void:
+	if not is_visible_in_tree():
+		_restore_background()
+		return
+	var view := get_viewport()
+	if not view.disable_3d:
+		_covered_view = view
+		view.disable_3d = true
+	if is_instance_valid(_game) and is_instance_valid(_game.film) and _game.film.visible:
+		_covered_film = _game.film
+		_covered_film.hide()
+
+func _restore_background() -> void:
+	if is_instance_valid(_covered_view):
+		_covered_view.disable_3d = false
+	_covered_view = null
+	if is_instance_valid(_covered_film):
+		_covered_film.show()
+	_covered_film = null
+
+func _exit_tree() -> void:
+	_restore_background()
 
 func _matches_tab(record: Dictionary, tab: int) -> bool:
 	if tab == AsterTuningPanel.AMMO_TAB:
@@ -477,7 +506,7 @@ func _on_contact(words: String) -> void:
 	elif _purchase:
 		_contact.text = "Установлено улучшений   ·   %d / %d" % [installed, total]
 	else:
-		_contact.text = "Примерка   ·   Установлено %d / %d   ·   Без списания БО" % [installed, total]
+		_contact.text = "Примерка   ·   Установлено %d / %d   ·   Без списания" % [installed, total]
 	_contact.add_theme_color_override(&"font_color", GOLD if _max_button.button_pressed else STEEL)
 
 func _refresh_stats() -> void:
@@ -615,7 +644,7 @@ func _refresh_order() -> void:
 		_branch_note.text = AsterTuningPanel.AIR_EFFECT
 	var remaining := _tuning.remaining(_path)
 	_quoted = _tuning.upgrade_price(_path)
-	var cost := "%s БО" % AsterUI.count(_quoted)
+	var cost := AsterUI.count(_quoted)
 	var shortfall: bool = _purchase and _quoted > int(_game.combat_points)
 	_action.disabled = remaining > 0 or _quoted == 0 or shortfall
 	_price.text = ""
@@ -626,7 +655,7 @@ func _refresh_order() -> void:
 	else:
 		_price.text = "Стоимость   %s     ·     Монтаж   %s с" % [cost, AsterUI.amount(_tuning.upgrade_time(_path))]
 		if shortfall:
-			_action.text = "Не хватает %s БО" % AsterUI.count(_quoted - _game.combat_points)
+			_action.text = "Не хватает %s" % AsterUI.count(_quoted - _game.combat_points)
 		else:
 			_action.text = "Улучшить   ·   %s" % cost if _purchase else "Примерить следующий ранг"
 
@@ -645,7 +674,7 @@ func _upgrade() -> void:
 
 func _refresh_wallet() -> void:
 	if _station:
-		_wallet.text = "Осада идёт     ·     %s БО" % AsterUI.count(_game.combat_points)
+		_wallet.text = "Осада идёт     ·     %s" % AsterUI.count(_game.combat_points)
 
 func _fortified(_branch: int, _level: int) -> void:
 	if _group == Group.TURRETS:

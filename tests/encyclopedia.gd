@@ -106,6 +106,7 @@ func _run() -> void:
 	current_scene = menu
 	await _settle()
 	await _capture("menu")
+	var old_state := root.disable_3d
 	_click(menu._codex_button)
 	await _settle()
 	book = menu.get_child(-1) as Book
@@ -113,10 +114,12 @@ func _run() -> void:
 		printerr("FAIL menu did not open")
 		quit(1)
 		return
+	_check(root.disable_3d, "opaque menu book covers the main viewport")
 	_check(not menu._home.visible, "main menu covered")
 	await _browse()
 	_key(KEY_ESCAPE)
 	await _settle()
+	_check(root.disable_3d == old_state, "menu restores viewport state")
 	_check(menu._home.visible and menu._codex_button.has_focus(), "Esc returns to main menu")
 	current_scene = null
 	menu.free()
@@ -391,9 +394,12 @@ func _match() -> void:
 	game.set_paused(true)
 	await _settle()
 	await _capture("pause")
+	var old_state := root.disable_3d
+	var film_visible := is_instance_valid(game.film) and bool(game.film.visible)
 	_click(hud._codex_button)
 	await _settle()
 	book = hud._codex as Book
+	_check(root.disable_3d and (not film_visible or not game.film.visible), "pause hides covered scene")
 	_check(book != null and paused, "browser during pause")
 	if book == null:
 		quit(1)
@@ -406,6 +412,7 @@ func _match() -> void:
 	_check(game.combat_points == 0 and book._tuning.upgrade_level(book._path) == 1 and book._entry.tuning.upgrade_level(book._path) == 0, "pause sample independent")
 	_key(KEY_ESCAPE)
 	await _settle()
+	_check(root.disable_3d == old_state and (not film_visible or game.film.visible), "pause restores covered scene")
 	_check(paused and hud._pause_card.visible and hud._codex == null, "Esc stays paused")
 	game.set_paused(false)
 	var station: Node3D = game.terminals[Page.ARMORY]
@@ -427,7 +434,7 @@ func _match() -> void:
 		return
 	_click(book._sheets[1])
 	await _settle()
-	_check(book._action.disabled and "Не хватает" in book._action.text, "insufficient funds")
+	_check(book._action.disabled and book._action.text == "Не хватает %s" % AsterUI.count(book._quoted - game.combat_points), "insufficient funds")
 	game.set_test_funds()
 	var cost := 0
 	for group in [Group.TURRETS, Group.WEAPONS]:
@@ -450,6 +457,7 @@ func _match() -> void:
 					await _capture("bulba-air-order")
 				var price := live.upgrade_price(path)
 				_check(terminal.accepts(live, path) and price == book._quoted, "terminal accepts " + book._entry.title)
+				_check(book._action.text == "Улучшить   ·   %s" % AsterUI.count(price), "numeric order " + book._entry.title)
 				var bo: int = game.combat_points
 				_click(book._action)
 				book._action.pressed.emit()
@@ -492,6 +500,7 @@ func _match() -> void:
 	_check(book._entry.key == &"rifle" and book._tuning.stat(AsterRifleTuning.Path.DAMAGE) == 28 and "Бронебойные патроны" in str(book._entry.stats), "active weapon and live ammo from terminal")
 	game.player_died()
 	await _settle()
+	_check(root.disable_3d == old_state and (not film_visible or game.film.visible), "forced close restores covered scene")
 	_check(not game.tuning_open and hud._codex == null and not is_instance_valid(book), "forced close on death")
 	current_scene = null
 	game.free()

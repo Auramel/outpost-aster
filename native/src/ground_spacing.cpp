@@ -31,11 +31,16 @@
 #include <godot_cpp/variant/vector4.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <vector>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 using namespace godot;
 
@@ -59,20 +64,52 @@ class SandMesh {
 	std::vector<Triangle> triangles;
 	std::vector<uint32_t> offsets, indices;
 
-	// At most two million source triangles. Keep the remaining bits
-	// of each cell entry for conservative culling, in source order.
-	// Each bit in the X and Z masks covers half a metre of the tile.
-	// The two ownership flags skip duplicate prism faces for long hulls.
+	// Each bit refers to an entry, not a triangle: neighbouring cells
+	// can share a word. Intersect the two half-metre strips and clip
+	// to the cell's range, then visit set bits in source order. The
+	// auxiliary index costs one byte per entry, only in a native march.
+	struct FloorMask { uint64_t x[4]{}, z[4]{}; };
+	std::vector<FloorMask> floor_masks;
+	// Upper vertex height for regular height-field cells. Infinity
+	// disables the cap bound for the whole cell, including mixed meshes.
+	std::vector<real_t> floor_top;
+	static real_t cap_height(const Triangle &t) {
+		const real_t dx = t.x1 - t.x0, dz = t.z1 - t.z0;
+		const real_t hi = MAX(t.a.y, MAX(t.b.y,t.c.y));
+		const real_t lo = MIN(t.a.y, MIN(t.b.y,t.c.y));
+		// In this small world-space range a rectangular grid triangle
+		// has a well-conditioned XZ projection. No holes or adjacency
+		// assumptions are made. Both choices of diagonal are allowed.
+		if (t.normal.y < .98f || dx < .5f || dx > 2.f || dz < .5f || dz > 2.f ||
+				t.x0 < -1024.f || t.x1 > 1024.f || t.z0 < -1024.f || t.z1 > 1024.f ||
+				lo < -32.f || hi > 32.f || hi-lo > .4f) return INFINITY;
+		auto corner = [&](const Point &p) {
+			return (p.x == t.x0 || p.x == t.x1) && (p.z == t.z0 || p.z == t.z1);
+		};
+		return corner(t.a) && corner(t.b) && corner(t.c) ? hi : INFINITY;
+	}
+
 	static constexpr uint32_t INDEX = (1u << 21) - 1;
-	static constexpr int X_BITS = 21, Z_BITS = 25;
 	static constexpr uint32_t FIRST_X = 1u << 29, FIRST_Z = 1u << 30;
-	static uint32_t march_mask(real_t lo, real_t hi, int cell) {
+	static void mark_floor(uint64_t *masks, real_t lo, real_t hi, int cell, uint64_t bit) {
 		const real_t start = real_t(2 * cell), radius = STANDARD.x + MARGIN;
-		uint32_t mask = 0;
 		for (int k = 0; k < 4; ++k)
 			if (lo <= (start + (k+1) * .5f) + radius && hi >= (start + k * .5f) - radius)
-				mask |= 1u << k;
-		return mask;
+				masks[k] |= bit;
+	}
+
+	static unsigned first_bit(uint64_t mask) {
+#if defined(__GNUC__) || defined(__clang__)
+		return unsigned(__builtin_ctzll(mask));
+#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_ARM64))
+		unsigned long index;
+		_BitScanForward64(&index,mask);
+		return unsigned(index);
+#else
+		unsigned i = 0;
+		while (!(mask & 1u)) { mask >>= 1; ++i; }
+		return i;
+#endif
 	}
 
 	int x0 = 0, z0 = 0, nx = 0, nz = 0;
@@ -94,7 +131,7 @@ class SandMesh {
 		return true;
 	}
 
-	bool build(const PackedVector3Array &faces) {
+	bool build(const PackedVector3Array &faces, bool march) {
 		const int64_t n = faces.size();
 		if (!n || n % 3 || n > 6000000) return false;
 		const Point *p = faces.ptr();
@@ -130,14 +167,24 @@ class SandMesh {
 		}
 		for (size_t j = 1; j < offsets.size(); ++j) offsets[j] += offsets[j - 1];
 		indices.resize(total);
+		if (march) {
+			floor_masks.resize((total + 63) / 64);
+			floor_top.assign(size_t(nx) * nz,-INFINITY);
+		}
 		auto cursor = offsets;
 		for (uint32_t i = 0; i < triangles.size(); ++i) {
 			const Triangle &t = triangles[i];
+			const real_t top = march ? cap_height(t) : 0;
 			tiles(t, [&](size_t j, int x, int z, int l, int b) {
-				const uint32_t mx = march_mask(t.x0, t.x1, x + x0);
-				const uint32_t mz = march_mask(t.z0, t.z1, z + z0);
-				indices[cursor[j]++] = i | (mx << X_BITS) | (mz << Z_BITS) |
-						(x == l ? FIRST_X : 0u) | (z == b ? FIRST_Z : 0u);
+				const uint32_t entry = cursor[j]++;
+				indices[entry] = i | (x == l ? FIRST_X : 0u) | (z == b ? FIRST_Z : 0u);
+				if (march && t.normal.y > .25f) {
+					floor_top[j] = MAX(floor_top[j],top);
+					FloorMask &m = floor_masks[entry >> 6];
+					const uint64_t bit = uint64_t(1) << (entry & 63);
+					mark_floor(m.x, t.x0, t.x1, x + x0, bit);
+					mark_floor(m.z, t.z0, t.z1, z + z0, bit);
+				}
 				return true;
 			});
 		}
@@ -157,16 +204,22 @@ class SandMesh {
 	// A tied height keeps the earlier face / directed edge in source order.
 	struct Contact {
 		real_t y = -1.e10f;
-		Point normal;
+		Point vector;
+		real_t divisor = 1;
 		bool ambiguous = false;
 
-		void offer(real_t h, const Point &n) {
+		// The scalar height determines the winner. Divide the three
+		// components of an edge normal only on a tie or final selection.
+		Point direction() const { return divisor == 1 ? vector : vector / divisor; }
+
+		void offer(real_t h, const Point &n, real_t scale = 1) {
 			const bool tie = std::abs(y - h) <= .0006f;
-			if (tie && n.dot(normal) < .995f) ambiguous = true;
+			if (tie && (n / scale).dot(direction()) < .995f) ambiguous = true;
 			if (h <= y) return;
 			if (!tie) ambiguous = false;
 			y = h;
-			normal = n;
+			vector = n;
+			divisor = scale;
 		}
 
 		void edge(const Point &p, const Point &a, const Point &e, real_t r) {
@@ -190,7 +243,7 @@ class SandMesh {
 				if (rem < 0) return;
 				gap.y = std::sqrt(rem);
 			}
-			offer(a.y + e.y*t + gap.y, gap / r);
+			offer(a.y + e.y*t + gap.y, gap, r);
 		}
 
 		// Near-parallel extrusion can produce a vertical side even on
@@ -354,41 +407,67 @@ public:
 		Detail detail = NONE;
 	};
 
-	bool set(const PackedVector3Array &faces) {
+	bool set(const PackedVector3Array &faces, bool march = true) {
 		*this = SandMesh{};
-		if (build(faces)) return true;
+		if (build(faces, march)) return true;
 		*this = SandMesh{};
 		return false;
 	}
 
 	int64_t count() const { return int64_t(triangles.size()); }
 	int64_t bytes() const {
-		return int64_t(triangles.capacity() * sizeof(Triangle) +
+		return int64_t(triangles.capacity() * sizeof(Triangle) + floor_masks.capacity() * sizeof(FloorMask) +
+				floor_top.capacity() * sizeof(real_t) +
 				(offsets.capacity() + indices.capacity()) * sizeof(uint32_t));
 	}
 
 	// The march fixture has only open sand. Evaluate the same lower sphere
 	// as step(), including support across an edge, without a Jolt actor.
 	bool march_floor(Point &at, Point &normal) const {
-		if (!at.is_finite() || std::abs(at.x) > 1e5f || std::abs(at.z) > 1e5f) return false;
+		if (floor_masks.empty() || !at.is_finite() || std::abs(at.x) > 1e5f || std::abs(at.z) > 1e5f) return false;
 		const int x = tile(at.x) - x0, z = tile(at.z) - z0;
 		if (x < 0 || x >= nx || z < 0 || z >= nz) return false;
 		const size_t cell = size_t(z) * nx + x;
-		Contact support;
 		const real_t r = STANDARD.x + MARGIN;
 		const unsigned column = unsigned(int(std::floor(at.x * 2.f))) & 3u;
 		const unsigned row = unsigned(int(std::floor(at.z * 2.f))) & 3u;
-		const uint32_t mask = (1u << (X_BITS + column)) | (1u << (Z_BITS + row));
-		for (uint32_t j = offsets[cell]; j < offsets[cell + 1]; ++j) {
-			const uint32_t entry = indices[j];
-			if ((entry & mask) != mask) continue;
-			const Triangle &t = triangles[entry & INDEX];
-			if (t.x0 > at.x + r || t.x1 < at.x - r || t.z0 > at.z + r || t.z1 < at.z - r) continue;
-			if (t.normal.y > .25f) support.triangle(t, at, r);
+		const uint32_t begin = offsets[cell], limit = offsets[cell+1];
+		auto search = [&](real_t reach) {
+			Contact support;
+			for (uint32_t j = begin; j < limit; ) {
+				const uint32_t base = j & ~63u;
+				const FloorMask &m = floor_masks[base >> 6];
+				uint64_t mask = m.x[column] & m.z[row] & (~uint64_t(0) << (j - base));
+				if (limit < base + 64) mask &= (uint64_t(1) << (limit - base)) - 1;
+				for (; mask; mask &= mask - 1) {
+					const Triangle &t = triangles[indices[base + first_bit(mask)] & INDEX];
+					if (t.x0 > at.x + reach || t.x1 < at.x - reach || t.z0 > at.z + reach || t.z1 < at.z - reach) continue;
+					support.triangle(t, at, r);
+				}
+				j = base + 64;
+			}
+			return support;
+		};
+		// A contact at height H on a sphere of radius r projects at
+		// most sqrt(r^2 - (H-top)^2) from its centre if H > top.
+		// Use a tentative centre height, never the walker's old support.
+		// Every retained face still uses the original r and source order.
+		const real_t bottom = STANDARD.z - (STANDARD.y * .5f - STANDARD.x);
+		const real_t height = at.y + bottom - .012f;
+		const real_t rise = height - floor_top[cell] - .006f;
+		real_t reach = r;
+		if (rise > .1f && rise < r) {
+			// A gentle face's interior tangency lies within .105 m.
+			// The larger minimum and the height allowance also cover
+			// coordinate rounding at the ends of the regular grid.
+			reach = std::sqrt(MAX(.125f*.125f,r*r - rise*rise));
 		}
-		if (support.y < -1.e9f || !support.normal.is_finite()) return false;
+		Contact support = search(reach);
+		if (reach < r && support.y < height) support = search(r);
+		const Point contact = support.direction();
+		if (support.y < -1.e9f || !contact.is_finite()) return false;
 		at.y = support.y - (STANDARD.z - (STANDARD.y * .5f - STANDARD.x));
-		normal = support.normal;
+		normal = contact;
 		return true;
 	}
 
@@ -455,19 +534,20 @@ private:
 		const real_t error = std::abs(start.y - (at.y + bottom));
 		if (error > .02f) return {DISPLACED};
 		if (error >= .0035f) return {UNSEATED, {}, {}, SEAT_HEIGHT};
-		const bool grade = up.y < MIN_UP || start.normal.y < MIN_UP || finish.normal.y < MIN_UP;
+		const Point from = start.direction(), to = finish.direction();
+		const bool grade = up.y < MIN_UP || from.y < MIN_UP || to.y < MIN_UP;
 		const double alignment = grade ? .99995 : .995;
-		if (start.ambiguous || start.normal.y < limit || start.normal.dot(up) < alignment)
+		if (start.ambiguous || from.y < limit || from.dot(up) < alignment)
 			return {UNSEATED, {}, {}, SEAT_NORMAL};
-		if (finish.normal.y < limit) return {SLOPE, {}, {}, END_SLOPE};
+		if (to.y < limit) return {SLOPE, {}, {}, END_SLOPE};
 		end.y = finish.y - bottom;
 		const Point travel = end - at;
 		if (finish.ambiguous) return {CREASE, {}, {}, TIE};
-		if (finish.normal.dot(up) < alignment || start.normal.dot(finish.normal) < alignment)
+		if (to.dot(up) < alignment || from.dot(to) < alignment)
 			return {CREASE, {}, {}, TURN};
 		if (std::abs(travel.y) >= .075) return {CREASE, {}, {}, RISE};
 		if (std::abs(travel.dot(up)) >= (grade ? .0035 : .005)) return {CREASE, {}, {}, TANGENT};
-		return {OK, end, finish.normal, grade ? GRADE : NONE};
+		return {OK, end, to, grade ? GRADE : NONE};
 	}
 
 	// Sweeping a horizontal capsule over a triangle is equivalent to
@@ -554,12 +634,8 @@ class AsterGroundSpacing : public RefCounted {
 
 	struct Member {
 		int64_t id;
-		int32_t next;
+		int32_t next, x, z;
 		bool tank;
-	};
-	struct Cell {
-		int32_t x = 0, z = 0;
-		int32_t first = -1, last = -1;
 	};
 	// Previous validated step and the next speculative result share a slot.
 	// Inactive or reassigned slots cannot contribute a predicted movement.
@@ -592,7 +668,7 @@ class AsterGroundSpacing : public RefCounted {
 	int64_t build_ns = 0;
 	std::vector<Plan> plans;
 	std::vector<Member> members;
-	std::vector<Cell> table;
+	std::vector<int32_t> table;
 	double width = 2.0, spacing = 1.68, heavy = 3.0;
 	int64_t revision = 0;
 	struct Stats {
@@ -615,15 +691,11 @@ class AsterGroundSpacing : public RefCounted {
 		return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
 	}
 
-	// Limit fill to one half. Hash collisions change the number of probes,
-	// never neighbour order. Signed cells are valid on both sides of zero.
-	size_t bucket(int32_t x, int32_t z) const {
-		const size_t mask = table.size() - 1;
-		size_t i = ((uint32_t(x) * 73856093u) ^ (uint32_t(z) * 19349663u)) & mask;
-		while (table[i].first != -1 && (table[i].x != x || table[i].z != z)) {
-			i = (i + 1) & mask;
-		}
-		return i;
+	// Consecutive z buckets are neighbours in the query loop. Keep the
+	// grid coordinates from rebuild(), not the live position. Wraps must
+	// never move an actor into a different list between grid updates.
+	static uint32_t bucket(int32_t x, int32_t z) {
+		return ((uint32_t(x) & 127) << 7) | (uint32_t(z) & 127);
 	}
 
 	int32_t cell(real_t value) const {
@@ -638,9 +710,9 @@ class AsterGroundSpacing : public RefCounted {
 		// x first, then z, then the original spawn order inside each cell.
 		for (int dx = -1; dx <= 1; ++dx) {
 			for (int dz = -1; dz <= 1; ++dz) {
-				const Cell &c = table[bucket(x + dx, z + dz)];
-				for (int32_t i = c.first; i >= 0; i = members[i].next) {
-					visit(i);
+				const int32_t cx = x + dx, cz = z + dz;
+				for (int32_t i = table[bucket(cx, cz)]; i >= 0; i = members[i].next) {
+					if (members[i].x == cx && members[i].z == cz) visit(i);
 				}
 			}
 		}
@@ -791,7 +863,7 @@ public:
 			const bool tank = classes[i] != 0;
 			if (plans[i].id != identities[i] || members[i].tank != tank || plans[i].generation < 0)
 				plans[i] = Plan{};
-			members[i] = {identities[i], -1, tank};
+			members[i] = {identities[i], -1, 0, 0, tank};
 			plans[i].predicted = false;
 			plans[i].prepared = false;
 		}
@@ -799,25 +871,18 @@ public:
 		// positions, including changes made earlier in the very same tick.
 		stats.copy_bytes += count * (sizeof(int64_t) + sizeof(uint8_t));
 		const Clock::time_point copied = profile ? Clock::now() : Clock::time_point{};
-		size_t capacity = 8;
-		while (capacity < 2 * members.size()) {
-			capacity *= 2;
-		}
-		table.assign(capacity, Cell{});
+		table.assign(128 * 128, -1);
 		const Vector3 *p = points.ptr();
-		for (int32_t i = 0; i < count; ++i) {
-			// A zero ID marks a burrowing actor, not a vacant world cell.
-			if (members[i].id == 0 || !std::isfinite(p[i].x) || !std::isfinite(p[i].z)) {
-				continue;
-			}
-			const int32_t x = cell(p[i].x), z = cell(p[i].z);
-			Cell &c = table[bucket(x, z)];
-			if (c.first == -1) {
-				c = {x, z, i, i};
-			} else {
-				members[c.last].next = i;
-				c.last = i;
-			}
+		// Prepending in reverse order preserves the original slot order
+		// even when two distant cells share a bucket.
+		for (int32_t i = int32_t(count) - 1; i >= 0; --i) {
+			Member &m = members[i];
+			if (!m.id || !std::isfinite(p[i].x) || !std::isfinite(p[i].z)) continue;
+			m.x = cell(p[i].x);
+			m.z = cell(p[i].z);
+			int32_t &head = table[bucket(m.x, m.z)];
+			m.next = head;
+			head = i;
 		}
 		if (profile) {
 			stats.copy_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(copied - started).count();
@@ -849,7 +914,7 @@ public:
 	bool set_sand(const PackedVector3Array &faces) {
 		const auto start = Clock::now();
 		std::fill(plans.begin(), plans.end(), Plan{});
-		const bool valid = sand.set(faces);
+		const bool valid = sand.set(faces, false);
 		build_ns = elapsed_ns(start);
 		return valid;
 	}
