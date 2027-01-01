@@ -1,0 +1,5 @@
+version,case,quality,n,source,dest,keys,controlled,comparable,same_setup,same_stock0,same_deliveries,full_staff,ammo_available,fire_observed,scenario,delta_ms,pct,pct71,pct83,pct101
+people81,ground,low,3000,B0,B19,3,True,True,True,True,True,True,True,True,approach81,0.55343,4.75255,4.75255,3.96006,4.82445
+people81,air,low,3000,B0,B19,3,True,True,True,True,True,True,True,True,approach81,1.93585,16.00326,16.3053,16.00326,14.62858
+answer81,ground,low,3000,B0,B19,3,True,True,True,True,True,True,True,True,approach81,0.48985,4.18559,4.98689,3.6832,4.18559
+answer81,air,low,3000,B0,B19,3,True,True,True,True,True,True,True,True,approach81,1.79203,14.79046,14.41531,16.17856,14.79046

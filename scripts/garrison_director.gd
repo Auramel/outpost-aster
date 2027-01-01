@@ -41,6 +41,7 @@ var _input := PackedInt32Array()
 var _dead: Array[Dictionary] = []
 var _voices: Array[AudioStreamPlayer3D] = []
 var _visual := true
+var _frame := View.CameraFrame.new()
 var _stock_revision := -1
 var _available := PackedByteArray()
 var _storm := false
@@ -100,7 +101,7 @@ func _spawn(i: int, place: Vector3, initial: bool) -> void:
 	var view: RefCounted
 	if _visual:
 		view = View.new()
-		view.setup(game, body, i)
+		view.setup(game, body, i, _frame)
 	roster[i] = {"id": id, "post": i, "person": 0, "body": body, "view": view,
 		"pos": place, "facing": facing, "gun": (0 if i == 0 else 3) if i < 2 else -1,
 		"weapon": weapon, "kind": kind, "capacity": cap, "reserve_cap": reserve,
@@ -371,7 +372,13 @@ func _pose(m: Dictionary, dt: float) -> void:
 			Job.SHELTER, Job.QUEUE: activity = &"shelter"
 	var dir := AsterArt.horizontal(focus - m.pos) if m.rise <= 0. else Vector3.ZERO
 	if activity != &"gun" and dir.length_squared() > .001:
-		body.rotation.y = rotate_toward(body.rotation.y, atan2(-dir.x,-dir.z), 7.*dt)
+		# Compare after storing the new yaw at the body's own precision.
+		# The emplacement also drives the operator's basis directly.
+		var angles := body.rotation
+		var previous := angles.y
+		angles.y = rotate_toward(previous, atan2(-dir.x,-dir.z), 7.*dt)
+		if m.gun >= 0 or angles.y != previous:
+			body.rotation = angles
 	if activity == &"bed":
 		focus = beds[m.goal-BED]
 	if m.view:
@@ -408,9 +415,13 @@ func tick(delta: float) -> void:
 	var moved := Time.get_ticks_usec() if _profile else 0
 	combat.tick(delta, roster)
 	var fired := Time.get_ticks_usec() if _profile else 0
+	if _visual:
+		_frame.read(get_viewport())
+		_frame.shared = true
 	for m in roster:
 		if not m.is_empty():
 			_pose(m, delta)
+	_frame.shared = false
 	if _profile:
 		var end := Time.get_ticks_usec()
 		cpu[0] += 1

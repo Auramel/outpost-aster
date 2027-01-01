@@ -24,6 +24,14 @@ const BOOTS := [Vector3(-.25,.143,-.115),Vector3(.25,.143,.115)]
 var _arc_center := Vector3.INF
 var _swing_foot := -1
 var _swing_phase := 0.
+var _shoulders: Array[Vector3] = []
+var _upper_length: Array[float] = []
+var _lower_length: Array[float] = []
+var _hand_ray: Array[Vector3] = []
+var _solved_side := -1
+var _solved_shoulder := Vector3.ZERO
+var _solved_wrist := Vector3.ZERO
+var _solved_reach := 0.
 
 
 func bind(body: CharacterBody3D, slot: int) -> void:
@@ -74,6 +82,20 @@ func bind(body: CharacterBody3D, slot: int) -> void:
 		_bones[key] = i
 		_rest[key] = skeleton.get_bone_global_rest(i).orthonormalized()
 	_leg_length = _rest.ThighL.origin.distance_to(_rest.ShinL.origin) + _rest.ShinL.origin.distance_to(_rest.FootL.origin) - .002
+	# These are bind-space values, independent of the current pose.
+	_shoulders.resize(2)
+	_upper_length.resize(2)
+	_lower_length.resize(2)
+	_hand_ray.resize(2)
+	for i in 2:
+		var suffix := "L" if i == 0 else "R"
+		var upper: Vector3 = _rest["Upper"+suffix].origin
+		var fore: Vector3 = _rest["Lower"+suffix].origin
+		var palm: Vector3 = _rest["Hand"+suffix].origin
+		_shoulders[i] = upper
+		_upper_length[i] = upper.distance_to(fore)
+		_lower_length[i] = fore.distance_to(palm)
+		_hand_ray[i] = palm.direction_to(_rest["Middle"+suffix].origin)
 	_step = PI*float(slot%2)
 
 
@@ -128,13 +150,10 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 	_treat = lerpf(_treat,float(activity == &"heal"),ease)
 	_reload = lerpf(_reload,float(activity == &"reload"),ease)
 	_equipped = lerpf(_equipped,float(armed),ease)
-	var look := skeleton.to_local(target) if target.is_finite() else Vector3(0.,1.61,-3.)
-	look -= Vector3(0.,1.56-.48*seated,0.)
-	var glance := .22*sin(.74*time)+.078*sin(1.73*time)
-	var yaw := clampf(atan2(-look.x,-look.z),-.85,.85)
-	var nod := clampf(atan2(look.y,Vector2(look.x,look.z).length()),-.73,.68)
+	var yaw := 0.
+	var nod := 0.
 	if activity in [&"walk",&"watch",&"shelter",&"carry"]:
-		yaw = glance
+		yaw = .22*sin(.74*time)+.078*sin(1.73*time)
 		nod = -.17 if activity == &"carry" else -.042 + .047*sin(time*.95)
 	elif activity in [&"bed",&"dead"]:
 		nod = -.13
@@ -142,8 +161,13 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 	elif activity == &"reload":
 		yaw = .13
 		nod = -.52
-	elif activity == &"work":
-		yaw += glance*.48
+	else:
+		var look := skeleton.to_local(target) if target.is_finite() else Vector3(0.,1.61,-3.)
+		look -= Vector3(0.,1.56-.48*seated,0.)
+		yaw = clampf(atan2(-look.x,-look.z),-.85,.85)
+		nod = clampf(atan2(look.y,Vector2(look.x,look.z).length()),-.73,.68)
+		if activity == &"work":
+			yaw += (.22*sin(.74*time)+.078*sin(1.73*time))*.48
 	pitch = lerpf(pitch,nod,ease)
 	breath = sin(time*2.08)*(1.-falling)
 	_balance_gait(delta,station != null or is_finite(rest_pitch) or seated > 0.)
@@ -205,7 +229,10 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 	pelvis = pelvis.lerp(Vector3(0.,1.,0.),rest)
 	for i in 2:
 		if not station and not supported:
-			_plant(body,i,close)
+			# At full seating the slide below replaces both boot poses.
+			# _balance_gait resets contacts throughout seating and on exit.
+			# Keep the entire contact update on entry and every partial slide.
+			_plant(body,i,close and seated != 1.)
 		var foot := _feet[i]
 		var side := float(2*i-1)
 		if seated > 0.:
@@ -258,11 +285,20 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 		_pose("Toe"+suffix,ankle+foot.rotation*lever,foot.rotation*Basis(Vector3.RIGHT,foot.toe_pitch))
 
 
+# The inherited arm chain asks for the same clavicle after the wrist
+# constraint converges. Reuse only that exact solve in this hand() call.
+func _clavicle(suffix: String, desired: Vector3, wrist: Vector3, arm_reach: float) -> Vector3:
+	var side := 0 if suffix == "L" else 1
+	if _solved_side == side and _solved_shoulder == desired and _solved_wrist == wrist and _solved_reach == arm_reach:
+		return _previous_socket[side]
+	return super._clavicle(suffix,desired,wrist,arm_reach)
+
+
 func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vector4, detail: bool, item: Weapon = null) -> void:
 	var suffix := "L" if i == 0 else "R"
 	var side := float(2*i-1)
 	var inward := Vector3(-.7468*side,0.,.665).normalized()
-	var shoulder: Vector3 = _carrier*_rest["Upper"+suffix].origin
+	var shoulder := _carrier*_shoulders[i]
 	var pole := Vector3(.64*side,-1.,.51)
 	var palm := _carrier.basis
 	var wrist := shoulder
@@ -322,8 +358,8 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 		var bend := .39+.19*_pace+1.01*sprint + .13*swing
 		var humerus := Basis.from_euler(Vector3(lift,0.,side*(.136+.095*sprint)))
 		var lower_arm := Basis.from_euler(Vector3(lift+bend,.21*side*sprint,side*.018))
-		var elbow: Vector3 = humerus*Vector3.DOWN*_rest["Upper"+suffix].origin.distance_to(_rest["Lower"+suffix].origin)
-		var lower: Vector3 = lower_arm*Vector3.DOWN*_rest["Lower"+suffix].origin.distance_to(_rest["Hand"+suffix].origin)
+		var elbow: Vector3 = humerus*Vector3.DOWN*_upper_length[i]
+		var lower: Vector3 = lower_arm*Vector3.DOWN*_lower_length[i]
 		wrist += elbow+lower
 		pole = elbow.normalized()
 		palm = lower_arm*Basis.from_euler(Vector3(-.05,-.42*side,.016*side))
@@ -353,14 +389,11 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 	# Solve wrist orientation around the actual contact patch. Updating
 	# just the rotation at the end of IK would let go of the handle.
 	var anchor := wrist+palm*offset
-	var upper: Vector3 = _rest["Upper"+suffix].origin
-	var fore: Vector3 = _rest["Lower"+suffix].origin
-	var hand_rest: Vector3 = _rest["Hand"+suffix].origin
-	var a := upper.distance_to(fore)
-	var b := fore.distance_to(hand_rest)
-	var ray: Vector3 = hand_rest.direction_to(_rest["Middle"+suffix].origin)
+	var a := _upper_length[i]
+	var b := _lower_length[i]
+	var ray := _hand_ray[i]
 	for iteration in 3:
-		var base := _clavicle(suffix,shoulder,wrist,a+b-.004)
+		var base := super._clavicle(suffix,shoulder,wrist,a+b-.004)
 		var line := base.direction_to(wrist)
 		var span := clampf(base.distance_to(wrist),absf(a-b)+.001,a+b-.001)
 		var along := (span*span+a*a-b*b)/(2.*span)
@@ -370,11 +403,19 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 		var bend := forward.angle_to(distal)
 		var limit := .88 if item else .64
 		if bend < limit+.002:
+			# The operator's moving box uses the previous socket to limit
+			# travel. Never reuse that stateful path.
+			if not (_exchanging and _lifting_box):
+				_solved_side = i
+				_solved_shoulder = shoulder
+				_solved_wrist = wrist
+				_solved_reach = a+b-.004
 			break
 		palm = Basis(Quaternion(forward,forward.slerp(distal,1.-limit/bend).normalized()))*palm
 		wrist = anchor-palm*offset
 	_prev_wrist[i] = wrist
 	_chain("Upper"+suffix,"Lower"+suffix,"Hand"+suffix,shoulder,wrist,pole,palm)
+	_solved_side = -1
 	var axis := Vector3(.665*side,0.,.7468).normalized()
 	if detail and _prev_flex[i] != flex:
 		var old_flex: Vector4 = _prev_flex[i]

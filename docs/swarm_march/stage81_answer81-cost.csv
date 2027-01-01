@@ -1,0 +1,15 @@
+quality,case,n,source,dest,comparable,full,ammo,fire,served,ms,pct,pct71,pct83,pct101
+low,ground,1500,B0,B19,False,False,True,True,True,0.40849,3.35594,3.35594,3.34342,3.81117
+high,ground,1500,B0,B19,False,False,True,True,True,-0.10597,-0.22386,0.02085,-0.50798,-0.22386
+low,ground,3000,B0,B19,False,False,True,True,True,0.89371,5.96594,6.03787,4.99393,5.96594
+high,ground,3000,B0,B19,False,False,True,True,True,-0.1532,-0.26621,0.10193,-0.26621,-0.36538
+low,air,1500,B0,B19,False,False,True,True,True,1.01682,7.62826,7.30987,7.62826,10.00971
+high,air,1500,B0,B19,False,False,True,True,True,-0.8751,-1.78348,-0.64413,-2.20984,-1.78348
+low,air,3000,B0,B19,False,False,True,True,True,2.47269,13.81154,14.20327,13.81154,12.45882
+high,air,3000,B0,B19,False,False,True,True,True,0.68386,1.10787,1.47497,1.10787,0.51514
+low,empty,0,B0,B19,True,True,True,True,True,-4e-05,-0.00066,-0.00073,0.00375,-0.00066
+high,empty,0,B0,B19,True,True,True,True,True,-0.01954,-0.1337,-0.19046,-0.12801,-0.1337
+low,open,0,B0,B19,True,True,True,True,True,0.00762,0.1267,0.30832,-0.01031,0.1267
+high,open,0,B0,B19,True,True,True,True,True,0.04468,0.23264,0.18951,0.23264,0.26831
+low,inside,0,B0,B19,True,True,True,True,True,1.81944,24.33503,24.39352,24.33503,24.33089
+high,inside,0,B0,B19,True,True,True,True,True,4.61326,19.5689,19.60534,19.5689,19.48866

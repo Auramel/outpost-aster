@@ -49,25 +49,32 @@
 		tracks.resize(2*n);
 		resume.resize(n);
 		resume.fill(0);
-		int pending[GUARD_POSTS], count = 0;
+		int pending[GUARD_POSTS], blocked[GUARD_POSTS], count = 0;
+		const auto *packet = posts.ptr();
+		const auto *held = locks.ptr();
+		const auto *denied = rejected.ptr();
 		Vector3 low(INFINITY,0,INFINITY), high(-INFINITY,0,-INFINITY);
 		for (int k = 0; k < n; ++k) {
 			auto &s = guard_scans[k];
-			s.limits = posts[4*k+2];
+			s.limits = packet[4*k+2];
 			if (!(s.limits.x > 0) || !s.limits.is_finite()) continue;
-			s.eye = posts[4*k];
-			s.front = posts[4*k+1];
-			s.mode = posts[4*k+3];
+			s.eye = packet[4*k];
+			s.front = packet[4*k+1];
+			s.mode = packet[4*k+3];
 			if (!s.eye.is_finite() || !s.front.is_finite() || !s.mode.is_finite() || s.limits.x > 1000.f) return {};
 			const bool scan = k % 6 == phase;
-			const int i = resolve(locks[k]);
+			blocked[k] = -1;
+			const int i = resolve(held[k]);
 			if (i >= 0 && gun_candidate(i, THRESHER, 0)) {
 				const Vector3 center = hit_center(i), offset = center - s.eye;
-				if (s.covers(offset,offset.length_squared()) && (!scan || !mask || clear_line(space,s.eye,center,mask))) {
-					selected[k] = locks[k];
-					tracks[2*k] = center;
-					tracks[2*k+1] = walkers[i].velocity;
-					continue;
+				if (s.covers(offset,offset.length_squared())) {
+					if (!scan || !mask || clear_line(space,s.eye,center,mask)) {
+						selected[k] = held[k];
+						tracks[2*k] = center;
+						tracks[2*k+1] = walkers[i].velocity;
+						continue;
+					}
+					blocked[k] = i;
 				}
 			}
 			if (!scan) {
@@ -77,7 +84,11 @@
 			pending[count++] = k;
 			s.heap.clear();
 			const Vector3 extent(s.limits.x + .21f,0,s.limits.x + .21f); // Thunderwing's offset aim point
-			low = low.min(s.eye - extent);
+			// Only the exact +Z sector excludes the entire rear half-plane.
+			// Retain the same padding for the offset between target and grid point.
+			Vector3 lower = s.eye - extent;
+			if (s.front == Vector3(0,0,1)) lower.z = s.eye.z - .21f;
+			low = low.min(lower);
 			high = high.max(s.eye + extent);
 		}
 		// Population, not population times roster size. Reuse this byte
@@ -100,7 +111,7 @@
 				auto &s = guard_scans[k];
 				const Vector3 offset = center - s.eye;
 				const real_t d = offset.length_squared();
-				if (id == rejected[k] || !s.covers(offset,d)) continue;
+				if (id == denied[k] || !s.covers(offset,d)) continue;
 				// Prioritise a breach, a diving threat or a ranged weapon.
 				// Rifles and emplacements otherwise share T-1 priorities.
 				real_t score = w.inside ? 10.f : 0.f;
@@ -141,6 +152,9 @@
 				std::pop_heap(begin, heap.end());
 				const int i = heap.back().slot;
 				heap.pop_back();
+				// The same eye, hit centre and mask already failed in this call.
+				// Consume the rank as usual so the eight-attempt budget is unchanged.
+				if (i == blocked[k]) continue;
 				const Vector3 center = hit_center(i);
 				if (mask && !clear_line(space,s.eye,center,mask)) continue;
 				selected[k] = handles[i];

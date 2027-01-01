@@ -19,6 +19,7 @@ var _tool: AsterRepairTuning
 var _attachments: Array[MeshInstance3D] = []
 var _grip_right := Vector3.ZERO
 var _pull := 0.
+var _settled := false
 var _kind := -1
 var _ammunition: AsterTuning
 
@@ -185,9 +186,16 @@ func present(activity: StringName, target: Vector3, phase: float, pace: float, w
 		return
 	if _ammunition.enhanced and not (_magazine as MeshInstance3D).material_overlay:
 		mark_load(_kind,_model)
-	_pull = 1.-smoothstep(.034,.12,_age)
-	pull(_pull)
-	_action(progress)
+	var press := 1.-smoothstep(.034,.12,_age)
+	if not _settled or press != _pull:
+		_pull = press
+		pull(_pull)
+	# Only local hardware is stationary after both the bolt stroke and
+	# the sniper's hand return. World sockets still follow the weapon.
+	var settled := progress == 1. and _age >= (.637 if _key == &"sniper" else .09)
+	if not settled or not _settled:
+		_action(progress)
+	_settled = settled
 	var left := _support.global_position
 	if _key == &"lmg":
 		left = left.lerp(_feed_cover.to_global(Vector3(.17,.019,.02)),cover_grasp)

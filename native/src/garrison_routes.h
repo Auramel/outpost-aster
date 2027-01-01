@@ -28,8 +28,11 @@ class GarrisonRoutes {
 	std::vector<std::vector<Link>> links;
 	std::vector<std::vector<Step>> paths;
 	std::array<Walker,19> walkers{};
-	Vec origin;
-	int start = -1, end = -1;
+	struct Anchor {
+		Vec origin;
+		int start = -1, end = -1;
+	};
+	std::array<Anchor,64> anchors{};
 
 	bool valid(int i) const {
 		return i >= 0 && i < int(nodes.size()) && !links[i].empty();
@@ -39,6 +42,10 @@ class GarrisonRoutes {
 	// Rejoin that segment from the cheaper end instead of choosing a point
 	// behind the wall on the next floor.
 	int anchor(Vec p, const std::vector<Step> &table) {
+		// The nearest segment depends only on the exact position and
+		// the fixed graph. Destination costs and failed jobs remain live.
+		const std::hash<decltype(p.x)> hash;
+		auto &[origin,start,end] = anchors[(hash(p.x) ^ (hash(p.z) << 1)) % anchors.size()];
 		if (start < 0 || p != origin) {
 			start = end = -1;
 			origin = p;
@@ -91,7 +98,7 @@ public:
 	void setup(const godot::Dictionary &map) {
 		godot::PackedVector3Array points = map.get("points",godot::PackedVector3Array());
 		godot::PackedInt32Array pairs = map.get("edges",godot::PackedInt32Array());
-		start = -1;
+		anchors = {};
 		walkers = {};
 		nodes.clear();
 		if (points.size()) nodes.assign(points.ptr(),points.ptr()+points.size());

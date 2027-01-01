@@ -1,0 +1,267 @@
+extends Node
+# The first post-draw observer timestamps the shared edge. Battle and relief
+# read the same value. No filesystem access or scene traversal in this probe.
+const SIDE := 8
+const LIMIT_US := 50000
+var columns := ["serial","turn","phase","window","frame","at_us","dt_us","focus","ticks",
+	"idle_us","physics_us","process_us","after_process_us","render_us","survey_us",
+	"swarm_us","crew_us","audio_us","view_us","probe_prev_us","setup_cpu_ms","viewport_cpu_ms",
+	"viewport_gpu_ms","objects","nodes","resources","orphans","static_bytes","video_bytes","buffer_bytes",
+	"texture_bytes","audio_latency_s","draws","nodes_added","nodes_removed","queue_peak","parts","pages","active_pages","alive","kills",
+	"crew","arrivals","ship","round_pool","case_pool","audio_requests"]
+var counters: Array[int] = []
+var server_counters: Array[int] = []
+var latest_time := 0
+var turn := 0
+var phase := "startup"
+var windows := []
+var context := []
+var focus := []
+var focus_losses := 0
+var unfocused := 0
+var armed := false
+var sim: Node
+var live := false
+var survey_us := 0
+var swarm_us := 0
+var view_us := 0
+var crew_us := 0
+var audio_us := 0
+
+var _ring := []
+var _serial := 0
+var _keep_to := 0
+var _saved := 0
+var _first := 0
+var _physics_start := 0
+var _draw := 0
+var _draw_end := 0
+var _pre_draw := 0
+var _physics := 0
+var _ticks := 0
+var _probe := 0
+var _nodes_added := 0
+var _nodes_removed := 0
+var _queue_monitor := -1
+var _latency := 0.
+var _record := {}
+var _raw := PackedInt64Array()
+var _steps := PackedInt32Array()
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = 100000
+	process_physics_priority = 100000
+	_ring.resize(SIDE)
+	for label in ClassDB.class_get_integer_constant_list(&"Performance"):
+		if label == "MEMORY_MESSAGE_BUFFER_MAX":
+			_queue_monitor = ClassDB.class_get_integer_constant(&"Performance",label)
+		if "PIPELINE_COMPILATIONS_" in label:
+			columns.append(label)
+			counters.append(ClassDB.class_get_integer_constant(&"Performance",label))
+	if counters.is_empty():
+		for label in ClassDB.class_get_integer_constant_list(&"RenderingServer"):
+			if "PIPELINE_COMPILATIONS_" in label:
+				columns.append(label)
+				server_counters.append(ClassDB.class_get_integer_constant(&"RenderingServer",label))
+	get_tree().physics_frame.connect(_tick_start)
+	get_tree().process_frame.connect(_draw_start)
+	RenderingServer.frame_pre_draw.connect(_pre)
+	RenderingServer.frame_post_draw.connect(_post)
+	get_window().focus_exited.connect(_focus.bind(false))
+	get_window().focus_entered.connect(_focus.bind(true))
+	print("HITCH_SCHEMA ", JSON.stringify(columns))
+
+
+func _focus(value: bool) -> void:
+	focus.append([Time.get_ticks_usec(),turn,phase,value,armed])
+	if not value and armed:
+		focus_losses += 1
+
+
+func _tick_start() -> void:
+	_physics_start = Time.get_ticks_usec()
+	if not _first:
+		_first = _physics_start
+
+
+func _physics_process(_dt: float) -> void:
+	if _physics_start:
+		_physics += Time.get_ticks_usec() - _physics_start
+		_ticks += 1
+		_physics_start = 0
+
+
+func _draw_start() -> void:
+	_draw = Time.get_ticks_usec()
+	if not _first:
+		_first = _draw
+
+
+func _process(_dt: float) -> void:
+	_draw_end = Time.get_ticks_usec()
+
+
+func _pre() -> void:
+	_pre_draw = Time.get_ticks_usec()
+
+
+func _snapshot() -> Dictionary:
+	var game: Node = sim.game
+	var staff: Node = game.garrison
+	var visuals := 0
+	var bodies := 0
+	for person: Dictionary in staff.roster:
+		if not person.is_empty():
+			bodies += int(is_instance_valid(person.body) and person.body.alive)
+			visuals += int(is_instance_valid(person.view))
+	var balanced := true
+	for i in AsterSupply.Ammo.size():
+		if game.warehouse.stock(i) < 0 or game.warehouse.stock(i) != game.warehouse.accounted(i):
+			balanced = false
+	var shots := 0
+	for gun in game.turrets:
+		shots += gun.shots_fired
+	var fired := 0
+	for amount in staff.combat.shots:
+		fired += amount
+	var window := get_window()
+	return {"at_us":latest_time, "epoch":Time.get_unix_time_from_system(), "step":sim.step,
+		"focus":window.has_focus(), "focus_losses":focus_losses, "unfocused":unfocused,
+		"hz":Engine.physics_ticks_per_second, "rate":Engine.time_scale,"cap":Engine.max_fps,
+		"vsync":DisplayServer.window_get_vsync_mode(), "size":str(window.size), "mode":window.mode,
+		"scale":window.scaling_3d_scale, "display":game.daylight.render_sample.last.duplicate(),
+		"alive":sim.pending, "staff":staff.active, "staff_clock":staff.clock, "losses":staff.losses,
+		"recruits":staff.arrivals, "running":staff._running, "visual":staff._visual,
+		"bodies":bodies, "views":visuals, "stock_ok":balanced, "storm":game.daylight.storm_strength,
+		"crew_shots":fired, "shots":shots, "hits":sim.native_hits, "killed":game.kills,
+		"ship":staff.transport.phase, "regular":game.assault.regular_enabled, "lost":game.lost}
+
+
+func _added(_node: Node) -> void:
+	_nodes_added += 1
+
+
+func _removed(_node: Node) -> void:
+	_nodes_removed += 1
+
+
+func begin(subject: Node, kind: String) -> void:
+	sim = subject
+	phase = kind
+	_raw = PackedInt64Array()
+	_steps = PackedInt32Array()
+	_record = {"turn":turn,"case":phase,"index":windows.size()+1,"start":_snapshot(),
+		"physics_us":0,"process_us":0,"view_us":0,"survey_us":0,"probe_us":0,"probe_max_us":0,
+		"min_staff":19,"peak_alive":0,"regular_all":true,"rendered":true,"real_time":true}
+	get_tree().node_added.connect(_added)
+	get_tree().node_removed.connect(_removed)
+	live = true
+
+
+func finish() -> void:
+	live = false
+	get_tree().node_added.disconnect(_added)
+	get_tree().node_removed.disconnect(_removed)
+	_record.end = _snapshot()
+	_record.steps = _steps
+	if phase == "relief":
+		_record.raw = _raw
+	windows.append(_record)
+	phase = "close"
+	sim = null
+
+
+func _post() -> void:
+	var now := Time.get_ticks_usec()
+	var dt := now-latest_time
+	var previous := latest_time
+	latest_time = now
+	var focused := get_window().has_focus()
+	if armed and not focused:
+		unfocused += 1
+	if armed and previous:
+		_serial += 1
+		var viewport := get_window().get_viewport_rid()
+		if _serial%8==1 or dt>LIMIT_US:
+			_latency = Performance.get_monitor(Performance.AUDIO_OUTPUT_LATENCY)
+		var item := [_serial,turn,phase,windows.size()+1,(_steps.size()+1) if live else 0,
+			now,dt,int(focused),_ticks,maxi(0,_first-previous),_physics,maxi(0,_draw_end-_draw),
+			maxi(0,_pre_draw-_draw_end),now-_pre_draw if _pre_draw else 0,
+			survey_us,swarm_us,crew_us,audio_us,view_us,_probe,RenderingServer.get_frame_setup_time_cpu(),
+			RenderingServer.viewport_get_measured_render_time_cpu(viewport),
+			RenderingServer.viewport_get_measured_render_time_gpu(viewport),
+			int(Performance.get_monitor(Performance.OBJECT_COUNT)),get_tree().get_node_count(),
+			int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
+			int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)), OS.get_static_memory_usage(),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED),
+			_latency,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			_nodes_added,_nodes_removed,int(Performance.get_monitor(_queue_monitor)) if _queue_monitor>=0 else -1]
+		if live:
+			var game: Node = sim.game
+			var staff: Node = game.garrison
+			var links: Dictionary = sim.pool.view_metrics()
+			var rounds: AsterBallistics = game.ballistics
+			var audio_events := 0
+			for source in [game.turret_audio,game.impact_audio,game.bug_movement_audio,game.machine_audio]:
+				audio_events += int(source.metrics.totals.get(&"requests",0))
+			item.append_array([links.parts,links.allocated_pages,links.active_pages,sim.pending,
+				game.kills,staff.active,staff.arrivals,staff.transport.phase,
+				rounds._rounds.size()+rounds._free_rounds.size(),rounds._cases.size()+rounds._free_cases.size(),audio_events])
+			if phase == "relief":
+				_raw.append(dt)
+			_steps.append(_ticks)
+			_record.physics_us += _physics
+			_record.process_us += maxi(0,_draw_end-_draw)
+			_record.view_us += view_us
+			_record.survey_us += survey_us
+			_record.probe_us += _probe
+			_record.probe_max_us = maxi(_record.probe_max_us,_probe)
+			_record.min_staff = mini(_record.min_staff,staff.active)
+			_record.peak_alive = maxi(_record.peak_alive,sim.pending)
+			_record.regular_all = _record.regular_all and game.assault.regular_enabled
+			_record.rendered = _record.rendered and RenderingServer.render_loop_enabled
+			_record.real_time = _record.real_time and Engine.physics_ticks_per_second == 60 and Engine.time_scale == 1.
+		else:
+			item.resize(columns.size()-counters.size()-server_counters.size())
+		for idx in counters:
+			item.append(int(Performance.get_monitor(idx)))
+		for idx in server_counters:
+			item.append(RenderingServer.get_rendering_info(idx))
+		if dt > LIMIT_US:
+			for seq in range(maxi(maxi(1,_serial-SIDE),_saved+1),_serial):
+				context.append(_ring[seq%SIDE])
+			_keep_to = _serial+SIDE
+		if _serial <= _keep_to:
+			context.append(item)
+			_saved = _serial
+		_ring[_serial%SIDE] = item
+	_nodes_added = 0
+	_nodes_removed = 0
+	_physics = 0
+	_ticks = 0
+	_first = 0
+	_draw = 0
+	_draw_end = 0
+	_pre_draw = 0
+	survey_us = 0
+	swarm_us = 0
+	crew_us = 0
+	audio_us = 0
+	view_us = 0
+	_probe = Time.get_ticks_usec()-now
+
+
+func flush() -> void:
+	for row in windows:
+		print("SOAK_WINDOW ",JSON.stringify(row,"",true,true))
+	for item in context:
+		print("HITCH_FRAME ",JSON.stringify(item))
+	for event in focus:
+		print("HITCH_FOCUS ",JSON.stringify(event))
+	windows.clear()
+	context.clear()
+	focus.clear()

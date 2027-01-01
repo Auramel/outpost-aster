@@ -1,0 +1,224 @@
+extends Node
+# Single process, same window and renderer through every scene replacement.
+const Battle := preload("res://scripts/swarm_battle.gd")
+const Close := preload("res://stage81_teardown.gd")
+const SIZE := Vector2i(3440,1440)
+const KEYS := [71,83,101]
+var meter := preload("res://stage81_hitch.gd").new()
+var kind := ""
+var key := 0
+var order := []
+var relief := {}
+var created := 0
+
+
+func _ready() -> void:
+	add_child(meter)
+	var mode := OS.get_environment("ASTER_SOAK_MODE")
+	for block in (3 if mode=="full" else 1):
+		for index in (144 if mode=="full" else 2):
+			order.append(["air" if index%2 else "ground",KEYS[index/2%3]])
+		if mode in ["full","rehearsal"]:
+			order.append(["relief",71])
+	AsterSettings.config_path = OS.get_environment("ASTER_MARCH_DIR").path_join("isolated.cfg")
+	AsterSettings.load_from_disk()
+	var root := get_window()
+	await AsterDisplay.apply(root, AsterDisplay.Mode.FULLSCREEN, SIZE)
+	root.content_scale_size = SIZE
+	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	if not root.has_focus():
+		root.grab_focus()
+	var steady := 0
+	var deadline := Time.get_ticks_msec()+12000
+	while steady < 30:
+		await RenderingServer.frame_post_draw
+		steady = steady + 1 if root.has_focus() else 0
+		if Time.get_ticks_msec()>deadline:
+			_fail("Window never held focus at startup")
+			return
+	print("SOAK_START ",JSON.stringify({"mode":mode,"count":order.size(),"pid":OS.get_process_id(),
+		"at_us":Time.get_ticks_usec(),"epoch":Time.get_unix_time_from_system(),"release":OS.has_feature("release"),
+		"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),
+		"cpu":OS.get_processor_name(),"gpu":RenderingServer.get_video_adapter_name(),"audio":AudioServer.get_driver_name(),
+		"godot":Engine.get_version_info().string,"focus":root.has_focus()},"",true,true))
+	meter.armed = true
+	_next.call_deferred()
+
+
+func _next() -> void:
+	kind = order[meter.turn][0]
+	key = order[meter.turn][1]
+	meter.turn += 1
+	meter.phase = "setup"
+	created = Time.get_ticks_usec()
+	relief = {}
+	Engine.max_physics_steps_per_frame = 8
+	if kind == "relief":
+		_field()
+	else:
+		var fight := Battle.new()
+		fight.args.append("--air-steady" if kind=="air" else "--ground-horde")
+		fight.trial_key = key
+		add_child(fight)
+
+
+func ready_front(fight: Node) -> void:
+	var staff: Node = fight.game.garrison
+	if not staff or staff.active!=19 or not staff._running or not staff._visual:
+		_fail("Expected 19 active visual staff")
+	meter.phase = "warm"
+
+
+func finish_front(old: Node) -> void:
+	var pool_ref: WeakRef = weakref(old.pool)
+	var fight_ref: WeakRef = weakref(old)
+	old.queue_free()
+	_released(pool_ref,fight_ref)
+
+
+func _field() -> void:
+	# A real 3000-ticket mixed event, ordinary independent reinforcements,
+	# natural losses and the full defense from horde_field. No clock skip.
+	AsterSettings.horde_size = 3000
+	AsterSettings.graphics_quality = AsterGraphics.Quality.LOW
+	AsterSettings.graphics_overrides.clear()
+	AsterSettings.vsync = false
+	seed(key)
+	var game: Node = load("res://scenes/outpost.tscn").instantiate()
+	game.balance = game.balance.duplicate()
+	game.set_meta(&"soak_live_match",true)
+	add_child(game)
+	game.set_process_unhandled_input(false)
+	var a: AsterAssault = game.assault
+	var sim: Node = a.native_match
+	var staff: Node = game.garrison
+	if not sim or not sim.active or not a.regular_enabled or not staff or staff.active!=19:
+		_fail("Missing native siege or staff")
+		return
+	sim._phase.seed = key
+	a._rng.seed = key
+	a._flyer_rng.seed = key+1
+	a._special_rng.seed = key+2
+	a.horde.schedule(177.,key)
+	game.daylight._weather_rng.seed = key+3
+	game.daylight._storm_left = 0.
+	game.daylight._storm_wait = 1000.
+	game.environment_audio._rng.seed = key
+	game.dust._rng.seed = key+5
+	game.bug_movement_audio._rng.seed = key+6
+	game.machine_audio._rng.seed = key+7
+	game.set_test_funds()
+	game.set_test_base()
+	var sequence := 0
+	for gun in game.turrets + game.dreadnoughts:
+		sequence += 1
+		gun.fault.rng.seed = key+100+sequence
+	for bot in game.engineering.robots + game.ammo_fleet.drones:
+		sequence += 1
+		bot.sand._rng.seed = key+200+sequence
+	game.player.global_position = Vector3(1.13,7.02,-9.56)
+	var eye := Camera3D.new()
+	game.add_child(eye)
+	eye.global_position = Vector3(0,9.617962+AsterPlayer.STAND_EYE,13.18)
+	eye.rotation = Vector3(-.24,PI,0.)
+	eye.far = game.player.eye.far
+	eye.fov = game.player.eye.fov
+	eye.make_current()
+	meter.phase = "warm"
+	while sim.step<60:
+		Engine.max_physics_steps_per_frame = clampi(60-sim.step,1,8)
+		await RenderingServer.frame_post_draw
+	var previous_id := 0
+	var phase := 0
+	var vacancy := -1.
+	var arrived := -1.
+	var regular_waves := 0
+	var regular_before := 0
+	var regular_after := 0
+	var regular := 0
+	var deliveries := []
+	var history := []
+	var peak := 0
+	for index in 12:
+		var target := 60+(index+1)*960
+		meter.begin(sim,kind)
+		while sim.step < target:
+			Engine.max_physics_steps_per_frame = clampi(target-sim.step,1,8)
+			await RenderingServer.frame_post_draw
+			if game.lost or not sim.active or not a.regular_enabled:
+				_fail("Defeat, inactive swarm or stopped regular admissions")
+				return
+			peak = maxi(peak,sim.pending)
+			var issued: int = a.horde.issued.x+a.horde.issued.y
+			var total: int = sim.departures-issued
+			if a.horde.active:
+				regular_waves += total-regular
+			elif a.horde.finished:
+				regular_after += total-regular
+			else:
+				regular_before += total-regular
+			regular = total
+			if phase!=staff.transport.phase:
+				phase = staff.transport.phase
+				deliveries.append([staff.clock,phase,sim.pending,sim.native_hits,staff.arrivals])
+			if previous_id==0 and sim.step>=34*60:
+				# One controlled vacancy, no changes to the replacement timer,
+				# transport availability, spawn point or balance.
+				var officer: Dictionary = staff.roster[11]
+				previous_id = officer.id
+				officer.body.damage(1000.,INF)
+				vacancy = staff.clock
+			if previous_id and arrived<0. and not staff.roster[11].is_empty() and staff.roster[11].id!=previous_id:
+				arrived = staff.clock
+				relief["on_arrival"] = [sim.pending,sim.native_hits,game.kills,staff.active,phase]
+		meter.finish()
+		history.append([sim.step,sim.departures,sim.pending,sim.casualties,a.horde.issued.x,a.horde.issued.y,regular])
+	relief.merge({"schedule":177,"vacancy":vacancy,"arrival":arrived,"phases":deliveries,
+		"regular_total":regular,"before":regular_before,"during":regular_waves,"after":regular_after,
+		"planned":[a.horde.plan.x,a.horde.plan.y],"issued":[a.horde.issued.x,a.horde.issued.y],
+		"finished":a.horde.finished,"peak":peak,"history":history,"wave":AsterSettings.horde_size,
+		"losses":staff.losses,"arrivals":staff.arrivals,"delay":game.balance.garrison_replacement_delay})
+	Engine.max_physics_steps_per_frame = 8
+	var pool_ref: WeakRef = weakref(sim.pool)
+	var game_ref: WeakRef = weakref(game)
+	var failures: int = await Close.finish(get_tree(),game)
+	if failures:
+		_fail("Outstanding audio playbacks")
+		return
+	_released(pool_ref,game_ref)
+
+
+func _released(pool_ref: WeakRef, root_ref: WeakRef) -> void:
+	meter.phase = "release"
+	for frame in 12:
+		await get_tree().process_frame
+	if pool_ref.get_ref()!=null or root_ref.get_ref()!=null:
+		_fail("Live scene or native pool after restart")
+		return
+	var before_flush := Time.get_ticks_usec()
+	meter.flush()
+	var stamp := Time.get_ticks_usec()
+	print("SOAK_RESTART ",JSON.stringify({"turn":meter.turn,"case":kind,"key":key,
+		"created_us":created,"flush_us":stamp-before_flush,"at_us":stamp,"epoch":Time.get_unix_time_from_system(),
+		"focus":get_window().has_focus(),"focus_losses":meter.focus_losses,"unfocused":meter.unfocused,
+		"subscriptions":get_window().focus_exited.get_connections().size(),
+		"nodes":get_tree().get_node_count(),"orphans":Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
+		"objects":Performance.get_monitor(Performance.OBJECT_COUNT),"resources":Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
+		"vram":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
+		"buffers":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED),
+		"static_bytes":OS.get_static_memory_usage(),"relief":relief},"",true,true))
+	if meter.turn < order.size():
+		_next.call_deferred()
+		return
+	meter.armed = false
+	print("SOAK_END ",JSON.stringify({"turns":meter.turn,"at_us":Time.get_ticks_usec(),"pid":OS.get_process_id(),
+		"focus":get_window().has_focus(),"focus_losses":meter.focus_losses,"unfocused":meter.unfocused}))
+	get_tree().quit()
+
+
+func _fail(reason: String) -> void:
+	push_error(reason)
+	get_tree().quit(1)

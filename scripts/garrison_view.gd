@@ -32,12 +32,32 @@ var _seat_phase := 0.
 var _lift_time := 0.
 
 
-func setup(game: Node, body: CharacterBody3D, slot: int) -> void:
+# Only the synchronous pose loop shares these values. Corpses and
+# calls from outside that loop read the current viewport independently.
+class CameraFrame:
+	var camera: Camera3D
+	var projection: Projection
+	var height := 0.
+	var shared := false
+
+	func read(viewport: Viewport) -> void:
+		camera = viewport.get_camera_3d()
+		if camera:
+			projection = camera.get_camera_projection()
+			height = viewport.get_visible_rect().size.y*viewport.scaling_3d_scale
+
+var _frame: CameraFrame
+
+
+func setup(game: Node, body: CharacterBody3D, slot: int, frame: CameraFrame = null) -> void:
+	_frame = frame if frame else CameraFrame.new()
 	_body = body
 	_slot = slot
 	_clock = fmod(slot*2.39996,TAU)
 	_previous = body.global_position
 	rig.bind(body,slot)
+	if game and rig.role == &"officer" and DisplayServer.get_name() != "headless":
+		_register_roof(game)
 	if rig.role == &"operator":
 		weapon = Weapon.new()
 		body.add_child(weapon)
@@ -72,8 +92,9 @@ func fire() -> void:
 
 
 func _interval() -> float:
-	var viewport := _body.get_viewport()
-	var camera := viewport.get_camera_3d()
+	if not _frame.shared:
+		_frame.read(_body.get_viewport())
+	var camera := _frame.camera
 	if not camera:
 		pixels = 0.
 		_in_frame = false
@@ -85,10 +106,10 @@ func _interval() -> float:
 	var depth := -relative.z
 	# Keep a full figure at the border, including tilted beds and rifle tips.
 	# Projection includes zoom and the viewport's aspect policy.
-	var projection := camera.get_camera_projection()
+	var projection := _frame.projection
 	var onscreen := depth > -1.6 and (absf(relative.x)-1.6)*projection.x.x < depth + 1.6 \
 			and (absf(relative.y)-1.6)*projection.y.y < depth + 1.6
-	pixels = viewport.get_visible_rect().size.y*viewport.scaling_3d_scale*projection.y.y*.89/maxf(.1,depth) if onscreen else 0.
+	pixels = _frame.height*projection.y.y*.89/maxf(.1,depth) if onscreen else 0.
 	_in_frame = onscreen
 	if not onscreen:
 		return .125 if rig._pace > .05 else .35
@@ -162,12 +183,14 @@ func tick(delta: float, activity: StringName, look_at_world: Vector3, speed: flo
 	# Stagger the first interval so stationary staff don't all resample together.
 	if changed:
 		_next *= .45 + .55*fmod(float(_slot)*.61803,1.)
-	_posture()
 	var close := _in_frame and pixels > 165.
 	var detail := _in_frame and pixels > 66.
 	var ready := weapon != null and weapon.visible and activity != &"supply"
 	var rest_pitch := INF
 	if ready and weapon.bipod and weapon.bipod.root.visible:
+		# The yoke supplies the complete model transform. A neutral
+		# transform here would immediately be overwritten, before solve().
+		rig.seated = 0.
 		rest_pitch = asin(clampf(-weapon.frame.z.y,-1.,1.))
 		# Swing shoulders and feet around the fixed yoke instead of stretching
 		# the wrists across the stock. Vertical aim is taken up by the spine.
@@ -175,7 +198,11 @@ func tick(delta: float, activity: StringName, look_at_world: Vector3, speed: flo
 		var stance := Basis.looking_at(forward)
 		var feet := weapon.to_global(weapon.butt) - stance*Vector3(.109,0.,-.119)
 		feet.y = _body.global_position.y
-		rig.model.global_transform = Transform3D(stance.scaled(Vector3.ONE*Pose.Config.BODY_SCALE),feet)
+		var at_yoke := Transform3D(stance.scaled(Vector3.ONE*Pose.Config.BODY_SCALE),feet)
+		if rig.model.global_transform != at_yoke:
+			rig.model.global_transform = at_yoke
+	else:
+		_posture()
 	if crate:
 		_box(activity,look_at_world,phase)
 		# The crate can already be on the shelf as the worker arrives.
@@ -205,7 +232,9 @@ func _posture() -> void:
 		if _slot in [13,14]:
 			_desk_pose(scale_frame)
 		else:
-			figure.transform = Transform3D(scale_frame,Vector3.ZERO)
+			var standing := Transform3D(scale_frame,Vector3.ZERO)
+			if figure.transform != standing:
+				figure.transform = standing
 		return
 	var origin := _body.global_position + Vector3.UP*Pose.Config.BODY_SCALE
 	var frame := _body.global_basis.orthonormalized()
@@ -231,7 +260,9 @@ func _desk_pose(scale_frame: Basis) -> void:
 	var seat := Vector3(14.958 if _slot == 13 else 18.322,16.1824,8.246)
 	var at := _body.global_position
 	if at.distance_squared_to(seat) > 1.44 and _seat_phase == 0.:
-		rig.model.transform = Transform3D(scale_frame,Vector3.ZERO)
+		var standing := Transform3D(scale_frame,Vector3.ZERO)
+		if rig.model.transform != standing:
+			rig.model.transform = standing
 		return
 	var edge := seat + Vector3(side*.53,0.,.19)
 	at.x += side*maxf(0.,side*(edge.x-at.x))*smoothstep(7.32,7.88,at.z)
@@ -239,7 +270,9 @@ func _desk_pose(scale_frame: Basis) -> void:
 	rig.seated = smoothstep(.34,1.,_seat_phase)
 	at = at.lerp(edge,step).lerp(seat,rig.seated)
 	var frame := _body.global_basis.orthonormalized().slerp(Basis(Vector3.UP,PI),step)
-	rig.model.global_transform = Transform3D(frame*scale_frame,at)
+	var placement := Transform3D(frame*scale_frame,at)
+	if rig.model.global_transform != placement:
+		rig.model.global_transform = placement
 
 
 func _box(activity: StringName, target: Vector3, t: float) -> void:
@@ -346,3 +379,96 @@ func _gesture(i: int, activity: StringName, target: Vector3, detail: bool) -> vo
 		rig.hand(i,weapon.contact[i],direction,face,LOADED,detail,weapon)
 		return
 	rig.hand(i,point,direction,face,flex,detail)
+
+
+# Reserved visual layer. All gameplay cameras and local lights see it like
+# layer 1. Only the sun's caster mask differs. Never hide a model, switch
+# its cast_shadow mode, or suppress the player's flashlight.
+const UNDER_ROOF := 1 << 11
+var _ceiling: MeshInstance3D
+var _cloth: MeshInstance3D
+var _sun: DirectionalLight3D
+var _bounds_dirty := true
+var _bounds_ok := false
+var _joint_bounds := AABB()
+
+
+func _register_roof(game: Node) -> void:
+	_ceiling = game.get_node_or_null("RedCanyonFortress/R5/BridgeStructure") as MeshInstance3D
+	if not _ceiling or not _ceiling.mesh or _ceiling.mesh.get_surface_count() != 21:
+		return
+	var meshes := rig.model.find_children("*","MeshInstance3D",true,false)
+	if meshes.is_empty():
+		return
+	_cloth = meshes[0]
+	if not _cloth.mesh or not _cloth.skin or _cloth.skin.get_bind_count() != 59 or rig.skeleton.get_bone_count() != 59:
+		return
+	if _cloth.layers != 1 or _cloth.mesh.get_surface_count() != 24 or _cloth.is_physics_interpolated_and_enabled():
+		return
+	_sun = game.daylight._sun
+	if _sun.shadow_caster_mask & UNDER_ROOF:
+		_sun.shadow_caster_mask &= ~UNDER_ROOF
+	rig.skeleton.skeleton_updated.connect(_invalidate_bounds)
+	RenderingServer.frame_pre_draw.connect(_project_shadow)
+	_body.tree_exiting.connect(_release_roof,CONNECT_ONE_SHOT)
+
+
+func _release_roof() -> void:
+	RenderingServer.frame_pre_draw.disconnect(_project_shadow)
+	if is_instance_valid(_cloth) and _cloth.layers == UNDER_ROOF:
+		_cloth.layers = 1
+
+
+func _invalidate_bounds() -> void:
+	_bounds_dirty = true
+
+
+func _joint_box() -> bool:
+	# officer.glb: every corner of every influenced bone AABB lies within
+	# .464 rig units of that joint after applying the inverse bind matrix.
+	# Positive normalized skin weights keep the blend in the convex hull.
+	# Reserve .50 for weight quantization and scale up to 1.02.
+	var content := AABB()
+	for i in 59:
+		var pose := rig.skeleton.get_bone_global_pose(i)
+		if not pose.is_finite() or not pose.basis.is_conformal() or pose.basis.x.length_squared() > 1.0404:
+			return false
+		content = AABB(pose.origin,Vector3.ZERO) if i == 0 else content.expand(pose.origin)
+	_joint_bounds = content.grow(.5)
+	return true
+
+
+func _covered() -> bool:
+	if not is_instance_valid(_sun) or not _sun.shadow_enabled or not _sun.is_visible_in_tree():
+		return false
+	var light := _sun.global_basis.z.normalized()
+	if light.y < .65 or not is_instance_valid(_ceiling) or not _ceiling.is_visible_in_tree():
+		return false
+	if _ceiling.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF or _ceiling.global_transform != Transform3D.IDENTITY:
+		return false
+	if (_sun.shadow_caster_mask & _ceiling.layers) == 0 or _cloth.global_transform != rig.skeleton.global_transform:
+		return false
+	if _bounds_dirty:
+		_bounds_ok = _joint_box()
+		_bounds_dirty = false
+	if not _bounds_ok:
+		return false
+	var box: AABB = rig.skeleton.global_transform * _joint_bounds
+	if box.position.y < 15. or box.end.y > 18.52:
+		return false
+	# Opposite opaque faces of BridgeStructure (iron and shell) cover
+	# this inset rectangle in all original and shadow LODs. Edge margin
+	# >= .74 m. Project the entire animated box, not just its origin.
+	var near := light*((18.918-box.end.y)/light.y)
+	var far := light*((18.918-box.position.y)/light.y)
+	var lo := box.position+near.min(far)
+	var hi := box.end+near.max(far)
+	return lo.x >= 10.9 and hi.x <= 22.35 and lo.z >= .9 and hi.z <= 11.45
+
+
+func _project_shadow() -> void:
+	if not is_instance_valid(_cloth) or not is_instance_valid(rig.skeleton) or (_cloth.layers != 1 and _cloth.layers != UNDER_ROOF):
+		return
+	var layer := UNDER_ROOF if _covered() else 1
+	if _cloth.layers != layer:
+		_cloth.layers = layer
