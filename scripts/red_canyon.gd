@@ -8,10 +8,17 @@ const SAND_STEP := &"r6_sand_step"
 const GROUND := preload("res://assets/art/models/red_canyon/authored_ground.glb")
 const CLIFFS := preload("res://assets/art/models/red_canyon/authored_cliffs.glb")
 const SCREE := preload("res://assets/art/models/red_canyon/authored_scree.glb")
+const SHALE := preload("res://assets/art/models/red_canyon/shale.glb")
+const RELIEF := preload("res://scripts/canyon_surface.gdshader")
+const STRATA := preload("res://assets/art/models/red_canyon/surfaces/strata.png")
+const WADI := preload("res://assets/art/models/red_canyon/surfaces/wadi.png")
 const HIVE := preload("res://assets/art/models/red_canyon/authored_hive.glb")
 const SURVEY := preload("res://assets/art/models/red_canyon/authored_height.tres")
 const GUIDES := preload("res://assets/art/models/red_canyon/authored_routes.tres")
 
+static var _dune := _deposit(WADI, 3.2)
+static var _stone := _deposit(STRATA, 6.7)
+static var _shale := _deposit(STRATA, 1.15)
 static var _near := GroundSurvey.new("near")
 static var _far := GroundSurvey.new("far")
 static var _ground_guides: Array = GUIDES.get_meta(&"ground")
@@ -133,6 +140,7 @@ static func build(world: Node3D) -> PackedVector3Array:
 		world.set_meta(SAND_STEP, step)
 	_chunk(canyon, CLIFFS, "Cliffs")
 	_chunk(canyon, SCREE, "Scree")
+	_chunk(canyon, SHALE, "Shale")
 	_chunk(canyon, HIVE, "MotherHive")
 	return GUIDES.get_meta(&"nests")
 
@@ -146,11 +154,11 @@ static func _chunk(parent: Node3D, scene: PackedScene, title: String, sand: Arra
 		if title == "Cliffs" and mesh.name == &"Rock • Fore arête":
 			mesh.free()
 			continue
-		_apply_authored_colors(mesh.mesh)
+		_apply_authored_colors(mesh, title)
 		# The low-resolution occlusion buffer can reject distant silhouettes
 		# at grazing angles. Keep normal frustum and LOD tests on the skyline.
 		var bounds := mesh.global_transform * mesh.get_aabb()
-		mesh.ignore_occlusion_culling = title == "Scree" or bounds.end.z >= 500.0
+		mesh.ignore_occlusion_culling = title == "Scree" or title == "Shale" or bounds.end.z >= 500.0
 		if title != "Cliffs":
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if title == "Ground":
@@ -172,13 +180,29 @@ static func _chunk(parent: Node3D, scene: PackedScene, title: String, sand: Arra
 				var screen := _contact(mesh, false, &"stone")
 				screen.collision_layer = AsterArt.HIVE_SCREEN
 
-static func _apply_authored_colors(mesh: ArrayMesh) -> void:
+static func _deposit(map: Texture2D, span: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = RELIEF
+	mat.set_shader_parameter(&"deposit", map)
+	mat.set_shader_parameter(&"bedrock", map == STRATA)
+	mat.set_shader_parameter(&"span", span)
+	return mat
+
+static func _apply_authored_colors(instance: MeshInstance3D, title: String) -> void:
+	var mesh := instance.mesh
 	for surface in range(mesh.get_surface_count()):
 		if (mesh.surface_get_format(surface) & Mesh.ARRAY_FORMAT_COLOR) == 0:
 			continue
 		var material := mesh.surface_get_material(surface) as StandardMaterial3D
 		if material != null:
 			material.vertex_color_use_as_albedo = true
+			var label := material.resource_name
+			if title == "Ground" and label.begins_with("Dune face"):
+				instance.set_surface_override_material(surface, _dune)
+			elif title == "Cliffs" or (title == "Scree" and label.begins_with("Sandstone")):
+				instance.set_surface_override_material(surface, _stone)
+			elif title == "Shale" or (title == "Scree" and label.ends_with("weathered shale")):
+				instance.set_surface_override_material(surface, _shale)
 
 static func _contact(instance: MeshInstance3D, obstacle: bool, surface: StringName) -> StaticBody3D:
 	var mesh := instance.mesh
