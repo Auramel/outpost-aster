@@ -110,7 +110,7 @@ def load_check(a,b,scene=""):
             ("engineers",.5,.15),("storm",.05,0),("mounts_firing",1,0)]:
         if abs(a[k]-b[k])>max(absolute,max(a[k],b[k])*fraction):
             reasons.append(k)
-    for k in [f"kind{i}" for i in range(9)]:
+    for k in [f"kind{i}" for i in range(len(a["units_start"]))]:
         if abs(a[k]-b[k])>max(1,max(a[k],b[k])*.1):
             reasons.append(k)
     for k in ["T1","T2","T3","T4","T5"]:

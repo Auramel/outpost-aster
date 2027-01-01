@@ -10,7 +10,7 @@ CASES = ("500", "mixed", "steady", "all", "breach", "storm")
 
 
 def validate(case, row, low, log):
-    roster = [707, 260, 20, 22, 150, 60, 75, 165, 0, 0, 0, 30, 11]
+    roster = [718, 260, 20, 22, 150, 60, 75, 165, 0, 0, 0, 30]
     if case == "500":
         roster = [n if k in (1, 4, 5, 11) else 0 for k, n in enumerate(roster)]
     if case == "all":
@@ -28,7 +28,7 @@ def validate(case, row, low, log):
     for s in samples:
         c = s["composition"]
         f = s["flight"]
-        if not (sum(c) == s["pool"] and len(c) == 13 and all(n <= cap for n, cap in zip(c, roster))
+        if not (sum(c) == s["pool"] and len(c) == len(roster) and all(n <= cap for n, cap in zip(c, roster))
                 and sum(c[k] for k in (1, 4, 5, 11)) == s["flyers"] and not s["loss"]
                 and f["active_passengers"] <= min(c[0], c[5]) and f["player_dives"] <= 3
                 and f["air_steps"] == s["step"] + 60 and s["awards"] + s["unawarded"] == s["killed"]

@@ -8,7 +8,7 @@ const Path = AsterRifleTuning.Path
 const Repair = AsterRepairTuning.Path
 
 const TACTICS := {
-	Kind.RIFLE: "Совместите красную точку с целью. Бейте короткими очередями по крыльям и суставам. Для упора лягте и удерживайте ПКМ.",
+	Kind.RIFLE: "Совместите красную точку с целью. Бейте короткими очередями по крыльям и суставам.",
 	Kind.SNIPER: "Один выстрел за нажатие. После полного цикла нажмите снова. Для упора лягте на ровную площадку и удерживайте ПКМ.",
 	Kind.LAUNCHER: "Цельтесь по верху мушки с поправкой на снижение ракеты. Если есть резерв, боец вставит ракету в ту же трубу спереди.",
 	Kind.LMG: "В оптике 2× цельтесь по шеврону. У края или лёжа нажмите ПКМ для установки сошек. Можно отпустить ПКМ и сменить ленту. Шаг снимает пулемёт с упора.",
@@ -97,7 +97,11 @@ static func stats(entry: Dictionary, tuning: AsterTuning, balance: AsterBalance)
 	var speed: float = AsterBallistics.OPERATOR_SPEEDS[Weapon.IDS[kind]]
 	rows.append(["Скорость снаряда", "%s м/с" % AsterUI.amount(speed)])
 	rows.append(["Заряжено / резерв" if kind == Kind.LAUNCHER else "Магазин / резерв", "%s / %s" % [AsterUI.amount(tuning.stat(Path.MAGAZINE)), AsterUI.amount(tuning.stat(Path.RESERVE))]])
-	rows.append(["Перезарядка", "%s с" % AsterUI.amount(balance.rifle_reload if kind == Kind.RIFLE else Weapon.RELOAD[kind])])
+	if kind == Kind.LMG:
+		rows.append(["Смена непустого короба", "%s с" % AsterUI.amount(Weapon.reload_duration(kind, balance, true))])
+		rows.append(["Смена пустого короба", "%s с" % AsterUI.amount(Weapon.reload_duration(kind, balance))])
+	else:
+		rows.append(["Перезарядка", "%s с" % AsterUI.amount(Weapon.reload_duration(kind, balance))])
 	var ammo := str(Ammo.NAMES[kind])
 	rows.append(["Боеприпасы", ammo if tuning.enhanced else "Штатные"])
 	if tuning.stat(Path.ACCURACY) > 0.0 or tuning.stat(Path.RECOIL) > 0.0:

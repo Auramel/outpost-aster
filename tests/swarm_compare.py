@@ -60,5 +60,5 @@ if __name__ == "__main__":
     folder = ROOT / (".tools/tmp/swarm4" if args.air else ".tools/tmp/swarm3") / time.strftime("pairs-%Y%m%d-%H%M%S")
     folder.mkdir(parents=True)
     print(folder, flush=True)
-    for k in ((1, 4, 5, 11) if args.air else (7, 6, 2, 8, 3, 12, 9, 10, 0)):
+    for k in ((1, 4, 5, 11) if args.air else (7, 6, 2, 8, 3, 9, 10, 0)):
         compare(folder, k, args.air)

@@ -73,6 +73,12 @@ func _scan() -> void:
 		if primary:
 			good = good and answer[1][0].is_equal_approx(pool.track(primary)[0]) and answer[1][1].is_equal_approx(pool.track(primary)[1])
 	check(good, "G03 96 individual sectors, ranges, refusals and lock penalties match full scan")
+	var sector := _posts()
+	check(pool.garrison_can_aim(sector, 6, EYE + Vector3(1.,-3.,2.)) and
+		not pool.garrison_can_aim(sector, 6, EYE + Vector3(1.,-8.,2.)) and
+		not pool.garrison_can_aim(sector, 6, EYE + Vector3(5.,-3.,2.)) and
+		not pool.garrison_can_aim(sector, 6, EYE + Vector3.FORWARD),
+		"G03 lead respects close depression, traverse and rear stops")
 	var pair: PackedInt64Array = _query(_posts())[0]
 	check(pair[0] != 0 and pair[6] != 0 and pair[0] != pair[6], "G03 two simultaneous vacancies distribute fire")
 	check(_query(_posts(), pair[0], 0, 1)[0][0] == pair[0] and _query(_posts(), 0, 0, 1)[0][0] == 0,

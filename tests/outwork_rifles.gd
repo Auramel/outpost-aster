@@ -6,6 +6,7 @@ const Director := preload("res://scripts/garrison_director.gd")
 const Job := Director.Job
 const Weather := preload("res://scripts/operator_weather.gd")
 const FIRST := AsterGarrison.OUTWORK
+const MAIN_WALL := [3,4,5,6,15,16]
 const SECTIONS := [1,4,2,4,3,5,3,6]
 var game: Node
 var staff: Director
@@ -53,11 +54,24 @@ func _posts() -> void:
 			and m.reserve==m.reserve_cap and m.capacity>0 and m.reserve>0,"A-02 loadout %d" % i)
 		count[int(at.x>0)] += 1
 	_check(count==[4,4] and staff.active==27 and staff.combat.people.size()==27,"4+4 and original personnel")
-	for i in [3,4,5,6,15,16]:
+	for i in MAIN_WALL:
 		_check(staff.roster[i].at and staff.roster[i].duty==&"fire","main wall %d" % i)
+	var gunner := staff.roster[4]
+	var sockets := Director.Suit.HMG_SOCKETS
+	var centre: Vector3 = (sockets[0]+sockets[1])*.5 + Director.Rest.GUNNER_OFFSET
+	var at: Vector3 = gunner.body.global_position
+	print("West M-75 at=",at," centre=",centre," time=",staff.clock)
+	_check(gunner.job==Job.POST and gunner.goal==4 and gunner.braced and gunner.body.is_on_floor()
+		and at.distance_to(centre)<.24 and absf(at.x-centre.x)<.04,"M-75 between the two heavy guns")
 
 
 func _home() -> bool:
+	# The upper western station takes two flights of stairs to reach.
+	# Wait for the same posts that _posts() inspects, within the original timeout.
+	for i in MAIN_WALL:
+		var m := staff.roster[i]
+		if m.is_empty() or m.job!=Job.POST or not m.at or m.goal!=i:
+			return false
 	for i in range(FIRST,Director.N):
 		var m := staff.roster[i]
 		if m.is_empty() or m.job!=Job.POST or not m.at or m.goal!=i:
@@ -66,19 +80,21 @@ func _home() -> bool:
 
 
 func _exercise() -> void:
+	var sheltered := range(FIRST,Director.N)
+	sheltered.append(4)
 	game.daylight._storm_left = 60.
 	for step in 1800:
 		await physics_frame
 		if step%15 or step<90:
 			continue
 		var safe := true
-		for i in range(FIRST,Director.N):
+		for i in sheltered:
 			var m := staff.roster[i]
 			if m.job!=Job.SHELTER or not m.at or not m.covered:
 				safe = false
 		if safe:
 			break
-	for i in range(FIRST,Director.N):
+	for i in sheltered:
 		var m := staff.roster[i]
 		print("Shelter ",i," job=",m.job," at=",m.pos," goal=",m.goal," time=",staff.clock)
 		_check(m.job==Job.SHELTER and m.at and Weather.roof_at(m.body,1.58),"roof %d" % i)

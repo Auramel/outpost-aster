@@ -45,7 +45,7 @@ func _run() -> void:
 		gun.rounds = 0
 	for frame in 4:
 		await physics_frame
-	exercise()
+	await exercise()
 	_release()
 	ground = null
 	damage = null

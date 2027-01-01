@@ -1,6 +1,6 @@
 // Indexed by AsterBug.Kind. Profiles are read once, not looked up in scene
 // dictionaries during steering. The slot is shared by all kinds and queries.
-	static constexpr int KIND_COUNT = 13;
+	static constexpr int KIND_COUNT = 12;
 	struct Profile {
 		real_t speed = 0, health = 0, aim_y = 0;
 		real_t audible = 0, wing_loss = 0;

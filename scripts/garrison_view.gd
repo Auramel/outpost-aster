@@ -6,6 +6,7 @@ const Pose := preload("res://scripts/garrison_view_pose.gd")
 const Weapon := preload("res://scripts/garrison_view_weapon.gd")
 const Deck := preload("res://scripts/freight_deck.gd")
 const CRATE := Vector3(.424,.209,.289)
+const SHELF_FRAME := Basis(Vector3.UP,-PI*.5)
 const RELAXED := Vector4(.24,.35,.40,.45)
 const LOADED := Vector4(.73,.88,.94,1.)
 var rig := Pose.new()
@@ -29,6 +30,8 @@ var _shelf_at := Vector3.ZERO
 var _crate_offset := Vector3.ZERO
 var _in_frame := false
 var _seat_phase := 0.
+var desk_paused := false
+var _typing := 1.
 var _lift_time := 0.
 
 
@@ -153,7 +156,8 @@ func tick(delta: float, activity: StringName, look_at_world: Vector3, speed: flo
 		rig.falling = smoothstep(.02,.69,phase)
 	if changed and activity == &"work":
 		_delivered = _held
-	if _slot in [13,14]:
+	if _slot in [12,13,14]:
+		_typing = move_toward(_typing,0. if desk_paused else 1.,delta/.18)
 		if activity == &"work":
 			_seat_phase = 1. if _last == &"" else move_toward(_seat_phase,1.,delta/.98)
 		else:
@@ -164,7 +168,9 @@ func tick(delta: float, activity: StringName, look_at_world: Vector3, speed: flo
 	# This still updates the authoritative weapon sockets off camera.
 	var exact := activity in [&"fire",&"repair"]
 	var at_gun := activity == &"gun" and weapon != null and is_instance_valid(weapon.mount)
-	var sample_pose := changed or _in_frame != was_visible or _elapsed >= minf(_next,interval) or (at_gun and pixels > 66.)
+	# The last lift can otherwise be skipped at the off-camera cadence.
+	var lifting := crate != null and activity == &"work" and phase >= 3.96
+	var sample_pose := lifting or changed or _in_frame != was_visible or _elapsed >= minf(_next,interval) or (at_gun and pixels > 66.)
 	if weapon:
 		weapon._age += delta
 		if exact or sample_pose:
@@ -229,7 +235,7 @@ func _posture() -> void:
 	rig.seated = 0.
 	var scale_frame := Basis.IDENTITY.scaled(Vector3.ONE*Pose.Config.BODY_SCALE)
 	if sit == 0. and drop == 0.:
-		if _slot in [13,14]:
+		if _slot in [12,13,14]:
 			_desk_pose(scale_frame)
 		else:
 			var standing := Transform3D(scale_frame,Vector3.ZERO)
@@ -256,8 +262,8 @@ func _posture() -> void:
 # BridgeConsoles has a fixed backrest. Walk around its outside corner,
 # then slide across the seat. The body's route and arrival radius stay intact.
 func _desk_pose(scale_frame: Basis) -> void:
-	var side := -1. if _slot == 13 else 1.
-	var seat := Vector3(14.958 if _slot == 13 else 18.322,16.1824,8.246)
+	var side := 1. if _slot == 14 else -1.
+	var seat := Vector3([16.64,14.958,18.322][_slot-12],16.1824,8.246)
 	var at := _body.global_position
 	if at.distance_squared_to(seat) > 1.44 and _seat_phase == 0.:
 		var standing := Transform3D(scale_frame,Vector3.ZERO)
@@ -292,7 +298,7 @@ func _box(activity: StringName, target: Vector3, t: float) -> void:
 	var carried := _body.to_global(Vector3(.015*cos(rig._step)*rig._pace,1.011+.014*sin(2.*rig._step)*rig._pace,-.437))
 	var center := carried
 	if activity == &"work":
-		var set_down := smoothstep(.03,.78,t) if _delivered else 1.
+		var set_down := smoothstep(.19,.85,t) if _delivered else 1.
 		var lift := smoothstep(3.21,3.98,t)
 		rig.transfer = set_down*(1.-lift)
 		center = carried.lerp(target+Vector3.UP*CRATE.y*.5,rig.transfer)
@@ -302,14 +308,17 @@ func _box(activity: StringName, target: Vector3, t: float) -> void:
 			return
 		_shelf = target
 	_held = rig.transfer < 1.
-	var frame := rig.model.global_basis.orthonormalized()
+	# The native arrival radius leaves a varying angle to the rack.
+	# Square the load to the ledge before it enters the recess.
+	var frame := _body.global_basis.orthonormalized().slerp(SHELF_FRAME,rig.transfer)
 	crate.global_transform = Transform3D(frame.scaled_local(CRATE/crate.get_aabb().size),center + frame*_crate_offset)
 	crate.show()
 
 
 func _reach_shelf(target: Vector3) -> void:
-	var at := _body.global_position.lerp(target+Vector3(-.54,-.368,0.),rig.transfer)
-	var frame := _body.global_basis.orthonormalized().slerp(Basis(Vector3.UP,-PI*.5),rig.transfer)
+	var feet := _body.global_position
+	var at := feet.lerp(Vector3(target.x-.67,feet.y,target.z),rig.transfer)
+	var frame := _body.global_basis.orthonormalized().slerp(SHELF_FRAME,rig.transfer)
 	rig.model.global_transform = Transform3D(frame.scaled(Vector3.ONE*Pose.Config.BODY_SCALE),at)
 
 
@@ -327,12 +336,15 @@ func _gesture(i: int, activity: StringName, target: Vector3, detail: bool) -> vo
 		var box_frame := crate.global_basis.orthonormalized()
 		var center := crate.global_position - box_frame*_crate_offset
 		var check := rig.transfer*smoothstep(.85,1.21,_work_time)*(1.-smoothstep(2.69,3.11,_work_time)) if i == 1 else 0.
-		var grip := Vector3(side*CRATE.x*.5,-.036,0.)
-		grip = grip.lerp(Vector3(.047*sin(4.*time),.108,.06*cos(time)),check)
+		# Lift the checking hand above the rim before reaching over the lid.
+		var grip := Vector3(side*(CRATE.x*.5+.027),-.015,.035)
+		grip.x = lerpf(grip.x,.047*sin(4.*time),smoothstep(.45,1.,check)) + .028*sin(PI*check)
+		grip.y = lerpf(grip.y,.129,smoothstep(0.,.59,check)) + .045*sin(PI*check)
+		grip.z = lerpf(grip.z,.048*cos(time),check)
 		point = center + box_frame*grip
 		direction = Vector3(0.,-.17,-1.).normalized().slerp(Vector3.FORWARD,check)
 		face = (Vector3.LEFT*side).slerp(Vector3.DOWN,check)
-		flex = LOADED.lerp(RELAXED,check)
+		flex = Vector4(.09,.11,.14,.16)
 	elif activity == &"inspect":
 		# A storm can change the next rack assignment. Check the vacant
 		# shelf and move on without pulling cargo from the opposite rack.
@@ -346,25 +358,25 @@ func _gesture(i: int, activity: StringName, target: Vector3, detail: bool) -> vo
 		point = target + _body.global_basis*contact
 		direction = Vector3(.21*-side,-.18,-1.)
 		flex = Vector4(.12,.21,.26,.31)
-	elif activity == &"work" and _slot in [11,12]:
-		var lead := .5+.5*cos(time*.92)
-		var indicate := smoothstep(.29,.76,lead) if i == 1 else 0.
-		var offset := Vector3(.17*side,.028,.097)
-		offset += Vector3(.19*sin(1.7*time),.08+.041*sin(time*3.),-.074)*indicate
-		point = target + _body.global_basis*offset
-		flex = RELAXED.lerp(Vector4(.03,.8,.86,.92),indicate)
-	elif activity == &"work" and _slot in [10,13,14]:
-		var tap := pow(.5+.5*cos(9.8*time+PI*i),3.)
-		var pan := .043*sin(2.7*time+side)
-		var controls := Vector3(side*.129+pan,.032+.043*tap,.064+.042*cos(time*1.64))
-		if _slot == 10 and i == 1:
-			controls.y += .09+.083*sin(1.41*time)
-			face = Vector3.LEFT
-		if _slot == 10:
-			point = target + _body.global_basis*controls
-		elif rig.seated > .22:
-			var offset := .07 if _slot == 13 else -.07
-			var keys := Vector3(side*.127+pan+offset,.632+.019*tap,-.584+.032*cos(time*1.64))
+	elif activity == &"work" and _slot == 11 and i == 1:
+		# The map officer indicates one location with his right hand.
+		var reach := rig.indicate
+		var rest := Vector3(.235,.935,-.231)
+		var cursor := Vector3(.112+.087*sin(time*1.23),1.015+.028*sin(time*1.3),-.539)
+		var at := rest.lerp(cursor,reach)
+		at.y += .079*sin(PI*reach)
+		point = _body.to_global(at)
+		direction = Vector3(-.12,-.56,-1.).normalized().slerp(Vector3(-.125,-.32,-1.).normalized(),reach)
+		face = Vector3.LEFT.slerp(Vector3.DOWN,.79*reach)
+		flex = RELAXED.lerp(Vector4(.026,.58,.68,.77),reach)
+	elif activity == &"work" and _slot in [12,13,14]:
+		var tap := pow(.5+.5*cos(9.8*time+PI*i),3.)*_typing
+		var pan := .043*sin(2.7*time+side)*_typing
+		if rig.seated > .22:
+			var offset := 0. if _slot == 12 else (.07 if _slot == 13 else -.07)
+			# Fingertips, not the wrist, bottom out at the top of
+			# the keys (16.7895 m). The index curls on the downstroke.
+			var keys := Vector3(side*.127+pan+offset,.653-.006*tap,-.553+.022*cos(time*1.64)*_typing)
 			point = rig.model.to_global(keys/Pose.Config.BODY_SCALE)
 		flex = Vector4(.14+.42*tap,.32,.38,.42)
 	elif activity == &"work" and rig.role == &"medic":

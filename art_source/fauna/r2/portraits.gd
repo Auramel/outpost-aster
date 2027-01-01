@@ -28,9 +28,6 @@ func _pose(booth: Viewer) -> void:
 		Kind.THUNDERWING:
 			bug.rig.pose(.06)
 			angle = Vector2(.52, .065)
-		Kind.STORMCALLER:
-			bug.rig.pose(2.)
-			angle = Vector2(.38, .20)
 		Kind.STARBREAKER:
 			bug.rig.pose(.98)
 			angle = Vector2(.87, .23)

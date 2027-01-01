@@ -39,9 +39,12 @@ func _run() -> void:
 	gun.fault.attempt(1., 1.)
 	gun.fault.feed(1., gun.tuning.type)
 	_check(crew.work(gun, 10., true) and gun.fault.severity != 0, "manual partial work")
+	player.weapons.issue(player.Kind.SNIPER)
 	await _tap(&"prone")
 	Input.action_press(&"aim")
-	await _frames(42)
+	# The stance change precedes deployment of the SV-12.
+	await _frames(66)
+	_check(player.bipod.active and player.bipod._blend == 1., "settled before last round")
 	player.effort.spend(100.)
 	player.magazine = 1
 	player.reserve = 4
@@ -90,15 +93,11 @@ func _run() -> void:
 	player.respawn(START, true)
 	await _frames(5)
 	_check(player.alive and player.input_enabled and not player.prone and player.view.body.jam_progress == 0., "respawn control")
-	current_scene = null
-	game.free()
-	await _frames(6)
+	failures += await preload("res://tests/match_teardown.gd").finish(self,game)
 	await _setup()
 	_check(not player.fault.severity and not player.prone and not game.paused and not game.engineering.robots[0].sand.down and game.support.pending.is_empty(), "clean next match")
 	await _tap(&"prone")
 	_check(player.prone, "input after new match")
-	current_scene = null
-	game.free()
-	await _frames(6)
+	failures += await preload("res://tests/match_teardown.gd").finish(self,game)
 	print("COMBINED checks=", checks, " failures=", failures)
 	quit(int(failures > 0))

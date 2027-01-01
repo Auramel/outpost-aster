@@ -124,6 +124,7 @@ def analyse(trace, outwork=0):
     halfway, pinned = {}, []
     attackers, through = {}, set()
     entered, breached, approached = set(), set(), set()
+    gallery = set()
     prior = 0
     for line in trace.open():
         tick, outer, inner, core, raw, *extra = json.loads(line)
@@ -228,6 +229,8 @@ def analyse(trace, outwork=0):
                 through.add(r.id)
             if r.stage in (4, 6):
                 entered.add(r.id)
+            if not outer and not inner and r.stage == 4 and abs(r.x) < 3 and 0 < r.z < 6 and r.y > 3:
+                gallery.add(r.id)
             if r.stage == 3:
                 breached.add(r.id)
             if r.wall >= 0 and r.id not in approached:
@@ -291,7 +294,7 @@ def analyse(trace, outwork=0):
                             waits=sum(tick - t >= 120 for t in stops.values()), stale=len(old),
                             queues=sum(tick - t >= 120 for t in queued.values()),
                             min_gap=nearest[0], p10_gap=nearest[len(nearest) // 10], median_gap=nearest[len(nearest) // 2],
-                            advanced26=len(passed), at55=len(joined), inside=len(entered), cross=len(breached),
+                            advanced26=len(passed), at55=len(joined), inside=len(entered), cross=len(breached), gallery=len(gallery),
                             outer=outer, inner=inner, core=core))
         previous, pairs, halts, stale, waiting, prior = rows, close, stops, old, queued, tick
     profiles = {z: dict(count=len(crossings), lanes=Counter(lane for tick, lane in crossings.values()),
@@ -365,7 +368,9 @@ def report(path, size=1500):
     end = row["records"][-1]
     if row["samples"] != len(row["records"]) or end["step"] != row["step"]:
         raise RuntimeError(f"Incomplete snapshots {log}")
-    if row["scenario"] == "gate" and end_step >= 1020 and (end["outer"] or end["inner"] or not end["inside"]):
+    # Engineers can repair a gate after the column passes. Require an
+    # actual climb in the central gallery while both pairs are destroyed.
+    if row["scenario"] == "gate" and end_step >= 1020 and not end["gallery"]:
         failures.append("blocked open gate")
     if row["scenario"] == "unblock":
         if end_step < 1200 or not row["queued"] or row["surfaced"] != row["queued"] or row["last_exit"] > 2100:

@@ -12,6 +12,9 @@ w = parser.parse_args().out
 w.mkdir(parents=True,exist_ok=True)
 probe = (root/"tests/render_probe.gd").read_text()
 kinds = re.findall(r'"([a-z_]+)"',(root/"scripts/fauna_models.gd").read_text().split("const FAMILIES :=")[1].split("]")[0])
+# This fixture assembles the nine modular bodies. The three complete rigs
+# beginning at REAPER are stored separately under models/anubis.
+kinds = kinds[:kinds.index('reaper')]
 counts = Counter(super_tank=1)
 for group,slots in (("GROUND",79),("AIR",40)):
     cycle = re.findall(r"Kind\.([A-Z_]+)",probe.split("const MIXED_"+group+" :=")[1].split("]")[0])

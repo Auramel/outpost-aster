@@ -3,9 +3,6 @@ extends Node3D
 
 const Models := preload("res://scripts/fleet_models.gd")
 const TRAY := Vector3(-2.39, .112, .03)
-var _stock: Array[Node3D] = []
-var _braces: Array[Node3D] = []
-var _next_update := 0.0
 
 func setup(loader_count: int) -> void:
 	name = "FreightDeck"
@@ -41,21 +38,6 @@ func setup(loader_count: int) -> void:
 		var port := AsterAmmoDrone.port(i)
 		Models.berth(self, Vector3(port.x, .024, port.z), 1.41, .96)
 		AsterArt.box(self, Vector3(.54, .02, .87), Vector3(port.x, .058, port.z), AsterArt.DARK)
-	for side: int in [-1, 1]:
-		var x := 2.40 * side
-		# Two bays on either side leave a clear transverse rail from the belly hatch to the lift.
-		for bay: int in [-1, 1]:
-			var z := 1.37 * bay
-			for dx in [-.48, .48]:
-				AsterArt.box(self, Vector3(.084, 1.34, .94), Vector3(x + dx, .67, z), AsterArt.METAL)
-			for level in range(4):
-				var height := .046 + level * .41
-				AsterArt.box(self, Vector3(.972, .058, 1.026), Vector3(x, height, z), AsterArt.DARK)
-				if level < 3:
-					_stock.append(container(self, Vector3(.79, .315, .888), Vector3(x, height + .19, z)))
-			AsterArt.collider(self, Vector3(1.04, 1.34, 1.02), Vector3(x, .67, z), AsterArt.SOLID)
-	for index in range(AsterTuning.MAX_LEVEL):
-		_braces.append(AsterArt.box(self, Vector3(.35, .074, .034), Vector3((index - 2) * .45, -.143, 4.761), AsterArt.CYAN, true))
 	AsterArt.box(self, Vector3(.932, .024, 1.31), Vector3(TRAY.x, .014, TRAY.z), AsterArt.DARK)
 	for z in [-.533, .533]:
 		AsterArt.box(self, Vector3(2.9, .026, .046), Vector3(-1.43, .014, z), AsterArt.AMBER)
@@ -82,14 +64,3 @@ func _deck(size: Vector3, center: Vector3) -> void:
 	deck.material_override = paint
 	var collider := AsterArt.collider(self, size, center, AsterArt.SOLID)
 	collider.set_meta(AsterArt.FOOTSTEP_SURFACE, &"metal")
-
-func tick(delta: float, warehouse: AsterSupply) -> void:
-	_next_update -= delta
-	if _next_update > 0.0:
-		return
-	_next_update = .25
-	var count := ceili(warehouse.fill_fraction() * _stock.size())
-	for i in _stock.size():
-		_stock[i].visible = i < count
-	for i in _braces.size():
-		_braces[i].visible = i < warehouse.upgrade_level(AsterSupply.Path.CAPACITY)

@@ -15,6 +15,35 @@ func _check(condition: bool, label: String) -> void:
 		_failures += 1
 		push_error(label)
 
+func _check_dock(gun: AsterTurret, tuning: AsterDroneTuning) -> void:
+	var arm := gun._kit._dock_arm
+	var dock := gun._kit._dock
+	var pad := AsterTurretKit.DRONE_PAD
+	var yaw := gun._head.rotation.y
+	var site := gun.to_local(dock.global_position)
+	_check(not dock.is_visible_in_tree() and not arm.visible, "Weapon upgrades alone do not install a courier receiver")
+	var base := gun._base_model
+	var bearing := base.global_transform.affine_inverse() * arm.global_transform
+	var height := arm.get_aabb().get_center().y
+	var start := bearing * Vector3(0, height, 0)
+	var end := bearing * Vector3(0, height, arm.get_aabb().position.z)
+	var faces := base.mesh.get_faces()
+	var seated := false
+	for i in range(0, faces.size(), 3):
+		if Geometry3D.segment_intersects_triangle(start, end, faces[i], faces[i + 1], faces[i + 2]) != null:
+			seated = true
+			break
+	_check(seated and is_equal_approx(site.x, pad.x) and is_equal_approx(site.z, pad.z),
+		"The receiver reaches the stock bearing and sits under the courier route")
+	for rank in range(1, AsterTuning.MAX_LEVEL + 1):
+		_check(tuning.apply_upgrade(AsterDroneTuning.Path.RELOAD), "Courier reload rank %d" % rank)
+		gun._head.rotation.y += PI * .5
+		var plate := dock.transform * dock.get_aabb()
+		_check(dock.is_visible_in_tree() and arm.get_aabb().intersects(plate)
+			and gun.to_local(dock.global_position).is_equal_approx(site),
+			"The plate stays seated at the same handoff point while the head turns, rank %d" % rank)
+	gun._head.rotation.y = yaw
+
 func _run() -> void:
 	var game: Node = Game.instantiate()
 	root.add_child(game)
@@ -87,6 +116,7 @@ func _run() -> void:
 			gun.tuning.apply_upgrade(path)
 	_check(left.heat == 1.0 and kit._mounted_box.position == AsterTurretKit.EXTENDED_BOX,
 		"Upgrades retain heat and move the stack to the enlarged box")
+	_check_dock(gun, game.drone_tuning)
 	gun.rounds = 1
 	gun.tick(.17, [bug])
 	var port := gun._head.to_local(ballistics._cases.back().position)
@@ -108,6 +138,7 @@ func _run() -> void:
 	gun._refresh_visual()
 	_check(gun.rounds == refill and kit._visible_layers == 2 and kit._feed.visible, "Quarter box exposes row two")
 	gun.destroy()
+	_check(not kit._dock.is_visible_in_tree() and not kit._dock_arm.is_visible_in_tree(), "A wreck has no receiver")
 	_check(left.heat == 0.0 and right.heat == 0.0 and not gun._barrel_heat[0].piece.visible
 		and not kit._feed.visible, "Destruction resets the two tubes and feed")
 	print("FX THRESHER %d checks, %d failures" % [_checks, _failures])

@@ -138,8 +138,8 @@ def summary(base):
                  front_classes=[max(s["front_classes"][j] for s in measured) for j in range(4)],
                  peak_event=w["peak_event_live"])
         heavy = base.name.endswith("-heavy")
-        expected = (dict(GROUND=1032, SHOOTER=263, CATAPULT=35, STORMCALLER=18, TANK=32, RAM=120)
-                    if heavy else dict(GROUND=707, SHOOTER=165, CATAPULT=22, STORMCALLER=11,
+        expected = (dict(GROUND=1050, SHOOTER=263, CATAPULT=35, TANK=32, RAM=120)
+                    if heavy else dict(GROUND=718, SHOOTER=165, CATAPULT=22,
                                        TANK=20, RAM=75, FLYER=260, KAMIKAZE=150,
                                        TRANSPORTER=60, THUNDERWING=30))
         assert m["kinds"] == expected and m["passengers"] == (0 if heavy else 60)

@@ -287,7 +287,7 @@
 		const int n = trees.size();
 		if (kind < 0 || kind >= KIND_COUNT || n < 1 || n != boxes.size() || n != names.size() || n != organs.size() ||
 				count < 1 || (samples && samples != count) || sockets.size() != 4 || !(period > 0)) return false;
-		const bool glb = kind == K_REAPER || kind == K_STAR || kind == K_STORM || kind == K_THUNDERWING;
+		const bool glb = kind == K_REAPER || kind == K_STAR || kind == K_THUNDERWING;
 		int tracks = 1;
 		switch (kind) {
 			case K_RIPPER: tracks = species_counts[K_TRANSPORTER] ? 6 : 4; break;
@@ -498,14 +498,79 @@
 		local.basis = Basis(rotation) * local.basis;
 	}
 
-	// A single pose serves rendering, release sockets, wound decals and traces.
-	Transform3D local_pose(int i, Vector2 sample, int part) const {
-		const Rig &r = rig_for(i);
-		if (!r.meshes.empty()) {
-			if (i < int(wing_poses.size()) && (!ids[i] || wing_poses[i].generation == ids[i]))
-				return wing_poses[i].joints[r.hinges[part]] * r.meshes[part];
-			return Transform3D(Basis(), r.mounts[r.hinges[part]]) * r.meshes[part];
+	// The crusher is wider than its shell by almost a body width. Adduct
+	// the forelegs and sweep the hindlegs back as it enters the stairwell.
+	// Use a rigid rotation about each socket, preserving the vertical footfall
+	// in the local ground plane. The hammer first follows the foreleg pivot.
+	real_t stair_fold(int i) const {
+		const Walker &w = walkers[i];
+		if (w.kind != K_CRUSHER || outer_gate < 0 || inner_gate < 0 || layout.size() <= 9) return 0;
+		const Vector3 at = w.detailed ? w.corpse : points[i];
+		const real_t lead = at.z - sections[outer_gate].at.z;
+		if (lead > 18.f || at.z < layout[9].z - 10.f || std::abs(at.x) > 8.f) return 0;
+		if (i >= int(routes.size()) || routes[i].generation != ids[i]) return 0;
+		const int wall = routes[i].wall;
+		if (wall != outer_gate && wall != inner_gate) return 0;
+		return (1.f - Math::smoothstep(12.f,18.f,lead)) *
+				(1.f - Math::smoothstep(3.f,7.f, std::abs(at.x))) *
+				Math::smoothstep(-10.f,-6.f,at.z - layout[9].z);
+	}
+
+	static Basis sweep_limb(const Transform3D &limb, real_t side, real_t target, real_t fold) {
+		const Vector3 x = limb.basis.get_column(0);
+		const real_t yaw = std::atan2(-x.z, side*x.x);
+		return Basis(Vector3(0,1,0),side*fold*(target-yaw));
+	}
+
+	// A single terrain normal cannot describe the foot of the ramp. Rotate
+	// each chain around its shoulder until the supporting tip clears both
+	// planes. Use distances from the running clip in the crab's own frame.
+	Basis stair_pitch(int i, int joint, Vector3 socket, real_t fold) const {
+		const Vector3 at = points[i];
+		const real_t toe = sections[inner_gate].at.z - .40f;
+		if (walkers[i].detailed || at.z > toe + 7.5f || at.z < toe - 6.f || toe <= layout[9].z) return Basis();
+		const real_t slope = layout[9].y / (toe - layout[9].z);
+		const real_t span = (joint < 2 ? 6.8f : joint == 2 ? 3.55f : -4.92f) + socket.z;
+		const real_t pitch = walkers[i].tilt.x;
+		// In the vertical plane positive distance is towards the courtyard.
+		const Vector2 origin = Vector2(-socket.z, socket.y).rotated(pitch) + Vector2(toe-at.z,at.y);
+		const Vector2 ray = Vector2(span,-socket.y);
+		real_t correction = 0.f;
+		for (int k = 0; k < 2; ++k) {
+			const Vector2 leg = ray.rotated(pitch + correction);
+			const Vector2 p = origin + leg;
+			const real_t normal = p.x > 0 ? slope : 0.f;
+			const real_t penetration = p.x * normal - p.y;
+			const real_t tangent = leg.x + normal * leg.y;
+			if (penetration < .005f || std::abs(tangent) < .5f) break;
+			correction += CLAMP(penetration/tangent,-.47f,.47f);
 		}
+		return Basis(Vector3(1,0,0),fold * CLAMP(correction,-.72f,.88f));
+	}
+
+	void tuck_limb(int i, Vector2 sample, int part, Transform3D &local) const {
+		const real_t fold = stair_fold(i);
+		if (!fold) return;
+		// Ordered by special_bug: paired shoulders, wrists, middle and rear legs.
+		const int joint = (part-3) % 4;
+		const real_t side = part < 7 ? -1.f : 1.f;
+		constexpr real_t angle[] = {.786f,.327f,1.64f,-1.116f};
+		Vector3 pivot = local.origin;
+		if (joint == 1) {
+			const auto arm = body_clip(i,sample,part-1);
+			pivot = arm.origin;
+			local.origin = arm.origin + sweep_limb(arm,side,angle[0],fold).xform(local.origin-arm.origin);
+		}
+		const Basis lift = stair_pitch(i,joint,pivot,fold);
+		local.origin = pivot + lift.xform(local.origin-pivot);
+		// Turn the long heads towards the centre while they clear the
+		// bottom step. At full lift the outer edge otherwise clips the rail.
+		const real_t toe_in = joint == 1 ? .085f * Math::smoothstep(.04f,.42f,lift[2][1]) : 0.f;
+		local.basis = lift * sweep_limb(local,side,angle[joint]+toe_in,fold) * local.basis;
+	}
+
+	Transform3D body_clip(int i, Vector2 sample, int part) const {
+		const Rig &r = rig_for(i);
 		const Walker &w = walkers[i];
 		Transform3D local = sample_pose(r, sample, part);
 		if (!r.toes.empty() && r.toes[part].y < 0 && w.walk_weight > 0)
@@ -517,6 +582,20 @@
 			const Transform3D from = sample_pose(r, w.blend_from, part);
 			local = from.interpolate_with(local, blend);
 		}
+		return local;
+	}
+
+	// A single pose serves rendering, release sockets, wound decals and traces.
+	Transform3D local_pose(int i, Vector2 sample, int part) const {
+		const Rig &r = rig_for(i);
+		if (!r.meshes.empty()) {
+			if (i < int(wing_poses.size()) && (!ids[i] || wing_poses[i].generation == ids[i]))
+				return wing_poses[i].joints[r.hinges[part]] * r.meshes[part];
+			return Transform3D(Basis(), r.mounts[r.hinges[part]]) * r.meshes[part];
+		}
+		const Walker &w = walkers[i];
+		Transform3D local = body_clip(i,sample,part);
+		if (w.kind == K_CRUSHER && part >= 3 && part <= 10) tuck_limb(i,sample,part,local);
 		if (part == r.socket && walkers[i].kind == K_SHOOTER && walkers[i].kick > 0 && !walkers[i].detailed)
 			local.basis *= Basis(Vector3(1,0,0), walkers[i].kick * .72f);
 		return local;
@@ -585,13 +664,11 @@
 		return closest;
 	}
 
-	// Same type order as AsterTurretTuning.Type. A veil interrupts an
-	// existing lock as well as preventing acquisition. It does not absorb
-	// projectiles and does not remove a neighbour from a rocket footprint.
+	// Same type order as AsterTurretTuning.Type.
 	enum GunType { THRESHER, STINGER, DRAGONFLY, BULBA, DREADNOUGHT, BULBA_AIR };
 
 	bool sensor_visible(int i) const {
-		return !walkers[i].buried && (!mixed || !role_concealed(i));
+		return !walkers[i].buried;
 	}
 
 	bool rocket_candidate(int i, double front) const {

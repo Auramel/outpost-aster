@@ -10,10 +10,19 @@ import numpy as np
 from numpy import sin, cos, arctan2, clip
 import OpenImageIO as oiio
 
+from rig_motion import RIGS, refine
+
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = '344a711'
 TEMP = ROOT / '.tools/tmp/fauna-natural'
+
+# Build the active R2 set even if a destination GLB is missing. The source
+# revision and the artist's archive also contain retired models.
+MODELS = {
+    'anubis': RIGS,
+    'fauna': ('ground','flyer','tank','catapult','kamikaze','transporter','ram','shooter','super_tank'),
+}
 
 
 def attribute(g, data, index):
@@ -251,7 +260,6 @@ def compile_model(path, run_motion):
                 raise OSError(f'Cannot write {path.stem} PBR map {i}: {out.geterror()}')
             new[g['images'][i]['bufferView']] = f.read_bytes()
     if run_motion and path.parent.name == 'anubis':
-        from rig_motion import refine
         refine(path.stem,g,data)
     result = bytearray()
     for i,view in enumerate(g['bufferViews']):
@@ -272,9 +280,13 @@ if __name__ == '__main__':
     parser.add_argument('species',nargs='*')
     parser.add_argument('--inspect',action='store_true',help='Test the mesh bake under .tools without retiming')
     args = parser.parse_args()
+    unknown = set(args.species).difference(*MODELS.values())
+    if unknown:
+        parser.error('Unknown game family: ' + ', '.join(sorted(unknown)))
     TEMP.mkdir(parents=True,exist_ok=True)
-    for folder in ('anubis','fauna'):
-        for file in sorted((ROOT/'assets/art/models'/folder).glob('*.glb')):
-            if not args.species or file.stem in args.species:
+    for folder, families in MODELS.items():
+        for family in families:
+            if not args.species or family in args.species:
+                file = ROOT/'assets/art/models'/folder/(family+'.glb')
                 dest = TEMP/file.name if args.inspect else file
                 dest.write_bytes(compile_model(file,not args.inspect))

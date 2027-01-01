@@ -13,7 +13,7 @@ const METAL := [
 	"GateApproach", "WestGallery", "FlightDeck",
 	"WestMarch", "EastMarch", "RedCanyonMarchTreads", "RedCanyonMarchTreads2",
 	"CommandLanding", "CourtEastTransfer", "DeckSockets",
-	"Clinic_Interior", "Clinic_Shell", "OpsRoom_Communications", "OpsRoom_CommunicationsSeats",
+	"Clinic_Interior", "Clinic_Shell",
 	"OpsRoom_DataBays", "OpsRoom_Plotter", "OpsRoom_PowerBays",
 ]
 const RAILS := [

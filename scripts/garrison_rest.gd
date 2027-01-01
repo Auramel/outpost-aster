@@ -12,6 +12,8 @@ const REACH := .119
 const YAW_LIMIT := deg_to_rad(Config.BIPOD_YAW)
 const HINGE_LMG := Vector3(0.,.01869590,-.55249622)
 const HINGE_SV := Vector3(0.,.00079542,-.58066086)
+# Feet relative to the centreline of the M-75 bipod shelf.
+const GUNNER_OFFSET := Vector3(RIGHT,0,HINGE_LMG.z-REACH-Config.BIPOD_TOE)
 const STEEL := Color("48545a")
 const FACE := Color("758285")
 const PAD := Color("282e32")

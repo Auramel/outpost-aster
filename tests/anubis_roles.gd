@@ -162,23 +162,6 @@ func _ram_burrow() -> void:
 	_check(bug.is_ground_target() and bug.state != &"dig" and bug.global_position.z < start - 1., "no second dig")
 	_clear()
 
-func _veil() -> void:
-	var caller := _spawn(K.STORMCALLER, _sand(0., 52.))
-	var inside := _spawn(K.GROUND, _sand(1., 52.))
-	var edge := _spawn(K.GROUND, _sand(5.8, 52.))
-	var weather: float = game.daylight.storm_strength
-	for i in 220:
-		caller._screen(DT)
-		caller._update_pose(DT)
-	_check(caller._fan_time >= 43. / 24. and caller._fan_time < 66. / 24., "open fan loop")
-	assault._rebuild_grid()
-	_check(edge.global_position.distance_to(caller.global_position) < caller.veil_radius, "edge within visible dust")
-	_check(not inside.turret_visible() and edge.turret_visible() and game.daylight.storm_strength == weather, "local concealed centre and visible edge")
-	for key in ["Fan-1", "Fan0", "Fan1"]:
-		_break_part(caller, key)
-	_check(inside.turret_visible() and caller.hp > 0., "fans disable veil immediately")
-	_clear()
-
 func _bomber() -> void:
 	player.respawn(_sand(0., 45.), true)
 	var at := player.global_position
@@ -208,8 +191,9 @@ func _composition() -> void:
 	for i in 2000:
 		seen[assault._reinforcement_kind(false)] = true
 		seen[assault._reinforcement_kind(true)] = true
-	for kind in [K.RAM, K.GROUND, K.STORMCALLER, K.THUNDERWING]:
+	for kind in [K.RAM, K.GROUND, K.THUNDERWING]:
 		_check(seen.has(kind), "regular role %d" % kind)
+	_check(K.values() == range(12) and not seen.has(12) and AsterAssault.make_bug(12 as K) == null, "removed role unavailable in waves and factory")
 	_check(not seen.has(K.REAPER) and not seen.has(K.STARBREAKER), "guards remain at hive")
 	game.balance.anubis_enabled = false
 	for i in 100:
@@ -240,7 +224,6 @@ func _run() -> void:
 	_guards()
 	_planted()
 	_ram_burrow()
-	_veil()
 	await _bomber()
 	_composition()
 	failures += await preload("res://tests/match_teardown.gd").finish(self, game)

@@ -42,6 +42,8 @@ func _run() -> void:
 			var before: int = game.warehouse.stock(Catalog.caliber(kind))
 			player.weapons.issue(kind)
 			if kind == Catalog.Kind.LMG:
+				_check(is_equal_approx(Catalog.reload_duration(kind,game.balance,true),9.) and
+					is_equal_approx(Catalog.reload_duration(kind,game.balance),331./30.),"M-75 retained and empty clip durations")
 				_check(player.magazine == 500 and player.reserve == 2500 and before - game.warehouse.stock(Catalog.caliber(kind)) == 3000, "M-75 exact issue")
 		await _personal(kind)
 		await physics_frame
@@ -135,7 +137,7 @@ func _personal(kind: int) -> void:
 	player._shot_timer = 0.
 	player._set_stance(false, true)
 	Input.action_press(&"aim")
-	player.bipod.active = kind in [0, 1, 3]
+	player.bipod.active = kind in [Catalog.Kind.SNIPER, Catalog.Kind.LMG]
 	var braced := player.bipod.active
 	var kick := player._view_kick
 	player.fire_rifle()

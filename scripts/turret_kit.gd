@@ -13,12 +13,14 @@ const EXTENDED_BOX := Vector3(0, -.058, .804)
 const BRANCHES := ["rate", "range", "ammo", "stability", "incendiary"]
 
 static var _feed_row: MultiMesh
+static var _receiver: ArrayMesh
 var _ports := MeshInstance3D.new()
 var _reinforced := false
 var _feed := MultiMeshInstance3D.new()
 var _stroke := 0.0
 var _feed_side := 0.0
 var _ranked: Dictionary[int, Array] = {}
+var _dock_arm := MeshInstance3D.new()
 var _dock: MeshInstance3D
 var _mounted_box := Node3D.new()
 var _visible_layers := -1
@@ -74,9 +76,32 @@ func setup(head: Node3D, mount: Node3D, base: MeshInstance3D, elevation: Node3D,
 	_feed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mounted_box.add_child(_feed)
 
-	_dock = AsterTurretMeshes.attach(mount, KIND, &"thresher_dock", DRONE_PAD)
-	_dock.hide()
+	# The courier aims at DRONE_PAD above the receiver. Keep the arm in the
+	# fixed site frame, below the lowered barrels and the descending parcel.
+	_dock_arm.name = "DockArm"
+	_dock_arm.position = Vector3(DRONE_PAD.x, .14, DRONE_PAD.z)
+	_dock_arm.rotation.y = atan2(DRONE_PAD.x, DRONE_PAD.z)
+	_dock_arm.mesh = _receiver_mesh()
+	_dock_arm.hide()
+	mount.add_child(_dock_arm)
+	_dock = AsterTurretMeshes.attach(_dock_arm, KIND, &"thresher_dock")
 	set_loaded(true, 1.0)
+
+static func _receiver_mesh() -> ArrayMesh:
+	if _receiver == null:
+		var arm := preload("res://scripts/hardware_mesh.gd").new()
+		arm.close_back = true
+		arm.pose.basis = Basis(Vector3.RIGHT, -PI * .5)
+		# The spine enters the fixed bearing even without the armour kit.
+		arm.plate(Vector3(0, .35, -.076), Vector3(.186, .88, .11), Color("453c36"))
+		arm.plate(Vector3(0, .43, -.027), Vector3(.15, .66, .032), Color("887967"))
+		arm.plate(Vector3(0, 0, -.049), Vector3(.326, .382, .074), Color("7d6652"))
+		for side: float in [-1., 1.]:
+			arm.plate(Vector3(.108 * side, .335, -.055), Vector3(.043, .455, .083), Color("635246"), .018)
+			for inset: float in [.24, .36]:
+				arm.plate(Vector3(.108 * side, inset, -.012), Vector3(.022, .022, .01), Color("887967"), .009)
+		_receiver = arm.finish()
+	return _receiver
 
 func set_loaded(loaded: bool, fraction: float) -> void:
 	_mounted_box.visible = loaded
@@ -125,7 +150,7 @@ func case_port(side: float) -> Vector3:
 
 func update_rank(path: int, rank: float, limit: int) -> void:
 	if path == DRONE_DOCK:
-		_dock.visible = rank > 0.0
+		_dock_arm.visible = rank > 0.0
 		_dock.scale = Vector3.ONE * lerpf(1.0, 1.32, rank / limit)
 		return
 	var installed := clampi(floori(rank), 0, limit)

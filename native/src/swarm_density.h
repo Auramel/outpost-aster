@@ -926,7 +926,7 @@
 		for (int j = 0; j < int(sections.size()); ++j) {
 			const Section &other = sections[j];
 			if (!other.outer || j == preferred || (other.blocking && !face.blocking) ||
-					(tanks[i] && other.gate && !other.blocking) || std::abs(at.x-other.at.x) > 18.f) continue;
+					(tanks[i] && other.gate && !other.blocking && !gallery_breached()) || std::abs(at.x-other.at.x) > 18.f) continue;
 			const real_t next = price(j,density_queue(j));
 			if (next + 1.f < cost) { best = j; cost = next; }
 		}
@@ -968,6 +968,12 @@
 		// supported lanes before reaching the foot of the incline.
 		real_t span = s.gate && !s.outer && !s.blocking ? .70f : 1.13f;
 		if (s.gate) {
+			if (tanks[i]) {
+				// Full-size shells need the axis of the gallery and a
+				// straight run before the first part of the arch.
+				point.x = s.at.x;
+				return point;
+			}
 			if (!s.blocking) {
 				// Guide both files onto the ramp before they meet the
 				// inner jambs. Do not send an outer file across its peer

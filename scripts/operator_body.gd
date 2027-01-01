@@ -22,6 +22,11 @@ const FIRING_PIP := [
 	Vector4(34.,82.,69.,51.), Vector4(36.,72.,76.,65.)
 ]
 const DIGITS := ["Index", "Middle", "Ring", "Little"]
+# Shared A-02 glove fit, in left/right order. The trigger has its own IK.
+const RIFLE_FLEX := [Vector4(.694,.84,.868,.965), Vector4(.14,1.056,.999,.791)]
+const RIFLE_KNUCKLE := [Vector4(-.094,.168,.234,.092), Vector4(0.,-.192,.028,.072)]
+const RIFLE_MIDDLE := [Vector4(.039,-.046,-.067,-.016), Vector4(0.,.015,-.085,-.105)]
+const RIFLE_THUMB := [Vector3(.6,.2,-.2), Vector3(-.817,1.427,-.215)]
 
 var model: Node3D
 var skeleton: Skeleton3D
@@ -36,6 +41,9 @@ var _rest := {}
 var _head := Transform3D.IDENTITY
 var _carrier := Transform3D.IDENTITY
 var _support_load := 0.
+var _last_collar := Vector3.INF
+var _rifle_grip := false
+var _knife_grip := false
 var _external_pose := false
 var _extra_roll := [0.,0.]
 var _pose_delta := 0.
@@ -120,6 +128,10 @@ func advance_stance(player: CharacterBody3D, delta: float) -> void:
 	var crouch := smoothstep(0., 1., phase)
 	var low := smoothstep(.08, .95, prone_amount)
 	player.eye.position.y = lerpf(lerpf(player.STAND_EYE, player.CROUCH_EYE, crouch), player.PRONE_EYE, low)
+	# With no rest under the carbine, lower the cheek to the stock and
+	# leave the supporting elbow on the ground. Keep the sight line intact.
+	if low > 0. and player.tool == 1 and player.weapons.primary == Kind.RIFLE and not player.mounted:
+		player.eye.position.y -= .085*low*smoothstep(0.,1.,player.aim_amount)
 	# If the off hand is already busy, leave it with its interaction.
 	var clear: bool = player.tool == 1 and player.reload_left <= 0. and not player.mounted and not player.view.remote
 	clear = clear and player.gesture_progress == 0. and wipe_progress == 0. and jam_progress == 0.
@@ -247,6 +259,7 @@ func reset() -> void:
 	_stance = 0.
 	_bracing = 0.
 	_roll.fill(INF)
+	_last_collar = Vector3.INF
 	_extra_roll.fill(0.)
 	_previous_elbow.fill(Vector3.ZERO)
 	_hinge_twist.fill(INF)
@@ -364,7 +377,7 @@ func _land() -> float:
 	return _load * smoothstep(0., .52, _impact) * (1. - smoothstep(.58, 1., _impact))
 
 
-func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, prone: float, stepping: float, running: float) -> void:
+func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, prone: float, stepping: float, running: float, trail_shift: Vector3) -> void:
 	var state := _feet[index]
 	var side := -1. if index == 0 else 1.
 	var rest: Vector3 = _rest.FootL.origin if index == 0 else _rest.FootR.origin
@@ -507,7 +520,7 @@ func _boot(player: CharacterBody3D, index: int, delta: float, crouch: float, pro
 	var sweep := phase - push_time*.5 - (glide if recover < .5 else 1.-glide)
 	var crawl := _stride.length() * (1.-_airborne)
 	var toe_drop := .228
-	var trail := Vector3(side*.295, toe_drop, 1.344)
+	var trail := Vector3(side*.295, toe_drop, 1.344) + trail_shift
 	if crawl > 0.:
 		var travel := CRAWL_CYCLE*sweep/Config.BODY_SCALE
 		trail.x += side*(.142-.105*absf(_stride.x))*lift*lift*crawl - _stride.x*travel
@@ -630,6 +643,19 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 		pelvis.z += down * lerpf(.209, .108, crouch)
 		lean = lerpf(lean, .12 + .023*walking - .045*transfer, down)
 		pelvis.x += .018*sway*down*(1.-crouch)
+	var carry_back := 0.
+	if player.eye.current and player.tool == 1 and player.weapons.primary == Kind.RIFLE and not player.mounted and not player.view.remote:
+		carry_back = (1.-prone)*(1.-.35*sight)*(1.-down)*(1.-draw)
+		if player.reload_left>0.:
+			carry_back *= 1.-player._reload_tilt(1.-player.reload_left/player._reload_duration)
+		carry_back *= 1.-.35*smoothstep(0.,.24,player.eye.rotation.x)*walking
+		pelvis.z += (.045+.05*walking+.045*_sprint)*carry_back
+		lean += (.087*walking+.13*_sprint)*carry_back
+	elif player.view.third and player.tool == 1 and player.weapons.primary == Kind.RIFLE and not player.mounted and not player.view.remote:
+		carry_back = (1.-prone)*(1.-draw)*(1.-_sprint)
+		if player.reload_left>0.:
+			carry_back *= 1.-player._reload_tilt(1.-player.reload_left/player._reload_duration)
+		pelvis.z += (.054+.030*walking)*carry_back
 	var fold := smoothstep(.27, .97, prone_amount)
 	# Anchor the hips at the local deck, independently of the capsule floor.
 	var ground := Basis.IDENTITY
@@ -649,6 +675,33 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 		prone_hip.x -= .077*aligned
 		if player.weapons.primary == Kind.LMG:
 			prone_hip.z -= .006*drag*prone
+	# Slide the torso and trailing boots together. The bearing displaces
+	# the receiver relative to the capsule, sometimes beyond arm's reach.
+	var trail_shift := Vector3.ZERO
+	var seated := 0.
+	if player.view.third and prone > 0. and player.tool == 1 and player.weapons.primary in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]:
+		var rifle: bool = player.weapons.primary == Kind.RIFLE
+		var weapon: Node3D = player._rifle_visual if rifle else player.weapon_view._model
+		var butt := weapon.get_node_or_null("Butt") as Node3D
+		if butt:
+			# On the M-75 a movement key starts the fold. Transfer the
+			# weight to the crawl as the feet come off the ground.
+			seated = smoothstep(.57,1.,prone_amount)*(1.-drag*(1.-player.bipod._blend))
+			var stop := skeleton.to_local(butt.global_position)
+			var rest := Vector3(0.,prone_hip.y,.495 if rifle else .41)
+			var pickup_weight := 1.
+			if player.bipod._blend > 0.:
+				# Start the push before touchdown. Blend over the whole
+				# deployment instead of following the short eye correction.
+				var pivot: Vector3 = player.bipod._pivot + player.global_position - player.bipod._anchor
+				stop += skeleton.to_local(pivot) - skeleton.to_local(player.bipod.root.global_position)
+				pickup_weight = smoothstep(.02,.81,player.bipod._blend)
+			elif player.reload_left > 0.:
+				pickup_weight = 1.-player._reload_tilt(1.-player.reload_left/player._reload_duration)
+			var hips := Vector3(clampf(stop.x-.17,-.28,.03),prone_hip.y,clampf(stop.z+.52,.10,.495))
+			hips = rest.lerp(hips,pickup_weight)
+			prone_hip = prone_hip.lerp(hips,seated)
+			trail_shift = (hips - Vector3(0.,hips.y,.55))*seated
 	if fold > 0. and player.is_on_floor():
 		var support := _prone_surface(player, prone_hip)
 		var normal := Vector3(support.x, support.y, support.z).normalized()
@@ -679,7 +732,7 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 	var hip_basis := ground * Basis(Vector3.UP, twist) * Basis(Vector3.FORWARD, -roll)
 	hip_basis *= Basis(Vector3.RIGHT, lerpf(.30 * down - .062*walking - .082*_sprint, -1.572, fold))
 	for i in 2:
-		_boot(player, i, delta, crouch, prone, stepping, running)
+		_boot(player, i, delta, crouch, prone, stepping, running, trail_shift)
 		if prone_amount < .08 and _airborne < .01:
 			var hip: Vector3 = hip_basis * ((_rest.ThighL.origin if i == 0 else _rest.ThighR.origin) - _rest.Pelvis.origin)
 			var span := AsterArt.horizontal(_feet[i].ankle - pelvis - hip).length_squared()
@@ -700,6 +753,8 @@ func update(player: CharacterBody3D, delta: float, right: Vector3, left: Vector3
 	counter = lerpf(counter, -.18*sin(_step-.21), prone)*travel_weight
 	var twist_back := -.137*(1. - prone) - .093*pocket + counter - .23*_turn + .19*cut - .14*shoulder_work
 	twist_back += .093*pickup + .114*_sprint + .143*aligned
+	twist_back -= (.16+.27*_sprint)*carry_back
+	twist_back = lerpf(twist_back,-.19*maxf(sight,player.bipod._seat),seated)
 	var bank := -.037*burden - .092*_brake.x - .042*sway - .092*shoulder_work + .04*_slide
 	bank += .058*prone*sway
 	bank += .126*set_sight - .045*pickup + .15*brace_load - .055*transfer
@@ -923,10 +978,10 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 					depth = .055
 					gap = .0157
 					seat_offset = Vector3(-.0053,.0073,.0186)
-					fingers = Vector4(.694,.84,.868,.965)
-					knuckle = Vector4(-.094,.168,.234,.092)
-					middle = Vector4(.039,-.046,-.067,-.016)
-					thumb_pose = Vector3(-.36,.638,.12)
+					fingers = RIFLE_FLEX[0]
+					knuckle = RIFLE_KNUCKLE[0]
+					middle = RIFLE_MIDDLE[0]
+					thumb_pose = RIFLE_THUMB[0]
 				Kind.LMG:
 					# Wrap the narrow, raked vertical grip ahead of the box.
 					direction = Vector3(.001,-.045,-.999)
@@ -968,9 +1023,19 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 			face = hold * inward
 			fingers *= 1. - .31*sin(PI*action)
 		elif kind == Kind.KNIFE:
-			direction = Vector3(.08,-.35,-1.)
-			fingers = Vector4(.81,.96,1.02,1.03)
-			pole.x += .38
+			# The pommel and guard bracket the +X grip on the K-9 mesh.
+			var knife: Node3D = player.weapon_view._model
+			weapon = aim * knife.global_basis.orthonormalized()
+			handle = skeleton.to_local(knife.to_global(Vector3(.092,-.002,0.)))
+			direction = Vector3(-.325,.515,.809)
+			face = Vector3(0.,.844,-.537)
+			depth = .081
+			gap = .028
+			fingers = Vector4(1.17,1.19,1.18,1.15)
+			knuckle = Vector4(-.084,.195,.265,.182)
+			middle = Vector4(.31,.18,.12,.038)
+			thumb_pose = Vector3(-.81,1.09,-.13)
+			pole = weapon * -direction + Vector3(.4,-.3,0.)
 		elif kind in [Kind.FRAG, Kind.PULSE]:
 			var age: float = player.weapon_view._age
 			var release := smoothstep(.10,.19,age)*(1. - smoothstep(.31,.52,age))
@@ -985,10 +1050,10 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 					direction = Vector3(-.166,.077,-.983)
 					face = Vector3(-.986,.008,.167)
 					seat_offset = Vector3(.0081,-.0156,.0082)
-					fingers = Vector4(.14,1.056,.999,.791)
-					knuckle = Vector4(0.,-.192,.028,.072)
-					middle = Vector4(0.,.015,-.085,-.105)
-					thumb_pose = Vector3(-.817,1.427,-.215)
+					fingers = RIFLE_FLEX[1]
+					knuckle = RIFLE_KNUCKLE[1]
+					middle = RIFLE_MIDDLE[1]
+					thumb_pose = RIFLE_THUMB[1]
 				Kind.LMG:
 					direction = Vector3(-.113,.226,-.968)
 					face = Vector3(-.994,-.012,.113)
@@ -1211,30 +1276,48 @@ func _arm(player: CharacterBody3D, suffix: String, sign_side: float, shoulder: V
 		pole = pole.lerp(below,draw)
 	_support_load = 0.
 	if left and kind>=0 and kind<SUPPORT_LOW.size() and not player.mounted:
-		var carry := (1.-action)*(1.-prone)*(1.-_sprint)
+		var rifle := kind == Kind.RIFLE and handheld and grip.is_finite()
+		var carry := (1.-action)*(1.-prone)
+		if not rifle:
+			carry *= 1.-_sprint
+			if player.view.third:
+				carry *= .48
 		if player.reload_left>0.:
 			carry *= 1.-player._reload_tilt(1.-player.reload_left/player._reload_duration)
 		carry *= 1.-smoothstep(0.,.16,player._draw_left)
-		if player.view.third:
-			carry *= .48
 		_support_load = carry
 		if carry>0.:
-			# Work back from the grip. Allow the shoulder to rotate around the
-			# clavicle so a step or a turn is absorbed behind the forearm.
-			var blend := smoothstep(0.,1.,player.bipod.sight(player.aim_amount))
-			var direction: Vector3 = SUPPORT_LOW[kind].lerp(SUPPORT_HIGH[kind],blend).normalized()
-			direction = aim * player._weapon_slot.global_basis.orthonormalized() * direction
-			var goal: Vector3 = wrist + direction * _rest.HandL.origin.distance_to(_rest.LowerL.origin)
-			var socket: Vector3 = _carrier * _rest.ClavicleL.origin
-			var collar: float = _rest.UpperL.origin.distance_to(_rest.ClavicleL.origin)
-			var arm: float = _rest.UpperL.origin.distance_to(_rest.LowerL.origin)
-			var span := maxf(.001,socket.distance_to(goal))
-			var along := clampf((span*span+collar*collar-arm*arm)/(2.*span),-.999*collar,.999*collar)
-			var line := socket.direction_to(goal)
-			var lateral := (shoulder-socket).slide(line).normalized()
-			var seat := socket+line*along+lateral*sqrt(collar*collar-along*along)
-			shoulder = shoulder.lerp(seat,carry)
+			var direction: Vector3
+			if rifle:
+				direction = _rail_elbow(palm)
+			else:
+				var blend := smoothstep(0.,1.,player.bipod.sight(player.aim_amount))
+				direction = SUPPORT_LOW[kind].lerp(SUPPORT_HIGH[kind],blend).normalized()
+				direction = aim * player._weapon_slot.global_basis.orthonormalized() * direction
+			shoulder = shoulder.lerp(_support_socket(shoulder,wrist,direction,rifle),carry)
 			pole = pole.normalized().lerp(direction,carry)
+	_rifle_grip = handheld and kind == Kind.RIFLE and grip.is_finite()
+	_knife_grip = not left and kind == Kind.KNIFE and grip.is_finite() and not player.mounted
+	# Keep the trigger wrist fixed to the grip as the stock sweeps back.
+	if _rifle_grip and not left:
+		var carry := (1.-action)*(1.-prone)*(1.-free_hand)
+		carry *= 1.-smoothstep(0.,.16,player._draw_left)
+		if player.reload_left>0.:
+			carry *= 1.-player._reload_tilt(1.-player.reload_left/player._reload_duration)
+		if carry>0.:
+			var forward: Vector3 = palm * _rest.HandR.origin.direction_to(_rest.MiddleR.origin)
+			var direction := (-forward + Vector3(.26,-.32,0.)).normalized()
+			if not player.view.third:
+				var pocket: Vector3 = _carrier * (_rest.ClavicleR.origin + Vector3(.169,.06,.105))
+				var sight := smoothstep(.12,1.,player.aim_amount)
+				pocket = pocket.lerp(_carrier * (_rest.ClavicleR.origin + Vector3(.20,.045,.02)),sight)
+				shoulder = shoulder.lerp(pocket,carry)
+			else:
+				var settle: float = (1.-_sprint)
+				shoulder += Vector3(.018,.012,.072)*settle*carry
+			pole = pole.normalized().lerp(direction,carry)
+	if left and (not _rifle_grip or _support_load<.01):
+		_last_collar = Vector3.INF
 	_lifting_box = kind == Kind.LMG and left
 	_exchanging = handheld and player.reload_left>0. and _pose_delta>0. and not _previous_elbow[channel].is_zero_approx()
 	if _exchanging and not (left and kind == Kind.RIFLE and free_hand == 0.):
@@ -1348,6 +1431,37 @@ func _pose(key: String, origin: Vector3, rot: Basis) -> void:
 	skeleton.set_bone_global_pose(_bones[key], Transform3D(rot * bind.basis, origin))
 
 
+# The rail fixes the palm. Aim the forearm down from the heel of the
+# hand, leaving a small extension in the wrist as the gun moves.
+func _rail_elbow(palm: Basis) -> Vector3:
+	var knuckles: Vector3 = _rest.HandL.origin.direction_to(_rest.MiddleL.origin)
+	return -(palm*(knuckles + Vector3(.7468,0.,.665)*.38).normalized())
+
+
+func _support_socket(shoulder: Vector3, wrist: Vector3, direction: Vector3, rifle: bool) -> Vector3:
+	var goal: Vector3 = wrist + direction * _rest.HandL.origin.distance_to(_rest.LowerL.origin)
+	var socket: Vector3 = _carrier * _rest.ClavicleL.origin
+	var collar: float = _rest.UpperL.origin.distance_to(_rest.ClavicleL.origin)
+	var arm: float = _rest.UpperL.origin.distance_to(_rest.LowerL.origin)
+	var span := maxf(.001,socket.distance_to(goal))
+	var along := clampf((span*span+collar*collar-arm*arm)/(2.*span),-.999*collar,.999*collar)
+	var line := socket.direction_to(goal)
+	var lateral := (shoulder-socket).slide(line).normalized()
+	var offset := line*along+lateral*sqrt(collar*collar-along*along)
+	if rifle:
+		# Do not hoist the shoulder towards the ear when the stock
+		# crosses the chest. Let the elbow take the remaining travel.
+		var local := _carrier.basis.transposed()*offset
+		local.y = clampf(local.y,-.045,.062)
+		local.z = clampf(local.z,-.138,.115)
+		local.x = -sqrt(maxf(0.,collar*collar-local.y*local.y-local.z*local.z))
+		if _last_collar.is_finite():
+			local = _last_collar.move_toward(local,1.56*_pose_delta)
+		_last_collar = local
+		offset = _carrier.basis*local
+	return socket+offset
+
+
 # Project the desired shoulder onto a fixed clavicle. Where the wrist
 # would be unreachable, use the closest point on the intersection of the
 # arm's reach sphere and the clavicle sphere, keeping the original side.
@@ -1399,26 +1513,42 @@ func _forearm(suffix: String, elbow: Vector3, end: Vector3, rest: Vector3, upper
 	# during a wipe or a magazine change. A resample must not advance it.
 	var continuing := is_finite(_roll[i])
 	if continuing:
-		if absf(angle) > 2.67 and signf(angle) != signf(_roll[i]):
+		if _rifle_grip:
+			# Unwrap against the whole sleeve before limiting the elbow.
+			# The rail can carry the glove through the half-turn in either view.
+			var sleeve: float = .87*_roll[i] + _extra_roll[i]
+			angle = sleeve + angle_difference(sleeve,angle)
+			palm_roll = angle
+		elif absf(angle) > 2.67 and signf(angle) != signf(_roll[i]):
 			angle = _roll[i] + angle_difference(_roll[i],angle)
 		angle = move_toward(_roll[i], clampf(angle,-1.82,1.82), _pose_delta*14.)
 	_roll[i] = clampf(angle,-1.82,1.82)
 	var proximal := Basis(axis, .18*_roll[i]) * swing
 	var distal := Basis(axis, .87*_roll[i]) * swing
-	if not _external_pose:
-		_extra_roll[i] = 0.
-	if _external_pose:
+	if _external_pose or _rifle_grip:
 		# Distribute pronation along the sleeve. A glove should not spin
 		# independently at the cuff when moving from the rail to the box.
-		var twist := angle_difference(.87*_roll[i],palm_roll)
+		var twist := palm_roll-.87*_roll[i] if _rifle_grip else angle_difference(.87*_roll[i],palm_roll)
 		var extra := twist-clampf(twist,-.23,.23)
 		var weight := 1.-smoothstep(.0,.32,prone_amount)
 		if continuing:
-			extra = move_toward(_extra_roll[i],extra*weight,12.*_pose_delta)
+			var speed := 21. if _rifle_grip else 12.
+			extra = move_toward(_extra_roll[i],extra*weight,speed*_pose_delta)
+		if _rifle_grip:
+			# Bound the complete turn so repeated optic transitions cannot wind up the sleeve.
+			var base := .87*_roll[i]
+			extra = clampf(base+extra,-2.68,2.68)-base
 		_extra_roll[i] = extra
 		distal = Basis(axis,extra)*distal
-		proximal = Basis(axis,.38*extra)*proximal
-	elif _support_load>0.:
+		if _rifle_grip:
+			# Share the axial turn between the elbow sleeve and the cuff.
+			# Blending a large angle at one skin seam collapses its radius.
+			proximal = Basis(axis,.53*(.87*_roll[i]+extra))*swing
+		else:
+			proximal = Basis(axis,.38*extra)*proximal
+	else:
+		_extra_roll[i] = 0.
+	if not _external_pose and not _rifle_grip and _support_load>0.:
 		var twist := angle_difference(.87*_roll[i],palm_roll)*_support_load
 		distal = Basis(axis,twist)*distal
 		proximal = Basis(axis,twist*.42)*proximal
@@ -1441,6 +1571,17 @@ func _hinge(frame: Basis, rest: Vector3, axis: Vector3, hinge: Vector3, index: i
 		if is_finite(_hinge_twist[index]) and absf(twist) > 2.45:
 			twist = _hinge_twist[index] + angle_difference(_hinge_twist[index], twist)
 		twist = clampf(twist, -limit, limit) * smoothstep(.08, .53, hinge.length())
+	if _rifle_grip and index == 0:
+		# The palm under the rail turns the upper arm in its socket too.
+		# Retain the planted elbow when the body settles on the ground.
+		twist = clampf(twist-1.48*(1.-smoothstep(0.,.32,prone_amount)),-limit,limit)
+	if _rifle_grip and index == 1:
+		var low := smoothstep(-.05,.67,-hinge.cross(axis).y)
+		twist = clampf(twist+1.62*low*(1.-smoothstep(0.,.32,prone_amount)),-limit,limit)
+	if _knife_grip and index == 1:
+		# Lead the cut from the shoulder so the sleeve never needs
+		# to reverse its winding as the blade rises.
+		twist = clampf(twist-.72,-limit,limit)
 	if is_finite(_hinge_twist[index]):
 		twist = move_toward(_hinge_twist[index], twist, _pose_delta * 9.)
 	_hinge_twist[index] = twist
@@ -1529,12 +1670,13 @@ func _chain(upper: String, lower: String, tip: String, base: Vector3, target: Ve
 	var side := 0 if suffix == "L" else 1
 	# The hand contacts are fixed. Rotate the elbow on the intersection
 	# circle toward a neutral wrist without moving either weapon marker.
-	if arm and (_external_pose or support_turn > 0.) and press == 0. and radius > .001:
+	if arm and (_external_pose or _rifle_grip or support_turn > 0.) and press == 0. and radius > .001:
 		var ray: Vector3 = tip_rotation*(_rest["Middle"+suffix].origin-t.origin).normalized()
 		var neutral := -ray.slide(axis)
 		var forearm := (axis*(distance-along)-across*radius).normalized()
-		var strain := smoothstep(.49,1.25,forearm.angle_to(ray))*(1.-smoothstep(0.,.32,prone_amount))
-		if not _external_pose:
+		var strain := smoothstep(.29,1.08,forearm.angle_to(ray)) if _rifle_grip else smoothstep(.49,1.25,forearm.angle_to(ray))
+		strain *= 1.-smoothstep(0.,.32,prone_amount)
+		if not _external_pose and not _rifle_grip:
 			strain *= support_turn
 		if neutral.length_squared() > .001 and strain > 0.:
 			var correction := across.signed_angle_to(neutral.normalized(),axis)
@@ -1543,14 +1685,16 @@ func _chain(upper: String, lower: String, tip: String, base: Vector3, target: Ve
 			across = across.rotated(axis,clampf(correction,-.72,.72)*strain)
 		if _external_pose:
 			across = _clear_elbow(center,axis,across,radius,side)
-	if arm and _exchanging and radius > .001:
+	var follow_grip: bool = arm and _rifle_grip and _pose_delta > 0. and not _previous_elbow[side].is_zero_approx()
+	if arm and (_exchanging or follow_grip) and radius > .001:
 		# Stay on the elbow circle when the recorded pole crosses the arm.
 		var old: Vector3 = _previous_elbow[side]
 		var radial := (old-center).slide(axis)
 		if radial.length() > .001:
 			var start := radial.normalized()
 			var arc := start.signed_angle_to(across,axis)
-			var allowance := (4.65*_pose_delta)**2 - old.distance_squared_to(center+start*radius)
+			var speed := (2.45 if side == 0 else 3.55) if follow_grip and not _exchanging else 4.65
+			var allowance := (speed*_pose_delta)**2 - old.distance_squared_to(center+start*radius)
 			var angle := acos(clampf(1.-maxf(0.,allowance)/(2.*radius*radial.length()),-1.,1.))
 			across = start.rotated(axis,clampf(arc,-angle,angle))
 	var joint := center + across * radius
@@ -1561,7 +1705,7 @@ func _chain(upper: String, lower: String, tip: String, base: Vector3, target: Ve
 		if _exchanging:
 			var middle: Vector3 = tip_rotation*(_rest["Middle"+suffix].origin-t.origin)
 			var bend := distal.angle_to(middle)
-			var limit := 1.01 if _external_pose else 1.24
+			var limit := 1.01 if _external_pose or _rifle_grip else 1.24
 			if bend > limit:
 				tip_rotation = Basis(middle.cross(distal).normalized(),bend-limit)*tip_rotation
 			var last := _previous_hand[side].basis

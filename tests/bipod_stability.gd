@@ -18,15 +18,15 @@ func _run() -> void:
 	game.assault.set_physics_process(false)
 	player = game.player
 	await _frames(8)
-	player.weapons.issue(Kind.RIFLE)
+	player.weapons.issue(Kind.SNIPER)
 	player.clear_aim()
 	player.view.select(Mode.FIRST)
 	AsterArt.collider(game,Vector3(3.,.2,2.4),SITE+Vector3(0.,-.1,-.82),AsterArt.SOLID)
-	# Only the .96 m pair fits. Removing the front strip leaves the centre
+	# Only the .81 m pair fits. Removing the front strip leaves the centre
 	# of the right-hand pad supported, but not its full footprint.
-	_block(Vector3(.12,-.05,.96),Vector3(.09,.1,.11))
-	_block(Vector3(-.12,-.05,.942),Vector3(.09,.1,.074))
-	var strip := _block(Vector3(-.12,-.05,.997),Vector3(.09,.1,.036))
+	_block(Vector3(.12,-.05,.81),Vector3(.09,.1,.11))
+	_block(Vector3(-.12,-.05,.792),Vector3(.09,.1,.074))
+	var strip := _block(Vector3(-.12,-.05,.847),Vector3(.09,.1,.036))
 	player.global_position = SITE+Vector3.UP*.02
 	player.rotation.y = PI
 	player.eye.rotation.x = 0.
@@ -53,7 +53,7 @@ func _run() -> void:
 	_check(not rest.active and not rest._tracking,"missing toe cancels before touchdown")
 	Input.action_release(&"aim")
 	await _frames(28)
-	strip = _block(Vector3(-.12,-.05,.997),Vector3(.09,.1,.036))
+	strip = _block(Vector3(-.12,-.05,.847),Vector3(.09,.1,.036))
 	await _frames(3)
 	Input.action_press(&"aim")
 	await _frames(32)
@@ -76,7 +76,7 @@ func _run() -> void:
 		strip.queue_free()
 		await _frames(3)
 		_check(not rest.active and not rest._tracking,"release when toe support disappears")
-		_block(Vector3(-.12,-.05,.997),Vector3(.09,.1,.036))
+		_block(Vector3(-.12,-.05,.847),Vector3(.09,.1,.036))
 		await _frames(40)
 		_check(not rest.active and not rest._tracking,"no recapture until aim released")
 		Input.action_release(&"aim")

@@ -3,7 +3,8 @@ extends CharacterBody3D
 
 signal died(bug: AsterBug)
 
-enum Kind { GROUND, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER, SUPER_TANK, REAPER, STARBREAKER, THUNDERWING, STORMCALLER }
+enum Kind { GROUND, FLYER, TANK, CATAPULT, KAMIKAZE, TRANSPORTER, RAM, SHOOTER, SUPER_TANK, REAPER, STARBREAKER, THUNDERWING }
+const KIND_SLOTS := Kind.THUNDERWING + 1
 
 const Zone = AsterDamage.Zone
 
@@ -32,8 +33,6 @@ const STRIKE_TIME := 0.25
 const FALL_TIME := 0.42
 
 var rig: RefCounted
-var veil_source: AsterBug
-var veil_radius := 0.
 var jamming := false
 var _spacing_slot := -1
 var _spacing_points := PackedVector3Array()
@@ -392,21 +391,11 @@ func _setup_anubis() -> void:
 		var fraction := _balance.anubis_leg_fraction if organ.zone == Zone.LEG else _balance.anubis_organ_fraction
 		if key.begins_with("egg"):
 			fraction = .045
-		elif key.begins_with("Fan"):
-			fraction = .095
 		organ.max_hp = max_hp * fraction
 		organ.hp = organ.max_hp
 
-func veil_core_squared() -> float:
-	var core := veil_radius * _balance.veil_core_fraction
-	return core * core
-
 func turret_visible() -> bool:
-	if hp <= 0. or state == &"burrowing":
-		return false
-	if not is_instance_valid(veil_source) or veil_source.hp <= 0. or veil_source.veil_radius <= 0.:
-		return true
-	return global_position.distance_squared_to(veil_source.global_position) >= veil_source.veil_core_squared()
+	return hp > 0. and state != &"burrowing"
 
 func _build_target() -> void:
 	if rig != null and not _bounds.has(kind):

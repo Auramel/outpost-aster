@@ -1,6 +1,6 @@
 extends SceneTree
 
-const PLATES := ["reaper", "starbreaker", "thunderwing", "stormcaller"]
+const PLATES := ["reaper", "starbreaker", "thunderwing"]
 var folder: String
 var failed := 0
 var saved := 0

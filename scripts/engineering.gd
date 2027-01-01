@@ -55,7 +55,7 @@ func setup(game: Node) -> void:
 	AsterOperatorSurface.engineer(_assembly)
 	Models.bind(_assembly.get_child(0), Models.Kind.KSM, robot_tuning)
 	for slot in _balance.engineer_limit:
-		Models.berth(self, _parking_spot(slot) - Vector3.UP * .084, 1.29, 1.10)
+		Models.berth(self, _parking_spot(slot) - Vector3.UP * .084, 1.29, 1.10, Models.Kind.KSM)
 	for index in range(_balance.engineer_initial_count):
 		_spawn()
 

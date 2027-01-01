@@ -126,8 +126,8 @@ def specialize(project):
 	var orm_packed := false
 	if material.shader == SHELL or material.shader == JOINT:
 		orm_packed = _orm_bind(material, source)"""),
-        ("if material.shader != FAN and material.shader != MEMBRANE:",
-         "if material.shader not in [FAN, MEMBRANE, ORM_SHELL, ORM_JOINT]:"),
+        ("if material.shader != MEMBRANE:",
+         "if material.shader not in [MEMBRANE, ORM_SHELL, ORM_JOINT]:"),
         ("key[1].shader == JOINT", "key[1].shader in [JOINT, ORM_JOINT]"),
         ("key[1].shader == SHELL", "key[1].shader in [SHELL, ORM_SHELL]"),
         (hot, """		elif surface.shader in [ORM_SHELL, ORM_HOT_SHELL]:

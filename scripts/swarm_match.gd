@@ -23,14 +23,15 @@ func start_match(scene: Node) -> void:
 	game = scene
 	assault = game.assault
 	space = game.get_world_3d()
-	# Register the 13 profiles before any release, then return the slots
+	# Register all profiles before any release, then return the slots
 	# to the free list. No calls to spawn_enemy, rewards or live contacts.
-	count = ground.TYPES
+	count = K.size()
+	ground.capacities.resize(ground.TYPES)
 	var starts := PackedVector3Array()
 	var rates := PackedFloat32Array()
-	for k in count:
+	for k in K.values():
 		ground.kinds.append(k)
-		ground.capacities.append(1)
+		ground.capacities[k] = 1
 		starts.append(Vector3(0,0,100))
 		goals.append(Vector3(0,0,90))
 		offsets.append(Vector2.ZERO)
@@ -58,7 +59,7 @@ func _commit_batch(size: int) -> void:
 	view.show()
 
 func send_ground(k: int, path: PackedVector3Array, confined: int, offset: Vector2, rate: float, event := false) -> bool:
-	if path.size() < 2 or k in ground.air.FLYING:
+	if path.size() < 2 or k not in ground.ALL:
 		return false
 	var id := _insert_member(k, path[0], path[1], offset, rate)
 	if not id:

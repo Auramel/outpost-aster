@@ -35,7 +35,7 @@ def roster(base, data, mixed):
     a, b, c = ((air * x + 50) // 100 for x in (52, 82, 94))
     walkers = n - air - (c - b)
     expected = Counter({k:(walkers * x + 500) // 1000 for k, x in
-                        dict(SHOOTER=175, RAM=80, TANK=21, CATAPULT=23, STORMCALLER=12).items()})
+                        dict(SHOOTER=175, RAM=80, TANK=21, CATAPULT=23).items()})
     expected["GROUND"] = n - air - sum(expected.values())
     expected.update(FLYER=a, KAMIKAZE=b-a, TRANSPORTER=c-b, THUNDERWING=air-c)
     if kinds != expected or len(records) != n or len({r["id"] for r in records}) != n:

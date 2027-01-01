@@ -8,13 +8,9 @@ var _slash_right := true
 var _windup_active := false
 var _lost_left := false
 var _lost_right := false
-var _fan_time := 0.
 var _wait := 0.
-var _missing := 0
 var _blocked := false
 var _lamp: MeshInstance3D
-var _dust: Array[Sprite3D] = []
-var _veil_left := .9
 
 func setup(game: Node, enemy_kind: Kind, formation_offset: Vector2) -> void:
 	super.setup(game, enemy_kind, formation_offset)
@@ -36,14 +32,11 @@ func _build_hitbox() -> void:
 	collider.shape = shape
 	collider.position.y = shape.height * .5 + .01
 	add_child(collider)
-	if kind == Kind.STORMCALLER:
-		_set_sand_capsule(collider)
 
 func hit_point() -> Vector3:
 	match kind:
 		Kind.REAPER: return global_position + Vector3.UP * 1.8
 		Kind.STARBREAKER: return global_position + Vector3.UP
-		Kind.STORMCALLER: return global_position + Vector3.UP * .8
 	return super.hit_point()
 
 func _melee_reach() -> float:
@@ -65,13 +58,6 @@ func _organ_hit(organ: Organ) -> void:
 			if key.begins_with("charge") or key == "weapon":
 				_blocked = true
 				_jam(false)
-		Kind.STORMCALLER:
-			if key.begins_with("Fan"):
-				_missing += 1
-				veil_radius *= .74
-				if _missing >= 3:
-					_blocked = true
-					_disperse()
 
 func _move(delta: float) -> void:
 	_clock += delta
@@ -79,13 +65,7 @@ func _move(delta: float) -> void:
 	if state in [&"carried", &"transport_fall", &"transport_stun"]:
 		super._move(delta)
 		return
-	match kind:
-		Kind.REAPER, Kind.STARBREAKER:
-			_guard(delta)
-			return
-		Kind.STORMCALLER:
-			_screen(delta)
-	super._move(delta)
+	_guard(delta)
 
 func _guard(delta: float) -> void:
 	if state == &"incoming":
@@ -132,38 +112,6 @@ func _jam(enabled: bool) -> void:
 		if _blocked:
 			state = &"watch"
 
-func _screen(delta: float) -> void:
-	if _blocked or global_position.z > 170. or global_position.z < AsterTerrain.FLANK_PASS_Z:
-		if not _dust.is_empty():
-			_disperse()
-		return
-	var radius: float = _balance.veil_radius * pow(.74, _missing)
-	_veil_left -= delta
-	if _veil_left <= 0.:
-		veil_radius = move_toward(veil_radius, radius, delta * radius * .44)
-	var visible_radius := maxf(veil_radius, 1.6)
-	if _dust.is_empty():
-		for i in 12:
-			var puff := Sprite3D.new()
-			puff.texture = AsterBattleDust.puff_texture()
-			puff.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			puff.modulate = Color(.87, .62, .39, .50)
-			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(puff)
-			_dust.append(puff)
-	for i in _dust.size():
-		var a := i * TAU / _dust.size() + _clock * .82
-		var distance := visible_radius * (.27 if i % 2 == 0 else .78)
-		var puff := _dust[i]
-		puff.position = Vector3(cos(a) * distance, 1.4 + .44 * sin(a * 3.), sin(a) * distance)
-		puff.pixel_size = visible_radius * 1.6 / puff.texture.get_width()
-
-func _disperse() -> void:
-	veil_radius = 0.
-	for puff in _dust:
-		puff.queue_free()
-	_dust.clear()
-
 # Seek the existing GLB, keeping game events authoritative even on cancellation.
 func _update_pose(delta: float) -> void:
 	match kind:
@@ -188,17 +136,6 @@ func _update_pose(delta: float) -> void:
 				rig.pose(minf(3.9, DISCHARGE + _balance.jammer_duration - _wait))
 			else:
 				rig.pose(0.)
-		Kind.STORMCALLER:
-			if not _dust.is_empty():
-				_fan_time += delta
-				# Loop the open fans at matching keys, preserving fractional time.
-				if _fan_time >= 66. / 24.:
-					_fan_time = (43. + fmod(_fan_time * 24. - 66., 23.)) / 24.
-			elif _fan_time > 0.:
-				_fan_time = maxf(_fan_time, 81. / 24.) + delta
-				if _fan_time >= 3.95:
-					_fan_time = 0.
-			rig.pose(_fan_time)
 	_look.rotation.x = .16 * _windup_left / WINDUP_TIME - .19 * _strike_left / STRIKE_TIME
 	_look.rotation.z = .045 * sin(_clock * 65.) * _flash / .16
 
@@ -206,7 +143,6 @@ func _on_death() -> void:
 	jamming = false
 	if _lamp != null:
 		_lamp.hide()
-	_disperse()
 
 func _update_fall(delta: float) -> void:
 	_look.rotation.z += delta * 3.

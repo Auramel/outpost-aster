@@ -92,7 +92,7 @@ class Trial extends "res://scripts/swarm_battle.gd":
 					break
 			var casting := node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var shader := (node.material_override as ShaderMaterial).shader
-			var wings := shader == VIEW.FAN or shader == VIEW.MEMBRANE
+			var wings := shader == VIEW.MEMBRANE
 			var mesh := batch.mesh as ArrayMesh
 			if not cache.has(mesh):
 				var surface: Dictionary = mesh.get("_surfaces")[0]

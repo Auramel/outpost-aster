@@ -42,7 +42,7 @@ def validate_combat(row, low, log):
             and row["driver"] == "metal" and row["renderer"] == "forward_plus"
             and row["display"] == display
             and row["native_us"]["steps"] == row["steps"] == 960 and abs(row["seconds"] - 16) <= .2
-            and row["maintained"] and sum(row["roster"]) == n
+            and row["maintained"] and len(row["roster"]) == 12 and sum(row["roster"]) == n
             and [s["step"] for s in row["samples"]] == [0, 240, 480, 720, 960]):
         raise ValueError(f"Display, clock or roster: {log}")
     for s in row["samples"]:

@@ -159,9 +159,9 @@ func _corners(game: Node) -> void:
 	_check(not latest.personal and latest.text == "Т-1 / 1 Молотилка → Потрошитель", "turret attribution")
 	# The sixth event replaces the oldest player row. A recycled row must lose its accent.
 	hud._update_feed(AsterHUD.NOTICE_FADE)
-	hud.report_kill(15,0,AsterBug.Kind.STORMCALLER,turret)
+	hud.report_kill(15,0,AsterBug.Kind.THUNDERWING,turret)
 	await _top_layout(5,game.combat_points)
-	_check(hud._kill_rows[0] == first and not first.personal and first.text.ends_with("→ Буревестник"), "row reused with fresh content")
+	_check(hud._kill_rows[0] == first and not first.personal and first.text.ends_with("→ Громокрыл"), "row reused with fresh content")
 	var full := first.modulate.a
 	hud._update_feed(AsterHUD.NOTICE_TIME - AsterHUD.NOTICE_FADE * .5)
 	await _top_layout(1,game.combat_points)

@@ -234,6 +234,13 @@ class AsterGarrison : public godot::RefCounted {
 protected:
 	static void _bind_methods() {
 		using namespace godot;
+		ClassDB::bind_method(D_METHOD("command_order","offers","funds","ground","air"), &AsterGarrison::command_order);
+		ClassDB::bind_method(D_METHOD("command_batch","offers","funds","ground","air","slots"), &AsterGarrison::command_batch);
+		BIND_CONSTANT(COMMAND_GROUND)
+		BIND_CONSTANT(COMMAND_AIR)
+		BIND_CONSTANT(COMMAND_WEAR)
+		BIND_CONSTANT(COMMAND_FLEET)
+		BIND_CONSTANT(COMMAND_STOCK)
 		BIND_CONSTANT(GARRISON_CAPACITY)
 		BIND_CONSTANT(FIX)
 		BIND_CONSTANT(ISSUE)
@@ -254,6 +261,67 @@ protected:
 		ClassDB::bind_method(D_METHOD("manifest_pending"), &AsterGarrison::manifest_pending);
 		ClassDB::bind_method(D_METHOD("ramp_busy"), &AsterGarrison::ramp_busy);
 	}
+public:
+	// Each row is [seat, full price, rank, utility, demand kind, observation %].
+	enum Demand { COMMAND_GROUND = 1, COMMAND_AIR, COMMAND_WEAR, COMMAND_FLEET, COMMAND_STOCK };
+	int command_order(const Ints &offers, int funds, int ground, int air) const {
+		return best_offer(offers,funds,ground,air,0);
+	}
+
+	// One shared budget, at most one action per staffed console. Reserve
+	// full prices here. The scene settles rebates on successful payments.
+	Ints command_batch(const Ints &offers, int funds, int ground, int air, int slots) const {
+		Ints picks;
+		int busy = 0;
+		while (picks.size() < slots && funds > 0) {
+			const int index = best_offer(offers,funds,ground,air,busy);
+			if (index < 0) break;
+			const auto *row = offers.ptr() + index * OFFER_WIDTH;
+			busy |= 1 << row[0];
+			funds -= row[1];
+			picks.push_back(index);
+		}
+		return picks;
+	}
+
+private:
+	static constexpr int OFFER_WIDTH = 6;
+	int best_offer(const Ints &offers, int funds, int ground, int air, int busy) const {
+		if (funds <= 0 || offers.size() % OFFER_WIDTH || ground < 0 || air < 0) return -1;
+		const double total = std::max(1., double(ground) + air);
+		// Damp fluctuations caused by a single incidental contact.
+		const double pressure = std::min(1., total / 24.);
+		double best = 0.;
+		int order = -1;
+		for (int i = 0; i < offers.size(); i += OFFER_WIDTH) {
+			const auto *row = offers.ptr() + i;
+			const int officer = row[0], price = row[1], rank = row[2], value = row[3];
+			if (officer < 12 || officer > 14 || officer >= count || price <= 0 ||
+					price > funds || rank < 0 || value <= 0 || (busy & (1 << officer))) continue;
+			const Seat &s = seats[officer];
+			if (!s.id || !s.at || s.wounded || s.job != POST || s.goal != officer || s.age < 1.) continue;
+			const double fraction = std::clamp(row[5], 0, 100) * .01;
+			double demand = 1.;
+			switch (row[4]) {
+				case 0: break;
+				case COMMAND_GROUND: demand += pressure * ground / total; break;
+				case COMMAND_AIR: demand += 2. * pressure * air / total; break;
+				case COMMAND_WEAR: demand += 4. * (1.-fraction) * (1.-fraction); break;
+				case COMMAND_FLEET: demand = fraction == 0. ? 16. : 1.-fraction; break;
+				case COMMAND_STOCK: demand = 1.-fraction; break;
+				default: continue;
+			}
+			// Compare marginal utility. Saturating price penalty prevents
+			// cheap late ranks from starving the artillery and support lines.
+			const double score = value * demand / ((1. + .53 * rank) * (1. + price / (price + 350.)));
+			if (score > best) {
+				order = i / OFFER_WIDTH;
+				best = score;
+			}
+		}
+		return order;
+	}
+
 public:
 	bool setup(const godot::Dictionary &map, int size, const godot::Dictionary &settings) {
 		if (count || size < 1 || size > N || !map.has("bed_count") || !map.has("points") ||

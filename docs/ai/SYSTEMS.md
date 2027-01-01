@@ -22,6 +22,8 @@
 
 ## Рой 4–6 · 30 декабря 2026 года · от 344a711
 
+2 января 2027 года · от `8993c4d`. В [перечне видов](../../scripts/bug.gd) 12 записей с номерами от 0 до 11. Громокрыл сохраняет номер 11 и исходный порядок сброса яиц. [Регистрация](../../native/src/swarm_species.h) и [подкрепления](../../native/src/swarm_reserve.h) используют тот же диапазон. Локальной пылевой завесы больше нет. Погода по-прежнему управляет вылетом и гибелью летунов.
+
 [Начало матча](../../scripts/game.gd) · [выпуск и учёт](../../scripts/swarm_match.gd) · [общий шаг и события](../../scripts/swarm_runtime.gd) · [план волны](../../scripts/horde.gd) · [наземные выходы](../../scripts/horde_ground.gd) · [эшелоны полёта](../../scripts/horde_air.gd) · [профили и загрузка](../../scripts/swarm_air.gd).
 
 [Полёт](../../native/src/swarm_flight.h) · [Хватун](../../native/src/swarm_flight_cargo.h) · [Шершень](../../native/src/swarm_flight_needle.h) · [Смертник](../../native/src/swarm_flight_kamikaze.h) · [Громокрыл](../../native/src/swarm_flight_eggs.h) · [контакты](../../native/src/swarm_contacts.h) · [плотность наземных](../../native/src/swarm_density.h) · [матрицы модели](../../native/src/swarm_view.h).

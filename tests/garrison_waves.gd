@@ -45,7 +45,10 @@ func _row() -> void:
 		"opening":Array(warehouse.flows[Flow.OPENING]), "ordered":Array(warehouse.flows[Flow.ARRIVED]),
 		"returned":Array(warehouse.flows[Flow.RETURNED]), "player":Array(warehouse.flows[Flow.PLAYER]),
 		"issued":Array(warehouse.flows[Flow.CREW]), "installations":Array(warehouse.flows[Flow.MOUNTS]),
-		"points":game.combat_points, "nodes":Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		"points":game.combat_points, "command_spent":staff.command.spent, "purchases":staff.command.decisions,
+		"defense":game.turret_tunings.map(func(gun): return Array(gun._levels)),
+		"engineers":game.engineering.population(), "drones":game.ammo_fleet.population(),
+		"nodes":Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
 		"objects":Performance.get_monitor(Performance.OBJECT_COUNT),"orphans":Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)}
 	history.store_line(JSON.stringify(record))
 	history.flush()

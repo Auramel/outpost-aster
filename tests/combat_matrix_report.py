@@ -83,7 +83,7 @@ def validate(data):
     if data["version"] != 1 or data["errors"]:
         raise ValueError(f"Недействительный замер {data['errors']}")
     ids = {p["id"] for p in data["profiles"]}
-    if len(ids) != 36 or len(data["profiles"]) != 36 or len(data["targets"]) != 16:
+    if len(ids) != 36 or len(data["profiles"]) != 36 or len(data["targets"]) != 12:
         raise ValueError("Неполная матрица")
     expected = {(p["id"], k) for p in data["profiles"] for k in (
         [1] if p["domain"] == "air" else [0] if not p["radius"] else

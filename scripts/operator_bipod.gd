@@ -3,7 +3,9 @@ extends RefCounted
 const Config := preload("res://scripts/operator_config.gd")
 const Kind := preload("res://scripts/weapon_tuning.gd").Kind
 const MASK := AsterArt.SOLID | AsterArt.OPERATOR_BARRIER
-const SEATS := {Kind.RIFLE: -.62, Kind.SNIPER: -.75, Kind.LMG: -.655}
+# Upper sections are part of the imported model. Only these weapons
+# have hinges and receive matching telescoping extensions.
+const TRUSS_LENGTH := {Kind.SNIPER: .3459716, Kind.LMG: .2454713}
 const TOUCHDOWN := .72
 const MIN_PITCH := -.34
 const MAX_PITCH := .22
@@ -53,6 +55,10 @@ var _height := 0.
 var _clearance := PhysicsShapeQueryParameters3D.new()
 
 
+func supports(kind: int) -> bool:
+	return TRUSS_LENGTH.has(kind)
+
+
 func setup(slot: Node3D) -> void:
 	root.name = "Bipod"
 	slot.add_child(root)
@@ -62,16 +68,12 @@ func setup(slot: Node3D) -> void:
 		root.add_child(leg)
 		_legs.append(leg)
 		# Pick the matching fixed-length steel lower piece once per weapon.
-		for kind in [Kind.RIFLE,Kind.LMG,Kind.SNIPER]:
+		for kind: int in TRUSS_LENGTH:
 			var tube := Node3D.new()
 			leg.add_child(tube)
 			tube.name = str(kind)
 			tube.hide()
-			var length := Config.BIPOD_LENGTH
-			if kind==Kind.LMG:
-				length -= .2454713
-			elif kind==Kind.SNIPER:
-				length -= .3459716
+			var length: float = Config.BIPOD_LENGTH - TRUSS_LENGTH[kind]
 			AsterArt.primitive(tube, "cylinder", Vector3(.023,length,.023), Vector3.DOWN*length*.5, STEEL)
 			AsterArt.primitive(tube, "cylinder", Vector3(.032,length*.52,.032), Vector3.DOWN*length*.26, RUBBER)
 			AsterArt.primitive(tube, "cylinder", Vector3(.036,.024,.036), Vector3.DOWN*length*.52, COLLAR)
@@ -96,6 +98,11 @@ func release(wait_for_trigger := false) -> void:
 
 func reset() -> void:
 	release(true)
+	feet = PackedVector3Array()
+	_kind = -1
+	hint = ""
+	_hint_time = 0.
+	_near_timer = 0.
 	_blend = 0.
 	_lift_from = 0.
 	_seat = 0.
@@ -138,6 +145,11 @@ static func sight_kick(curve: Vector2) -> float:
 # feet off sights, and only after both legs have rotated into place.
 func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, aim: float) -> void:
 	var kind: int = player.weapons.primary
+	if player.tool != 1 or not supports(kind):
+		if active or _tracking or _blend > 0. or not _trusses.is_empty():
+			reset()
+		hint = ""
+		return
 	_age += delta
 	_recoil = Vector2.ZERO
 	if active and _age < IMPULSE_TIME:
@@ -147,14 +159,10 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 		player._set_view_kick(sight_kick(curve))
 	_hint_time -= delta
 	_near_timer -= delta
-	if _hint_time <= 0. or moving or player.tool != 1 or not SEATS.has(kind):
+	if _hint_time <= 0. or moving:
 		hint = ""
 	if not aiming:
 		_held = false
-	if player.tool != 1 or not SEATS.has(kind):
-		if _blend > 0. or _tracking:
-			reset()
-		return
 	var belt := kind == Kind.LMG
 	var height: float = player.PRONE_EYE if player.prone else player.CROUCH_EYE if player.crouching else player.STAND_EYE
 	if not moving and player.is_on_floor() and _near_timer <= 0. and not _tracking and not _held:
@@ -263,7 +271,7 @@ func impulse() -> void:
 
 
 func guide(hand: MeshInstance3D) -> void:
-	if grip > 0. and _kind!=Kind.LMG:
+	if grip > 0. and _kind==Kind.SNIPER:
 		hand.position += grip * Vector3(-.037, .025, -.104)
 		hand.rotation += grip * Vector3(-.24, -.1, .34)
 
@@ -299,25 +307,16 @@ func _bind_trusses(model: Node3D, kind: int) -> void:
 
 func solve(player: CharacterBody3D) -> void:
 	var kind: int = player.weapons.primary
-	var strut := kind == Kind.LMG or kind == Kind.SNIPER
-	root.visible = player.tool == 1 and SEATS.has(kind) and not player.through_optic() and (strut or _blend>0.)
-	if not strut and not _tracking and _blend <= 0.:
-		if not _trusses.is_empty():
-			_fold_trusses()
+	if player.tool != 1 or not supports(kind):
+		if root.visible or not _trusses.is_empty():
+			reset()
 		return
-	if player.tool != 1 or not SEATS.has(kind):
-		reset()
-		return
-	if strut:
-		var model: Node3D = player.weapon_view._model
-		if _trusses.is_empty() or _trusses[0].get_parent() != model:
-			_bind_trusses(model, kind)
-	else:
-		if not _trusses.is_empty():
-			_fold_trusses()
-		root.position = Vector3(0, -.048 + player._rifle_visual.position.y, SEATS[kind])
+	root.visible = not player.through_optic()
+	var model: Node3D = player.weapon_view._model
+	if _trusses.is_empty() or _trusses[0].get_parent() != model:
+		_bind_trusses(model,kind)
 	for part in _mount:
-		part.visible = not strut or _blend>0.
+		part.visible = _blend > 0.
 	var slot: Node3D = player._weapon_slot
 	# Seat the centre bearing. The camera follows the stock, while the
 	# sight and receiver can pan and pitch above the stationary yoke.
@@ -331,17 +330,17 @@ func solve(player: CharacterBody3D) -> void:
 			var centre := root.global_position
 			slot.basis = Basis.from_euler(Vector3(_recoil.x,_recoil.y,0))*slot.basis
 			slot.global_position += centre-root.global_position
-	_place_legs(player.weapon_view,kind,strut)
+	_place_legs(player.weapon_view,kind)
 
 
 func follow_eye(player: CharacterBody3D) -> void:
 	# The recoil transform is already applied to the receiver this tick.
 	player.eye.global_position += _pivot-root.global_position
-	_place_legs(player.weapon_view,_kind,not _trusses.is_empty())
+	_place_legs(player.weapon_view,_kind)
 
 
 # The player and crew use the same GLB hinges, extensions and rubber feet.
-func _place_legs(weapon: Node3D, kind: int, strut: bool) -> void:
+func _place_legs(weapon: Node3D, kind: int) -> void:
 	var fixed := (root.global_basis.orthonormalized().transposed()*_stand).orthonormalized()
 	var swing := smoothstep(.28,.61,_blend)
 	if not _tracking and _lift_from>=TOUCHDOWN:
@@ -355,22 +354,20 @@ func _place_legs(weapon: Node3D, kind: int, strut: bool) -> void:
 			part.basis *= Basis(Vector3.BACK,PI*.5)
 	for i in 2:
 		var side := -1. if i==0 else 1.
-		var hinge := _hinges[i] if strut else Vector3(side*.043,0,0)
-		var rest := _rests[i] if strut else Vector3(hinge.x*.21,-.029,-.295)
+		var hinge := _hinges[i]
+		var rest := _rests[i]
 		var axis := Vector3(side*_spread,-_radius,-Config.BIPOD_TOE/_scale) if _blend>0. else Vector3.DOWN
 		var turn := Basis(Quaternion(rest.normalized(),axis.normalized()))
 		var rotation := lock * Basis.IDENTITY.slerp(turn,swing)
 		var joint := lock*hinge
 		var direction := rotation*rest.normalized()
 		var toe := joint+direction*Config.BIPOD_LENGTH
-		var start := joint
-		if strut:
-			var model: Node3D = weapon._model
-			var mount := model.transform.affine_inverse()*(root.position+hinge)
-			var moved := model.transform.affine_inverse()*(root.position+joint)
-			var basis := model.basis.inverse()*rotation*model.basis
-			_trusses[i].transform = Transform3D(basis,moved-basis*mount)*_folded[i]
-			start += direction*rest.length()
+		var model: Node3D = weapon._model
+		var mount := model.transform.affine_inverse()*(root.position+hinge)
+		var moved := model.transform.affine_inverse()*(root.position+joint)
+		var basis := model.basis.inverse()*rotation*model.basis
+		_trusses[i].transform = Transform3D(basis,moved-basis*mount)*_folded[i]
+		var start := joint + direction*rest.length()
 		var leg := _legs[i]
 		leg.transform = Transform3D(Basis(Quaternion(Vector3.DOWN,direction)),start)
 		for tube in leg.get_children():
@@ -392,8 +389,7 @@ func _find_support(player: CharacterBody3D) -> void:
 	_probe(player, true)
 
 # Predict the settled geometry independently of the current ADS blend,
-# reload, recoil and camera offset. On the A-02 the optic lift translates
-# the muzzle and both hinges equally, so it cancels in their difference.
+# reload, recoil and camera offset.
 func _clear(player: CharacterBody3D, pivot: Vector3) -> bool:
 	if _clearance.shape == null:
 		var envelope := SphereShape3D.new()
@@ -401,17 +397,13 @@ func _clear(player: CharacterBody3D, pivot: Vector3) -> bool:
 		_clearance.shape = envelope
 		_clearance.margin = .012
 		_clearance.collision_mask = MASK | player.WEAPON_COVER
-	var rifle: bool = player.weapons.primary == Kind.RIFLE
-	var mount := Vector3(0.,-.048,SEATS[Kind.RIFLE]) if rifle else root.position
-	var tip: Vector3 = player._carbine.muzzle_offset.transform * player.MUZZLE if rifle else player.weapon_view.tip
+	var tip: Vector3 = player.weapon_view.tip
 	var angles := Vector2(player.rotation.y,player.eye.rotation.x-player._view_kick)
 	if _tracking:
 		angles = _sector(angles.x,angles.y)
 	var aim := Basis(Vector3.UP,angles.x) * Basis(Vector3.RIGHT,angles.y)
-	var receiver := pivot - aim * mount * _scale
-	var ads: Vector3 = player.AIM_POSITION if rifle else player.weapon_view.ads
-	if rifle:
-		ads.y += player._carbine.optic_lift(player.SIGHT_HEIGHT)
+	var receiver := pivot - aim * root.position * _scale
+	var ads: Vector3 = player.weapon_view.ads
 	var shoulder := receiver - aim * ads * _scale
 	var end: Vector3 = receiver + aim * (tip + player.TOOL_TIP_MARGIN) * _scale
 	var world := player.get_world_3d()
@@ -437,17 +429,14 @@ func _probe(player: CharacterBody3D, engage: bool) -> void:
 	var forward := -player.global_basis.z
 	var step := player.global_basis.x * Config.BIPOD_HALF_WIDTH
 	var kind: int = player.weapons.primary
-	var reach := .96 if kind==Kind.RIFLE else .93 if not player.prone else .81
+	var reach := .81 if player.prone else .93
 	var pitch: float = player.eye.rotation.x-player._view_kick
 	if pitch < MIN_PITCH or pitch > MAX_PITCH:
 		return
-	var width := .043
-	if kind != Kind.RIFLE:
-		var model: Node3D = player.weapon_view._model
-		if _trusses.is_empty() or _trusses[0].get_parent() != model:
-			_bind_trusses(model,kind)
-		width = absf(_hinges[0].x)
-	_size_legs(player.view.carry.scale.x,width)
+	var model: Node3D = player.weapon_view._model
+	if _trusses.is_empty() or _trusses[0].get_parent() != model:
+		_bind_trusses(model,kind)
+	_size_legs(player.view.carry.scale.x,absf(_hinges[0].x))
 	var single := false
 	var blocked := false
 	for distance: float in [reach,reach-.075,reach+.075,.81,.69,1.02]:
@@ -509,7 +498,7 @@ func on_rest(weapon: Node3D, seated: bool) -> void:
 		root.show()
 		_seat = 1.
 		_blend = 1.
-		_place_legs(weapon,_kind,true)
+		_place_legs(weapon,_kind)
 	elif root.visible:
 		root.hide()
 		for i in 2:

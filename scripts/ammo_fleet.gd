@@ -29,7 +29,7 @@ func setup(game: Node) -> void:
 	Models.lamp(self, Vector3(35.94, 16.25, .66), Vector3.LEFT, 9.)
 	game.daylight.add_fixtures(self)
 	for index in game.balance.drone_limit:
-		Models.berth(self, AsterAmmoDrone.parking(index) - Vector3.UP * .42, 1.37, .82)
+		Models.berth(self, AsterAmmoDrone.parking(index) - Vector3.UP * .42, 1.37, .82, Models.Kind.LOADER)
 	for index in range(game.balance.drone_initial_count):
 		add_drone()
 

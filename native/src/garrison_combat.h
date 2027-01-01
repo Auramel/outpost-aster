@@ -27,8 +27,20 @@
 	std::vector<uint8_t> guard_load;
 
 	static void bind_garrison_combat() {
+		ClassDB::bind_method(D_METHOD("garrison_can_aim", "posts", "index", "focus"),
+			&AsterSwarmMarch::garrison_can_aim);
 		ClassDB::bind_method(D_METHOD("garrison_targets", "posts", "locks", "rejected", "phase", "mask"),
 			&AsterSwarmMarch::garrison_targets);
+	}
+
+	// Apply the same angular stops and range to the ballistic lead. The
+	// contact itself can still be in the sector when its intercept is not.
+	bool garrison_can_aim(const PackedVector3Array &posts, int index, Vector3 focus) const {
+		if (index < 0 || index >= GUARD_POSTS || 4*index + 3 >= posts.size()) return false;
+		const auto *row = posts.ptr() + 4*index;
+		GuardScan s{row[0], row[1], row[2], row[3], {}};
+		const Vector3 offset = focus - s.eye;
+		return s.limits.x > 0 && s.covers(offset,offset.length_squared());
 	}
 
 	// Four rows per post: eye, horizontal sector axis, (sight, cos yaw,
@@ -83,11 +95,10 @@
 			}
 			pending[count++] = k;
 			s.heap.clear();
-			const Vector3 extent(s.limits.x + .21f,0,s.limits.x + .21f); // Thunderwing's offset aim point
+			const Vector3 extent(s.limits.x,0,s.limits.x);
 			// Only the exact +Z sector excludes the entire rear half-plane.
-			// Retain the same padding for the offset between target and grid point.
 			Vector3 lower = s.eye - extent;
-			if (s.front == Vector3(0,0,1)) lower.z = s.eye.z - .21f;
+			if (s.front == Vector3(0,0,1)) lower.z = s.eye.z;
 			low = low.min(lower);
 			high = high.max(s.eye + extent);
 		}
@@ -114,7 +125,11 @@
 				if (id == denied[k] || !s.covers(offset,d)) continue;
 				// Prioritise a breach, a diving threat or a ranged weapon.
 				// Rifles and emplacements otherwise share T-1 priorities.
-				real_t score = w.inside ? 10.f : 0.f;
+				// Include the recovery between strikes, but never inherit
+				// the previous occupant's attack after recycling a slot.
+				const bool attacking = size_t(i) < routes.size() && routes[i].generation == id &&
+						routes[i].stage == APPROACH && routes[i].delay > 0;
+				real_t score = (w.inside || attacking) ? 10.f : 0.f;
 				if (air_kind(w.kind)) score += gun_priority(i,DRAGONFLY);
 				else score += gun_priority(i,THRESHER);
 				if (w.kind == K_KAMIKAZE) score += 4.f;

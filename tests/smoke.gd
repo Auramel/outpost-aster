@@ -601,7 +601,7 @@ func _aim_and_tags() -> void:
 	Input.action_press(&"aim")
 	await _frames(14)
 	await _press(&"repair", 2)
-	_expect(player.tool == 2 and player.aim_amount == 0.0 and is_equal_approx(player.eye.fov, game.balance.hip_fov), "repair tool never zooms while aim is held")
+	_expect(player.tool == 2 and player.aim_amount == 0.0 and is_equal_approx(player.eye.fov, AsterPlayer.EYE_FOV), "repair tool never zooms while aim is held")
 	await _press(&"rifle", 2)
 	await _frames(14)
 	var magazine_mesh := player._rifle_magazine.get_node("MagazineMesh") as MeshInstance3D
@@ -697,7 +697,7 @@ func _binoculars() -> void:
 	var binding := InputMap.action_get_events(&"binoculars")
 	_expect(binding[0].physical_keycode == KEY_5, "binoculars are bound to 5")
 	await _press(&"binoculars", 2)
-	var fov_ratio := tan(deg_to_rad(game.balance.hip_fov * 0.5)) / tan(deg_to_rad(player.eye.fov * 0.5))
+	var fov_ratio := tan(deg_to_rad(AsterPlayer.EYE_FOV * 0.5)) / tan(deg_to_rad(player.eye.fov * 0.5))
 	_expect(player.tool == AsterPlayer.BINOCULAR_SLOT and is_equal_approx(fov_ratio, 1.0) and not game.hud._binocular_mask.visible
 		and player._binoculars.is_visible_in_tree() and not (player._rifle.visible or player._repair_tool.visible),
 		"binoculars start in the operator's hands without zoom, mask or other tools")
@@ -708,7 +708,7 @@ func _binoculars() -> void:
 		Input.parse_input_event(click)
 		Input.flush_buffered_events()
 		await _frames(8)
-		var ratio := tan(deg_to_rad(game.balance.hip_fov * .5)) / tan(deg_to_rad(player.eye.fov * .5))
+		var ratio := tan(deg_to_rad(AsterPlayer.EYE_FOV * .5)) / tan(deg_to_rad(player.eye.fov * .5))
 		_expect(player.binocular_magnification() == magnification and is_equal_approx(ratio, float(magnification)),
 			"each new left click cycles zoom once, including a held press")
 		_expect(game.hud._binocular_mask.visible == (magnification > 1) and player._binoculars.is_visible_in_tree() == (magnification == 1)
@@ -842,17 +842,17 @@ func _expanded_base() -> void:
 		"the command lift returns the player to the courtyard")
 
 	var court_walkable := true
-	for x: float in [-2.7144, 2.7144]:
+	for x: float in [-3.72, 3.72]:
 		await _warp(Vector3(x, 7.07, 1.56))
 		var climbed := await _go(Vector3(x, 9.64, 6.52))
 		var reached_roof := absf(player.global_position.y - 9.64) < .13
 		var descended := await _go(Vector3(x, 7.02, 1.47))
 		court_walkable = court_walkable and climbed and reached_roof and descended
 	_expect(court_walkable, "both courtyard flights can be walked in both directions without jumping")
-	await _warp(Vector3(-2.715, 7.08, .82))
+	await _warp(Vector3(-3.72, 7.08, .82))
 	var west_walkable := true
-	for waypoint: Vector3 in [Vector3(-2.715, 7.02, 2.085), Vector3(-2.715, 9.633, 6.37),
-			Vector3(-2.715, 9.633, 7.42), Vector3(-4.39, 9.633, 7.42), Vector3(-4.39, 9.639, 6.61),
+	for waypoint: Vector3 in [Vector3(-3.72, 7.02, 2.085), Vector3(-3.72, 9.633, 6.37),
+			Vector3(-3.72, 9.633, 7.42), Vector3(-4.68, 9.633, 7.42), Vector3(-4.68, 9.639, 6.61),
 			Vector3(-4.79, 9.646, 5.29), Vector3(-4.79, 9.66, 2.085), Vector3(-5.11, 9.67, .87),
 			Vector3(-5.11, 9.68, -2.99), Vector3(-6.15, 9.68, -2.99), Vector3(-11.25, 12.324, -2.99),
 			Vector3(-12.31, 12.324, -2.99), Vector3(-12.31, 12.324, 4.33), Vector3(-18.34, 12.324, 4.33)]:
@@ -3253,7 +3253,7 @@ func _main_menu_flow() -> void:
 	var menu := current_scene
 	_expect(menu._home.visible and not menu._settings.visible and [menu._start.text, menu._map_review.text, menu._options.text, menu._exit.text] == ["Начать игру", "Разметка карты", "Настройки", "Выход"], "startup offers the game, map review, settings, and exit")
 	var orbit := menu.get_node("Orbit")
-	_expect(orbit._camera.current and orbit._ships.size() == 4, "the menu mounts a camera and the four orbital ships")
+	_expect(orbit._camera.current and orbit._ships.size() == 9, "the menu mounts a camera, six line ships and a three-fighter flight")
 	var flagship = orbit._ships[0]
 	var old_position: Vector3 = flagship.mesh.position
 	var old_angle: float = orbit._planet_angle

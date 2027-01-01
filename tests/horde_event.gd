@@ -45,7 +45,7 @@ func _run() -> void:
 		await physics_frame
 	var clear_wave := preload("res://scripts/horde_ground.gd").new()
 	clear_wave.plan_wave(a, 360., 940, 71)
-	check(clear_wave._roster.count(K.GROUND) == 647, "clear sky ground share before 60 passengers")
+	check(clear_wave._roster.count(K.GROUND) == 658, "clear sky ground share before 60 passengers")
 	check(clear_wave._roster.count(K.RAM) == 75, "ram share in clear sky")
 	var old := a.spawn_enemy(Vector3(12,1,310), K.SUPER_TANK)
 	old.set_physics_process(false)
@@ -99,7 +99,7 @@ func _run() -> void:
 	check(wave.issued == Vector2i(1500,0) and wave.living == Vector2i(1,0) and wave.losses.x == 1499, "no replacements")
 	check(old in a.enemies and guard in a.enemies and old.horde_number == 0, "old enemies preserved")
 	check(not roster.has(K.SUPER_TANK) and not roster.has(K.STARBREAKER) and not roster.has(K.REAPER), "no guardians or crusher")
-	check(roster.get(K.GROUND, 0) == 1032, "ground share in storm")
+	check(roster.get(K.GROUND, 0) == 1050, "ground share in storm")
 	check(roster.get(K.RAM, 0) == 120, "ram share in storm")
 	for kind in game.balance.front_weights:
 		check(roster.has(kind), K.keys()[kind])

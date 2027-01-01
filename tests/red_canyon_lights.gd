@@ -123,8 +123,9 @@ func _check_base_lighting(scene: AsterOutpost) -> void:
 	_expect(_clear_telemetry(bridge.mesh.get_faces()), "removed status indicators behind the screens in " + scene.name)
 	_expect(_clear_telemetry(hull.get_faces()), "removed indicator collisions in " + scene.name)
 	var lamps := base.find_children("*", "OmniLight3D", true, false)
-	_expect(lamps.size() == 17 and base.find_children("ClinicLight_*", "OmniLight3D", true, false).size() == 4
-		and base.find_children("OpsRoom_*", "OmniLight3D", true, false).size() == 9
+	_expect(lamps.size() == 16 and base.find_children("ClinicLight_*", "OmniLight3D", true, false).size() == 4
+		and base.find_children("OpsRoom_*", "OmniLight3D", true, false).size() == 8
+		and scene.find_children("OpsRoom_Communications*", "", true, false).is_empty()
 		and base.find_children("OpsRoom_Telemetry*", "OmniLight3D", true, false).is_empty()
 		and base.find_children("RouteLamp_*", "OmniLight3D", true, false).is_empty()
 		and base.find_children("R5Depot_Light_*", "OmniLight3D", true, false).size() == 4,
@@ -143,7 +144,7 @@ func _check_base_lighting(scene: AsterOutpost) -> void:
 func _clear_telemetry(faces: PackedVector3Array) -> bool:
 	const FORMER_BANK := AABB(Vector3(9.78, 16.4, 1.8), Vector3(.06, 1.19, 3.78))
 	for point in faces:
-		if FORMER_BANK.has_point(point):
+		if FORMER_BANK.has_point(point) or AABB(Vector3(22.75,16.3,.89),Vector3(.75,1.56,4.83)).has_point(point):
 			return false
 	return not faces.is_empty()
 

@@ -15,7 +15,7 @@ def probe(scene, firing=30, shots=(100,100,100,100,100), seed=723, fps=18, **cha
         flags.extend(["--binocular","--magnification",zoom[:-1]])
     if scene.startswith("control-"):
         flags.append("--placement")
-    units = changes.pop("units",[40,24,6,6,8,8,7,20,1])
+    units = changes.pop("units",[40,24,6,6,8,8,7,20,1,0,0,0])
     sample = dict(at=0,clock=45,active=sum(units),near=112,units=units,storm=0,eye="origin",look="front",
         fov={"4x":23.289,"16x":5.899}.get(zoom,79),turrets=28,battery=2,drones=8,engineers=5,
         fill=1,physics_ms=12,process_ms=54,setup_ms=1,view_cpu=2,view_gpu=0,objects=12000,
@@ -82,8 +82,9 @@ class Selection(unittest.TestCase):
 
     def test_load(self):
         cases = [
-            ("active",dict(units=[39,23,5,5,8,8,7,20,1])),
-            ("kind0 kind7",dict(units=[35,24,6,6,8,8,7,25,1])),
+            ("active",dict(units=[39,23,5,5,8,8,7,20,1,0,0,0])),
+            ("kind0 kind7",dict(units=[35,24,6,6,8,8,7,25,1,0,0,0])),
+            ("kind1 kind11",dict(units=[40,19,6,6,8,8,7,20,1,0,0,5])),
             ("near",dict(near=104)), ("storm",dict(storm=.6)),
             ("drones",dict(drones=6)), ("engineers",dict(engineers=3)),
             ("fleet",dict(turrets=20)), ("fleet",dict(battery=1)),

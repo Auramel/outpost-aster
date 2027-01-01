@@ -28,13 +28,14 @@ func _preview() -> void:
 			await get_tree().physics_frame
 		camera.make_current()
 		camera.fov = 52.
-		for k in 13:
-			var dist: float = [4.9,5.7,6.6,4.2,3.5,7.4,4.,3.7,12.6,6.5,8.9,9.3,6.8][k]
+		for slot in AsterBug.Kind.size():
+			var k: int = ground.kinds[slot]
+			var dist: float = [4.9,5.7,6.6,4.2,3.5,7.4,4.,3.7,12.6,6.5,8.9,9.3][k]
 			var height: float = 0. if k in ground.air.FLYING else ground.stats[k].aim_y
-			height += [.54,.5,0.,0.,.26,.15,0.,.02,.16,.03,.87,.15,.39][k]
+			height += [.54,.5,0.,0.,.26,.15,0.,.02,.16,.03,.87,.15][k]
 			for i in 3:
 				await get_tree().physics_frame
-				var target: Vector3 = pool.positions()[k] + Vector3.UP*height
+				var target: Vector3 = pool.positions()[slot] + Vector3.UP*height
 				camera.position = target + Vector3(-.57,.31,-.82)*dist
 				camera.look_at(target)
 			await _take81("species%02d" % k)

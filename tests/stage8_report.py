@@ -31,7 +31,8 @@ def check_front(row, n, air):
     # FLYER, KAMIKAZE, TRANSPORTER, THUNDERWING, including reserved carriers.
     count = (n+1)//3 if air else 0
     a, b, c = ((count*x+50)//100 for x in (52,82,94))
-    if row["count"] != n or [row["roster"][i] for i in (1,4,5,11)] != [a,b-a,c-b,count-c]:
+    if (row["count"] != n or len(row["roster"]) != 12 or
+            [row["roster"][i] for i in (1,4,5,11)] != [a,b-a,c-b,count-c]):
         raise ValueError("Wrong front or flyer composition")
 
 

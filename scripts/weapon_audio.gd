@@ -21,6 +21,16 @@ const RELOAD := {
 	# Leave 139 ms of decay and one physics tick after the bolt returns.
 	&"shotgun": [[.227, .088, &"out"], [.72, .415, &"in"], [.928, .454, &"end"]],
 }
+# The guard uses the procedural exchange above. Player contacts follow
+# the two STCS takes, in source frames at 30 Hz, with the same WAV leads.
+const LMG_EMPTY := [
+	[25./331., .190, &"lift"], [73./331., .082, &"out"], [160./331., .114, &"in"],
+	[218./331., .561, &"feed"], [240./331., .087, &"end"], [274./331., .242, &"charge"],
+]
+const LMG_RETAINED := [
+	[25./270., .190, &"lift"], [76./270., .082, &"out"], [135./270., .114, &"in"],
+	[193./270., .561, &"feed"], [215./270., .087, &"end"],
+]
 # The T-1 feed recording contains only the mechanism, never a second report.
 const MOUNTED_FEED := AsterAudio05Bank.PROFILES[&"T1"][&"mech"]
 const MountedReport := preload("res://scripts/mounted_report.gd")
@@ -201,10 +211,14 @@ func reload_progress(previous: float, current: float, id: StringName, retained: 
 			_open_bolt()
 	# Drop a stale fabric cue rather than burst a whole reach in one frame.
 	var draw := .50 if id == &"launcher" else .505
+	var events: Array = RELOAD[id]
+	if id == &"lmg":
+		draw = 99./270. if retained else 128./331.
+		events = LMG_RETAINED if retained else LMG_EMPTY
 	if previous < draw and current >= draw and current < .645:
 		var gear: Array = AsterMovementBank.GEAR[&"crouch" if retained else &"stand"]
 		_action(&"Gear", &"pouch", gear[_variant(&"pouch", gear.size())], 1., 0., -5. if retained else 0.)
-	for event: Array in RELOAD[id]:
+	for event: Array in events:
 		var part: StringName = event[2]
 		# The retaining catch is already in the magazine's insertion sound.
 		if retained and (part in [&"close", &"charge"] or (part == &"end" and id in [&"rifle", &"shotgun"])):

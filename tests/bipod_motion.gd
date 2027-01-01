@@ -7,7 +7,8 @@ const Kind := Catalog.Kind
 const Mode := preload("res://scripts/operator_view.gd").Mode
 
 const TERRACE := Vector3(-14.5, 7.0117, 6.75)
-const DECK := Vector3(31.3, 16.193, 3.28)
+const DECK := Vector3(32.83, 16.193, 3.28)
+const SCOUT_CRADLE := Vector3(31.3, 16.193, 3.28)
 
 var game: Node
 var player: AsterPlayer
@@ -80,8 +81,13 @@ func _run() -> void:
 	player = game.player
 	await _frames(5)
 	for mode in [Mode.FIRST, Mode.FOLLOW]:
-		for id in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]:
+		await _free_rifle(mode)
+		if mode == Mode.FOLLOW:
+			await _free_rifle(mode, true)
+		for id in [Kind.SNIPER, Kind.LMG]:
 			await _cycle(id, mode)
+			if mode == Mode.FOLLOW:
+				await _cycle(id, mode, true)
 	await _interrupt()
 	current_scene = null
 	game.free()
@@ -91,7 +97,7 @@ func _run() -> void:
 	print("ASTER BIPOD checks=%d failures=%d" % [checks, failures])
 	quit(int(failures > 0))
 
-func _prepare(id: int, mode: int) -> void:
+func _prepare(id: int, mode: int, blocked := false) -> void:
 	player.weapons.issue(id)
 	player.clear_aim()
 	player.global_position = (DECK if mode == Mode.FOLLOW else TERRACE) + Vector3.UP * .014
@@ -103,6 +109,13 @@ func _prepare(id: int, mode: int) -> void:
 	await _frames(54)
 	_check(player._legs_clear(player.global_transform), "prone footprint fits between rails")
 	_check(player.view.third == (mode == Mode.FOLLOW), "starting camera")
+	if blocked:
+		# Reproduce the original forced prone position. The scout supports
+		# now block the leg sweep and the chase boom on the centreline.
+		player.global_position = SCOUT_CRADLE + Vector3.UP * .014
+		await _frames(54)
+		_check(not player._legs_clear(player.global_transform), "scout cradle obstructs prone footprint")
+		_check(player.view.mode == Mode.FOLLOW and not player.view.third and player.eye.current, "obstructed chase falls back to eye")
 	_check(not player.bipod.active and player.bipod._blend == 0., "starts folded")
 
 func _contact(feet: PackedVector3Array, label: String) -> void:
@@ -114,11 +127,35 @@ func _contact(feet: PackedVector3Array, label: String) -> void:
 		var target := feet[i] + Vector3.UP * .0125
 		_check(rest._shoes[i].global_position.distance_to(target) < .001, "shoe %d " % i + label)
 
-func _cycle(id: int, mode: int) -> void:
-	await _prepare(id, mode)
-	var side := mode == Mode.FOLLOW
-	var label := "%s-%s" % [Catalog.IDS[id], "side" if side else "eye"]
-	var hand := player._support_hand if id == Kind.RIFLE else player.weapon_view._support
+func _free_rifle(mode: int, blocked := false) -> void:
+	await _prepare(Kind.RIFLE, mode, blocked)
+	var rest := player.bipod
+	var side := mode == Mode.FOLLOW and not blocked
+	var label := "rifle-" + ("cradle" if blocked else ("side" if side else "eye"))
+	for leg in rest._legs:
+		_check(leg.get_node_or_null(str(Kind.RIFLE)) == null, "no A-02 strut " + label)
+	Input.action_press(&"aim")
+	var free := true
+	for frame in 48:
+		await physics_frame
+		free = free and not rest.active and not rest._tracking and rest._blend == 0. and rest.grip == 0. \
+			and not rest.root.visible and rest.feet.is_empty() and rest._trusses.is_empty() and rest.hint.is_empty()
+	_check(free and player.aim_amount == 1., "free aim " + label)
+	_check(player.view.third == side, "aim camera " + label)
+	game.hud._update()
+	_check(not game.hud._rest.visible, "no rest prompt " + label)
+	_capture(label + "-aim", side)
+	player._shot_timer = 0.
+	player.fire_rifle()
+	_check(player._recoil > 0. and player._view_kick > 0., "unsupported impulse " + label)
+	Input.action_release(&"aim")
+	await _frames(24)
+
+func _cycle(id: int, mode: int, blocked := false) -> void:
+	await _prepare(id, mode, blocked)
+	var side := mode == Mode.FOLLOW and not blocked
+	var label := "%s-%s" % [Catalog.IDS[id], "cradle" if blocked else ("side" if side else "eye")]
+	var hand := player.weapon_view._support
 	var carry := hand.position
 	var rest := player.bipod
 	_capture(label + "-0-ready", side)
@@ -147,6 +184,8 @@ func _cycle(id: int, mode: int) -> void:
 			_check(player.view.third == (side and not player.scoped()), "aim camera " + label)
 		if frame == deploy+4:
 			feet = rest.feet.duplicate()
+			game.hud._update()
+			_check(game.hud._rest.visible and game.hud._rest.text == "СОШКИ", "supported HUD " + label)
 			_check(hand.position.is_equal_approx(carry), "support grip restored " + label)
 		if frame >= deploy+4:
 			_contact(feet, label)
@@ -158,7 +197,11 @@ func _cycle(id: int, mode: int) -> void:
 	var yaw := player.rotation.y
 	player.look(Vector2(50., -8.))
 	await _frames(3)
-	_check(absf(angle_difference(player.rotation.y, yaw)) > .001, "pivot " + label)
+	if blocked:
+		_check(absf(angle_difference(player.rotation.y, yaw)) < .001, "no pivot through scout support " + label)
+		_check(player.eye.current and not player.view.third, "safe aim beside scout " + label)
+	else:
+		_check(absf(angle_difference(player.rotation.y, yaw)) > .001, "pivot " + label)
 	_contact(feet, label)
 	player.look(Vector2(-50., 8.))
 	await _frames(3)
@@ -249,4 +292,14 @@ func _interrupt() -> void:
 	rest.release(true)
 	await _frames(36)
 	_check(not rest.active and rest._blend == 0., "forced release while held")
+	Input.action_release(&"aim")
+	await _prepare(Kind.LMG, Mode.FIRST)
+	Input.action_press(&"aim")
+	await _frames(52)
+	_check(rest.active and rest.feet.size() == 2, "mounted before swap")
+	player.weapons.issue(Kind.RIFLE)
+	game.hud._update()
+	_check(not game.hud._rest.visible and not rest.root.visible and not rest.active and rest.feet.is_empty(), "A-02 clears mount immediately")
+	await _frames(52)
+	_check(not rest.active and rest._blend == 0. and not rest.root.visible and rest.hint.is_empty(), "A-02 stays free with aim held")
 	Input.action_release(&"aim")

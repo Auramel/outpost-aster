@@ -26,7 +26,7 @@ insert("\tawait create_timer(0.8).timeout\n",'''	_volley = {}
 		AsterModels._get_mesh(&"bug_quill")
 		_volley["warm_quill_us"] = Time.get_ticks_usec() - load_start
 	if "--volley-preread" in args:
-		for family in Kind.size():
+		for family in Kind.REAPER:
 			AsterFaunaModels.request(family)
 ''')
 insert("\tvar count_by_kind := PackedInt32Array()\n",'''	_volley_begin()

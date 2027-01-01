@@ -1,9 +1,9 @@
 // Shared by the route solver, damage, target ranking and the R2 rig.
 // No Node or collider reference survives the current query.
 	enum GroundKind { K_RIPPER = 0, K_TANK = 2, K_CATAPULT = 3, K_RAM = 6, K_SHOOTER = 7,
-		K_CRUSHER = 8, K_REAPER = 9, K_STAR = 10, K_STORM = 12 };
+		K_CRUSHER = 8, K_REAPER = 9, K_STAR = 10 };
 	enum RoleClip { NORMAL, AIM_NEEDLE, DIG_RAM, BRACE_RAM, CHARGE_RAM, DIG_ROCK, THROW_ROCK,
-		LIFT_ROCK, JAMMER, SICKLE, FANS, SHIELD, RAGE };
+		LIFT_ROCK, JAMMER, SICKLE, SHIELD = 11, RAGE };
 	enum Activity { WALK, BURST, DIGGING, UNDERGROUND, LINE_UP, BRACING, CHARGING, RETREAT,
 		SEEK_COVER, WITHDRAW, ADVANCE, SCOOP, SLING, CRUSHER_THROW, WATCH, LOAD, JAM };
 
@@ -13,7 +13,7 @@
 		uint64_t disable_mask = 0, left_mask = 0, right_mask = 0;
 		real_t power = 0, reach = 0, stand = 0, pass_x = 0, pass_z = 0, landing = 0;
 		real_t wall_depth = 0, gate_depth = 0, face = 0;
-		real_t radius = 0, core = 0, notice = 0, range = 0, duel = 0, sight = 0;
+		real_t notice = 0, range = 0, duel = 0, sight = 0;
 		real_t charge = 0, penetration = 0, backup = 0, factor = 0, length = 0;
 		real_t guard = 0, offset = 0, throat = 0, quill_speed = 0, min_throw = 0;
 		real_t push_radius = 0, push_speed = 0, rage_hp = 0, rage_speed = 0, rage_power = 0;
@@ -63,8 +63,6 @@
 			notice = d.get("notice", 0.);
 			duration = d.get("duration", 0.);
 			pause = d.get("pause", 0.);
-			radius = d.get("radius", 0.);
-			core = d.get("core", 0.);
 		}
 	};
 	RoleType role_types[KIND_COUNT];
@@ -72,16 +70,16 @@
 	struct Role {
 		Activity state = WALK;
 		int64_t victim = 0, guard = 0, gun = 0;
-		double left = 0, cooldown = 0, scan = 0, clock = 0, veil_delay = .9, fan_time = 0;
-		int quills = 0, fans = 0, entry = 0, confined = 0;
+		double left = 0, cooldown = 0, scan = 0, clock = 0;
+		int quills = 0, entry = 0, confined = 0;
 		bool spent = false, enraged = false, cave = false, post = false, right = true;
-		real_t charge_speed = 0, radius = 0, cave_exit = 0;
+		real_t charge_speed = 0, cave_exit = 0;
 		Vector3 direction, aim;
 		Vector3 cover{INFINITY, INFINITY, INFINITY}, firing = cover, plume = cover;
 		PackedVector3Array path;
 	};
 	std::vector<Role> roles;
-	std::vector<int> shields, storms, stars;
+	std::vector<int> shields, stars;
 
 	// Index sparse role sources, never the 1,500 recipients. Fill cells in
 	// reverse roster order, so overlapping shields resolve in slot order.
@@ -117,7 +115,7 @@
 			return false;
 		}
 	};
-	SourceCells shield_cells, veil_cells;
+	SourceCells shield_cells;
 	Array events;
 	bool spacing_dirty = false;
 	struct Order {
@@ -135,7 +133,7 @@
 		ClassDB::bind_method(D_METHOD("role_bounds", "layout"), &AsterSwarmMarch::role_bounds);
 		ClassDB::bind_method(D_METHOD("role_world", "ids", "snapshot"), &AsterSwarmMarch::role_world);
 		ClassDB::bind_method(D_METHOD("role_events"), &AsterSwarmMarch::role_events);
-		ClassDB::bind_method(D_METHOD("role_effects", "lamp"), &AsterSwarmMarch::role_effects);
+		ClassDB::bind_method(D_METHOD("role_effects"), &AsterSwarmMarch::role_effects);
 		ClassDB::bind_method(D_METHOD("role_jammed"), &AsterSwarmMarch::role_jammed);
 		ClassDB::bind_method(D_METHOD("role_visible", "id"), &AsterSwarmMarch::role_visible);
 		ClassDB::bind_method(D_METHOD("role_info", "id"), &AsterSwarmMarch::role_info);
@@ -146,8 +144,6 @@
 		costs_by_role = Cost{};
 		shields.clear();
 		shield_cells.clear();
-		veil_cells.clear();
-		storms.clear();
 		stars.clear();
 		role_scene.clear();
 		role_boxes.clear();
@@ -171,8 +167,8 @@
 		Role &a = roles[i];
 		a = Role{};
 		if (walkers[i].kind == K_REAPER) walkers[i].action = SICKLE;
-		if (tanks[i] || walkers[i].kind == K_STORM || walkers[i].kind == K_STAR) {
-			auto &group = tanks[i] ? shields : walkers[i].kind == K_STORM ? storms : stars;
+		if (tanks[i] || walkers[i].kind == K_STAR) {
+			auto &group = tanks[i] ? shields : stars;
 			if (std::find(group.begin(), group.end(), i) == group.end()) group.push_back(i);
 		}
 	}
@@ -256,22 +252,11 @@
 	void role_lost(int i) {
 		Walker &w = walkers[i];
 		Role &a = roles[i];
-		const RoleType &t = role_types[w.kind];
 		if (w.kind == K_REAPER) {
 			reaper_pose(i);
 			return;
 		}
 		if (!role_disabled(i)) return;
-		if (w.kind == K_STORM) {
-			int broken = 0;
-			for (uint64_t bits = w.missing & t.disable_mask; bits; bits &= bits - 1) ++broken;
-			while (a.fans < broken) {
-				a.radius *= .74f;
-				++a.fans;
-			}
-			if (a.fans >= 3) a.radius = 0;
-			return;
-		}
 		if (w.kind == K_CATAPULT && a.state != WALK && size_t(i) < routes.size()) {
 			routes[i].stage = FRONT;
 			routes[i].update = 0;
@@ -318,7 +303,6 @@
 				if (a.scan <= 0) assign_screen(i);
 				break;
 			case K_CRUSHER: crusher(space, i, order, delta); break;
-			case K_STORM: veil(i, delta); break;
 			case K_REAPER: case K_STAR: guard_hive(i, order, alive); break;
 		}
 	}
@@ -401,10 +385,7 @@
 		info["buried"] = w.buried;
 		info["burrow_spent"] = a.spent;
 		info["enraged"] = a.enraged;
-		info["blocked"] = w.kind == K_STORM ? a.fans >= 3 : role_disabled(i);
-		info["missing_fans"] = a.fans;
-		info["veil_radius"] = a.radius;
-		info["fan_time"] = a.fan_time;
+		info["blocked"] = role_disabled(i);
 		info["jamming"] = a.state == JAM;
 		info["slash_right"] = a.right;
 		info["home"] = w.home;

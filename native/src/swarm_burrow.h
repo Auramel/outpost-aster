@@ -181,6 +181,13 @@
 		// Same order and height penalty as nearest_building. The core
 		// has a supported route up the gate ramp even without a direct ray.
 		const Vector3 head = role_head(i);
+		// In the central file a preceding ram can finish the breach
+		// while this one is still emerging. Do not turn broadside
+		// across the queue to attack the rear of a side wall.
+		if (gallery_breached() && std::abs(head.x) <= 1.8f &&
+				head.z <= role_types[K_RAM].pass_z + 1.1f && head.z > layout[9].z &&
+				role_scene.size() > 1 && role_scene[1].live)
+			return &role_scene[1];
 		const RoleTarget *best = nullptr;
 		real_t cost = INFINITY;
 		for (const RoleTarget &t : role_scene) {
@@ -219,6 +226,10 @@
 		if (target.type == ROLE_CORE && inner_gate >= 0 && outer_gate >= 0) {
 			Route &r = routes[i];
 			const real_t lane = CLAMP(at.x,-.64f,.64f);
+			// A ram may be beside the jamb when the inner leaves break.
+			// Align its nose in the buffer before passing the inner sill.
+			if (ram_in_passage(at) && at.z > sections[inner_gate].at.z + .5f && std::abs(at.x) > .84f)
+				return Vector3(lane,at.y,MAX(at.z - .75f,sections[inner_gate].at.z + 1.5f));
 			if ((at.z >= sections[inner_gate].at.z - .20f || at.y < layout[4].y - .85f) &&
 					std::abs(at.x) > (r.stage == TRANSIT ? 1.13f : 1.8f)) {
 				if (r.stage != TRANSIT) {

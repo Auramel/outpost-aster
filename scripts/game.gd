@@ -247,6 +247,7 @@ func _physics_process(delta: float) -> void:
 	orbital.tick(delta)
 	if garrison:
 		garrison.tick(delta)
+		garrison.command.tick(self,garrison.brain,delta)
 	_tick_command_screens(delta)
 	recovery_left = maxf(0.0, recovery_left - delta)
 	var healing := player.alive and player.hp < player.max_hp and is_instance_valid(field_hospital) and field_hospital.is_inside_tree() and HOSPITAL_INTERIOR.has_point(field_hospital.to_local(player.global_position))
@@ -541,14 +542,14 @@ func purchase_ammo(kind: int, quantity: int) -> bool:
 		return false
 	return _order_ammo(kind, quantity)
 
-func _order_ammo(kind: int, quantity: int, automatic := false) -> bool:
+func _order_ammo(kind: int, quantity: int, automatic := false, officer := false) -> bool:
 	if daylight.storm_active():
 		return false
 	var cost := warehouse.order(kind, quantity, combat_points)
 	if cost <= 0:
 		return false
 	combat_points -= cost
-	notify("%s · %s · %d ед. · −%d" % ["Автозакупка" if automatic else "Заказ принят", AsterSupply.TITLES[kind], quantity, cost])
+	notify("%s · %s · %d ед. · −%d" % ["Заказ КП" if officer else ("Автозакупка" if automatic else "Заказ принят"), AsterSupply.TITLES[kind], quantity, cost])
 	return true
 
 func _tick_supply(delta: float) -> void:

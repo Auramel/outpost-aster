@@ -9,7 +9,6 @@ const WARM := 12
 const INTERVALS := 25
 const SHELL := preload("res://scripts/swarm_shell.gdshader")
 const JOINT := preload("res://scripts/swarm_joint.gdshader")
-const FAN := preload("res://scripts/swarm_fan.gdshader")
 const WING := preload("res://scripts/swarm_wings.gdshader")
 const NO_MAPS := [preload("res://gpu81_shell.gdshader"), preload("res://gpu81_joint.gdshader")]
 
@@ -62,7 +61,7 @@ func _page(node: Node, kind: String) -> void:
 			if not source:
 				return
 			if kind == "wings":
-				if source.shader in [FAN, WING]:
+				if source.shader == WING:
 					_put(page, &"visible", false)
 			elif source.shader in [SHELL, JOINT]:
 				var key := [source, kind]

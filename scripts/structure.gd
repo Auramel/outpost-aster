@@ -165,6 +165,13 @@ func _build_authored_section() -> void:
 			Vector3(minf(authored_bounds.size.x / WALL_LENGTH, 2.3), .8, 1.6))
 
 func _build_gate() -> void:
+	# The liners and lintels leave with the broken pair, not when it opens.
+	var key := "OuterGateFrame" if is_outwork else "InnerGateFrame"
+	var frame := get_parent().get_node_or_null("RedCanyonFortress/" + key) as MeshInstance3D
+	if frame:
+		frame.reparent(_body_visual)
+		_solid = AsterCanyonFortress.add_collision(_cover, key, &"metal")
+		_cover_bodies.append(_solid)
 	for side: float in [-1, 1]:
 		var leaf := AnimatableBody3D.new()
 		leaf.sync_to_physics = false
@@ -386,6 +393,33 @@ func _add_repair_volume(points: PackedVector3Array, pose: Transform3D) -> void:
 	query.collision_mask = AsterArt.PLAYER | AsterArt.ENEMY | AsterArt.ENGINEER | AsterArt.CREW
 	_repair_volumes.append(query)
 
+func _frame_clear() -> bool:
+	# Preserve the free space in front of the centre for the repairer.
+	# Group each jamb separately from the beams across the opening.
+	if _repair_volumes.is_empty():
+		var collider := _solid.get_child(0) as CollisionShape3D
+		var faces := (collider.shape as ConcavePolygonShape3D).get_faces()
+		var groups: Array[Dictionary] = [{}, {}, {}]
+		for i in range(0, faces.size(), 3):
+			var top := minf(faces[i].y, minf(faces[i+1].y, faces[i+2].y)) > 3.
+			var side := 0 if faces[i].x < 0 else 1
+			var group := groups[2 if top else side]
+			for vertex in range(i, i + 3):
+				group[faces[vertex]] = true
+		for group in groups:
+			var points := PackedVector3Array(group.keys())
+			_add_repair_volume(points, collider.global_transform)
+			_repair_hulls.append(collider.global_transform * points)
+	var world := get_world_3d()
+	for query in _repair_volumes:
+		if not world.direct_space_state.intersect_shape(query, 1).is_empty():
+			return false
+	if world.has_meta(&"swarm_routes"):
+		var swarm: AsterSwarmMarch = world.get_meta(&"swarm_routes").get_ref()
+		if swarm != null and not swarm.route_clear(global_transform, Vector3.ZERO, 0., outward, 0., _repair_hulls):
+			return false
+	return true
+
 func _volume_clear() -> bool:
 	if not authored_section.is_empty():
 		if _repair_volumes.is_empty():
@@ -404,7 +438,7 @@ func _volume_clear() -> bool:
 			var extents := Vector3(_gate_leaf_width + .55 if is_gate else 2.53, ceiling + .04,
 				(_gate_leaf_depth if is_gate else WALL_DEPTH) * .5 + CONTACT_MARGIN)
 			if not swarm.route_clear(global_transform, extents, 0. if is_gate else WALL_CENTER, outward,
-					OUTER_FACE + CONTACT_MARGIN, _repair_hulls):
+					OUTER_FACE + CONTACT_MARGIN, [] if is_gate else _repair_hulls):
 				return false
 	# Preserve the existing safety clearance at the combat contact and gates.
 	for actor: Node3D in get_tree().get_nodes_in_group(&"wall_occupants"):
@@ -418,6 +452,8 @@ func _volume_clear() -> bool:
 			if not authored_section.is_empty() and outward.dot(actor.global_position - global_position) >= OUTER_FACE + CONTACT_MARGIN:
 				continue
 			return false
+	if is_gate and _solid != null and not blocking and not gate_open and _gate_motion == 0.:
+		return _frame_clear()
 	return true
 
 func _set_blocking(value: bool) -> void:

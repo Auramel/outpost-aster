@@ -84,7 +84,9 @@ func _run() -> void:
 		["Flight front", Vector3(31.5, 16.20, 5.50), Vector3(31.5, 16.20, 8.01)],
 		["Flight chamfer", Vector3(33.8, 16.20, 5.05), Vector3(35.39, 16.20, 7.05)],
 		["Flight notch", Vector3(33.9, 16.20, .71), Vector3(35.65, 16.20, .68)],
-		["Flight front corner", Vector3(27.30, 16.20, 6.17), Vector3(25.60, 16.20, 8.0)],
+		# The steeper diagonal clears the rail but reaches the command room glazing.
+		["Flight glazing", Vector3(27.30, 16.20, 6.17), Vector3(25.60, 16.20, 8.0)],
+		["Flight front corner", Vector3(27.30, 16.20, 6.17), Vector3(26.60, 16.20, 8.0)],
 		["Flight rear chamfer", Vector3(34.56, 16.20, -5.24), Vector3(36.32, 16.20, -7.22)],
 		["Flight rear", Vector3(32, 16.20, -5.42), Vector3(32, 16.20, -7.41)],
 		["Flight end", Vector3(27.5, 16.20, -3.50), Vector3(25.14, 16.20, -3.50)],
@@ -327,6 +329,7 @@ func _jump(label: String, start: Vector3, end: Vector3) -> void:
 	var sprint := false
 	var crouch := false
 	var open := label in OPEN_EDGES
+	var glazing := false
 	Input.action_press(&"forward")
 	Input.action_press(&"sprint")
 	for tick in range(175):
@@ -349,12 +352,19 @@ func _jump(label: String, start: Vector3, end: Vector3) -> void:
 		if inside and not _inside(zone, player.global_position):
 			print("Crossed ", label, " at frame ", tick, " position ", player.global_position)
 			inside = false
+		if label == "Flight glazing" and not inside:
+			for i in player.get_slide_collision_count():
+				if player.get_slide_collision(i).get_collider().name == &"R5BridgeGlazingCollision_Shape01":
+					glazing = true
 		if open and not inside and player.global_position.y < start.y - .2:
 			break
 	Input.action_release(&"forward")
 	Input.action_release(&"sprint")
 	Input.action_release(&"crouch")
-	if open:
+	if label == "Flight glazing":
+		_expect(not inside and sprint and jumps >= 1 and glazing and player.global_position.y > start.y,
+			"jump over corner to command glazing at %s" % player.global_position)
+	elif open:
 		_expect(not inside and sprint and jumps >= 1 and player.global_position.y < start.y - .2,
 			"jump over %s and fall from the deck at %s" % [label, player.global_position])
 	else:

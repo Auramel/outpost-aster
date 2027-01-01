@@ -2,10 +2,10 @@ extends RefCounted
 
 # Scenario inputs and scene adapters. Live units, pose and attacks stay in the pool.
 const K = AsterBug.Kind
-const ALL := [K.GROUND, K.SHOOTER, K.RAM, K.TANK, K.CATAPULT, K.STORMCALLER,
+const ALL := [K.GROUND, K.SHOOTER, K.RAM, K.TANK, K.CATAPULT,
 	K.SUPER_TANK, K.REAPER, K.STARBREAKER]
 const GUARDS := [K.REAPER, K.STARBREAKER]
-const TYPES := K.STORMCALLER + 1
+const TYPES := AsterBug.KIND_SLOTS
 var kinds := PackedInt32Array()
 var capacities := PackedInt32Array()
 var replacements := PackedInt32Array()
@@ -81,7 +81,6 @@ func prepare(game: Node, pool: AsterSwarmMarch, view: Node, damage: RefCounted, 
 			K.TANK, K.SUPER_TANK: height = 1.04 * model._tank_scale
 			K.REAPER: height = 1.8
 			K.STARBREAKER, K.THUNDERWING: height = 1.
-			K.STORMCALLER: height = .8
 		data.merge({"hp":model.max_hp, "speed":model._speed, "aim_y":height})
 		var parts := PackedInt32Array()
 		for part in model._parts:

@@ -141,9 +141,9 @@ func _groups() -> void:
 			var modes := ["single", "burst"]
 			# The braced muzzle follows the scaled eye mount. Compare pitch
 			# against singles from that same mount, with the same seed.
-			if id in [Kind.RIFLE, Kind.LMG]:
+			if id == Kind.LMG:
 				modes.append("supported_single")
-			if id in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]:
+			if id in [Kind.SNIPER, Kind.LMG]:
 				modes.append("supported")
 			var single_height := 0.
 			for mode: String in modes:

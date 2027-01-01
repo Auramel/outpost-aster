@@ -147,7 +147,7 @@ func _supply() -> void:
 	for k in Ammo.size():
 		store.take(k, store.capacity(k))
 	_advance(1.)
-	_check(store.fill_fraction() == 0.0 and cargo._deck._stock.all(func(part: Node3D) -> bool: return not part.visible), "empty shelves")
+	_check(store.fill_fraction() == 0.0 and game.depot._meter.visible_instance_count == 0, "empty warehouse display")
 	for k in Ammo.size():
 		store.return_rounds(k, store.capacity(k))
 	store.take(kind, 150)
@@ -224,7 +224,8 @@ func _upgrades() -> void:
 	await _capture("ksm_rank", focus + Vector3(-1.54, .06, -1.32), focus, 38.)
 	var first := store.next_delivery()
 	_advance(store.time_until(first) - first.unload_time * .48)
-	_check(cargo._display.visible and cargo._deck._braces.back().visible, "all roof braces and counter discount visible")
+	await physics_frame
+	_check(cargo._display.visible and game.depot._links.visible_instance_count == 2*AsterTuning.MAX_LEVEL, "full depot and counter discount visible")
 	game.daylight.set_clock(300., true)
 	await _capture("cargo_night", cargo._landing + Vector3(-6, 4.65, 6), cargo._landing + Vector3(0, .08, .68), 49.)
 	var center := Vector3(31.3, 16.8, .03)

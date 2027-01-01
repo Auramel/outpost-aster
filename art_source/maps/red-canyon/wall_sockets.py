@@ -10,6 +10,7 @@ from canyon_segments import Source, Transform, WIDTHS
 from fortress_decks import command_landing, parapets, write_assets
 from command_headroom import replace
 from r4_collision import SUPPORT
+from gate_gallery import widen_gate
 
 # Local wall normal (AsterCanyonFortress, radians) and advance in metres.
 # The two end outworks narrow towards their corners. The Stingers need
@@ -191,6 +192,7 @@ def finish_decks(assets, positions, destination):
     positions.insert(positions.index(mounts["STINGER_03"])+1, fourth)
     command_landing(assets)
     parapets(assets, offset)
+    widen_gate(assets)
     write_assets(assets, destination)
     (destination / "Positions.json").write_text(json.dumps(positions, ensure_ascii=False, indent=2) + "\n")
 

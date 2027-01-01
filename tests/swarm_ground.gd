@@ -177,8 +177,8 @@ func _reserve() -> void:
 
 func _all() -> void:
 	game.player.global_position = at(0, 38)
-	var all := [K.GROUND, K.SHOOTER, K.RAM, K.TANK, K.CATAPULT, K.STORMCALLER, K.SUPER_TANK, K.REAPER, K.STARBREAKER]
-	if not spawn(all, [at(-6, 48), at(0, 50), at(5, 65), at(-4, 60), at(11, 72), at(-5, 47), at(-14, 53), at(-1, 38), at(16, 44)]):
+	var all := [K.GROUND, K.SHOOTER, K.RAM, K.TANK, K.CATAPULT, K.SUPER_TANK, K.REAPER, K.STARBREAKER]
+	if not spawn(all, [at(-6, 48), at(0, 50), at(5, 65), at(-4, 60), at(11, 72), at(-14, 53), at(-1, 38), at(16, 44)]):
 		return
 	var original := []
 	for surface in view._surfaces:
@@ -187,25 +187,19 @@ func _all() -> void:
 	view.render_parts(null)
 	var heated := not original.is_empty()
 	for surface in view._surfaces:
-		if surface.shader == view.FAN:
-			heated = heated and bool(surface.get_shader_parameter("thermal"))
-		else:
-			heated = heated and surface.shader in [view.HOT_JOINT, view.HOT_SHELL]
+		heated = heated and surface.shader in [view.HOT_JOINT, view.HOT_SHELL]
 	check(heated, "thermal materials on all species")
 	game.assault.set_thermal(null)
 	var restored := true
 	for i in original.size():
 		var surface := view._surfaces[i]
 		restored = restored and surface.shader == original[i]
-		if surface.shader == view.FAN:
-			restored = restored and not surface.get_shader_parameter("thermal")
 	check(restored, "thermal off restores original materials")
 	tick(100)
-	check(ground.events.has("quill") and ground.events.has("dig") and ground.events.has("charging")
-		and info(K.STORMCALLER).veil_radius > 0., "concurrent abilities")
+	check(ground.events.has("quill") and ground.events.has("dig") and ground.events.has("charging"), "concurrent abilities")
 	var kills: int = game.kills
 	trial.orbital(at(0, 50), 70., game.player)
 	trial.orbital(at(0, 50), 70., game.player)
 	tick(100)
-	check(game.kills == kills + 9 and not trial.pending and not pool.falling_count()
+	check(game.kills == kills + 8 and not trial.pending and not pool.falling_count()
 		and not game.assault.guard_count and not pool.role_jammed(), "orbital releases all roles once")

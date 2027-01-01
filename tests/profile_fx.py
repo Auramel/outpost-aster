@@ -64,7 +64,7 @@ def run(folder, variant, case, diagnostic=False, compact=False, once=False):
             require(f["mounts"] == [6, 0, 1, 0] and f["t5"] == 0 and r["seconds"] >= 120
                     and sum(r["shots"]) > 0, "unexpected starting garrison or no contact")
         else:
-            require(f["ground"] == 125 and f["air"] == 40 and f["units"] == expected_units(125) + [0, 0, 0, 0] and
+            require(f["ground"] == 125 and f["air"] == 40 and f["units"] == expected_units(125) and
                     len(r["per_mount"]) == 30 and min(r["per_mount"].values()) > 0 and
                     f["drones"] == 10 and f["engineers"] == 6, "unexpected fixture or missing gun")
         if case == "arsenal":

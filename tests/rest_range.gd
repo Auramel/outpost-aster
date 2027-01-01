@@ -54,12 +54,15 @@ func _run() -> void:
 				await _frames(36)
 				var rest := player.bipod
 				var pads := rest.feet.duplicate()
-				_contact(pads,label)
 				_check(player._legs_clear(player.global_transform), "stance " + label)
-				if mode == Mode.FIRST:
-					baseline = pads
+				if kind == Kind.RIFLE:
+					_check(not rest.active and pads.is_empty() and not rest.root.visible and rest.hint.is_empty() and rest._blend == 0., "unsupported " + label)
 				else:
-					_check(pads.size() == 2 and baseline.size() == 2 and pads[0].distance_to(baseline[0]) < .01 and pads[1].distance_to(baseline[1]) < .01,"world pair " + label)
+					_contact(pads,label)
+					if mode == Mode.FIRST:
+						baseline = pads
+					else:
+						_check(pads.size() == 2 and baseline.size() == 2 and pads[0].distance_to(baseline[0]) < .01 and pads[1].distance_to(baseline[1]) < .01,"world pair " + label)
 				var los := AsterArt.ray(player.get_world_3d(),player.eye.global_position,target.hit_point(),player.WEAPON_COVER)
 				if los:
 					print("LOS ", label, " ",los.collider.name," ",los.position)

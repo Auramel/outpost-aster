@@ -81,13 +81,12 @@ func _verify_table(gun: AsterTurret) -> void:
 	print("CANYON wallet rows=", count)
 
 func _verify_anubis(gun: AsterTurret, cards: Array, checked: Dictionary) -> void:
-	# The original CSV predates these four species. Expected BO per turret kill
+	# The original CSV predates these three species. Expected BO per turret kill
 	# from PROGRESSION.md at ranks 0, 1 and 5, before any ten-kill bonuses.
 	const PAYOUTS := {
 		Kind.REAPER: [123.,133.35,195.],
 		Kind.STARBREAKER: [172.5,187.425,274.5],
 		Kind.THUNDERWING: [136.5,147.225,214.5],
-		Kind.STORMCALLER: [112.5,121.725,177.75],
 	}
 	const RANKS := [0,1,5]
 	var cases := 0
@@ -115,7 +114,7 @@ func _verify_anubis(gun: AsterTurret, cards: Array, checked: Dictionary) -> void
 							and game._reward_remainder >= 0 and game._reward_remainder < 400,
 							"%s rank %d player=%s kills=%d" % [species,RANKS[tier],source == game.player,n])
 						cases += 1
-	_check(cases == 168, "all additional income fixtures")
+	_check(cases == 126, "all additional income fixtures")
 	print("ANUBIS wallet checks=", cases)
 
 func _total() -> int:

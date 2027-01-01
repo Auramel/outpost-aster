@@ -170,6 +170,8 @@ func _bind(m: Dictionary) -> Action:
 		a.kind = Catalog.IDS.find(m.weapon)
 		a.tuning = _game.player.weapons.tunings[a.kind]
 		a.reload_time = Catalog.reload_duration(a.kind, _game.balance)
+		if a.kind == Catalog.Kind.LMG and m.view:
+			m.view.weapon.feed_fault = a.fault
 		a.barrel = AsterEffects.Burst.Barrel.new(true, m.post * 71 + 3)
 		if a.kind != Catalog.Kind.RIFLE:
 			a.salvo = AsterEffects.Fx04Salvo.new(m.weapon)
@@ -411,6 +413,9 @@ func _clear(a: Action, eye: Vector3, origin: Vector3, center: Vector3, end: Vect
 func _track(m: Dictionary, a: Action, pool: AsterSwarmMarch, center: Vector3, velocity: Vector3, delta: float) -> void:
 	var eye := _posts[4 * int(m.post)]
 	var focus := AsterBallistics.intercept(eye, center, velocity, a.speed)
+	if not pool.garrison_can_aim(_posts, m.post, focus):
+		_reject(a, m)
+		return
 	var wanted := eye.direction_to(focus)
 	var error := a.heading.angle_to(wanted)
 	var slew := TRAVERSE * delta

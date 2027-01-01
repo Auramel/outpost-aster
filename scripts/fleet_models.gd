@@ -107,7 +107,16 @@ static func _plate(rig: Node3D, path: int, at: Vector3, dimensions: Vector3, tin
 			plate.scale = Vector3(lerpf(.36, 1.0, ratio), lerpf(.69, 1.0, ratio), 1.0)
 		group.visible = ratio > 0.0
 
-static func berth(parent: Node3D, at: Vector3, width: float, length: float) -> void:
+const Hardware := preload("res://scripts/hardware_mesh.gd")
+# Just below the lowest visible tread on the canyon flight deck.
+const DECK_SEAT := 16.184
+const STEEL := Color("808584")
+const FRAME := Color("43494b")
+const RUBBER := Color("302e2a")
+static var _beds: Dictionary[Vector3, ArrayMesh] = {}
+static var _rests: Dictionary[float, ArrayMesh] = {}
+
+static func berth(parent: Node3D, at: Vector3, width: float, length: float, kind := -1) -> void:
 	var slab := AsterArt.box(parent, Vector3(width, .037, length), at, AsterArt.METAL)
 	slab.name = "Berth"
 	slab.material_override = AsterModels.deck_finish()
@@ -115,6 +124,56 @@ static func berth(parent: Node3D, at: Vector3, width: float, length: float) -> v
 	for side in [-1, 1]:
 		var strip := AsterArt.box(slab, Vector3(.045, .007, length * .67), Vector3(side * width * .43, .021, 0), AsterArt.AMBER, true)
 		strip.visibility_range_end = 42.0
+	if kind < 0:
+		return # Freight transfer plates sit on a separate roof.
+	var size := Vector3(width, at.y - DECK_SEAT, length)
+	if not _beds.has(size):
+		var bed := Hardware.new()
+		bed.pose.basis = Basis(Vector3.RIGHT, -PI * .5)
+		bed.plate(Vector3(0, 0, -.5 * size.y - .008), Vector3(width - .05, length - .05, size.y - .016), FRAME, .054)
+		bed.plate(Vector3(0, 0, .027 - size.y), Vector3(width - .008, length - .008, .054), STEEL, .044)
+		for x: float in [-1, 1]:
+			for z: float in [-1, 1]:
+				var corner := Vector3((width * .5 - .115) * x, (length * .5 - .05) * z, .019)
+				bed.plate(corner, Vector3(.174, .068, .013), FRAME, .018)
+				for offset: float in [-.052, .052]:
+					bed.plate(corner + Vector3(offset, 0, .009), Vector3(.027, .027, .009), STEEL, .009)
+		_beds[size] = bed.finish()
+	var base := MeshInstance3D.new()
+	base.mesh = _beds[size]
+	base.name = "Plinth"
+	slab.add_child(base)
+	match kind:
+		Kind.KSM:
+			# The folded tool can return at any yaw and extends with repair rank.
+			_rest(slab, Vector3.ZERO, .101)
+		Kind.SCOUT:
+			# Hard points on the sloping belly, clear of the gimbal and both fan pairs.
+			for side: float in [-1, 1]:
+				_rest(slab, Vector3(side * .40, 0, -.81), .609)
+				_rest(slab, Vector3(side * .40, 0, .68), .719)
+
+static func _rest(slab: MeshInstance3D, at: Vector3, height: float) -> void:
+	if not _rests.has(height):
+		var rest := Hardware.new()
+		rest.close_back = true
+		rest.pose.basis = Basis(Vector3.RIGHT, -PI * .5)
+		rest.plate(Vector3(0, 0, .038), Vector3(.46, .46, .044), FRAME, .08)
+		if height > .2:
+			rest.plate(Vector3(0, 0, .203), Vector3(.32, .32, .30), STEEL, .062)
+			rest.plate(Vector3(0, 0, .342), Vector3(.35, .35, .067), FRAME, .065)
+			rest.band(Vector3.ZERO, Vector2(.125, .37), Vector2(.125, height - .124), Color("afb2b0"))
+			rest.band(Vector3.ZERO, Vector2(.125, height - .124), Vector2(.135, height - .117), FRAME)
+			rest.band(Vector3.ZERO, Vector2(.135, height - .117), Vector2(.135, height - .071), Color("da973f"), 24, true)
+			rest.plate(Vector3(0, 0, height - .057), Vector3(.338, .338, .053), STEEL, .054)
+		rest.plate(Vector3(0, 0, height - .022), Vector3(.38, .38, .044), RUBBER, .05)
+		_rests[height] = rest.finish()
+	var pad := MeshInstance3D.new()
+	pad.name = "Cradle"
+	pad.position = at
+	pad.mesh = _rests[height]
+	slab.add_child(pad, true)
+	AsterOperatorSurface.equipment(pad)
 
 static func lamp(parent: Node3D, at: Vector3, direction: Vector3, reach: float) -> void:
 	var bracket := AsterArt.box(parent, Vector3(.074, 1.76, .081), at + Vector3.UP * .88, AsterArt.METAL)

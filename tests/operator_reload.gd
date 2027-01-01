@@ -86,7 +86,11 @@ func _sample(id: int, mode: int, retained: bool) -> void:
 	var last_pose := {}
 	_motion(last_pose,peaks,0.,0)
 	var ticks := 0
-	while ticks < 600 and player.reload_left > 0.:
+	var deadline := ceili(player._reload_duration * Engine.physics_ticks_per_second) + 1
+	if id == Kind.LMG:
+		_check(deadline == (541 if retained else 663) and is_equal_approx(player._reload_duration, player.motion._reload.length),
+			label+" uses the complete 30 Hz take")
+	while ticks < deadline and player.reload_left > 0.:
 		await physics_frame
 		ticks += 1
 		var t := 1. - player.reload_left/player._reload_duration

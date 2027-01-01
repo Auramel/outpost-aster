@@ -11,7 +11,6 @@ var _pool: AsterSwarmMarch
 var _ids := PackedInt64Array()
 var _snapshot := PackedVector3Array()
 var _static := PackedVector3Array()
-var _clouds: MultiMeshInstance3D
 var _lights: MultiMeshInstance3D
 var _core_mesh: Mesh
 var _core_material: Material
@@ -42,9 +41,6 @@ func describe(game: Node, model: AsterBug) -> Dictionary:
 					right |= bit
 			K.STARBREAKER:
 				if key.begins_with("charge") or key == "weapon":
-					disabled |= bit
-			K.STORMCALLER:
-				if key.begins_with("Fan"):
 					disabled |= bit
 			K.SUPER_TANK:
 				if part.zone == AsterDamage.Zone.LEG and part.visuals.size() > 1:
@@ -88,8 +84,6 @@ func describe(game: Node, model: AsterBug) -> Dictionary:
 				data["period"] = b.reaper_attack_period
 			data.merge({"notice":b.hive_notice, "charge":b.jammer_charge,
 				"duration":b.jammer_duration, "pause":b.jammer_pause})
-		K.STORMCALLER:
-			data.merge({"radius":b.veil_radius, "core":b.veil_core_fraction})
 	if model.kind == K.CATAPULT or model.kind == K.SUPER_TANK:
 		var base := AsterBugProjectile.flight_time(Vector3.ZERO, Vector3.ZERO)
 		var unit := AsterBugProjectile.flight_time(Vector3.ZERO, Vector3.RIGHT) - base
@@ -166,38 +160,20 @@ func after_step() -> void:
 		battle.sync_passengers()
 	if _game.lost:
 		return
-	var dust := _pool.role_effects(false)
-	var lamps := _pool.role_effects(true)
-	if not dust.is_empty() and _clouds == null:
-		_clouds = _batch(false)
+	var lamps := _pool.role_effects()
 	if not lamps.is_empty() and _lights == null:
-		_lights = _batch(true)
-	if _clouds != null:
-		_upload(_clouds, dust)
+		_lights = _batch()
 	if _lights != null:
 		_upload(_lights, lamps)
 
-func _batch(lamp: bool) -> MultiMeshInstance3D:
+func _batch() -> MultiMeshInstance3D:
 	var batch := MultiMeshInstance3D.new()
-	batch.name = "HiveCharge" if lamp else "SwarmDust"
+	batch.name = "HiveCharge"
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	if lamp:
-		mm.mesh = _core_mesh
-		batch.material_override = _core_material
-	else:
-		var quad := QuadMesh.new()
-		quad.size = Vector2.ONE
-		mm.mesh = quad
-		var sand := StandardMaterial3D.new()
-		sand.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sand.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		sand.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		sand.billboard_keep_scale = true
-		sand.albedo_texture = AsterBattleDust.puff_texture()
-		sand.albedo_color = Color(.87, .62, .39, .50)
-		batch.material_override = sand
+	mm.mesh = _core_mesh
+	batch.material_override = _core_material
 	batch.multimesh = mm
 	_game.add_child(batch)
 	return batch
@@ -213,10 +189,8 @@ func _upload(batch: MultiMeshInstance3D, rows: PackedFloat32Array) -> void:
 	mm.buffer = rows
 
 func close() -> void:
-	for batch in [_clouds, _lights]:
-		if is_instance_valid(batch):
-			batch.queue_free()
-	_clouds = null
+	if is_instance_valid(_lights):
+		_lights.queue_free()
 	_lights = null
 	_core_mesh = null
 	_core_material = null

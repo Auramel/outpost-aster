@@ -48,7 +48,7 @@ func _run() -> void:
 				_turret(model, maximum, special)
 	_profile("mine", "Мина", b.mine_damage, b.mine_penetration, 0., 1, 0., b.mine_radius, "ground")
 	_profile("orbital", "Орбитальный удар", 0., 0., b.orbital_cooldown, 0, 0., b.orbital_radius)
-	for kind in Kind.size():
+	for kind in Kind.values():
 		_target(kind)
 	for p in profiles:
 		_group(p, Kind.FLYER if p.domain == "air" else Kind.GROUND)
@@ -209,7 +209,7 @@ func _status(bug: AsterBug) -> Dictionary:
 	var s := {"hp":bug.hp, "legs":bug._leg_speed_factor(), "tail":bug._tail_disabled,
 		"power":bug._power * (b.claw_damage_factor if bug._tail_disabled else 1.)}
 	for key in ["_throw_disabled", "_quills_disabled", "_grips_disabled", "_blocked",
-			"_wing_speed_factor", "veil_radius", "_missing"]:
+			"_wing_speed_factor", "_missing"]:
 		if key in bug:
 			s[key] = bug.get(key)
 	return s

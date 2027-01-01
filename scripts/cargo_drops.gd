@@ -11,9 +11,26 @@ var _warehouse: AsterSupply
 var _display: Label3D
 var _cruiser := Node3D.new()
 var _fleet := Node3D.new()
-var _hulls: Array[StandardMaterial3D] = []
-var _night := false
+var _hulls: Array[ShaderMaterial] = []
+var _sunlight := -1.
 const ORBIT_DRAW_DISTANCE := 720.0
+
+# The cruiser and two escorts are fixed launch platforms. The remaining
+# ships share one draw per material and class, including the moving screen.
+const BAY := Vector3(0, -3.05, 5.2)
+const GUN := Vector3(0, -2., 3.7)
+const WING := [Vector3.ZERO, Vector3(-16, 1.8, 19), Vector3(16, -1.8, 19)]
+const ALONG := Vector3(211, 8, 7)
+const ACROSS := Vector3(-14, 12, 74)
+const CENTER := Vector3(-8, -83, 111)
+const DAY_FILL := Vector3(.74, .77, .82)
+const NIGHT_FILL := Vector3(.19, .27, .42)
+const PATROL_PERIOD := 58.
+var _sortie := 0.
+var _fighters: MultiMesh
+var _wings: Array[Transform3D] = []
+var _finishes: Dictionary[Material, Material] = {}
+
 var _courier := Node3D.new()
 var _crate: MeshInstance3D
 var _jets: Array[Sprite3D] = []
@@ -31,7 +48,7 @@ func setup(game: Node, station: Node3D, warehouse: AsterSupply) -> void:
 	_game = game
 	_warehouse = warehouse
 	_build_fleet(station.global_position + Vector3(66, 390, 253))
-	_release = _cruiser.to_global(Vector3(0, -3.05, 5.2))
+	_release = _cruiser.to_global(BAY)
 	_landing = station.to_global(AsterOutpost.WAREHOUSE_LANDING)
 	add_child(_deck)
 	_deck.global_position = _landing
@@ -66,38 +83,120 @@ func _build_fleet(at: Vector3) -> void:
 	_fleet.global_position = at
 	_cruiser.name = "AsterOrbitalCruiser"
 	_fleet.add_child(_cruiser)
-	_cruiser.rotation = Vector3(0.24, -1.04, 0.29)
-	_cruiser.scale = Vector3.ONE * 1.55
+	# Rotate about the original hardpoints. The drone, shuttle and
+	# orbital batteries keep the same world origins and trajectories.
+	var bay := Basis.from_euler(Vector3(.24, -1.04, .29)) * BAY * 1.55
+	_cruiser.transform = _station(Vector3.ZERO, Vector3(.67, -1.64, .29), 1.96)
+	_cruiser.position = bay - _cruiser.basis * BAY
 	_fit_orbital_hull(AsterModels.attach(_cruiser, &"orbital_cruiser", Vector3.ZERO, Vector3.ONE, false))
 	for offset: Vector3 in [Vector3(-60, 18, 21), Vector3(79, 12, -11)]:
 		var escort := AsterModels.attach(_fleet, &"orbital_escort", offset, Vector3.ONE * 1.34, false)
-		escort.rotation = Vector3(.11, -.82, .18)
+		var mount := offset + Basis.from_euler(Vector3(.11, -.82, .18)) * GUN * 1.34
+		escort.rotation = Vector3(.50, -1.53, .24)
+		escort.position = mount - escort.basis * GUN
 		_fit_orbital_hull(escort)
-	var carrier := AsterModels.attach(_fleet, &"orbital_carrier", Vector3(-136, 29, -28), Vector3.ONE * 1.50, false)
-	carrier.rotation = Vector3(.18, -.97, .23)
-	_fit_orbital_hull(carrier)
-	var distant := AsterModels.attach(_fleet, &"orbital_escort", Vector3(126, 53, -61), Vector3.ONE * 1.11, false)
-	distant.rotation = Vector3(.13, -.88, .21)
-	_fit_orbital_hull(distant)
+	# Stagger two carrier groups in depth. Seen from the parapet the
+	# nearer one trails the flagship, the outer pickets climb to port.
+	_squadron(&"orbital_carrier", [
+		_station(Vector3(-131, -28, 57), Vector3(.49, -2.37, 2.46), 1.53),
+		_station(Vector3(188, 111, -39), Vector3(.43, -1.50, .22), 1.52),
+	])
+	_squadron(&"orbital_frigate", [
+		_station(Vector3(256, 29, -49), Vector3(.29, -1.34, .38), 1.64),
+		_station(Vector3(-233, 4, 91), Vector3(.46, -2.34, .04), 1.55),
+		_station(Vector3(105, -143, -27), Vector3(.22, -1.36, -.21), 1.18),
+	])
+	_squadron(&"orbital_corvette", [
+		_station(Vector3(226, 80, -82), Vector3(.21, -1.33, .45), 1.47),
+		_station(Vector3(274, 51, -93), Vector3(.32, -1.54, 1.86), 1.55),
+		_station(Vector3(-122, 121, 18), Vector3(.28, -1.81, -.12), 1.65),
+		_station(Vector3(-177, 133, 10), Vector3(.28, -1.84, -.09), 1.50),
+	])
+	_wings.resize(3 * WING.size())
+	_position_wings()
+	_fighters = _squadron(&"orbital_fighter", _wings)
+	# Bound the whole ellipse once, without fetching the nine transforms
+	# back from the renderer each time they move.
+	var extent := ALONG.abs() + ACROSS.abs() + Vector3.ONE * 36.
+	_fighters.custom_aabb = AABB(CENTER - extent, extent * 2.)
+
+
+func _station(offset: Vector3, angles: Vector3, size: float) -> Transform3D:
+	return Transform3D(Basis.from_euler(angles).scaled(Vector3.ONE * size), offset)
+
+
+func _squadron(part: StringName, formation: Array[Transform3D]) -> MultiMesh:
+	AsterModels.scatter(_fleet, part, formation)
+	var line := _fleet.get_node(NodePath(part)) as MultiMeshInstance3D
+	# Keep the model cache intact for the hangar and menu.
+	var hull := line.multimesh.mesh.duplicate() as ArrayMesh
+	for i in hull.get_surface_count():
+		hull.surface_set_material(i, _finish(hull.surface_get_material(i)))
+	line.multimesh.mesh = hull
+	return line.multimesh
+
+
+func _patrol(delta: float) -> void:
+	_sortie = fposmod(_sortie + delta, PATROL_PERIOD)
+	if not _fleet.visible:
+		return
+	_position_wings()
+	for i in _wings.size():
+		_fighters.set_instance_transform(i, _wings[i])
+
+
+func _position_wings() -> void:
+	# Three flights on a low elliptical patrol, ahead of the vertical
+	# supply corridor. Use the tangent for heading and bank into turns.
+	for group in 3:
+		var phase := TAU * (_sortie / PATROL_PERIOD + group / 3.) - 1.18
+		var c := cos(phase)
+		var s := sin(phase)
+		var lead := CENTER + ALONG * c + ACROSS * s
+		var tangent := ACROSS * c - ALONG * s
+		var course := Basis.looking_at(tangent, Vector3.UP)
+		var bank := -.08 - .49 * c * c
+		var attitude := (course * Basis(Vector3.BACK, bank)).scaled(Vector3.ONE * 1.72)
+		for index in WING.size():
+			var offset: Vector3 = WING[index]
+			var wingman := lead + course * offset
+			_wings[group * WING.size() + index] = Transform3D(attitude, wingman)
+
 
 func orbital_origin(index: int) -> Vector3:
 	if index % 3 == 0:
 		return _release
 	var escort := _fleet.get_child(1 + index % 2) as Node3D
-	return escort.to_global(Vector3(0, -2.0, 3.7))
+	return escort.to_global(GUN)
 
 func _fit_orbital_hull(ship: MeshInstance3D) -> void:
-	for surface in range(ship.mesh.get_surface_count()):
-		var finish := ship.mesh.surface_get_material(surface).duplicate() as StandardMaterial3D
-		finish.disable_fog = true
-		finish.disable_receive_shadows = true
-		finish.metallic *= .63
-		if not finish.emission_enabled:
-			finish.emission_enabled = true
-			finish.emission = finish.albedo_color.lerp(Color("#657893"), .28)
-			finish.emission_energy_multiplier = .23
-			_hulls.append(finish)
-		ship.set_surface_override_material(surface, finish)
+	for i in ship.mesh.get_surface_count():
+		ship.set_surface_override_material(i, _finish(ship.mesh.surface_get_material(i)))
+
+
+func _finish(original: StandardMaterial3D) -> Material:
+	if _finishes.has(original):
+		return _finishes[original]
+	if original.emission_enabled:
+		var lamp := original.duplicate() as StandardMaterial3D
+		lamp.disable_fog = true
+		lamp.disable_receive_shadows = true
+		lamp.emission_energy_multiplier = 15.0 if original.resource_name == "IceLamp" else 8.5
+		_finishes[original] = lamp
+	else:
+		var hull := ShaderMaterial.new()
+		hull.shader = preload("res://assets/art/orbital_hull.gdshader")
+		hull.set_shader_parameter("tint", original.albedo_color)
+		hull.set_shader_parameter("plates", original.albedo_texture)
+		hull.set_shader_parameter("detail", original.normal_texture)
+		hull.set_shader_parameter("grain", original.roughness_texture)
+		hull.set_shader_parameter("metal", original.metallic)
+		hull.set_shader_parameter("rough", original.roughness)
+		hull.set_shader_parameter("relief", original.normal_scale)
+		hull.set_shader_parameter("bounce", DAY_FILL)
+		_hulls.append(hull)
+		_finishes[original] = hull
+	return _finishes[original]
 
 func _update_display(path: int, _level: int) -> void:
 	if path != AsterSupply.Path.PRICE:
@@ -142,12 +241,14 @@ func _depart(_kind: int, quantity: int) -> void:
 	_returning = true
 
 func tick(delta: float) -> void:
-	_deck.tick(delta, _warehouse)
+	_game.depot.update_stock()
 	_fleet.visible = _game.daylight.storm_strength < .71
-	if _night != _game.daylight.dark:
-		_night = _game.daylight.dark
+	_patrol(delta)
+	if _sunlight != _game.daylight.sunlight:
+		_sunlight = _game.daylight.sunlight
+		var fill := NIGHT_FILL.lerp(DAY_FILL, _sunlight)
 		for hull in _hulls:
-			hull.emission_energy_multiplier = .14 if _night else .23
+			hull.set_shader_parameter("bounce", fill)
 	if not _warehouse.fleet_ready:
 		audio_in_flight = false
 		for jet in _jets:

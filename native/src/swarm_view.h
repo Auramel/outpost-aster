@@ -534,7 +534,7 @@
 			// Keep the full per-part test for procedural motion and blends.
 			int checks = planes;
 			bool beyond = false;
-			const bool simple = rig.meshes.empty() && rig.toes.empty() && tick - w.blend_tick >= 6 && w.kick <= 0;
+			const bool simple = rig.meshes.empty() && rig.toes.empty() && !stair_fold(i) && tick - w.blend_tick >= 6 && w.kick <= 0;
 			const PoseFrame frame = simple ? pose_frame(rig,animation) : PoseFrame{};
 			if (simple) {
 				checks = 0;

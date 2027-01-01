@@ -99,10 +99,36 @@ def remove_telemetry(assets):
             raise ValueError(f"Unexpected telemetry cabinet layout in {name}")
 
 
+def remove_communications(assets):
+    """Clear the east aisle from the command table to the flight deck."""
+    for key in ("static", "collision"):
+        for name in ("OpsRoom_Communications", "OpsRoom_CommunicationsSeats"):
+            del assets[key].nodes[name]
+    del assets["static"].nodes["OpsRoom_Communications.001"]
+
+    # The four rear cases and their lit indicator strips belong to R5.
+    for key, name in (("r5", "BridgeStructure"), ("r5_collision", "BridgeStructureCollision_Shape01")):
+        removed = []
+
+        def keep(part):
+            x0, y0, z0 = part.low
+            x1, y1, z1 = part.high
+            if (22.75 < x0 and x1 < 23.50 and 16.18 < y0 and y1 < 17.86
+                    and .89 < z0 and z1 < 5.72):
+                removed.append(sum(len(faces) // 3 for faces in part.faces.values()))
+                return False
+            return True
+
+        retain(assets[key], name, keep)
+        if sorted(removed) != [12] * (4 * (1 + 15 + 9)) + [28] * 4:
+            raise ValueError(f"Unexpected communications cabinet layout in {name}")
+
+
 def command_landing(assets):
     static, collision = assets["static"], assets["collision"]
     finish_openings(assets)
     remove_telemetry(assets)
+    remove_communications(assets)
     # Retain the L-shaped flight landing and its underside, returns, guides
     # and end screen. The six linked ramps shared a single collision island.
     name = "BridgeAccessStairs"

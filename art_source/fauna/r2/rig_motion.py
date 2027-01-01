@@ -3,6 +3,9 @@ from math import cos, sin, tau, hypot
 from struct import Struct, pack
 
 
+RIGS = ('reaper','starbreaker','thunderwing')
+
+
 def ease(a, b, t):
     x = max(0., min(1., (t-a)/(b-a)))
     return x*x*(3-2*x)
@@ -155,7 +158,7 @@ def thunderwing(f):
 
 def refine(kind: str, gltf: dict, data: bytearray):
     """Edit a pristine R2 clip in place. Leave all geometry and egg tracks alone."""
-    if kind not in ('reaper','starbreaker','stormcaller','thunderwing'):
+    if kind not in RIGS:
         return
     clip = next(anim for anim in gltf['animations'] if anim['name'] == kind)
     nodes = gltf['nodes']
@@ -211,8 +214,6 @@ def refine(kind: str, gltf: dict, data: bytearray):
             pose = reaper(f, tracks, feet)
         elif kind == 'starbreaker':
             pose = starbreaker(f, tracks)
-        elif kind == 'stormcaller':
-            pose = stormcaller(f, tracks)
         else:
             pose = thunderwing(f)
             # Close the hull loop after all twelve authored releases.

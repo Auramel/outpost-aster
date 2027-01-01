@@ -16,8 +16,51 @@ def shoulder(x,y,z):
     return x,y+lift,z
 
 
+def armscye(P,J,W):
+    """Sew the inside seam to the rib cage. The sleeve cap rides the
+    clavicle but the fold below the armpit stays with the tunic."""
+    chest = 3  # Chest in the shared KZ-05 skin, not the glTF node index
+    for i in range(len(P)//3):
+        x,y,z = P[3*i:3*i+3]
+        u = abs(x)
+        gusset = ramp(1.364,1.431,y)*ramp(1.566,1.49,y)*ramp(.241,.182,u)
+        if gusset <= 0.:
+            continue
+        k = i*4
+        blend = .91*gusset
+        bones = [(J[j],W[j]*(1.-blend)) for j in range(k,k+4) if W[j]>0.]
+        assert len(bones)<=3 and all(j!=chest for j,w in bones)
+        bones.append((chest,blend))
+        for a,(j,w) in enumerate(sorted(bones,key=lambda pair:-pair[1])):
+            J[k+a],W[k+a] = j,w
+
+
+def tunic(x,y,z):
+    # Cut the jacket over the rib cage and scapulae; ease the lumbar
+    # curve into a small bloused fold above the belt. Carry the piping,
+    # button stands and shoulder tabs through the same map.
+    u = abs(x)
+    body = ramp(.295,.184,u)
+    ribs = ramp(1.125,1.36,y)*ramp(1.591,1.444,y)
+    back = ramp(-.02,.101,z)
+    hem = ramp(1.093,1.133,y)*ramp(1.197,1.133,y)
+    lumbar = ramp(1.115,1.199,y)*ramp(1.355,1.199,y)
+    blade = ramp(.004,.098,u)*ramp(.214,.142,u)
+    z += body*(z*(.126*ribs+.059*hem) + back*(.011*ribs*blade-.007*lumbar))
+    x *= 1.+body*(.043*ribs+.043*hem-.017*lumbar)
+    return shoulder(x,y,z)
+
+
 def sleeve(x,y,z):
-    if y > 1.425:
+    if y > 1.315:
+        # Keep the cloth tucked under the shirt at the medial edge,
+        # with roundness on the deltoid and a taper to the elbow.
+        u = abs(x)
+        tuck = ramp(.241,.177,u)*ramp(1.365,1.43,y)*ramp(1.56,1.49,y)
+        crown = ramp(1.315,1.447,y)*ramp(1.598,1.525,y)
+        sign = 1 if x>0 else -1
+        x += sign*(.007*crown*ramp(.251,.30,u)-.024*tuck)
+        z *= 1.+.118*crown
         return shoulder(x,y,z)
     # Taper around the forearm line while preserving the wrist cuff,
     # rotation axis, elbow volume and full glove.

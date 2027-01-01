@@ -7,7 +7,9 @@ const Routes := preload("res://scripts/garrison_routes.gd")
 const Bipod := preload("res://scripts/operator_bipod.gd")
 const View := preload("res://scripts/operator_view.gd")
 const Hmg := preload("res://scripts/manual_hmg.gd")
+const Fault := preload("res://scripts/sand_fault.gd")
 var bipod: Bipod
+var feed_fault: Fault
 var _post := Vector3.INF
 var _rest_target := Vector3.INF
 var mount: Node3D
@@ -124,7 +126,9 @@ func present(activity: StringName, target: Vector3, phase: float, pace: float, w
 		_fit_tool()
 	var aiming := activity in [&"fire",&"repair"]
 	var loading := activity == &"reload"
-	var progress := clampf(phase,0.,1.) if loading else 1.
+	# The post uses the same service posture for clearing a jam and reloading.
+	var clearing := loading and feed_fault != null and feed_fault.remaining > 0.
+	var progress := clampf(phase,0.,1.) if loading and not clearing else 1.
 	var low := sin(progress*PI) if loading else 0.
 	kick = smoothstep(0.,.025,_age)*(1.-smoothstep(.026,.106,_age))
 	var shoulder := Vector3(.109,1.327,-.119) if not tool else Vector3(.172,1.19,-.428)
@@ -192,9 +196,11 @@ func present(activity: StringName, target: Vector3, phase: float, pace: float, w
 		pull(_pull)
 	# Only local hardware is stationary after both the bolt stroke and
 	# the sniper's hand return. World sockets still follow the weapon.
-	var settled := progress == 1. and _age >= (Catalog.SNIPER_RELEASE if _key == &"sniper" else .09)
+	var settled := not loading and _age >= (Catalog.SNIPER_RELEASE if _key == &"sniper" else .09)
 	if not settled or not _settled:
 		_action(progress)
+		if clearing:
+			_clear_action(View.jam_stroke(phase, feed_fault.severity))
 	_settled = settled
 	var left := _support.global_position
 	if _key == &"lmg":

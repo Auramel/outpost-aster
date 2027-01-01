@@ -23,9 +23,9 @@ def fake_run(folder):
     for turn in (1,2):
         air = turn==2
         kind = "air" if air else "ground"
-        roster = [3000]+[0]*12
-        if air:
-            roster[0],roster[1],roster[4],roster[5],roster[11] = 2000,520,300,120,60
+        # At 3,000 the mixed front reserves 120 of 2,000 ground slots for passengers.
+        roster = ([1439,520,39,43,300,120,150,329,0,0,0,60] if air else
+                  [2103,0,63,69,0,0,240,525,0,0,0,0])
         begin = turn*20_000_000-17_000_000
         raw = [16667]*960
         if air:

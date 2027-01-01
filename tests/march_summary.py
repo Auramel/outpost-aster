@@ -31,7 +31,7 @@ def step(row):
 
 def snapshot(row):
     units,ranges,states = [ast.literal_eval(row[key]) for key in ("units","ranges","states")]
-    if not (len(units)==9 and len(ranges)==4 and ranges[0]==int(row["near"])
+    if not (len(units)==12 and len(ranges)==4 and ranges[0]==int(row["near"])
             and sum(units)==sum(ranges)==sum(states.values())==int(row["active"])):
         raise ValueError(f"{row['case']} inconsistent sample at {row['clock']}")
     return {"sample_s":row["clock"],**{k:row[k] for k in

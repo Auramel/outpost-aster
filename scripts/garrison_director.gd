@@ -28,6 +28,7 @@ var routes := Routes.new()
 var combat := Combat.new()
 var transport := Transport.new()
 var brain := AsterGarrison.new()
+var command := preload("res://scripts/garrison_command.gd").new()
 var roster: Array[Dictionary] = []
 var points: PackedVector3Array
 var looks: PackedVector3Array
@@ -389,6 +390,8 @@ func _pose(m: Dictionary, dt: float) -> void:
 	if activity == &"bed":
 		focus = beds[m.goal-BED]
 	if m.view:
+		if m.post in [12,13,14]:
+			m.view.desk_paused = game.tuning_open or game.recon.active
 		m.view.tick(dt, activity, focus, m.speed, time)
 
 

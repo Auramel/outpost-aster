@@ -9,7 +9,7 @@ const Zone = AsterDamage.Zone
 # with room for interpolation. Egg travel after release belongs to the bomb.
 const REACH := {
 	"reaper": Vector3(2.6, 3.7, 3.8), "starbreaker": Vector3(2.6, 5.0, 2.6),
-	"thunderwing": Vector3(6.0, 4.7, 3.0), "stormcaller": Vector3(3.4, 4.0, 3.4),
+	"thunderwing": Vector3(6.0, 4.7, 3.0),
 }
 # art_source/fauna/anubis/models/*.json, pivots[].zone. Mesh names get
 # numeric suffixes on import. The pivot names are stable across instances.
@@ -84,12 +84,10 @@ func build(bug: AsterBug) -> void:
 static func _zone_name(key: String) -> String:
 	if key.begins_with("Egg"):
 		return key.to_lower()
-	if key.begins_with("Rib"):
-		return "Fan" + key.substr(3)
-	return ZONES.get(key, key) # Fore/Mid/Hind and Fan pivots are their own zones.
+	return ZONES.get(key, key) # Fore/Mid/Hind pivots are their own zones.
 
 static func _region(zone: String) -> int:
-	if zone.begins_with("wing") or zone.begins_with("Fan"):
+	if zone.begins_with("wing"):
 		return Zone.WING
 	if zone.begins_with("egg") or zone.begins_with("charge"):
 		return Zone.SAC

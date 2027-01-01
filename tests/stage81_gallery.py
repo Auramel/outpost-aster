@@ -15,7 +15,7 @@ FILES = Path(__file__).parent
 ROOT = gm.ROOT
 D = ROOT / ".tools/tmp/stage81"
 OUT = ROOT / ".tools/results/stage81"
-CASES = {"mixed": "Ясно · 3 000", "storm": "Буря · 3 000", "kinds":"Все 13 видов",
+CASES = {"mixed": "Ясно · 3 000", "storm": "Буря · 3 000", "kinds":"Все 12 видов",
          "flight":"Гарнизон и «Коршун»"}
 DISPLAY = dict(aa=6, internal="(3440, 1440)", upscale=0, viewport="(3440, 1440)")
 VIEWS = {"020":"Оружие", "045":"Каньон", "075":"В воздухе", "092":"Орда",
@@ -69,13 +69,14 @@ def camera(project):
     s = s[:a]+(FILES/"stage81_gallery.gd.inc").read_text()+"\n"+s[b:]
     f.write_text(s)
     gm.inject(project/"scripts/swarm_air.gd", [
-        ("roster = PackedInt32Array(FLYING)", """roster = PackedInt32Array(range(13)) if "--album-kinds" in args else PackedInt32Array(FLYING)"""),
+        ("roster = PackedInt32Array(FLYING)", """roster = PackedInt32Array(K.values()) if "--album-kinds" in args else PackedInt32Array(FLYING)"""),
         ("\nfunc deploy(pool:", """
 	if "--album-kinds" in OS.get_cmdline_user_args():
-		for k in 13:
+		for i in K.size():
+			var k: int = roster[i]
 			var x := float(k - 6)*6.8
 			var z := 90. + 10.*float(k % 2)
-			points[k] = Vector3(x, points[k].y if k in FLYING else AsterTerrain.surface_height(x,z)+.025,z)
+			points[i] = Vector3(x, points[i].y if k in FLYING else AsterTerrain.surface_height(x,z)+.025,z)
 		points[cargo[K.TRANSPORTER]] = points[K.TRANSPORTER] - Vector3.UP*1.43
 
 func deploy(pool:""")])
@@ -111,7 +112,7 @@ def capture(path, case):
             "STAFF81 19" not in data or "Metal" not in data or "release=true native=true" not in data or
             any(row[4] != DISPLAY for row in frames) or
             {f.stem for f in dest.glob("*.png")} != {r[0] for r in frames} or
-            len(frames) != {"flight":6, "kinds":13}.get(case,18) or
+            len(frames) != {"flight":6, "kinds":12}.get(case,18) or
             (case == "flight" and "FLIGHT81 3" not in data) or
             (case in ("storm","mixed") and "BATTLE READY true pool=3000 detailed=0" not in data)):
         raise ValueError(dest)

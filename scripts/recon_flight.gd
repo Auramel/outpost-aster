@@ -46,7 +46,7 @@ func setup(deck: Node3D) -> void:
 	name = "CommanderScout"
 	_service = AsterArt.collider(self, Vector3(1.7, .85, 1.7), Vector3.ZERO, 0, self, true)
 	position = Config.SCOUT_BERTH
-	Models.berth(deck, Config.SCOUT_BERTH - Vector3.UP * .98, 4.65, 4.70)
+	Models.berth(deck, Config.SCOUT_BERTH - Vector3.UP * .98, 4.65, 4.70, Models.Kind.SCOUT)
 	_anchor = Node3D.new()
 	add_child(_anchor)
 	_rig = Models.build(_anchor, Models.Kind.SCOUT)

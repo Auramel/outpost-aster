@@ -17,6 +17,7 @@ var _adjust := -1
 var _progress := 0.
 var _contact := .56
 var _previous_center := Vector3.INF
+var _sampled_floor := [false,false]
 var _last_boot: Array[Vector3] = [Vector3.INF,Vector3.INF]
 var _last_frame: Array[Basis] = [Basis.IDENTITY,Basis.IDENTITY]
 
@@ -53,6 +54,7 @@ func _balance_gait(delta: float, occupied: bool) -> void:
 		_adjust = -1
 		for i in 2:
 			_last_boot[i] = Vector3.INF
+			_sampled_floor[i] = false
 			_feet[i].swinging = false
 			_ground[i] = Vector4(0.,1.,0.,0.)
 	if _moving and not reset_contacts:
@@ -171,8 +173,13 @@ func _plant(body: CharacterBody3D, index: int, detailed: bool) -> void:
 	var ground := Vector4(0.,1.,0.,0.)
 	if detailed and chair == 0. and falling == 0. and body.is_on_floor():
 		ground = _ground[index]
-		if _walking or _adjust >= 0 or absf(ground.w) > .003 or not _last_boot[index].is_finite():
+		# A boot can already have an anchor from a distant pose without
+		# ever sampling the deck. Reacquire support when detail returns.
+		if not _sampled_floor[index] or _walking or _adjust >= 0 or absf(ground.w) > .003:
 			ground = _support(body,at,index,_pose_delta)
+			_sampled_floor[index] = true
+	else:
+		_sampled_floor[index] = false
 	var up := Vector3(ground.x,ground.y,ground.z).normalized()
 	var flat := Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,swivel-.08*side)
 	var pitch_frame := Basis(Vector3.RIGHT,roll)

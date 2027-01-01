@@ -115,7 +115,7 @@ def release_run(pack, out=None, script=None, args=None):
             p = subprocess.run([str(exe), "--headless", "--quit-after", "5", "--", "--automated"],
                                cwd=directory, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
             print(p.stdout)
-            require(not p.returncode and "ASTER RELEASE " in p.stdout and "ASTER CHECK res://scenes/outpost.tscn 9" in p.stdout,
+            require(not p.returncode and "ASTER RELEASE " in p.stdout and "ASTER CHECK res://scenes/outpost.tscn 12" in p.stdout,
                     "release bootstrap failed")
             return
         # Select a window at startup, before Cocoa begins the project's native fullscreen transition.
@@ -159,8 +159,8 @@ def expected_units(ground):
     # Independent reference, in Kind order. The last ground slot is always the supertank.
     lane = [0, 7, 0, 6, 0, 7, 0, 2, 0, 7, 0, 3]
     units = [lane[i % 12] for i in range(ground - 1)] + [8] + [1, 1, 4, 1, 5] * 8
-    counts = [units.count(k) for k in range(9)]
-    if ground == 80 and counts != [40, 24, 6, 6, 8, 8, 7, 20, 1]:
+    counts = [units.count(k) for k in range(12)]
+    if ground == 80 and counts != [40, 24, 6, 6, 8, 8, 7, 20, 1, 0, 0, 0]:
         raise ValueError("80+40 reference changed")
     return counts
 
@@ -255,8 +255,8 @@ def read_run(path, meta):
     ground, air = [], []
     for sample in samples:
         units = sample["units"]
-        require(len(units) == 9 and sum(units) == sample["active"], "invalid sampled population")
-        air.append(units[1] + units[4] + units[5])
+        require(len(units) == 12 and sum(units) == sample["active"], "invalid sampled population")
+        air.append(units[1] + units[4] + units[5] + units[11])
         ground.append(sum(units)-air[-1])
         require(ground[-1] <= meta["ground"] and air[-1] <= 40, "sample exceeds quota")
     if not natural:

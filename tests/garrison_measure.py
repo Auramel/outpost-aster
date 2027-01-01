@@ -136,7 +136,7 @@ def pin_b19(project):
     if project.resolve() == ROOT:
         raise ValueError("Expected a private benchmark fixture")
     anchor = 'var crew := "--garrison" in options'
-    inject(project / "scripts/game.gd", [(anchor, "balance.garrison_size = 19\n\t" + anchor)])
+    inject(project / "scripts/game.gd", [(anchor, "balance.garrison_size = 19\n\tbalance.command_income_percent = 0\n\t" + anchor)])
 
 
 def instrument(project):

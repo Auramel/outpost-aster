@@ -67,9 +67,11 @@ func _run() -> void:
 	combat = staff.combat
 	for i in 4:
 		await physics_frame
+	_machine_guns()
 	await _weapons()
 	await _incoming()
 	await _stations()
+	_wall_fire()
 	print("GARRISON COMBAT shots=",combat.shots," blocks=",combat.blocked," repairs=",combat.repairs,
 		" target_calls=",combat.target_calls," target_us=",combat.target_us)
 	combat = null
@@ -77,6 +79,103 @@ func _run() -> void:
 	failures += await preload("res://tests/match_teardown.gd").finish(self, game)
 	print("GARRISON COMBAT checks=",checks," failures=",failures)
 	quit(int(failures != 0 or checks < 20))
+
+
+# Exercise the stock M-75s at their actual rests before any weapon upgrades.
+# Only the selected gunner fires. Drain its rounds before the next admission.
+func _machine_guns() -> void:
+	var middle: Vector3 = (player.emplacements[0].global_position+player.emplacements[1].global_position)*.5
+	var gallery := staff.get_node("FiringRest4") as Node3D
+	var gate := staff.get_node("FiringRest6") as Node3D
+	_check(gallery.global_position.distance_to(middle+Vector3.UP*Combat.Rest.TOP)<.002,"M-75 midway between KP-12 1 and 2")
+	_check(absf(gate.global_position.x)<.002 and absf(gate.global_position.z-12.75)<.002,"M-75 on gate axis")
+	for slot in [4,6]:
+		var m := staff.roster[slot]
+		var rest := gallery if slot == 4 else gate
+		var point := _sand(rest.global_position.x,82.)
+		var target := _send(K.GROUND,point)
+		if target == 0:
+			_check(false,"M-75 admission %d" % slot)
+			return
+		var hp := pool.health(target)
+		var magazine: int = m.magazine
+		var isolated := true
+		var open := true
+		m.at = true
+		m.braced = true
+		m.duty = &"fire"
+		for step in 90:
+			_steps(1)
+			if m.view:
+				staff._pose(m,DT)
+			for round: AsterBallistics.Round in game.ballistics._rounds:
+				isolated = isolated and round.source==m.body and round.crew and round.operator_id==&"lmg"
+				if round.flight_age == 0.:
+					var pivot := Combat.Rest._pivot(staff.points[slot],false)
+					open = open and AsterArt.ray(game.get_world_3d(),pivot,round.launch+round.direction*1.6,Combat.COVER).is_empty()
+			game.ballistics.tick(DT)
+			if pool.health(target)<hp:
+				break
+		_check(isolated and open and m.magazine<magazine and pool.health(target)<hp,
+			"M-75 post %d clear bore and sole projectile source, hp %.1f -> %.1f" % [slot,hp,pool.health(target)])
+		# An empty M-75 must play the full 331-frame take (30 Hz).
+		# No rounds move between reserve and box before the last tick.
+		var action := combat._action[slot]
+		var rounds: int = m.magazine
+		var reserve: int = m.reserve
+		m.magazine = 0
+		var held := not combat._personal_ready(m,action,DT)
+		for tick in 661:
+			var progress: float = m.reload
+			if combat._personal_ready(m,action,DT) or m.magazine!=0 or m.reserve!=reserve or m.reload<=progress:
+				held = false
+				break
+		_check(held and combat._personal_ready(m,action,DT) and m.magazine==mini(m.capacity,reserve)
+			and m.reserve+m.magazine==reserve,"M-75 seats exactly once after 662 ticks at post %d" % slot)
+		m.magazine = rounds
+		m.reserve = reserve
+		m.reload = 0.
+		m.braced = false
+		m.duty = &""
+		game.ballistics.tick(1.)
+		trial.orbital(point,5.,game.support)
+		_steps(1)
+
+
+# Let the native march pick real striking positions against all six sections.
+# Freeze the attackers only after the strikes, then isolate the eight rifles.
+func _wall_fire() -> void:
+	var posts := range(AsterGarrison.OUTWORK, Director.N)
+	var attackers := PackedInt64Array()
+	var striking := {}
+	for m in staff.roster:
+		if not m.is_empty():
+			m.duty = &""
+	for i in posts:
+		var at := _sand(staff.points[i].x, 32.)
+		var id := _send(K.GROUND, at)
+		if not id or not pool.route_resume(id, at, -1):
+			_check(false, "wall contact admission %d" % i)
+			return
+		attackers.append(id)
+	for step in 235:
+		trial._advance(DT)
+		for id in attackers:
+			if pool.route_info(pool.resolve(id)).z > 0.:
+				striking[id] = true
+	_check(striking.size() == posts.size(), "all eight attackers actually struck the wall")
+	var health := PackedFloat32Array()
+	for id in attackers:
+		health.append(pool.health(id))
+	for i in posts:
+		staff.roster[i].duty = &"fire"
+	for step in 90:
+		_steps(1)
+		game.ballistics.tick(DT)
+	for k in posts.size():
+		var m := staff.roster[posts[k]]
+		_check(m.magazine < m.capacity and health[k] > pool.health(attackers[k]),
+			"wall rifle %d discharged and contact %d took projectile damage" % [posts[k], k])
 
 
 func _sand(x: float, z: float) -> Vector3:
@@ -345,18 +444,47 @@ func _stations() -> void:
 	_place(b, combat.gun_point(3,false), &"fire")
 	_steps(1)
 	_check(left.crew == a.id and right.crew == b.id and not left.occupied and not right.occupied, "G14 independent crews")
+	for gun: HMG in [left, right]:
+		_check(gun.support_present() and gun.clear_bore() and gun.standing_spot(Vector3(0,0,1.27)).is_finite(),
+			"G14 supported mount, open bore and player access " + str(gun.global_position))
 	var point := _sand(0, 66)
 	var target := _send(K.GROUND, point)
 	_check(target != 0, "G05 mounted range target")
 	if target:
 		_range(a, target, Config.HMG_RANGE)
 		trial.orbital(point, 32., game.support)
+	# Isolate each crewed emplacement. No competing shooter can receive credit.
+	for m: Dictionary in [a, b]:
+		var gun := player.emplacements[m.gun] as HMG
+		a.duty = &"fire" if m == a else &""
+		b.duty = &"fire" if m == b else &""
+		var at := _sand(gun.global_position.x, 94.)
+		var id := _send(K.GROUND, at)
+		var hp := pool.health(id)
+		var rounds := gun.rounds
+		for step in 90:
+			_steps(1)
+			game.ballistics.tick(DT)
+			gun._physics_process(DT)
+		_check(id != 0 and pool.health(id) < hp and gun.rounds < rounds,
+			"G14 live mounted hits from post %d" % m.post)
+		trial.orbital(at,5.,game.support)
+	a.duty = &"fire"
+	_steps(1)
 	left.rounds = 1
 	var reserve := left.reserve
 	_check(left.crew_aim(Vector3.BACK) and left.crew_trigger(a.id, a.body, Vector3.BACK) and left.rounds == 0 and
 		left.reload_left == Config.HMG_RELOAD and left._pending + left.reserve == reserve, "G14 crew spends one actual belt round")
 	var guard: AsterBallistics.Round = game.ballistics._rounds.back()
 	player.global_position = left.to_global(Vector3(0,0,1.91))
+	player.eye.look_at(left.attack_position())
+	_check(player.interaction.can_reach(left), "G14 original gallery has room behind the gun")
+	# Approach along the gallery, beside the operator.
+	var approach := left.standing_spot(Vector3(.85,0,1.2))
+	_check(approach.is_finite(), "G14 supported side approach")
+	if not approach.is_finite():
+		return
+	player.global_position = approach
 	player.eye.look_at(left.attack_position())
 	player.interaction.refresh()
 	player.interaction.start()

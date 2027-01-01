@@ -38,7 +38,7 @@ func _run() -> void:
 	game.set_process(false)
 	game.environment_audio.set_process(false)
 	await physics_frame
-	for kind in Kind.size():
+	for kind in Kind.values():
 		var poses := ["walk","windup","strike"]
 		match kind:
 			Kind.FLYER, Kind.KAMIKAZE:
@@ -94,7 +94,6 @@ func _place(kind: int, pose: String) -> Array[AsterBug]:
 		match kind:
 			Kind.REAPER: times = [.08, 1.5, 2.5]
 			Kind.STARBREAKER: times = [.08, 62. / 24., 3.15]
-			Kind.STORMCALLER: times = [.08, 43. / 24., 3.7]
 		actor.rig.pose(times[int(pose.right(1))])
 		return actors
 	# Changing capsule dimensions invalidates the previous support. Fit

@@ -228,7 +228,7 @@ func _measure() -> void:
 	if "--still" in args or "--placement" in args:
 		seed(key)
 	var count_by_kind := PackedInt32Array()
-	count_by_kind.resize(Kind.size())
+	count_by_kind.resize(AsterBug.KIND_SLOTS)
 	const LANES := 18
 	for index in range(0 if natural or empty else assault.active_cap()):
 		var flying := index >= ground_count
@@ -277,7 +277,7 @@ func _measure() -> void:
 	var fixture := {}
 	if "--swarm" in args or siege:
 		var actual := PackedInt32Array()
-		actual.resize(Kind.size())
+		actual.resize(AsterBug.KIND_SLOTS)
 		var airborne := 0
 		for live: AsterBug in assault.enemies:
 			if live.hp >= 100000.0:
@@ -605,7 +605,7 @@ func _binocular_cycle() -> void:
 		var zoom: int = AsterPlayer.BINOCULAR_ZOOMS[index]
 		_set_binoculars(player, zoom)
 		await create_timer(.30).timeout
-		var ratio := tan(deg_to_rad(game.balance.hip_fov * .5)) / tan(deg_to_rad(player.eye.fov * .5))
+		var ratio := tan(deg_to_rad(player.resting_fov() * .5)) / tan(deg_to_rad(player.eye.fov * .5))
 		if not is_equal_approx(ratio, float(zoom)) or game.hud._binocular_mask.visible != (zoom > 1):
 			printerr("FAIL binoculars ", zoom)
 		print("ASTER OPTICS ", zoom, " ", player.eye.fov, " ", game.hud._weapon.text)
@@ -713,7 +713,7 @@ func _state() -> Dictionary:
 	var drones := 0
 	var workers := 0
 	var units := PackedInt32Array()
-	units.resize(Kind.size())
+	units.resize(AsterBug.KIND_SLOTS)
 	var states := {}
 	var ranges := [0,0,0,0]
 	var near := 0

@@ -22,7 +22,7 @@ const KILL_FEED_LIMIT := 5
 const WOUND_THRESHOLD := 0.40
 const BUG_NAMES := ["Потрошитель", "Шершень", "Бастион", "Катапульта", "Смертник",
 	"Хватун", "Таран", "Игломёт", "Крушитель", "Жнец", "Звездобой",
-	"Громокрыл", "Буревестник"]
+	"Громокрыл"]
 
 class Visor extends Control:
 	var lens := ShaderMaterial.new()
@@ -931,10 +931,11 @@ func _update_loadout(player: AsterPlayer) -> void:
 			pouches = "СКЛАД   ·   %s  ×%s" % [Products.code(Products.TURRETS[gun.tuning.type]), AsterUI.count(game.warehouse.stock(gun.tuning.type))]
 		else:
 			title = Catalog.COMPACT[item]
-			if player.bipod.active:
-				rest = "СОШКИ"
-			elif player.alive and not game.tuning_open and not player.view.remote:
-				rest = player.bipod.hint
+			if player.bipod.supports(item):
+				if player.bipod.active:
+					rest = "СОШКИ"
+				elif player.alive and not game.tuning_open and not player.view.remote:
+					rest = player.bipod.hint
 		var fault: AsterPlayer.Fault = gun.fault if gun else player.fault
 		var remaining: float = gun.reload_left if gun else player.reload_left
 		if fault.severity:

@@ -743,6 +743,23 @@ func scoped() -> bool:
 func through_optic() -> bool:
 	return tool == 1 and not view.third and not mounted and not view.remote and zoom > .18
 
+func resting_fov() -> float:
+	return _balance.hip_fov if view.third else EYE_FOV
+
+
+# Smaller lateral offsets keep the grips in frame in the 56-degree F1 camera.
+# Adjust the held object before the hand IK and the wall sweep use it.
+func _tool_hold(pose: Vector3) -> Vector3:
+	if view.third:
+		return pose
+	match tool:
+		2: return Vector3(.233,-.194,-.53)
+		BINOCULAR_SLOT: return Vector3(0,-.187,-.397)
+		KNIFE_SLOT: return Vector3(.295,-.214,-.525)
+		3,4: return Vector3(.214,-.155,-.435)
+	return pose
+
+
 func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	if advance_clock:
 		weapon_view.advance_fx(delta)
@@ -762,9 +779,11 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	var draw := smoothstep(.0, .24, _draw_left)
 	if tool == BINOCULAR_SLOT:
 		if _binocular_step == 0:
-			var overlap := 1.0 - _tool_clear_fraction(BINOCULAR_POSITION + Vector3.FORWARD * .14)
+			eye.fov = resting_fov()
+			var hold := _tool_hold(BINOCULAR_POSITION)
+			var overlap := 1.0 - _tool_clear_fraction(hold + Vector3.FORWARD * .14)
 			_weapon_retract = maxf(overlap, move_toward(_weapon_retract, 0.0, delta * 5.5))
-			_weapon_slot.position = BINOCULAR_POSITION + Vector3(0, -.10, .22) * _weapon_retract
+			_weapon_slot.position = hold + Vector3(0, -.10, .22) * _weapon_retract
 			_weapon_slot.position.y += sin(_walk_phase) * .007 - draw*.245
 		return
 	aim_amount = move_toward(aim_amount, 1.0 if aiming else 0.0, delta / AIM_TRANSITION)
@@ -775,6 +794,7 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	var pose := weapon_view.hip.lerp(weapon_view.ads, blend) if custom else hip_position.lerp(AIM_POSITION, blend)
 	if bipod.active:
 		sway = 0.
+	pose = _tool_hold(pose)
 	pose.y += _recoil * .22 * sway
 	pose.y += .017 * effort.breath * sin(effort.phase) * sway
 	pose.z += _recoil * lerpf(1.0, 0.52, blend)
@@ -786,7 +806,7 @@ func _update_aim(delta: float, aiming: bool, advance_clock := true) -> void:
 	_place_tool(pose+handling.origin,rotation+handling.basis.get_euler(),delta)
 	if custom:
 		weapon_view.animate(delta,blend,1.,false)
-	eye.fov = _balance.hip_fov + _sprint_blend*5.
+	eye.fov = resting_fov()
 
 
 func _primary_pose(delta: float) -> void:
@@ -801,7 +821,7 @@ func _primary_pose(delta: float) -> void:
 	var rotation := Vector3.ZERO
 	zoom = 0.
 	eye.near = lerpf(.025,.146,bipod._seat)
-	eye.fov = lerpf(_balance.hip_fov if view.third else EYE_FOV,48.,blend)
+	eye.fov = lerpf(resting_fov(),48.,blend)
 	if not view.third:
 		if kind==Kind.SNIPER:
 			zoom = smoothstep(.47,1.,minf(sight,aim_amount))
@@ -844,6 +864,13 @@ func _primary_pose(delta: float) -> void:
 		var run := view.body._sprint
 		var forward := -RIFLE_RUN_LEAD if kind == Kind.RIFLE else -WORLD_RUN_LEAD
 		pose += Vector3(.085,-.14,forward)*(run+JOG_BLEND*view._jog*(1.-run))*(1.-blend)
+		if kind == Kind.RIFLE:
+			# The external gun pivots below the eye, at the shoulder.
+			# Compensate for the travel of the stock as the ribs pitch.
+			var pitch := eye.rotation.x
+			var shift := Vector3(0.,-(.13 if pitch>0. else .26)*(1.-cos(pitch)),.31*sin(pitch))
+			var planted := smoothstep(.0,.68,view.body.prone_amount)
+			pose += view.carry.basis.inverse() * (eye.basis.inverse()*shift) * (1.-planted)
 	var base := Transform3D(Basis.from_euler(rotation+bipod.tilt),pose+bipod.offset)
 	if motion.loading:
 		var t := 1.-reload_left/_reload_duration
@@ -1104,7 +1131,7 @@ func clear_aim() -> void:
 	_fire_depth = 1.
 	_display_depth = 1.
 	_weapon_slot.scale = Vector3.ONE
-	eye.fov = _balance.hip_fov
+	eye.fov = resting_fov()
 	_weapon_slot.position = HIP_POSITION if tool == 1 else REPAIR_POSITION
 	if weapons.item(tool) > Kind.RIFLE:
 		_weapon_slot.position = weapon_view.hip
@@ -1112,11 +1139,11 @@ func clear_aim() -> void:
 	if tool == BINOCULAR_SLOT:
 		_weapon_slot.position = BINOCULAR_POSITION
 		_update_binocular_fov()
+	_weapon_slot.position = _tool_hold(_weapon_slot.position)
 	_weapon_slot.rotation = Vector3.ZERO
 	_rifle_visual.position.y = 0.0
 	_pose_reload(1.0)
 	if tool == 1 and not view.third:
-		eye.fov = EYE_FOV
 		_weapon_slot.position = view.REST[weapons.primary]
 		_weapon_slot.rotation = view.CANT[weapons.primary]
 
@@ -1135,9 +1162,9 @@ func binocular_magnification() -> int:
 func _update_binocular_fov() -> void:
 	_binoculars.visible = not binoculars_raised()
 	if _binoculars.visible:
-		eye.fov = _balance.hip_fov
+		eye.fov = resting_fov()
 		return
-	eye.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_balance.hip_fov * 0.5)) / binocular_magnification()))
+	eye.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(resting_fov() * 0.5)) / binocular_magnification()))
 
 func set_tool(slot: int, exchange := false) -> void:
 	if mounted or view.remote or weapons.throw_left > 0.0 or slot < 1 or slot > KNIFE_SLOT:
@@ -1195,7 +1222,7 @@ func reload_rifle() -> void:
 		if not bipod.active or (weapons.primary != Kind.LMG and not (prone and _combat_pressed(&"aim", DisplayServer.mouse_get_button_state() if _native_mouse else 0))):
 			bipod.release(true)
 		_reload_capacity = capacity
-		_reload_duration = Catalog.reload_duration(weapons.primary, _balance)
+		_reload_duration = Catalog.reload_duration(weapons.primary, _balance, magazine > 0)
 		reload_left = _reload_duration
 		motion.reload_time(magazine==0)
 		if weapons.has_ammo_upgrade(weapons.primary):

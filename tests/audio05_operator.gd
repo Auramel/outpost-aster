@@ -305,17 +305,21 @@ func _split_bolt() -> void:
 func _foley() -> void:
 	for kind in 5:
 		var id: StringName = Catalog.IDS[kind]
-		var duration: float = player._balance.rifle_reload if kind == Kind.RIFLE else Catalog.RELOAD[kind]
 		var incoming: float = [.627,.066,.331,.114,.415][kind]
-		var contact := .636 if kind == Kind.LAUNCHER else .72
-		var onset := contact - incoming / duration
 		for retained in [false,true]:
 			if retained and kind == Kind.LAUNCHER:
 				continue
+			var duration := Catalog.reload_duration(kind,player._balance,retained)
+			var contact := .636 if kind == Kind.LAUNCHER else .72
+			var draw := .50 if kind == Kind.LAUNCHER else .505
+			if kind == Kind.LMG:
+				contact = 135./270. if retained else 160./331.
+				draw = 99./270. if retained else 128./331.
+			var onset := contact - incoming / duration
 			audio.stop_all()
 			var count := _count(&"pouch")
-			audio.reload_progress(.49,.56,id,retained,duration)
-			audio.reload_progress(.56,.60,id,retained,duration)
+			audio.reload_progress(draw-.01,draw+.01,id,retained,duration)
+			audio.reload_progress(draw+.01,draw+.02,id,retained,duration)
 			var fabric := _mechanism(&"pouch")
 			_check(fabric != null and fabric.stream in AsterMovementBank.GEAR[&"crouch" if retained else &"stand"]
 				and _count(&"pouch") == count+1, id + " one fabric cue at the draw")
@@ -337,10 +341,10 @@ func _foley() -> void:
 			elif kind == Kind.SNIPER:
 				_check((_mechanism(&"bolt") == null) == retained, "only an empty SV-12 closes")
 	audio.stop_all()
-	audio.reload_progress(.08,.2,&"lmg",false,Catalog.RELOAD[Kind.LMG])
+	audio.reload_progress(.05,.06,&"lmg",false,Catalog.RELOAD[Kind.LMG])
 	_check(_mechanism(&"cover_lift") != null, "M75 opens cover")
-	audio.reload_progress(.56,.74,&"lmg",false,Catalog.RELOAD[Kind.LMG])
-	_check(_mechanism(&"belt") != null, "M75 lays the belt as the box approaches its seat")
+	audio.reload_progress(.6,.615,&"lmg",false,Catalog.RELOAD[Kind.LMG])
+	_check(_mechanism(&"belt") != null, "M75 lays the belt after the box seats")
 	audio.stop_all()
 	audio.shot(&"lmg",true)
 	var reports := AsterWeaponAudio.MountedReport.takes()
@@ -366,7 +370,7 @@ func _final_contacts() -> void:
 	for kind in 5:
 		var id: StringName = Catalog.IDS[kind]
 		var duration: float = player._balance.rifle_reload if kind == Kind.RIFLE else Catalog.RELOAD[kind]
-		var contact: float = [.94,.925,.68,.95,.928][kind]
+		var contact: float = [.94,.925,.68,274./331.,.928][kind]
 		var lead: float = [.421,.248,.202,.242,.454][kind]
 		var part: StringName = [&"end",&"close",&"end",&"charge",&"end"][kind]
 		var cue: StringName = audio.CUES[part]

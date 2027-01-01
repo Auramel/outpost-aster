@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c5q7oqosk27r7"
-path="res://.godot/imported/stormcaller.glb-ea591bbd28613861e7f7bf724c511f74.scn"
+uid="uid://b3hq0sa2ke7eq"
+path="res://.godot/imported/aster_orbital_corvette.glb-8e12921902d9f6e8b9c9512cfdba4cc8.scn"
 
 [deps]
 
-source_file="res://assets/art/models/anubis/stormcaller.glb"
-dest_files=["res://.godot/imported/stormcaller.glb-ea591bbd28613861e7f7bf724c511f74.scn"]
+source_file="res://assets/art/models/aster_orbital_corvette.glb"
+dest_files=["res://.godot/imported/aster_orbital_corvette.glb-8e12921902d9f6e8b9c9512cfdba4cc8.scn"]
 
 [params]
 
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1

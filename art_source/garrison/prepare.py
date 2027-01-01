@@ -50,6 +50,8 @@ def fit_uniform(src, data, rig, source_data):
     assert lower['name'] == pattern['name'] == 'Lowerbody'
     assert len(lower['primitives']) == len(pattern['primitives']) - 5 == 15
     fitted = memoryview(bytearray(data))
+    assert src["nodes"][src["skins"][0]["joints"][3]]["name"] == "Chest"
+    officer = src["materials"][src["meshes"][1]["primitives"][0]["material"]]["name"] == "OA_officer"
     for mesh in src['meshes'][:4]:
         for part in mesh['primitives']:
             material = src['materials'][part['material']]['name']
@@ -57,12 +59,15 @@ def fit_uniform(src, data, rig, source_data):
                 continue
             if mesh['name'] == 'Helmet' and material != 'rubber':
                 continue
-            fn = {'Cuirass': garment.shoulder, 'Helmet': garment.gaiter,
+            fn = {'Cuirass': garment.tunic if officer else garment.shoulder, 'Helmet': garment.gaiter,
                   'Arms': garment.sleeve, 'LeftSleeve': garment.sleeve}[mesh['name']]
             attr = part['attributes']
             pos,normal,tangent = [collect(src,fitted,attr[key]).cast('f')
                                   for key in ('POSITION','NORMAL','TANGENT')]
             garment.deform(fn,pos,normal,tangent)
+            if fn == garment.sleeve:
+                garment.armscye(pos,collect(src,fitted,attr['JOINTS_0']).cast('B'),
+                                collect(src,fitted,attr['WEIGHTS_0']).cast('f'))
             for key,reduce in (('min',min),('max',max)):
                 src['accessors'][attr['POSITION']][key] = [reduce(pos[c::3]) for c in range(3)]
     for part, template in zip(lower['primitives'], pattern['primitives']):

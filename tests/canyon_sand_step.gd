@@ -79,7 +79,7 @@ func _run() -> void:
 	if batch:
 		assault._dense_march = true
 		assault._spacing.reset_counters(true)
-		for family: AsterBug.Kind in [Kind.CATAPULT, Kind.STORMCALLER, Kind.RAM, Kind.TANK, Kind.SUPER_TANK]:
+		for family: AsterBug.Kind in [Kind.CATAPULT, Kind.RAM, Kind.TANK, Kind.SUPER_TANK]:
 			await _special_march(family)
 		assault._dense_march = false
 		print("BATCH ", assault.ground_counters(), " ", assault._spacing.counters())

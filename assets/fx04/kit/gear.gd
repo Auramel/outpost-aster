@@ -106,7 +106,7 @@ func grenade(point: Vector3, normal: Vector3, pulse: bool, radius: float) -> boo
 	return false
 
 ## Supply an updated RM-4 tip, or INF when the tool is inactive.
-func tick(delta: float, tip_world: Vector3) -> void:
+func tick(delta: float, tip_world: Vector3, sustained := false) -> void:
 	if _count == 0 and _chip.age == INF and _impacts[0].age == INF and _impacts[1].age == INF:
 		if _used:
 			_used = 0
@@ -116,11 +116,13 @@ func tick(delta: float, tip_world: Vector3) -> void:
 	_used = 0
 	if _count:
 		_beam_age += dt
-		if not tip_world.is_finite() or _beam_age >= BEAM_TIME:
+		if not tip_world.is_finite() or (_beam_age >= BEAM_TIME and not sustained):
 			release()
 		else:
 			_origin = tip_world
-			_repair_pass(_beam_age / BEAM_TIME)
+			if sustained:
+				_beam_age = fmod(_beam_age, BEAM_TIME)
+			_repair_pass(_beam_age / BEAM_TIME, sustained)
 	if _chip.age != INF:
 		_chip.age += dt
 		if _chip.age < CHIP_TIME:
@@ -148,8 +150,8 @@ func reset() -> void:
 	_used = 0
 	_batch.visible_instance_count = 0
 
-func _repair_pass(t: float) -> void:
-	var gain := 1.0 - smoothstep(.60, 1.0, t)
+func _repair_pass(t: float, sustained: bool) -> void:
+	var gain := 1.0 if sustained else 1.0 - smoothstep(.60, 1.0, t)
 	var head := .08 + .9 * smoothstep(0.0, .78, t)
 	var muzzle := false
 	for i in _count:

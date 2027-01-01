@@ -46,7 +46,6 @@ var guard_count := 0
 var _guard_posts: Dictionary[int, AsterBug] = {}
 var _guard_due: Dictionary[int, float] = {}
 var _watch_check := 0.
-var _callers: Array[AsterBug] = []
 var supply_jammed: bool:
 	get:
 		if battle_trial != null and battle_trial.full_native:
@@ -346,10 +345,7 @@ func _reinforcement_kind(flying: bool) -> AsterBug.Kind:
 			if _special_rng.randf() < _balance.thunderwing_share * lerpf(.55, 1.25, pressure()):
 				return AsterBug.Kind.THUNDERWING
 		elif _special_rng.randf() < _balance.anubis_ground_share * lerpf(.55, 1.25, pressure()):
-			match _special_rng.randi_range(0, 7):
-				0, 3, 4: return AsterBug.Kind.GROUND
-				1, 2: return AsterBug.Kind.STORMCALLER
-				_: return AsterBug.Kind.RAM
+			return AsterBug.Kind.GROUND if _special_rng.randi_range(0, 7) < 5 else AsterBug.Kind.RAM
 	return _wave_kind(flying)
 
 func _watch_hive() -> void:
@@ -381,9 +377,9 @@ static func make_bug(kind: AsterBug.Kind) -> AsterBug:
 			bug = AsterSpecialFlyer.new()
 		AsterBug.Kind.THUNDERWING:
 			bug = preload("res://scripts/thunderwing.gd").new()
-		AsterBug.Kind.REAPER, AsterBug.Kind.STARBREAKER, AsterBug.Kind.STORMCALLER:
+		AsterBug.Kind.REAPER, AsterBug.Kind.STARBREAKER:
 			bug = preload("res://scripts/anubis_ground.gd").new()
-		_:
+		AsterBug.Kind.TANK, AsterBug.Kind.CATAPULT, AsterBug.Kind.RAM, AsterBug.Kind.SHOOTER, AsterBug.Kind.SUPER_TANK:
 			bug = AsterSpecialBug.new()
 	return bug
 
@@ -400,6 +396,8 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 	if not guard and (count >= cap or enemies.size() - guard_count >= active_cap() or (flying and _game.daylight.storm_active())):
 		return null
 	var bug: AsterBug = battle_trial.fighter() if battle_trial != null and kind == AsterBug.Kind.GROUND else make_bug(kind)
+	if bug == null:
+		return null
 	_game.add_child(bug)
 	point.y = maxf(point.y, AsterTerrain.surface_height(point.x, point.z) + (0.67 if flying else 0.025))
 	bug.global_position = point
@@ -416,8 +414,6 @@ func spawn_enemy(point: Vector3, kind: AsterBug.Kind = AsterBug.Kind.GROUND, for
 	elif guard:
 		_guard_posts[kind] = bug
 		guard_count += 1
-	elif kind == AsterBug.Kind.STORMCALLER:
-		_callers.append(bug)
 	return bug
 
 func ground_flyers_in_storm() -> void:
@@ -464,8 +460,6 @@ func _remove_enemy(bug: AsterBug) -> void:
 			if bug.awards_kill:
 				bug_defeated.emit(bug.global_position, bug.kind, bug.killed_by)
 			return
-		elif bug.kind == AsterBug.Kind.STORMCALLER:
-			_callers.erase(bug)
 		if enemies.size() == guard_count:
 			delay_after_clear()
 		if bug.awards_kill:
@@ -767,16 +761,6 @@ func _rebuild_grid() -> void:
 	_airborne.clear()
 	_dense_march = ground_count() >= DENSE_GROUND
 	var flight_positions := PackedVector3Array()
-	# The grid pass is synchronous. Preserve source order on ties and
-	# evaluate each field once, even when thousands of actors share it.
-	var clouds: Array[AsterBug] = []
-	var centers := PackedVector3Array()
-	var cores := PackedFloat64Array()
-	for source in _callers:
-		if source.veil_radius > 0.:
-			clouds.append(source)
-			centers.append(source.global_position)
-			cores.append(source.veil_core_squared())
 	var intruder := false
 	if battle_trial != null and battle_trial.full_native:
 		intruder = battle_trial.pool.population()[2] > 0
@@ -787,14 +771,6 @@ func _rebuild_grid() -> void:
 			_spacing_ids[index] = 0
 			bug._forget_spacing()
 			continue
-		if not _callers.is_empty():
-			bug.veil_source = null
-			var nearest := INF
-			for i in clouds.size():
-				var distance_sq := at.distance_squared_to(centers[i])
-				if distance_sq < cores[i] and distance_sq < nearest:
-					nearest = distance_sq
-					bug.veil_source = clouds[i]
 		if not intruder and at.z < AsterTerrain.FLANK_PASS_Z:
 			intruder = _in_base(bug, at)
 		if bug is AsterFlyingBug and bug.state != &"launch":

@@ -205,7 +205,7 @@ func _post(slot: int) -> void:
 		10:
 			_monitors()
 			_frame_world(Vector3(14.02,17.59,2.38),at+Vector3(-.29,1.12,0.))
-		13,14:
+		12,13,14:
 			if slot == 13:
 				await _approach(view,body,at)
 			var side := -1. if slot == 13 else 1.
@@ -225,10 +225,10 @@ func _post(slot: int) -> void:
 		view.tick(TICK,activity,target,0.,i*TICK)
 		if slot == 13 and i == 36:
 			await _still(label+"-sit")
-	if slot in [13,14]:
+	if slot in [12,13,14]:
 		var skeleton := view.rig.skeleton
 		var pelvis := skeleton.to_global(skeleton.get_bone_global_pose(view.rig._bones.Pelvis).origin)
-		var seat := Vector3(14.958 if slot == 13 else 18.322,16.623,8.246)
+		var seat := Vector3([16.64,14.958,18.322][slot-12],16.623,8.246)
 		_check(pelvis.distance_to(seat) < .035,label+" pelvis over cushion")
 		for suffix in ["L","R"]:
 			var ankle := skeleton.to_global(skeleton.get_bone_global_pose(view.rig._bones["Foot"+suffix]).origin)

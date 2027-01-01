@@ -30,7 +30,9 @@ const SNIPER_RELEASE := 44. * SNIPER_FRAME
 const LMG_POWER := 2.
 const LAUNCHER_POWER := 1.6
 const PELLETS := 9
-const RELOAD := [0., 2.45, 2.90, 3.60, 2.20]
+# STCS PKM at 30 Hz. Only the empty take includes the charging stroke.
+const LMG_RETAINED := 270. / 30.
+const RELOAD := [0., 2.45, 2.90, 331. / 30., 2.20]
 const SPREAD := [Vector2(.0085, .0031), Vector2(.022, .0007), Vector2(.009, .002), Vector2(.018, .006), Vector2(.084, .054)]
 const KICK := [1., 1.85, 1.55, .91, 1.45]
 # Radians before weapon-specific scaling. Higher rates return to centre faster.
@@ -72,7 +74,9 @@ static func spread_cone(weapon: int, tuning: AsterTuning, aim: float) -> float:
 	var limits: Vector2 = SPREAD[weapon]
 	return lerpf(limits.x, limits.y, aim) * (1. - tuning.stat(P.ACCURACY))
 
-static func reload_duration(weapon: int, balance: AsterBalance) -> float:
+static func reload_duration(weapon: int, balance: AsterBalance, retained := false) -> float:
+	if weapon == Kind.LMG and retained:
+		return LMG_RETAINED
 	return balance.rifle_reload if weapon == Kind.RIFLE else RELOAD[weapon]
 
 static func reload_remaining(seconds: float, delta: float) -> float:

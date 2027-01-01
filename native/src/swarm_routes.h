@@ -38,7 +38,7 @@
 		Vector3 at, out;
 		bool gate, outer;
 		real_t height;
-		bool blocking = false, vulnerable = false;
+		bool blocking = false, vulnerable = false, destroyed = false;
 		int sample = -1, waiting = 0;
 		int terrace = -1;
 	};
@@ -423,7 +423,7 @@
 			Role &a = roles[i];
 			a.entry = a.path.size();
 			a.cave = false;
-			if (w.kind != K_REAPER && w.kind != K_STAR && w.kind != K_STORM) {
+			if (w.kind != K_REAPER && w.kind != K_STAR) {
 				a.state = WALK;
 				a.left = 0;
 				a.quills = 0;
@@ -440,7 +440,6 @@
 		w.airborne = false;
 		w.up = Vector3(0, 1, 0);
 		points[i] = at;
-		if (w.kind == K_STORM) index_veils();
 		indexed = false;
 		return true;
 	}
@@ -675,6 +674,7 @@
 			Section &s = sections[j];
 			const Vector3 flags = state[j+2];
 			s.blocking = flags.x != 0;
+			s.destroyed = flags.y <= 0;
 			s.vulnerable = flags.y > 0 && flags.z == 0;
 			costs[j] = Vector3(s.at.x, s.blocking ? 7 + 3.5f * flags.y : 0, s.outer);
 		}
@@ -895,7 +895,7 @@
 					// correction here would pin the next two files.
 					const bool mouth = s.gate && !s.blocking && std::abs(at.x) <= 2.5f &&
 							at.z <= s.at.z + 3.f;
-					if (mouth) plan.direct = true;
+					if (mouth || (heavy[i] && s.gate && s.destroyed)) plan.direct = true;
 					if (r.stage == CROSS) {
 						if (s.blocking && (at - s.at).dot(s.out) > -.45f) r.stage = APPROACH;
 						else if (d <= .22f || (s.gate && std::abs(at.x) <= 1.5f && at.z <= p.z + .2f) ||
@@ -904,7 +904,7 @@
 							r.update = 0;
 							if (s.outer) {
 								r.breach = r.wall;
-								r.wall = s.gate && !heavy[i] ? inner_gate : assault_wall(at.x, false, heavy[i]);
+								r.wall = s.gate ? inner_gate : assault_wall(at.x, false, heavy[i]);
 								r.stage = APPROACH;
 							} else if (!s.gate && at.y < layout[4].y - .85f) return_to_gate(r, at, heavy[i]);
 							else r.stage = INSIDE;
@@ -944,7 +944,9 @@
 					// The leading shoulder can reach terrace height before
 					// the capsule clears the end of the right-hand rail.
 					// Clear the rail end with the trailing edge before turning.
-					const real_t top = layout[9].z - role_capsule(i).x - .10f;
+					const Vector4 shell = role_capsule(i);
+					const real_t tail = shell.w ? shell.y * .5f + shell.w : shell.x;
+					const real_t top = layout[9].z - tail - .10f;
 					if (r.wall == inner_gate && (at.y < layout[4].y - .30f || at.z > top + .06f)) {
 						// Stay in the same file until the upper rail ends.
 						// A correction spread over the full ramp can allow
@@ -952,7 +954,7 @@
 						plan.direct = true;
 						goal = layout[9];
 						goal.z = MAX(top,at.z - 1.2f);
-						goal.x = CLAMP(at.x,-.58f,.58f);
+						goal.x = heavy[i] ? 0.f : CLAMP(at.x,-.58f,.58f);
 						break;
 					}
 					real_t closest = 10.24f;
@@ -971,9 +973,24 @@
 					if (r.stage == RAMP) break;
 					Vector3 face = at.clamp(layout[5], layout[6]);
 					face.y = layout[4].y;
+					// The crusher's tail would sweep back across the stair
+					// if it struck the near edge of the seal from the corner.
+					const bool giant = w.kind == K_CRUSHER && r.wall == inner_gate;
+					if (giant) face.x = layout[4].x;
+					const real_t aisle = giant ? face.x : layout[7].x + layout[8].x + shell.x;
 					if (flat(face - at).length() <= reach) {
 						facing = flat(face - at);
 						target = 1;
+					} else if (heavy[i] && r.wall == inner_gate && at.x < aisle - .10f) {
+						// Clear the depot's front corner before turning into
+						// the service aisle. Leave room for the full shell.
+						goal = Vector3(aisle, at.y, layout[7].z + layout[8].z + shell.y * .5f);
+						plan.direct = true;
+						if (giant && at.x < shell.x) {
+							// The long tail still straddles the last rail.
+							plan.fixed_heading = true;
+							facing = Vector3(.04f + .31f * Math::smoothstep(.2f,1.65f,at.x), 0, -1);
+						}
 					} else goal = around_warehouse(at, face + Vector3(0, 0, .73f));
 					break;
 				}
@@ -1047,6 +1064,14 @@
 					}
 					break;
 				}
+			}
+			// Aim the two extended hammers through the breach while taking
+			// the last lateral step. Aiming at the next footstep sweeps
+			// the outside wrist through the jamb.
+			if (w.kind == K_CRUSHER && r.wall == outer_gate && sections[outer_gate].destroyed &&
+					at.z < sections[outer_gate].at.z + 11.f && std::abs(at.x) < 1.6f && target < 0) {
+				plan.fixed_heading = true;
+				facing = Vector3(-at.x, 0, -6.f).normalized();
 			}
 			if (w.kind == K_TANK) screen_swarm(i, plan);
 		}
@@ -1173,8 +1198,9 @@
 				}
 				Vector3 motion = gait * stride;
 				if (!sliding && shape == STANDARD && detour && march) motion = rock_motion(i, motion);
-				const bool on_ramp = r.wall == inner_gate && plan.direct && !engaged &&
-						(r.stage == CROSS || r.stage == INSIDE);
+				const bool on_ramp = plan.direct && ((r.wall == inner_gate && !engaged &&
+						(r.stage == CROSS || r.stage == INSIDE)) ||
+						(w.kind == K_RAM && ram_in_passage(at) && roles[i].state == LINE_UP));
 				motion = density_motion(i, at, motion, !plan.charge && !plan.confined && !sliding && !on_ramp);
 				if (predict && march && !engaged && !stalled && !sliding && !plan.charge)
 					predicted = motion;
@@ -1331,7 +1357,6 @@
 			}
 			if (w.kind == K_REAPER) reaper_pose(i, started);
 		}
-		if (!storms.empty()) index_veils();
 		ground_batch.join(workers);
 		timer.add(timer.movement);
 		if (air_enabled) air_motion(space, delta);

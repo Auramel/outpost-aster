@@ -3,6 +3,7 @@ extends RefCounted
 # Red Canyon, metres in the collision meshes' world frame. The first nodes
 # are the permanent posts. Service ranges are shared with the native director.
 const Operator := preload("res://scripts/operator_config.gd")
+const Rest := preload("res://scripts/garrison_rest.gd")
 const Fleet := preload("res://scripts/fleet_config.gd")
 const LAYER := AsterArt.CREW
 const LANES_PER_GROUP := AsterGarrison.LANES_PER_GROUP
@@ -19,20 +20,23 @@ const LIFT_LOW := 160
 const LIFT_HIGH := 161
 const NODES := {
 	2: Vector3(31.075,16.193,7.19),
-	3: Vector3(-18.98,7.02,10.48), 4: Vector3(-15.47,7.02,10.54),
-	5: Vector3(23.42,5.304,14.18), 6: Vector3(19.72,5.304,14.92),
-	7: Vector3(-1.75,7.02,-4.55), 8: Vector3(2.69,7.105,-8.6),
+	3: Vector3(-18.98,7.02,10.48),
+	# Rest centred between the two heavy guns on the western gallery.
+	4: (Operator.HMG_SOCKETS[0]+Operator.HMG_SOCKETS[1])*.5 + Rest.GUNNER_OFFSET,
+	5: Vector3(23.42,5.304,14.18),
+	6: Vector3(0.,9.633,12.75) + Rest.GUNNER_OFFSET, # Gate axis
+	7: Vector3(-1.75,7.02,-4.55), 8: Vector3(2.61,7.111,-8.6155),
 	9: Vector3(-5.38,7.053,-6.92),
 	10: Vector3(12.96,16.1824,3.98),
-	11: Vector3(15.04,16.1824,4.62), 12: Vector3(18.24,16.1824,4.62),
+	11: Vector3(15.04,16.1824,4.62), 12: Vector3(16.55,16.1824,8.13),
 	13: Vector3(14.86,16.1824,8.13), 14: Vector3(18.42,16.1824,8.13),
 	15: Vector3(-10.92,7.02,9.40), 16: Vector3(25.28,5.304,13.69),
 	17: Vector3(4.91,7.02,-5.88), 18: Vector3(-6.37,7.053,-13.93),
 	# Outwork riflemen, west then east in each pair.
-	19: Vector3(-26.22,2.444,15.37), 20: Vector3(5.10,2.444,20.88),
-	21: Vector3(-19.33,2.444,19.03), 22: Vector3(11.36,2.444,21.86),
-	23: Vector3(-7.73,2.444,20.37), 24: Vector3(24.34,2.444,21.6),
-	25: Vector3(-5.00,2.444,20.57), 26: Vector3(30.91,2.444,18.53),
+	19: Vector3(-26.22,2.444,16.27), 20: Vector3(5.10,2.444,21.44),
+	21: Vector3(-19.33,2.444,19.45), 22: Vector3(11.36,2.444,22.29),
+	23: Vector3(-7.73,2.444,20.75), 24: Vector3(24.34,2.444,21.98),
+	25: Vector3(-5.00,2.444,20.95), 26: Vector3(30.91,2.444,19.26),
 	ISSUE: Vector3(1.56,7.105,-11.94),
 	# Cover under the gallery, bridge, depot, command room and clinic.
 	30: Vector3(-18.19,7.02,3.65), 31: Vector3(24.22,16.1824,3.22),
@@ -57,12 +61,12 @@ const NODES := {
 	80: Vector3(-8.97,7.053,-7.33), 81: Vector3(-8.97,7.053,-9.39),
 	82: Vector3(-8.97,7.053,-11.68), 83: Vector3(-4.97,7.053,-9.50),
 	84: Vector3(-4.97,7.053,-11.68),
-	119: Vector3(2.69,7.105,-10.53),
+	119: Vector3(2.61,7.111,-10.5305),
 	# Court. Two cross aisles clear the freighter's four support pillars.
 	120: Vector3(-7.64,7.02,-3.22), 121: Vector3(-5.02,7.02,-3.22),
 	122: Vector3(-2.51,7.02,-3.22), 123: Vector3(1.56,7.02,-3.22),
 	124: Vector3(5.47,7.02,-3.22), 125: Vector3(11.62,7.02,-3.22),
-	126: Vector3(-5.02,7.02,-.64), 127: Vector3(-2.71,7.02,-.64),
+	126: Vector3(-5.02,7.02,-.64), 127: Vector3(-3.72,7.02,-.64),
 	128: Vector3(1.56,7.02,-.64), 129: Vector3(3.54,7.02,-.64),
 	130: Vector3(6.76,7.02,2.01), 131: Vector3(6.76,7.02,6.65),
 	132: Vector3(6.76,7.02,7.82), 133: Vector3(6.76,5.296,10.93),
@@ -71,14 +75,16 @@ const NODES := {
 	138: Vector3(20.76,5.304,11.72), 139: Vector3(23.42,5.304,11.72),
 	140: Vector3(25.28,5.304,11.72),
 	# Left-hand gate stair, upper return over the clinic, western gun deck.
-	141: Vector3(-2.71,7.02,2.085), 142: Vector3(-2.71,9.633,6.37),
-	143: Vector3(-2.71,9.633,7.40), 144: Vector3(-4.53,9.633,7.40),
-	145: Vector3(-4.53,9.65,5.14), 146: Vector3(-5.14,9.68,1.99),
+	141: Vector3(-3.72,7.02,2.085), 142: Vector3(-3.72,9.633,6.37),
+	143: Vector3(-3.72,9.633,7.40), 144: Vector3(-4.68,9.633,7.40),
+	145: Vector3(-4.68,9.65,5.14), 146: Vector3(-5.14,9.68,1.99),
 	147: Vector3(-5.14,9.68,-2.91), 148: Vector3(-6.14,9.68,-2.91),
 	149: Vector3(-11.32,12.324,-2.91), 150: Vector3(-12.34,12.324,-2.91),
-	151: Vector3(-12.34,12.324,3.74), 152: Vector3(-15.35,12.324,3.74),
+	151: Vector3(-12.34,12.324,3.74), 152: Vector3(-15.55,12.324,3.74),
 	153: Vector3(-18.40,12.324,3.74),
-	# Lift door pair and command access, around the plotter and comms chairs.
+	# Approach the middle chair from the gap to its left.
+	57: Vector3(16.11,16.1824,7.16),
+	# Lift door pair and command access around the plotter.
 	159: Vector3(12.57,7.02,-3.82),
 	160: AsterCommandLift.COURTYARD, 161: AsterCommandLift.LANDING,
 	162: Vector3(16.875,16.198,-2.72), 163: Vector3(16.875,16.1824,1.97),
@@ -94,7 +100,7 @@ const NODES := {
 	182: Vector3(-10.92,7.02,4.35), 183: Vector3(-12.72,7.02,4.35),
 	184: Vector3(-14.18,7.02,4.35), 185: Vector3(-15.52,7.02,4.35),
 	186: Vector3(-16.88,7.02,4.35), 187: Vector3(-19.18,7.02,4.35),
-	188: Vector3(-19.18,7.02,6.78), 189: Vector3(-15.47,7.02,6.78),
+	188: Vector3(-19.18,7.02,6.78), 189: Vector3(0,9.633,7.4),
 	190: Vector3(-10.92,7.02,6.78),
 	# Actual depot portal and treatment aisle. Keep entrances unoccupied.
 	191: Vector3(1.56,7.02,-5.66), 192: Vector3(1.56,7.105,-7.48),
@@ -125,19 +131,19 @@ const NODES := {
 	252: Vector3(17.576,2.444,21.86), 253: Vector3(15.71,2.444,21.86),
 	254: Vector3(15.71,2.444,19.68), 255: Vector3(11.12,2.444,19.39),
 	256: Vector3(5.15,2.444,18.84), 257: Vector3(19.305,2.444,21.86),
-	258: Vector3(19.305,2.444,19.60), 259: Vector3(24.36,2.444,19.43),
+	258: Vector3(19.305,2.444,19.60), 259: Vector3(24.36,2.444,19.00),
 	260: Vector3(27.5,2.444,18.08), 261: Vector3(30.58,2.444,17.21),
 }
 const LANES := [
 	[120,121,122,123,124], [LAND+18,125,159,160,161,162,163],
 	[120,204,205,121], [205,126,127,128,129], [122,127,141,142,143,144,145,146,147,148,149,150,151,152,153],
 	[123,128], [124,129], [175,2], [153,0], [152,FIX], [153,FIX],
-	[126,180,181,182,183,184,185,186,187,188,3], [185,189,4], [182,190,15],
+	[126,180,181,182,183,184,185,186,187,188,3], [152,4], [182,190,15],
 	[183,45], [184,34], [185,33], [186,32], [187,30],
 	[129,130,131,132,133,134,135,136,137,138,139,140,16],
-	[136,36], [137,35], [138,46], [137,6], [139,5],
+	[136,36], [137,35], [139,46], [143,189,6], [139,5],
 	[163,164,165,166,169,168,167,163], [164,40], [164,41], [167,42], [167,43],
-	[167,44], [165,10], [165,11], [168,12], [166,13], [169,14],
+	[167,44], [165,10], [165,11], [166,57,169], [57,12], [166,13], [169,14],
 	[169,170,171,172,173,174,175,176,1], [172,31], [175,FIX+1],
 	[122,7], [124,17], [123,191,192,193,194,203,ISSUE],
 	[193,8,119,194], [193,47], [194,37], [203,38],
@@ -233,14 +239,15 @@ func setup(game: Node, pad := Vector3(8.35,7.02,-4.55)) -> Dictionary:
 	for i in range(2,looks.size()):
 		if i not in [FIX,FIX+1]:
 			looks[i] = _points[i] + Vector3(0,1.48,4)
+	# Centres of the lower steel ledges in the first two east bays.
+	# Keep the carry lane back from the upright between the bays.
 	for i in [8,119]:
-		looks[i] = _points[i] + Vector3(.72,.368,0)
+		looks[i] = Vector3(3.44,7.4735,_points[i].z)
 	looks[9] = BEDS[0] + Vector3.UP * .32
 	looks[18] = _points[199] + Vector3.UP * 1.35
 	looks[10] = Fleet.RACK - Vector3.UP * .32
 	looks[11] = _points[11] + Vector3(.62,.96,0)
-	looks[12] = _points[12] + Vector3(-.62,.96,0)
-	for i in [13,14]:
+	for i in [12,13,14]:
 		looks[i] = _points[i] + Vector3(0,.92,.62)
 	looks[ISSUE] = Vector3(1.56,8.17,-12.45)
 	for i in BEDS.size():

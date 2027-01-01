@@ -12,7 +12,7 @@ func _run() -> void:
 	root.add_child(game)
 	game.process_mode = Node.PROCESS_MODE_DISABLED
 	var actors: Array[AsterBug] = []
-	for kind in AsterBug.Kind.size():
+	for kind in AsterBug.Kind.values():
 		var bug: AsterBug = game.assault.spawn_enemy(Vector3(kind-4,2,43),kind)
 		bug._phase = float(kind*3)
 		bug._stride_phase = .43

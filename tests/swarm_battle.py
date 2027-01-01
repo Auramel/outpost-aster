@@ -49,7 +49,7 @@ def wait_for_idle():
 
 
 def check_ground(row, scenario, log):
-    roster = [1032, 0, 32, 35, 0, 0, 120, 263, 0, 0, 0, 0, 18]
+    roster = [1050, 0, 32, 35, 0, 0, 120, 263, 0, 0, 0, 0]
     if scenario == "all":
         roster[8:11] = [1, 1, 1]
     if (row["roster"] != roster or row["maintained"] != (scenario == "front")

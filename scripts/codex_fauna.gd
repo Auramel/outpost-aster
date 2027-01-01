@@ -159,11 +159,6 @@ static func _entry(b: AsterBalance, kind: AsterBug.Kind) -> Dictionary:
 					sight = b.air_sight_range
 					attacks = [["Высота", _value(b.thunderwing_altitude, "м")], ["Яиц", "12"], ["Урон яйца", _value(values.z)], ["Радиус", _value(b.egg_radius, "м")], ["Интервал", _value(b.egg_delay, "с")]]
 					organs = [_organ("Яйцо", hp * .045, armor[Zone.SAC], "Отдельный подвес."), _organ("Крыло", organ_hp, armor[Zone.WING], "Потеря крыла смертельна.")]
-				Kind.STORMCALLER:
-					role = "Песчаная завеса"
-					summary = "Создаёт местную завесу. Потеря вентиляторов уменьшает её радиус."
-					attacks = [["Радиус завесы", _value(b.veil_radius, "м")], ["Урон вблизи", _value(values.z)]]
-					organs = [_organ("Вентилятор ×3", hp * .095, armor[Zone.WING], "Потеря трёх вентиляторов рассеивает завесу.")]
 	var stats := [
 		["Здоровье", _value(hp, "HP")],
 		["Скорость", _value(speed, "м/с")],

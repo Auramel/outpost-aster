@@ -207,27 +207,35 @@ class Model:
                     p, n, uv = zip(*tri)
                     self.face(finish, list(p), sub(mean(p), center), list(n), list(uv))
 
-    def write(self):
+    def write(self, palette=None):
+        # Keep a whole set of liveries in a single draw. The optional mapping
+        # assigns (material, linear RGB) to each paint used by the modeller.
+        surfaces = self.faces
+        if palette:
+            surfaces = defaultdict(list)
+            for finish, triangles in self.faces.items():
+                target, tint = palette.get(finish, (finish, (1., 1., 1.)))
+                surfaces[target].extend((p, n, uv, tint) for p, n, uv in triangles)
         storage = bytearray()
         views = []
         accessors = []
         primitives = []
         finishes = []
-        for finish, vertices in self.faces.items():
+        for finish, vertices in surfaces.items():
             unique = {}
             rows = []
             indexes = []
-            for point, normal, uv in vertices:
-                key = (*point, *normal, *uv)
+            for vertex in vertices:
+                key = tuple(x for attr in vertex for x in attr)
                 if key not in unique:
                     unique[key] = len(rows)
                     rows.append(key)
                 indexes.append(unique[key])
-            stride = 32
+            stride = 44 if palette else 32
             vertex_view = len(views)
             views.append({"buffer": 0, "byteOffset": len(storage), "byteLength": len(rows) * stride, "byteStride": stride, "target": 34962})
             for row in rows:
-                storage.extend(struct.pack("<8f", *row))
+                storage.extend(struct.pack("<11f" if palette else "<8f", *row))
             index_view = len(views)
             views.append({"buffer": 0, "byteOffset": len(storage), "byteLength": len(indexes) * 4, "target": 34963})
             storage.extend(struct.pack(f"<{len(indexes)}I", *indexes))
@@ -244,7 +252,11 @@ class Model:
             base = {"name": finish, "pbrMetallicRoughness": {"baseColorFactor": color + [1.0], "metallicFactor": metal, "roughnessFactor": roughness}}
             if glow:
                 base["emissiveFactor"] = [v * glow[0] for v in color]
-            primitives.append({"attributes": {"POSITION": offset, "NORMAL": offset + 1, "TEXCOORD_0": offset + 2}, "indices": offset + 3, "material": len(finishes)})
+            attrs = {"POSITION": offset, "NORMAL": offset + 1, "TEXCOORD_0": offset + 2}
+            if palette:
+                attrs["COLOR_0"] = len(accessors)
+                accessors.append({"bufferView": vertex_view, "byteOffset": 32, "componentType": 5126, "count": len(rows), "type": "VEC3"})
+            primitives.append({"attributes": attrs, "indices": offset + 3, "material": len(finishes)})
             finishes.append(base)
         document = {"asset": {"version": "2.0", "generator": "Outpost Aster art source"},
                     "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": self.name, "mesh": 0}],

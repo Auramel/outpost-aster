@@ -276,9 +276,13 @@ func _contacts(rig: Skeleton3D) -> void:
 			depth = .055
 			gap = .016
 			correction = Vector3(-.005,.007,.018)
+			if item._key == &"rifle":
+				gap = .0157
+				correction = Vector3(-.0053,.0073,.0186)
 		elif i == 0:
 			correction = Vector3(-.018,0.,-.0176)
 		elif item._key == &"rifle":
+			gap = .020
 			correction = Vector3(.0081,-.0156,.0082)
 		var palm := rig.to_global(_poses[hand].origin+_deformation(hand)*(Vector3.DOWN*depth+inward*gap))
 		# Compare the raw palm anchor and the authored offset-corrected socket.
@@ -316,10 +320,10 @@ func _work_contact(rig: Skeleton3D, target: Vector3) -> void:
 		if _view.crate and activity in [&"carry",&"work"]:
 			var frame := _view.crate.global_basis.orthonormalized()
 			var center := _view.crate.global_position-frame*_view._crate_offset
-			# Test actual box faces. The right hand deliberately lifts off to
-			# inspect the lid during this interval.
-			if i == 0 or _view.rig.transfer < .05 or _phase <= .85 or _phase >= 3.11:
-				point = center+frame*Vector3(side*View.CRATE.x*.5,-.036,0.)
+			# Check the palm marker behind the glove surface, once the
+			# initial reach is complete. The right hand lifts to check the lid.
+			if activity == &"carry" or (_phase > .6 and (i == 0 or _phase <= .85 or _phase >= 3.11)):
+				point = center+frame*Vector3(side*(View.CRATE.x*.5+.027),-.015,.035)
 				label = "crate"
 		elif activity == &"heal":
 			var pulse := .5+.5*cos(clock*4.4)

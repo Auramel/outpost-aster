@@ -29,7 +29,6 @@ var _step := 0
 var _operator: Node3D
 var _boom: Node3D
 var _claw: Node3D
-var _work_left := 0.0
 var _pulse := AsterEffects.Gear.new()
 var _reach := 0.0
 var _stuck := 0.0
@@ -86,7 +85,6 @@ func set_task(target: Node3D, service: bool, route: PackedVector3Array) -> void:
 	working = false
 	_pulse.release()
 	_pulse.tick(0., Vector3.INF)
-	_work_left = 0.0
 
 func damage(amount: float, penetration := 0.0) -> void:
 	if hp <= 0.0 or amount <= 0.0:
@@ -200,20 +198,27 @@ func tick(delta: float) -> void:
 		working = _game.engineering.work(assignment, rate * delta * (1. - .32 * sand.strength), false)
 		if working:
 			var contact: Vector3 = _game.engineering.work_contact(self, assignment)
+			# A broad section's bounding box may contain the service position.
+			# Aim towards its actual plates instead of welding empty air.
+			if assignment is AsterStructure and not assignment.authored_section.is_empty():
+				if assignment.restoring and not assignment.blocking:
+					contact = assignment.to_global(Vector3(0,.35,0))
+				else:
+					var center: Vector3 = assignment.to_global(assignment.authored_bounds.get_center())
+					center.y = minf(center.y,global_position.y+.42)
+					contact = center
 			var direction := contact - global_position
 			if AsterArt.horizontal(direction).length_squared() > .001:
 				rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), delta * 6.0)
 			var tip := _claw.to_global(Vector3(0, -.16, .594))
 			var surface := _surface(tip, contact)
-			_work_left -= delta
 			if surface.is_finite() and _game.effects.is_visible_in_tree():
 				var hits := PackedVector3Array([surface])
-				if _work_left <= 0.0:
-					_work_left = .19
-					_pulse.repair(tip, hits, true)
-				elif _pulse.repairing():
+				if _pulse.repairing():
 					_pulse.track(hits, true)
-				_pulse.tick(delta, tip)
+				else:
+					_pulse.repair(tip, hits, true)
+				_pulse.tick(delta, tip, true)
 				return
 	elif servicing and global_position.distance_squared_to(_game.engineering._parking_spot(parking_slot)) < .25:
 		repair(_game.engineering.station_tuning.stat(AsterEngineeringTuning.Station.HEAL) * delta)
@@ -225,14 +230,16 @@ func _surface(tip: Vector3, contact: Vector3) -> Vector3:
 	# mesh is created only on the first actual building order.
 	if assignment is AsterTurretSite and assignment.building and is_instance_valid(assignment._assembly) and assignment._assembly.is_visible_in_tree():
 		contact = assignment._assembly.to_global(assignment._assembly.get_aabb().get_center())
-	var end := contact + tip.direction_to(contact) * .55
+	# A broken wall or a servicing socket may have no solid collider.
+	# Use the confirmed work point unless a different object obstructs it.
 	var mask := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.OPERATOR_BARRIER
-	var hit := AsterArt.ray(get_world_3d(), tip, end, mask)
-	if not hit.is_empty() and is_ancestor_of(hit.collider):
-		hit = AsterArt.ray(get_world_3d(), tip, end, mask, false, [hit.collider.get_rid()])
-	if not hit.is_empty() and (assignment.is_ancestor_of(hit.collider) or AsterArt.hit_target(hit.collider) == assignment):
+	var hit := AsterArt.ray(get_world_3d(), tip, contact, mask)
+	if hit.is_empty():
+		return contact
+	if assignment.is_ancestor_of(hit.collider) or AsterArt.hit_target(hit.collider) == assignment:
 		return hit.position
 	return Vector3.INF
+
 
 func _follow_path(delta: float) -> void:
 	var direction := _route[_step] - global_position

@@ -334,6 +334,9 @@ func _emplacements() -> void:
 				if courier.flights_completed > count:
 					break
 			_check(courier.flights_completed == count + 1 and title == courier.title, "same courier delivered " + label)
+			if i==0:
+				var adjacent := player.emplacements[1]
+				_check(adjacent.standing_spot(Vector3(0,0,1.27)).is_finite(),"adjacent operator clear of delivery")
 			_check(gun.reload_left == 0. and gun.rounds == loaded - 1, "delivery preserves mounted belt " + label)
 			_check(gun.reserve > 3333 and game.warehouse.stock(gun.AMMO) + gun.reserve == stock + 3333, "finite handoff " + label)
 		for direction: float in [-1., 1.]:

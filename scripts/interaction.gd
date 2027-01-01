@@ -102,7 +102,7 @@ func can_reach(node: Node3D) -> bool:
 	if node is AsterTurret and absf(player.global_position.y - node.global_position.y) > 1.52:
 		return false
 	var obstruction := AsterArt.ray(player.get_world_3d(), from, point, AsterArt.SOLID)
-	return obstruction.is_empty() or ((_is_entry(node) or node == game.core or node in player.emplacements) and obstruction.collider.get_meta(&"target", false) == node)
+	return obstruction.is_empty() or ((_is_entry(node) or node == game.core or node in player.emplacements) and AsterArt.hit_target(obstruction.collider) == node)
 
 func start() -> void:
 	if not player.alive or game.tuning_open or is_instance_valid(_pending) or not (usable is Node3D and can_reach(usable)):

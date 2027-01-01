@@ -204,7 +204,7 @@ static func _can_fly(bug: AsterBug) -> bool:
 static func step_group(kind: int) -> StringName:
 	match kind:
 		Kind.GROUND, Kind.SHOOTER: return &"scuttle"
-		Kind.RAM, Kind.CATAPULT, Kind.REAPER, Kind.STORMCALLER: return &"carapace"
+		Kind.RAM, Kind.CATAPULT, Kind.REAPER: return &"carapace"
 		Kind.TANK, Kind.STARBREAKER: return &"tank"
 		Kind.SUPER_TANK: return &"titan"
 	return &""

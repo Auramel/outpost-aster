@@ -82,7 +82,7 @@ def patch(project):
         scope("int disembark(int number, int max_count = LANES_PER_GROUP) {", "disembark"),
         ("using namespace godot;", """using namespace godot;
         ClassDB::bind_method(D_METHOD("crew81_pull"), &AsterGarrison::crew81_pull);"""),
-        ("public:\n\tbool setup(", "public:\n\tgodot::PackedInt64Array crew81_pull() { return Crew81::pull(); }\n\tbool setup("),
+        ("\tbool setup(", "\tgodot::PackedInt64Array crew81_pull() { return Crew81::pull(); }\n\tbool setup("),
     ])
     inject(src / "garrison_routes.h", [
         scope("if (!table.empty()) return table;", "path_build"),

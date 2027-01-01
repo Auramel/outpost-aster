@@ -6,6 +6,10 @@ const Weapon := preload("res://scripts/garrison_view_weapon.gd")
 const ROOT := "res://assets/art/models/canyon23/garrison/%s.glb"
 var role: StringName
 var reach := 0.
+var _post := -1
+var _briefing := 0.
+var _at_ease := 0.
+var indicate := 0.
 var pitch := 0.
 var breath := 0.
 var transfer := 0.
@@ -20,6 +24,7 @@ var _index_pose: Array[Quaternion] = []
 var _last_shoulder := [Vector3.INF,Vector3.INF]
 var _prev_wrist := [Vector3.INF,Vector3.INF]
 var _prev_flex := [Vector4.ZERO,Vector4.ZERO]
+var _finger_fit := Vector2.ZERO
 const BOOTS := [Vector3(-.25,.143,-.115),Vector3(.25,.143,.115)]
 var _arc_center := Vector3.INF
 var _swing_foot := -1
@@ -36,6 +41,7 @@ var _solved_reach := 0.
 
 func bind(body: CharacterBody3D, slot: int) -> void:
 	_external_pose = true
+	_post = slot
 	role = &"operator"
 	if slot == 8:
 		role = &"keeper"
@@ -168,6 +174,20 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 		nod = clampf(atan2(look.y,Vector2(look.x,look.z).length()),-.73,.68)
 		if activity == &"work":
 			yaw += (.22*sin(.74*time)+.078*sin(1.73*time))*.48
+	# Standing posts are at different heights. The surveillance officer
+	# reads a vertical display, the other looks down at the projection.
+	var watch := _post == 10
+	var briefing := activity == &"work" and (watch or _post == 11)
+	_briefing = lerpf(_briefing,float(briefing),ease)
+	_at_ease = move_toward(_at_ease,float(briefing and watch),delta/.72)
+	if briefing and watch:
+		# Follow the two rows of cameras with the eyes and head.
+		yaw = .394*tanh(1.9*sin(.68*time))
+		nod = -.029+.176*tanh(2.4*sin(.43*time+.55))
+	elif briefing:
+		indicate = smoothstep(-.42,.84,cos(.86*time-1.19))
+		nod = -.319-.074*indicate
+		yaw = -.132*indicate+.114*sin(time*.89)
 	pitch = lerpf(pitch,nod,ease)
 	breath = sin(time*2.08)*(1.-falling)
 	_balance_gait(delta,station != null or is_finite(rest_pitch) or seated > 0.)
@@ -196,13 +216,21 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 		lean = -.31-.16*crouch+.03*rise-.32*feed
 		twist = 0.
 	else:
-		lean -= .28*reach + .42*transfer - .10*seated + .19*_reload
+		lean -= .28*reach + .65*transfer - .10*seated + .19*_reload
 		# Bring the shoulder girdle over the patient's near side. Leave
 		# enough elbow travel to work without straightening both arms.
 		lean -= .54*_treat
 		pelvis += Vector3(0.,-.025,-.104)*_treat
 		lean += (.28*pitch-.226)*_aim_load
 		pelvis += Vector3(-.011,-.065,.017)*_aim_load
+	if _briefing > .001:
+		# Let the load shift onto one foot. Hinge at the hips and keep
+		# the rib cage over the pelvis instead of folding at the chest.
+		var lean_in := (.014 if watch else .102+.114*indicate)
+		var weight := (.011*sin(.61*time) if watch else -.022+.039*indicate)
+		pelvis = pelvis.lerp(Vector3(weight+.32*shift,1.008,.012*indicate),_briefing)
+		hip = hip.slerp(Basis.from_euler(Vector3(-.72*lean_in,.027*indicate,-.44*weight)),_briefing)
+		lean = lerpf(lean,-lean_in,_briefing)
 	var supported := is_finite(rest_pitch)
 	if supported:
 		_traverse(delta)
@@ -220,6 +248,9 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 	var bank := .038*sway + .064*transfer + .24*feed
 	bank -= .062*_aim_load
 	var coat := lerpf(.083*yaw-.59*feed,-.255,_equipped)
+	# The right shoulder leads the reach. Counter-rotate the chest
+	# relative to the planted feet, with a small lag in the arm.
+	coat += (0. if watch else .031+.092*indicate)*_briefing
 	var chest := Basis.from_euler(Vector3(lean+.013*breath,coat-twist,bank))
 	var rest := maxf(chair,falling)
 	var fold := sin(PI*rest)
@@ -235,6 +266,10 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 			_plant(body,i,close and seated != 1.)
 		var foot := _feet[i]
 		var side := float(2*i-1)
+		# When stopping with a load, the trailing heel can still be up.
+		# Preserve the toe pivot until the boot has settled flat.
+		if role == &"keeper" and not _walking and foot.rotation.z.y > 0. and rest == 0.:
+			foot.ankle.y = maxf(foot.ankle.y,.143+_ground[i].w+.129*foot.rotation.z.y)
 		if seated > 0.:
 			# Send the boots under the console before lowering the hips.
 			var slide := smoothstep(0.,.98,seated)
@@ -278,7 +313,7 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 		var suffix := "L" if i == 0 else "R"
 		var foot := _feet[i]
 		var base: Vector3 = pelvis + hip*(_rest["Thigh"+suffix].origin - _rest.Pelvis.origin)
-		var pole := Vector3(.16*(2*i-1),0.,-1.)
+		var pole := Vector3((.16+.42*transfer)*(2*i-1),0.,-1.)
 		_chain("Thigh"+suffix,"Shin"+suffix,"Foot"+suffix,base,foot.ankle,pole,foot.rotation)
 		var ankle := skeleton.get_bone_global_pose(_bones["Foot"+suffix]).origin
 		var lever: Vector3 = _rest["Toe"+suffix].origin - _rest["Foot"+suffix].origin
@@ -303,6 +338,7 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 	var palm := _carrier.basis
 	var wrist := shoulder
 	var offset := Vector3.ZERO
+	var fit := 0.
 	if point.is_finite():
 		var gap := .024
 		var depth := .081
@@ -323,11 +359,19 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 				adjust = orient*Vector3(-.005,.007,.018)
 				flex = Vector4(.69,.84,.87,.96)
 				var lift := maxf(item.magazine_grasp,item.bolt_grasp)
+				if item._key == &"rifle":
+					fit = 1.-lift
+					gap = .0157
+					adjust = orient*Vector3(-.0053,.0073,.0186)
+					flex = flex.lerp(RIFLE_FLEX[i],fit)
 				direction = direction.slerp(orient*Vector3.FORWARD,lift)
 				face = face.slerp(orient*Vector3.RIGHT,lift)
 			elif i == 0:
 				adjust = orient*Vector3(-.018,0.,-.0176)
 			elif item._key == &"rifle":
+				fit = 1.
+				gap = .020
+				flex = RIFLE_FLEX[i]
 				direction = orient*Vector3(-.166,.077,-.983)
 				face = orient*Vector3(-.986,.008,.167)
 				adjust = orient*Vector3(.0081,-.0156,.0082)
@@ -337,7 +381,16 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 		# Carry the front elbow in reserve. The fixed stock and the
 		# magazine move the clavicles before the forearm reaches its limit.
 		var extension := shoulder.distance_to(wrist)
-		shoulder += shoulder.direction_to(wrist)*clampf(extension-.46,0.,.137)
+		if _briefing > .001:
+			# Keep the medial end of the clavicle high as the scapula
+			# advances. A long downward reach is not a shoulder shrug.
+			pole = pole.lerp(Vector3(.30*side,-1.,.72),_briefing)
+			var advance := clampf(extension-.475,0.,.067)
+			var motion := shoulder.direction_to(wrist)*advance
+			motion.y = maxf(motion.y,-.014)
+			shoulder += (shoulder.direction_to(wrist)*clampf(extension-.46,0.,.137)).lerp(motion,_briefing)
+		else:
+			shoulder += shoulder.direction_to(wrist)*clampf(extension-.46,0.,.137)
 		if item and item.visible and item._key != &"repair" and i == 1:
 			var stock := skeleton.to_local(item.to_global(item.butt))
 			var socket := stock+_carrier.basis*Vector3(.095,.012,.104)
@@ -364,6 +417,21 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 		pole = elbow.normalized()
 		palm = lower_arm*Basis.from_euler(Vector3(-.05,-.42*side,.016*side))
 		flex = flex.lerp(Vector4(.47,.59,.63,.69),sprint)
+		if _at_ease > 0.:
+			# Pass the pouches on the outside, then cross the hands behind
+			# the belt. The inner hand settles first and leaves last.
+			var phase := clampf((_at_ease-.16*i)/.84,0.,1.)
+			var back := smoothstep(0.,.61,phase)
+			var close := smoothstep(.34,1.,phase)
+			var clasp := Vector3(-.087,1.062,.204) if i==0 else Vector3(.077,1.104,.2555)
+			var reach_back := Vector3(.303*side,1.05,.207+.04*i)
+			wrist = wrist.lerp(_carrier*reach_back,back).lerp(_carrier*clasp,close)
+			pole = pole.lerp(_carrier.basis*Vector3(.26*side,-.84,.85),smoothstep(.0,.77,phase))
+			var heading := Vector3(-side,-.44,-.06).normalized()
+			var normal := Vector3(0.,.56,1.) if i==0 else Vector3(.0,-.52,1.)
+			var folded := _carrier.basis*_hand_basis(heading,normal,inward)
+			palm = palm.slerp(folded,smoothstep(.15,.94,phase))
+			flex = flex.lerp(Vector4(.19,.28,.34,.39) if i==0 else Vector4(.10,.16,.18,.21),close)
 		wrist = wrist.lerp(Vector3(.308*side,1.074,-.187),chair)
 		wrist = wrist.lerp(Vector3(.468*side,1.05,.08),falling)
 	# During a change of task, acquire the new grip along a bounded arc.
@@ -376,11 +444,21 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 		# sweeps the fingers off a moving magazine as the palm turns.
 		# The short return stroke of the SV-12 bolt is faster than a reach.
 		var speed := 5.42 if i == 1 and item and item._key == &"sniper" else 4.86
+		var angular_speed := 16.
+		if _post == 11 and _briefing > .001:
+			speed = 1.68
+			angular_speed = 7.5
 		var goal := (previous+from*offset).move_toward(wrist+palm*offset,speed*_pose_delta)
 		var arc := from.get_rotation_quaternion().angle_to(palm.get_rotation_quaternion())
 		if arc > .0001:
-			palm = from.slerp(palm,minf(1.,16.*_pose_delta/arc))
+			palm = from.slerp(palm,minf(1.,angular_speed*_pose_delta/arc))
 		wrist = goal-palm*offset
+	if i == 0 and fit > 0.:
+		var under := _rail_elbow(palm)
+		shoulder = shoulder.lerp(_support_socket(shoulder,wrist,under,true),fit)
+		pole = pole.normalized().lerp(under,fit)
+	elif i == 0:
+		_last_collar = Vector3.INF
 	if _last_shoulder[i].is_finite() and not mounted:
 		var old: Vector3 = _last_shoulder[i]
 		shoulder = old.move_toward(shoulder,1.75*_pose_delta)
@@ -392,6 +470,7 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 	var a := _upper_length[i]
 	var b := _lower_length[i]
 	var ray := _hand_ray[i]
+	_rifle_grip = item != null and item.visible and item._key == &"rifle"
 	for iteration in 3:
 		var base := super._clavicle(suffix,shoulder,wrist,a+b-.004)
 		var line := base.direction_to(wrist)
@@ -401,7 +480,7 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 		var distal := (line*(span-along)-across*sqrt(maxf(0.,a*a-along*along))).normalized()
 		var forward := palm*ray
 		var bend := forward.angle_to(distal)
-		var limit := .88 if item else .64
+		var limit := .64 if _rifle_grip or not item else .88
 		if bend < limit+.002:
 			# The operator's moving box uses the previous socket to limit
 			# travel. Never reuse that stateful path.
@@ -417,17 +496,20 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 	_chain("Upper"+suffix,"Lower"+suffix,"Hand"+suffix,shoulder,wrist,pole,palm)
 	_solved_side = -1
 	var axis := Vector3(.665*side,0.,.7468).normalized()
-	if detail and _prev_flex[i] != flex:
+	if detail and (_prev_flex[i] != flex or _finger_fit[i] != fit):
+		_finger_fit[i] = move_toward(_finger_fit[i],fit,10.*_pose_delta)
+		fit = _finger_fit[i]
 		var old_flex: Vector4 = _prev_flex[i]
 		if not old_flex.is_zero_approx() and flex.distance_squared_to(old_flex) > .0001:
 			flex = old_flex.lerp(flex,minf(1.,_pose_delta*14.))
 		for j in 4:
 			var digit: String = DIGITS[j]+suffix
-			_curl(digit,axis,-side*.76*flex[j])
-			_curl("Pip"+digit,axis,-side*1.12*flex[j])
+			_curl(digit,axis,-side*(.76*flex[j]+fit*RIFLE_KNUCKLE[i][j]))
+			_curl("Pip"+digit,axis,-side*(1.12*flex[j]+fit*RIFLE_MIDDLE[i][j]))
 			_curl("Tip"+digit,axis,-side*.62*flex[j])
-		_curl("Thumb"+suffix,Vector3.UP,-.54*side*flex.y)
-		_curl("TipThumb"+suffix,axis,-.64*side*flex.y)
+		var thumb: Vector3 = RIFLE_THUMB[i]
+		_curl("Thumb"+suffix,Vector3.UP,-side*lerpf(.54*flex.y,.64*thumb.x,fit),thumb.z*fit)
+		_curl("TipThumb"+suffix,axis,-side*lerpf(.64*flex.y,.66*thumb.y,fit))
 		_prev_flex[i] = flex
 	if detail and i == 1 and item and item.visible and item.pad and item.right_bolt < .03 and skeleton.to_local(point).distance_to(_previous_hand[i].origin+palm*offset)<.038:
 		_trigger(item.pad,palm,inward,item._pull,false)

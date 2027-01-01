@@ -133,6 +133,7 @@ def original(index,p):
         garment.tailor_lower(key,P,idx,N)
     elif index in (0,3) and key!='KZ-05 technical glove':
         garment.deform(garment.sleeve,P,N)
+        garment.armscye(P,J,W)
     return surface(key,P,idx,N,U,C,J,W)
 def built(fn,save=False):
     geo.groups.clear()

@@ -14,6 +14,8 @@ func _run() -> void:
 	game.assault.set_physics_process(false)
 	player = game.player
 	await _frames(8)
+	player.weapons.issue(Kind.SNIPER)
+	player.clear_aim()
 	var at := Vector3(0,40,40)
 	AsterArt.collider(game,Vector3(3,.2,2.4),at+Vector3(0,-.1,-.82),AsterArt.SOLID)
 	player.global_position = at + Vector3.UP*.02
@@ -59,7 +61,7 @@ func _run() -> void:
 	Input.action_release(&"aim")
 	Input.action_release(&"left")
 	await _parapet()
-	for kind in [Kind.RIFLE, Kind.LMG, Kind.SNIPER]:
+	for kind in [Kind.LMG, Kind.SNIPER]:
 		await _service(kind)
 	current_scene = null
 	game.free()
@@ -200,8 +202,20 @@ func _parapet() -> void:
 	await _frames(2)
 	_check(not rest.active and rest._blend == 0., "tool change releases")
 	Input.action_release(&"aim")
+	player.weapons.issue(Kind.RIFLE)
+	for crouched in [false, true]:
+		if crouched:
+			Input.action_press(&"crouch")
+		await _frames(30)
+		Input.action_press(&"aim")
+		await _frames(55)
+		game.hud._update()
+		_check(player.aim_amount == 1. and not rest.active and rest.feet.is_empty() and not rest.root.visible, "A-02 free at ledge %s" % crouched)
+		_check(rest.hint.is_empty() and not game.hud._rest.visible, "no A-02 prompt at ledge %s" % crouched)
+		Input.action_release(&"aim")
+	Input.action_release(&"crouch")
 	ledge.queue_free()
-	player.set_tool(1)
+	player.weapons.issue(Kind.LMG)
 	player._set_stance(false,true)
 	await _frames(54)
 

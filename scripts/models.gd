@@ -3,6 +3,9 @@ extends RefCounted
 
 const VIEWMODEL_LAYER := 1 << 19
 const CONTACT_MODELS := "res://assets/art/models/priority_1/"
+const PLATING := preload("res://assets/art/materials/orbital_plating.png")
+const PLATING_NORMAL := preload("res://assets/art/materials/orbital_plating_normal.png")
+const PLATING_ROUGHNESS := preload("res://assets/art/materials/orbital_plating_roughness.png")
 const ALLOY := preload("res://assets/art/materials/field_alloy.jpg")
 const ALLOY_NORMAL := preload("res://assets/art/materials/field_alloy_normal.png")
 const PARKERIZED := preload("res://assets/art/materials/parkerized.jpg")
@@ -186,6 +189,9 @@ const PARTS := {
 	&"command_room_deck": "res://assets/art/models/command_room_deck.glb",
 	&"warehouse_pad": "res://assets/art/models/warehouse_cargo_pad.glb",
 	&"orbital_cruiser": "res://assets/art/models/aster_orbital_cruiser.glb",
+	&"orbital_frigate": "res://assets/art/models/aster_orbital_frigate.glb",
+	&"orbital_corvette": "res://assets/art/models/aster_orbital_corvette.glb",
+	&"orbital_fighter": "res://assets/art/models/aster_orbital_fighter.glb",
 	&"orbital_escort": "res://assets/art/models/aster_orbital_escort.glb",
 	&"orbital_carrier": "res://assets/art/models/aster_orbital_carrier.glb",
 	&"cargo_drone": "res://assets/art/models/orbital_cargo_drone.glb",
@@ -392,6 +398,13 @@ static func _finish(original: StandardMaterial3D) -> StandardMaterial3D:
 			material.ao_enabled = false
 			material.ao_on_uv2 = false
 		match finish:
+			"OrbitalPaint":
+				material.vertex_color_use_as_albedo = true
+				_set_maps(material, PLATING, PLATING_NORMAL, .68, PLATING_ROUGHNESS)
+				material.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+			"OrbitalFrame":
+				material.vertex_color_use_as_albedo = true
+				_set_maps(material, PLATING, PARKERIZED_NORMAL, .51, PARKERIZED_ROUGHNESS)
 			"AsterWarehouseArmor", "AsterWarehouseSteel", "AsterCommandDeck", "AsterCommandFasteners":
 				_set_maps(material, CANYON_ARMOR, CANYON_ARMOR_NORMAL, .68, CANYON_ARMOR_ROUGHNESS)
 				if finish.begins_with("AsterCommand"):

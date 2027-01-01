@@ -156,7 +156,7 @@ func _run() -> void:
 		await physics_frame
 		if assault.enemies.size() > peak:
 			peak = assault.enemies.size()
-			peak_mix.resize(AsterBug.Kind.size())
+			peak_mix.resize(AsterBug.KIND_SLOTS)
 			peak_mix.fill(0)
 			for bug in assault.enemies:
 				peak_mix[bug.kind] += 1
@@ -336,7 +336,10 @@ func _sample() -> Dictionary:
 	var seen := []
 	var mouths := {}
 	var walkers := []
-	var kinds := Array(PackedInt32Array().duplicate())
+	var kinds := []
+	if swarm:
+		kinds.resize(AsterBug.KIND_SLOTS)
+		kinds.fill(0)
 	for bug in assault.enemies:
 		var air := bug is AsterFlyingBug
 		if swarm:

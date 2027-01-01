@@ -20,7 +20,6 @@ SAMPLES = {
     "reaper":("Жнец","phase1","wall","движение, со стены"),
     "starbreaker":("Звездобой","phase1","wall","движение, со стены"),
     "thunderwing":("Громокрыл","phase1","wall","движение, со стены"),
-    "stormcaller":("Буревестник","phase1","wall","движение, со стены"),
 }
 ZONES = {
     "BODY":("#6a94ba","Тело"), "LEG":("#51ceaf","Ноги"), "TAIL":("#b692f6","Хвост"),
@@ -32,6 +31,8 @@ ERRORS = {
     "wrong":("#fff8d5","Другая часть или цель")
 }
 VIEWS = {"front","left","back","right","wall"}
+# Five species have a fourth pose, all other sets include three.
+POSE_COUNT = 3 * len(SAMPLES) + 5
 
 class View:
     def __init__(self,path):
@@ -168,7 +169,7 @@ def tile(view,mark):
     return Image.fromarray(pixels).resize((240,240),Image.Resampling.NEAREST)
 
 def sheet(path,samples):
-    sheet = Image.new("RGB",(2352,2190),"#081019")
+    sheet = Image.new("RGB",(2352,155+338*((len(SAMPLES)+2)//3)),"#081019")
     draw = ImageDraw.Draw(sheet)
     title,heading,body,small = font(36,True),font(25,True),font(22),font(19)
     white,gray = "#eef3fa","#acbfd1"
@@ -201,8 +202,9 @@ def table(path,rows):
 def summarize(source,candidate,output):
     output.mkdir(parents=True,exist_ok=True)
     names = {path.name for path in source.glob("*.bin")}
-    if len(names)!=220 or (candidate and names!={path.name for path in candidate.glob("*.bin")}):
-        raise ValueError("Expected 220 matching views")
+    expected = POSE_COUNT * len(VIEWS)
+    if len(names)!=expected or (candidate and names!={path.name for path in candidate.glob("*.bin")}):
+        raise ValueError(f"Expected {expected} matching views")
     poses,parts = defaultdict(set),defaultdict(Counter)
     details,groups,samples,examples,residuals = [],defaultdict(Counter),{},{},[]
     for name in sorted(names):
@@ -222,7 +224,7 @@ def summarize(source,candidate,output):
             groups[kind,side].update(c)
             groups["all",side].update(c)
         report_parts(views,parts,examples,residuals)
-    if len(poses)!=44 or any(angles!=VIEWS for angles in poses.values()) or set(samples)!=set(SAMPLES):
+    if len(poses)!=POSE_COUNT or any(angles!=VIEWS for angles in poses.values()) or set(samples)!=set(SAMPLES):
         raise ValueError("Incomplete pose or view selection")
     summary = [dict(kind=kind,version=side,**groups[kind,side]) for kind in [*SAMPLES,"all"] for side in views]
     rows = [dict(kind=k,slot=s,part=p,zone=z,id=i,**data) for (k,s,p,z,i),data in sorted(parts.items())]

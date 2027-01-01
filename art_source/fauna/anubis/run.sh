@@ -1,5 +1,11 @@
 #!/bin/bash
 set -euo pipefail
+for family in "$@"; do
+  case "$family" in
+    reaper|starbreaker|thunderwing) ;;
+    *) echo "Unknown game family: $family" >&2; exit 2 ;;
+  esac
+done
 source "$(dirname "$0")/../../../scripts/oa_task.sh"
 oa_supervise_task hq7-anubis-build 1.5 "$@"
 cd "$(dirname "$0")"

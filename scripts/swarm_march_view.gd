@@ -6,7 +6,6 @@ const MEMBRANE := preload("res://scripts/swarm_wings.gdshader")
 const WINGS := preload("res://scripts/swarm_wings.gd")
 const SAMPLES := 340
 const Kind = AsterBug.Kind
-const FAN := preload("res://scripts/swarm_fan.gdshader")
 const GROUP := 40
 const PAGE := 48
 const SHELL := preload("res://scripts/swarm_shell.gdshader")
@@ -228,7 +227,7 @@ func setup_species(game: Node, count: int, pool: Object, models: Array, capaciti
 		if model.kind != kind or capacities[kind] < 0 or not _species_rig(model, clampi(capacities[kind], 1, PAGE)):
 			return false
 	# Simulation quotas are independent of drawable high-water marks.
-	# In a match all thirteen templates may be present before the first spawn.
+	# In a match all species templates may be present before the first spawn.
 	return _all_pages(models, pool.composition())
 
 func _species_rig(model: AsterBug, capacity: int) -> bool:
@@ -346,7 +345,7 @@ func _finish(material: ShaderMaterial, source: StandardMaterial3D) -> void:
 	material.set_shader_parameter("paint", source.albedo_texture)
 	material.set_shader_parameter("detail", source.normal_texture)
 	material.set_shader_parameter("finish", source.roughness_texture)
-	if material.shader != FAN and material.shader != MEMBRANE:
+	if material.shader != MEMBRANE:
 		material.set_shader_parameter("occlusion", source.ao_texture)
 		if material.shader != RUN:
 			material.set_shader_parameter("packed_ao", source.ao_texture != null and source.ao_texture == source.roughness_texture)
@@ -435,13 +434,8 @@ func _stream(streams: Dictionary, finishes: Dictionary, capacities: Array[int], 
 	if not finishes.has(finish):
 		var mat := ShaderMaterial.new()
 		if source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
-			if source.backlight_enabled:
-				mat.shader = MEMBRANE
-				mat.set_shader_parameter("transmitted", source.backlight)
-			else:
-				mat.shader = FAN
-				mat.set_shader_parameter("veins", source.emission_texture)
-				mat.set_shader_parameter("glow_tint", source.emission * source.emission_energy_multiplier)
+			mat.shader = MEMBRANE
+			mat.set_shader_parameter("transmitted", source.backlight)
 			mat.set_shader_parameter("tint", source.albedo_color)
 		else:
 			mat.shader = SHELL if one_side else JOINT
@@ -495,7 +489,7 @@ func _all_pages(models: Array, counts: PackedInt32Array) -> bool:
 		var stream: int = streams[key]
 		pages.append([])
 		var shadow: bool = key[2] != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var translucent: bool = key[1].shader == FAN or key[1].shader == MEMBRANE
+		var translucent: bool = key[1].shader == MEMBRANE
 		# Two-sided reductions are restricted to opaque non-casters. Keep the
 		# complete mirrored shader and let native code certify each LOD.
 		var enclosed: bool = not shadow and key[1].shader == JOINT
@@ -597,7 +591,7 @@ func _update_wounds() -> void:
 
 func thermal(material: ShaderMaterial) -> void:
 	for surface in _surfaces:
-		if _pool == null or surface.shader == FAN or surface.shader == MEMBRANE:
+		if _pool == null or surface.shader == MEMBRANE:
 			surface.set_shader_parameter("thermal", material != null)
 		elif surface.shader == SHELL or surface.shader == HOT_SHELL:
 			surface.shader = HOT_SHELL if material else SHELL

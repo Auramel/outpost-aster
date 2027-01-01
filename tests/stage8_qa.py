@@ -155,7 +155,7 @@ def test(loc,script,flags=(),gui=False,markers=()):
     log = launch(loc,script,flags,gui,markers)
     if script=='combat_matrix':
         data = json.loads((loc/'matrix.json').read_text())
-        if len(data['targets'])!=13 or data['errors'] or not data['profiles'] or not data['groups']:
+        if len(data['targets'])!=12 or data['errors'] or not data['profiles'] or not data['groups']:
             raise ValueError('partial combat matrix')
         return {'targets':len(data['targets']),'profiles':len(data['profiles']),'groups':len(data['groups']),'hash':digest(data)}
     state = {'checks':re.findall(r'\bchecks[ =]+(\d+)',log,re.I),'pass_lines':sum(s.startswith('PASS ') for s in log.splitlines())}

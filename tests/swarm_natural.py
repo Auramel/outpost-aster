@@ -15,7 +15,7 @@ from statistics import median
 from siege_summary import summarize
 
 HZ = 60
-AIR = (1, 4, 5)  # Flyer, kamikaze and transporter, even after losing flight.
+AIR = (1, 4, 5, 11)  # Include the bomber, even after losing flight.
 HIDDEN = ("frustum", "fog", "terrain", "other_solid")
 
 
@@ -82,7 +82,7 @@ def read(path):
             for kind, delta in changes[pending.pop()]:
                 alive[kind] += delta
         kinds = s["kinds"]
-        if (kinds != [alive[i] for i in range(9)]
+        if (kinds != [alive[i] for i in range(12)]
                 or sum(kinds[i] for i in AIR) != s["air"]
                 or sum(kinds) != s["air"] + s["ground"]
                 or not 0 <= s["air"] <= air or not 0 <= s["ground"] <= ground

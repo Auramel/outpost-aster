@@ -194,7 +194,7 @@ func _mount_totals() -> Dictionary:
 
 func _sample() -> Dictionary:
 	var units := []
-	units.resize(AsterBug.Kind.size())
+	units.resize(AsterBug.KIND_SLOTS)
 	units.fill(0)
 	var near := 0
 	var drones := 0

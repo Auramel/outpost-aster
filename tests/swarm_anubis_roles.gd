@@ -136,7 +136,7 @@ func _guards() -> void:
 	var active := info(K.STARBREAKER)
 	check(active.jamming and game.assault.supply_jammed and absf(active.phase - 62. / 24.) < .001, "discharge frame and supply lock")
 	_pose(K.STARBREAKER, "Core", 62. / 24.)
-	var layer := pool.role_effects(true)
+	var layer := pool.role_effects()
 	check(layer.size() == 12, "single charge on the core")
 	game._tick_supply(DT)
 	check(not game.warehouse.fleet_ready and game.warehouse.interdicted and "Звездобой" in game.warehouse.link_status(), "supply hold distinct from weather")
@@ -150,7 +150,7 @@ func _guards() -> void:
 				check(is_equal_approx(layer[n * 4 + j], skin.basis[j][n]), "charge follows core scale and tilt")
 	_cut_key(K.STARBREAKER, "weapon", 1)
 	check(not pool.part_transform(star, core).origin.is_finite(), "core hidden with weapon")
-	check(not game.assault.supply_jammed and pool.role_effects(true).is_empty(), "immediate AA shutdown")
+	check(not game.assault.supply_jammed and pool.role_effects().is_empty(), "immediate AA shutdown")
 	game._tick_supply(DT)
 	check(game.warehouse.fleet_ready and not game.warehouse.interdicted, "link restored")
 
@@ -165,43 +165,13 @@ func _post() -> void:
 	check(home.distance_to(pool.positions()[pool.resolve(guard)]) > 1., "pursuit from hive post")
 	check(info(K.STARBREAKER).state == "charging", "charge active")
 	_cut_key(K.STARBREAKER, "chargeL")
-	check(info(K.STARBREAKER).blocked and pool.role_effects(true).is_empty(), "lost capacitor cancels charge")
+	check(info(K.STARBREAKER).blocked and pool.role_effects().is_empty(), "lost capacitor cancels charge")
 	game.player.global_position = at(0., 220.)
 	tick(120)
 	check(home.distance_to(pool.positions()[pool.resolve(guard)]) < .8, "hive guard returns")
 	game.player.global_position = at(-26., 62.)
 	tick(ceili(game.balance.jammer_charge / DT) + 10)
-	check(not pool.role_jammed() and pool.role_effects(true).is_empty(), "disabled weapon cannot resume")
-
-func _veil() -> void:
-	game.player.respawn(at(0., 220.), true)
-	if not spawn([K.STORMCALLER, K.GROUND, K.GROUND], [at(0., 70.), at(1., 70.), at(5.8, 70.)]):
-		return
-	var weather: float = game.daylight.storm_strength
-	var caller := id(K.STORMCALLER)
-	var inside := id(K.GROUND)
-	var edge := id(K.GROUND, 1)
-	tick(220)
-	var center := pool.positions()[pool.resolve(caller)]
-	check(pool.route_resume(inside, center + Vector3.RIGHT * 2., -1), "place inner target")
-	check(pool.route_resume(edge, center + Vector3.RIGHT * 5.8, -1), "place outer target")
-	tick(6)
-	var state := info(K.STORMCALLER)
-	check(state.fan_time >= 43. / 24. and state.fan_time < 66. / 24., "open fan loop")
-	_pose(K.STORMCALLER, "Fan0", state.fan_time)
-	check(pool.role_effects(false).size() == 12 * 12, "twelve dust puffs")
-	var points := pool.positions()
-	check(points[pool.resolve(caller)].distance_to(points[pool.resolve(edge)]) < state.veil_radius, "edge within visible dust")
-	check(not pool.role_visible(inside) and pool.role_visible(edge) and game.daylight.storm_strength == weather, "local concealed centre and visible edge")
-	var radius: float = state.veil_radius
-	for key in ["Fan-1", "Fan0", "Fan1"]:
-		_cut_key(K.STORMCALLER, key)
-		var smaller: float = info(K.STORMCALLER).veil_radius
-		check(smaller < radius, "injured fan shrinks veil " + key)
-		radius = smaller
-	check(info(K.STORMCALLER).blocked and pool.role_visible(inside) and pool.role_effects(false).is_empty(), "three lost fans immediately disable veil")
-	tick(60)
-	check(info(K.STORMCALLER).fan_time == 0., "remaining fans fold")
+	check(not pool.role_jammed() and pool.role_effects().is_empty(), "disabled weapon cannot resume")
 
 func _jam_death() -> void:
 	game.player.respawn(at(-20., 62.), true)
@@ -213,7 +183,7 @@ func _jam_death() -> void:
 	check(pool.role_jammed(), "active before lethal hit")
 	var count := _count()
 	damage.hit(star, -1, INF, Vector3.INF, Vector3.UP, INF)
-	check(not pool.role_jammed() and pool.role_effects(true).is_empty(), "death cancels interference")
+	check(not pool.role_jammed() and pool.role_effects().is_empty(), "death cancels interference")
 	check(count > 0 and _count() == count and pool.resolve(star) < 0, "fall retained without live target")
 	tick(ceili(AsterBug.FALL_TIME / DT) + 1)
 	check(_count() == 0 and pool.falling_count() == 0, "body retired after authored fall")
@@ -313,4 +283,3 @@ func exercise() -> void:
 	_planted()
 	_heavy_support()
 	_post()
-	_veil()

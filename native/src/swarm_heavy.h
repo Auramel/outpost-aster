@@ -48,8 +48,15 @@
 		order.goal = Vector3(at.x + CLAMP(x - at.x, -1.6f, 1.6f), order.goal.y, at.z - 2.f);
 	}
 
+	// Open leaves still leave their liners in place. A full-size
+	// heavy column can use the axis once both frames are gone.
+	bool gallery_breached() const {
+		return inner_gate >= 0 && outer_gate >= 0 &&
+				sections[inner_gate].destroyed && sections[outer_gate].destroyed;
+	}
+
 	int assault_wall(real_t x, bool outer, bool heavy) const {
-		if (!heavy) return choose_wall(x, outer, costs);
+		if (!heavy || gallery_breached()) return choose_wall(x, outer, costs);
 		int selected = -1;
 		real_t best = INFINITY;
 		for (int j = 0; j < costs.size(); ++j) {

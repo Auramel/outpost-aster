@@ -528,7 +528,7 @@ func _rests() -> void:
 		await _frames(20)
 		Input.action_press(&"aim")
 		await _frames(ceili(Config.BIPOD_SET*60.)+2)  # Sample after the stock settles.
-		var capable: bool = kind in [Kind.RIFLE, Kind.SNIPER, Kind.LMG]
+		var capable: bool = kind in [Kind.SNIPER, Kind.LMG]
 		_check(player.bipod.active == capable, "terrace support eligibility %d" % kind)
 		if capable:
 			_check(player.bipod.feet.size() == 2, "both pads %d" % kind)
@@ -546,9 +546,18 @@ func _rests() -> void:
 			Input.action_release(&"left")
 		Input.action_release(&"aim")
 		await _frames(14)
-	player.weapons.issue(Kind.RIFLE)
+	player.weapons.issue(Kind.SNIPER)
 	player.view.toggle()
+	# The scout's rear landing cradle now occupies the sweep behind a
+	# prone operator on the centreline. Retain the bipod through the
+	# fallback, then verify F2 over the clear outer strip of the same deck.
 	await _warp(Vector3(31.3, 16.193, 3.28))
+	Input.action_press(&"aim")
+	await _frames(26)
+	_check(player.bipod.active and not player.view.third, "bipod held beside scout cradle in close view")
+	Input.action_release(&"aim")
+	await _frames(14)
+	await _warp(Vector3(32.83, 16.193, 3.28))
 	Input.action_press(&"aim")
 	await _frames(26)
 	_check(player.bipod.active and player.view.third, "flight deck height and third person rest")
@@ -561,7 +570,7 @@ func _rests() -> void:
 	await _frames(18)
 	_check(player.bipod.active, "flat floor without ledge")
 	Input.action_release(&"aim")
-	var ledge := AsterArt.collider(game, Vector3(1.7, .10, .28), player.global_position + Vector3(0, .065, .96), AsterArt.SOLID)
+	var ledge := AsterArt.collider(game, Vector3(1.7, .10, .28), player.global_position + Vector3(0, .065, .81), AsterArt.SOLID)
 	await _frames()
 	Input.action_press(&"aim")
 	await _frames(19)
@@ -570,6 +579,7 @@ func _rests() -> void:
 	await _frames()
 	_check(not player.bipod.active, "lost support")
 	Input.action_release(&"aim")
+	player.weapons.issue(Kind.RIFLE)
 	player._set_stance(false)
 	await _frames()
 

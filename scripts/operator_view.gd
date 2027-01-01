@@ -254,6 +254,13 @@ func handling(blend: float, draw: float, inspection: float) -> Transform3D:
 	var sink := cos(2.*step-1.13)
 	offset += Vector3(-.10+.036*roll,-.156-.026*sink,-.066-.013*roll)*load + Vector3(.038,-.023,.051)*reach
 	tilt += Vector3(-.278-.043*sink,.475-.054*roll,-.278+.071*roll)*load + Vector3(.11,.12,-.16)*reach
+	if _player.tool == _player.KNIFE_SLOT:
+		# Keep both strikes in their authored frame. Match the reach of
+		# the two cameras and clear the vest as the chest leans forward.
+		if third:
+			var pitch := clampf(.56*sin(_player.eye.rotation.x),-.22,.19)
+			offset += Vector3(-.038,.112,-.19 + pitch)
+		offset.z -= .17*load
 	# The external mount is scaled about the eye. A runner leaning
 	# forward would otherwise put the firing wrist inside the vest.
 	# Follow the sternum as the gun is carried across the armour. The
@@ -347,9 +354,13 @@ func carbine_reload(progress: float) -> void:
 
 # Hold, pull and shake are sampled from progress, independently of frame rate.
 func jam_motion() -> Vector3:
-	var t := clampf(body.jam_progress, 0., 1.)
+	return jam_stroke(body.jam_progress, body.jam_severity)
+
+
+static func jam_stroke(progress: float, severity: int) -> Vector3:
+	var t := clampf(progress, 0., 1.)
 	var hold := smoothstep(.0, .17, t) * (1. - smoothstep(.8, 1., t))
-	var tries := clampi(body.jam_severity, 1, 3)
+	var tries := clampi(severity, 1, 3)
 	var phase := smoothstep(.17, .80, t)
 	var stroke := fposmod(phase * tries, 1.)
 	var pull := smoothstep(.0,.54,stroke) * (1. - smoothstep(.68,1.,stroke))

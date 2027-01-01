@@ -39,7 +39,7 @@ func _run() -> void:
 	hud.report_kill(0,0,AsterBug.Kind.SHOOTER,game.support)
 	hud.report_kill(0,0,AsterBug.Kind.FLYER,game.turrets[0])
 	hud.report_kill(0,0,AsterBug.Kind.REAPER,null)
-	hud.report_kill(0,0,AsterBug.Kind.STORMCALLER,game.turrets[0])
+	hud.report_kill(0,0,AsterBug.Kind.THUNDERWING,game.turrets[0])
 	hud.report_kill(42,0,AsterBug.Kind.GROUND,player)
 	await _capture("feed")
 	hud._update_feed(AsterHUD.NOTICE_TIME)

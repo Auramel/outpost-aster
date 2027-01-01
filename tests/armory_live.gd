@@ -342,7 +342,7 @@ func _combat() -> void:
 	await _wait(30)
 	await _press(&"aim")
 	_check(target.hp < hp and player.weapon_view._stabbing, "stab damage")
-	_check(player.aim_amount == 0. and player.eye.fov == game.balance.hip_fov and player.magazine == 10, "stab without zoom or ammo use")
+	_check(player.aim_amount == 0. and player.eye.fov == AsterPlayer.EYE_FOV and player.magazine == 10, "stab without zoom or ammo use")
 	await _wait(30)
 	hp = target.hp
 	Input.action_press(&"aim")

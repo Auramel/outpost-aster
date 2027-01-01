@@ -40,7 +40,7 @@ def assemble(family, drawing, parts, detail):
 
 def run():
     cli=argparse.ArgumentParser()
-    cli.add_argument("family")
+    cli.add_argument("family",choices=("reaper","starbreaker","thunderwing"))
     cli.add_argument("--out",type=Path,required=True)
     cli.add_argument("--size",type=int,default=2048)
     cli.add_argument("--views",nargs="*",default=["three-quarter","profile"])
@@ -89,7 +89,7 @@ def run():
         bpy.context.preferences.filepaths.save_version=0
         bpy.ops.wm.save_as_mainfile(filepath=str(directory/(family+".blend")),compress=True)
     if not args.clay:
-        scene.frame_set({"stormcaller":37,"starbreaker":40}.get(family,1))
+        scene.frame_set(40 if family=="starbreaker" else 1)
     studio.render(directory,cams,args.views)
 
 

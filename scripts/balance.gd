@@ -2,6 +2,25 @@ class_name AsterBalance
 extends Resource
 
 const GARRISON_MAX := AsterGarrison.GARRISON_CAPACITY
+# Relative value of the next rank, in each tuning's path order.
+# Live damage, prices, population and availability are evaluated separately.
+const COMMAND_DEFENSE := [
+	[125,94,67,60,67], # T-1
+	[104,89,61,0,66], # T-2 has no stabilization
+	[105,95,72,61,72], # T-3
+	[86,75,64,76,60,74,89], # T-4
+	[75,57,65,58,51], # T-5
+]
+const COMMAND_DURABILITY := [85,78,88,83,60,55,72,69]
+const COMMAND_ECONOMY := [145,132]
+const COMMAND_DRONE := [86,91,77,43,41]
+const COMMAND_ENGINEER := [74,88,51,46]
+const COMMAND_FACTORY := [41,58,61,69]
+const COMMAND_DELIVERY := [65,71,55]
+const COMMAND_DEPOT := [48,78]
+const COMMAND_REPLENISH := 420
+const COMMAND_PRODUCE := 112
+
 const COMMAND_PRICE_CAP := 5000
 const MAX_GROUND_CAP := 140
 const MAX_HORDE_CAP := 1500
@@ -41,6 +60,14 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var garrison_replacement_delay := 120.
 @export var garrison_flight := 9.
 @export var garrison_landing := 3.
+@export_range(0, 100) var command_income_percent := 60
+@export var command_reserve := 300
+# Additional spending beyond the income share leaves one orbital strike.
+@export var command_surplus_reserve := 10000
+@export var command_parallel_funds := 2500
+@export var command_rapid_funds := 10000
+@export_range(.5, 60., .5) var command_interval := 4.
+@export_range(.05, .75, .05) var command_stock_trigger := .25
 
 @export_group("База")
 @export var wall_hp: float = 300.0
@@ -159,7 +186,6 @@ const MARCH_COMBAT_RADIUS := 65.0
 var front_weights := {
 	AsterBug.Kind.SHOOTER: .175, AsterBug.Kind.RAM: .08, AsterBug.Kind.TANK: .021,
 	AsterBug.Kind.CATAPULT: .023,
-	AsterBug.Kind.STORMCALLER: .012,
 }
 @export var horde_composition := Vector3i(308, 92, 100)
 @export var horde_interval := Vector2(600.0, 900.0)
@@ -236,11 +262,10 @@ var front_weights := {
 # Health, travel speed, contact / egg damage. Ordered by Kind.REAPER onward.
 @export var anubis_stats := PackedVector3Array([
 	Vector3(1800, 10.6, 62), Vector3(540, 2.2, 14),
-	Vector3(390, 8.3, 21), Vector3(360, 3.85, 16)
+	Vector3(390, 8.3, 21)
 ])
 @export var anubis_rewards: Array[Vector2i] = [
-	Vector2i(68, 14), Vector2i(94, 21), Vector2i(78, 13),
-	Vector2i(63, 12)
+	Vector2i(68, 14), Vector2i(94, 21), Vector2i(78, 13)
 ]
 @export var hive_notice := 130.
 @export var guard_restore := 65.
@@ -250,8 +275,6 @@ var front_weights := {
 @export var thunderwing_altitude := 32.
 @export var egg_delay := .56
 @export var egg_radius := 3.3
-@export var veil_radius := 7.
-@export_range(.1, 1.) var veil_core_fraction := .70
 @export var anubis_leg_fraction := .12
 @export var anubis_organ_fraction := .24
 
@@ -452,7 +475,6 @@ func bug_armor(kind: AsterBug.Kind) -> PackedFloat32Array:
 	match kind:
 		AsterBug.Kind.REAPER, AsterBug.Kind.STARBREAKER: return ram_zone_armor
 		AsterBug.Kind.THUNDERWING: return transporter_zone_armor
-		AsterBug.Kind.STORMCALLER: return shooter_zone_armor
 		AsterBug.Kind.FLYER: return flyer_zone_armor
 		AsterBug.Kind.TANK: return tank_zone_armor
 		AsterBug.Kind.SUPER_TANK: return super_tank_zone_armor

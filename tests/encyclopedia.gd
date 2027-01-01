@@ -31,7 +31,7 @@ const EXPECTED := {
 	"scout": ["БР-03", "Сыч", "1К133.03"],
 	"orbital_courier": ["ОТ-04", "Бурлак", "7К-ТГ.04"]
 }
-const RELOAD_SECONDS := {&"rifle": 2.10, &"sniper": 2.45, &"launcher": 2.90, &"lmg": 3.60, &"shotgun": 2.20}
+const RELOAD_SECONDS := {&"rifle": 2.10, &"sniper": 2.45, &"launcher": 2.90, &"lmg": 11.03, &"shotgun": 2.20}
 const ROLES := ["Оператор", "Пулемёт", "Мина", "КСМ", "Курьер", "Разведчик", "Доставщик"]
 const STAMPS = preload("res://scripts/stamp_layout.gd").STAMPS
 
@@ -222,7 +222,7 @@ func _browse() -> void:
 			_check(book._stats_body.size.y <= book._info.size.y, "all figures fit " + entry.title)
 			if group == Group.BUGS:
 				_inspect_bug()
-				if index in [AsterBug.Kind.GROUND, AsterBug.Kind.RAM, AsterBug.Kind.SHOOTER, AsterBug.Kind.REAPER, AsterBug.Kind.STORMCALLER]:
+				if AsterBug.Kind.values()[index] in [AsterBug.Kind.GROUND, AsterBug.Kind.RAM, AsterBug.Kind.SHOOTER, AsterBug.Kind.REAPER, AsterBug.Kind.THUNDERWING]:
 					await _capture(entry.key)
 				continue
 			if not product_view.has_area():
@@ -267,7 +267,10 @@ func _browse() -> void:
 				_check(entry.tab == -1 and not book._sheets[1].is_visible_in_tree() and not book._max_button.is_visible_in_tree(), "fixed primary " + entry.title)
 				_check("Штатные" in stats and Book.Catalog.Weapons.Ammo.NAMES[index] in str(entry.details), "personal ammo " + entry.title)
 				var duration: float = RELOAD_SECONDS[entry.key]
-				_check(entry.stats.has(["Перезарядка", "%s с" % AsterUI.amount(duration)]), "reload duration " + entry.title)
+				if entry.key == &"lmg":
+					_check(entry.stats.has(["Смена непустого короба", "9 с"]) and entry.stats.has(["Смена пустого короба", "%s с" % AsterUI.amount(duration)]), "M75 reload variants")
+				else:
+					_check(entry.stats.has(["Перезарядка", "%s с" % AsterUI.amount(duration)]), "reload duration " + entry.title)
 				if entry.key == &"lmg":
 					_check("можно отпустить пкм" in entry.summary.to_lower() and "Шаг" in entry.summary, "M-75 keeps both supports off sights")
 				if entry.key == &"launcher":
@@ -311,7 +314,7 @@ func _browse() -> void:
 			_click(book._reset)
 			_check(Book.Catalog.levels(book._tuning) == start, "reset " + entry.title)
 			await _settle()
-	_check(unique.size() == 34, "all exhibits")
+	_check(unique.size() == 33, "all exhibits")
 	_click(book._spin)
 	var yaw := book._viewer._orbit.x
 	await _settle()

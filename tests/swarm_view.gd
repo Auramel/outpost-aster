@@ -71,7 +71,7 @@ func _add(kinds: PackedInt32Array) -> bool:
 	return pool.reinforce(start, goals, rates, lanes, 1., kinds)
 
 func _expand() -> void:
-	var kinds := range(K.STORMCALLER + 1)
+	var kinds := K.values()
 	var points := []
 	for k in kinds:
 		points.append(at(k - 6, 60))
