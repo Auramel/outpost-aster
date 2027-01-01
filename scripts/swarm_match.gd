@@ -121,8 +121,6 @@ func _record_loss(id: int) -> void:
 	var kind := pool.slot_kind(int(id & 0xffffffff) - 1)
 	casualties += 1
 	assault.horde.removed_native(id, kind, kind in ground.air.FLYING)
-	if kind not in ground.GUARDS and pending - 1 == assault.guard_count:
-		assault.delay_after_clear()
 
 func _physics_process(delta: float) -> void:
 	if not active or game.lost:

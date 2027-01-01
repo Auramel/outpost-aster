@@ -337,8 +337,14 @@ func _foley() -> void:
 	_check(_mechanism(&"belt") != null, "M75 lays the belt as the box approaches its seat")
 	audio.stop_all()
 	audio.shot(&"lmg",true)
-	_check(audio._shots.any(func(v): return v.playing and v.pitch_scale < .81 and v.stream in AsterAudio05Bank.PROFILES[&"M75"][&"near"]),
+	var reports := AsterWeaponAudio.MountedReport.takes()
+	_check(audio._shots.any(func(v): return v.playing and absf(v.pitch_scale - AsterWeaponAudio.MOUNTED_PITCH) <= .0181 and v.stream in reports),
 		"KP-12 independent shot family")
+	var dry: Array = AsterAudio05Bank.PROFILES[&"M75"][&"near"]
+	_check(reports.size() == dry.size() and reports.size() == 8,"KP-12 complete variation bank")
+	for i in reports.size():
+		_check(reports[i] != dry[i] and reports[i].data != dry[i].data and reports[i].get_length() == dry[i].get_length(),
+				"KP-12 processing keeps the source and duration " + str(i))
 	_check(_mechanism(&"feed") != null and _mechanism(&"feed").stream in AsterAudio05Bank.PROFILES[&"T1"][&"mech"],
 		"KP-12 separate feed contact")
 	audio.mounted_reload(0.,.23)

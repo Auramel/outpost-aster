@@ -5,6 +5,8 @@ extends RefCounted
 const Catalog := preload("res://scripts/weapon_tuning.gd")
 const Config := preload("res://scripts/operator_config.gd")
 const HMG := preload("res://scripts/manual_hmg.gd")
+const Bipod := preload("res://scripts/operator_bipod.gd")
+const Rest := preload("res://scripts/garrison_rest.gd")
 const Fault := preload("res://scripts/sand_fault.gd")
 const Audio := preload("res://scripts/garrison_combat_audio.gd")
 const P := AsterRifleTuning.Path
@@ -135,6 +137,11 @@ func gun_status(index: int) -> int:
 	return 2 if gun.occupied or gun.claim_left > 0. else 1
 
 
+func at_grips(m: Dictionary) -> bool:
+	var gun := _mount(m.gun)
+	return gun != null and gun.crew == m.id and gun.crew_spot().distance_squared_to(m.body.global_position) < .22 ** 2
+
+
 func gun_point(index: int, repair: bool) -> Vector3:
 	var gun := _mount(index)
 	if not gun:
@@ -162,7 +169,7 @@ func _bind(m: Dictionary) -> Action:
 	else:
 		a.kind = Catalog.IDS.find(m.weapon)
 		a.tuning = _game.player.weapons.tunings[a.kind]
-		a.reload_time = _game.balance.rifle_reload if a.kind == Catalog.Kind.RIFLE else Catalog.RELOAD[a.kind]
+		a.reload_time = Catalog.reload_duration(a.kind, _game.balance)
 		a.barrel = AsterEffects.Burst.Barrel.new(true, m.post * 71 + 3)
 		if a.kind != Catalog.Kind.RIFLE:
 			a.salvo = AsterEffects.Fx04Salvo.new(m.weapon)
@@ -232,11 +239,10 @@ func _personal_ready(m: Dictionary, a: Action, delta: float) -> bool:
 		m.reload = .00001
 		return false
 	var previous := 1. - a.reload_left / a.reload_time
-	a.reload_left = maxf(0., a.reload_left - delta)
+	a.reload_left = Catalog.reload_remaining(a.reload_left, delta)
 	var phase := 1. - a.reload_left / a.reload_time
 	_audio.reload_progress(m.body, m.weapon, previous, phase, a.reload_time)
-	if a.reload_left <= .00001:
-		a.reload_left = 0.
+	if a.reload_left == 0.:
 		return _director.finish_reload(a.id)
 	m.reload = phase
 	return false
@@ -246,10 +252,19 @@ func _station_ready(m: Dictionary, a: Action) -> bool:
 	if m.post >= SOCKETS.size() or m.gun != SOCKETS[m.post] or gun_status(m.gun) != 1 or a.gun != _mount(m.gun):
 		_release(a)
 		return false
-	if gun_point(m.gun, false).distance_squared_to(m.pos) > POST_TOLERANCE ** 2 or not a.gun.take_crew(a.id):
+	var gun := a.gun
+	var boarding := gun.crew != a.id
+	var spot := gun_point(m.gun, false) if boarding else gun.crew_spot()
+	if spot.distance_squared_to(m.pos) > POST_TOLERANCE ** 2 or not gun.take_crew(a.id):
 		_release(a)
 		return false
-	var gun := a.gun
+	if boarding:
+		# The last operator may have left the grips at a traverse limit.
+		a.heading = m.facing
+		if not gun.crew_aim(a.heading, m.body):
+			_release(a)
+			return false
+		m.pos = m.body.global_position
 	var belt := 1. - gun.reload_left / Config.HMG_RELOAD
 	if gun.reload_left > 0. or a.belt_phase > 0.:
 		_audio.reload_progress(gun, &"hmg", a.belt_phase, belt, Config.HMG_RELOAD)
@@ -288,7 +303,12 @@ func _prepare(i: int, m: Dictionary, delta: float) -> bool:
 	a.age += delta
 	a.retry = maxf(0., a.retry - delta)
 	a.trigger = maxf(-delta, a.trigger - delta)
-	a.recoil = maxf(0., (a.recoil + .001) * exp(-Catalog.ADS_VIEW_RETURN * delta) - .001)
+	if m.braced:
+		# Only the M-75 transmits a short impulse through the support.
+		var impulse := a.kind == Catalog.Kind.LMG and a.age < Bipod.IMPULSE_TIME
+		a.recoil = Bipod.sight_kick(Bipod.impulse_curve(a.age)) if impulse else 0.
+	else:
+		a.recoil = Catalog.sight_return(a.recoil, delta)
 	if m.duty != &"repair":
 		a.working = false
 	if m.duty != &"fire":
@@ -309,6 +329,10 @@ func _prepare(i: int, m: Dictionary, delta: float) -> bool:
 			a.lock = 0
 			return false
 		a.reach = a.tuning.stat(P.RANGE)
+		if m.braced:
+			# The fixed support is level. Apply the same stops as the player's bipod.
+			sector = Vector3(Config.BIPOD_YAW, minf(Config.BIPOD_DOWN, rad_to_deg(-Bipod.MIN_PITCH)),
+				minf(Config.BIPOD_UP, rad_to_deg(Bipod.MAX_PITCH)))
 	var visible_range: float = _game.daylight.visual_range(a.reach, false)
 	_posts[4*i] = eye
 	_posts[4*i+1] = m.facing
@@ -394,15 +418,24 @@ func _track(m: Dictionary, a: Action, pool: AsterSwarmMarch, center: Vector3, ve
 	m.aim = eye + a.heading * eye.distance_to(focus)
 	m.target = a.lock
 	a.settle -= delta
-	if a.gun and not a.gun.crew_aim(a.heading):
-		_reject(a, m)
-		return
+	if a.gun:
+		if not a.gun.crew_aim(a.heading, m.body):
+			a.heading = -a.gun.cradle.global_basis.z
+			_reject(a, m)
+			return
+		m.pos = m.body.global_position
 	if error > slew or a.settle > 0. or a.trigger > 0. or (a.gun and a.gun._timer > 0.):
 		return
 	if pool.resolve(a.lock) < 0 or not m.body.alive or m.id != a.id:
 		_reject(a, m)
 		return
-	var side := a.heading.cross(Vector3.UP).normalized()
+	# Native acquisition tests the current contact. An outward lead can
+	# already be beyond the sights even with the muzzle inside shot range.
+	var sight := a.gun.camera.global_position if a.gun else eye
+	if sight.distance_squared_to(focus) > _posts[4 * int(m.post) + 2].x ** 2 or (
+			m.braced and not Rest.can_aim(_director.points[m.post], focus, a.kind)):
+		_reject(a, m)
+		return
 	var origin: Vector3
 	var port: Vector3
 	if a.gun:
@@ -413,16 +446,20 @@ func _track(m: Dictionary, a: Action, pool: AsterSwarmMarch, center: Vector3, ve
 	else:
 		var tip: Vector3 = TIP[m.weapon]
 		var eject: Vector3 = PORT[m.weapon]
-		var shoulder: Vector3 = m.body.to_global(SHOULDER)
 		var aim: Vector3 = a.previous_aim if a.previous_aim.is_finite() else m.aim
-		var line := aim - shoulder
-		var length := maxf(.001, line.length())
-		var pitch := asin(clampf(line.y / length, -1., 1.)) - asin(clampf(tip.y / length, -.95, .95))
-		var kick := smoothstep(0., .025, a.age) * (1. - smoothstep(.026, .106, a.age))
-		var basis := Basis.from_euler(Vector3(pitch + .024 * kick, atan2(-line.x, -line.z), 0.))
-		shoulder += basis.z * .019 * kick
-		origin = shoulder + basis * tip
-		port = shoulder + basis * eject
+		var frame: Transform3D
+		if m.braced:
+			frame = Rest.frame(_director.points[m.post], aim, a.age, a.kind)
+		else:
+			var shoulder: Vector3 = m.body.to_global(SHOULDER)
+			var line := aim - shoulder
+			var length := maxf(.001, line.length())
+			var pitch := asin(clampf(line.y / length, -1., 1.)) - asin(clampf(tip.y / length, -.95, .95))
+			var kick := smoothstep(0., .025, a.age) * (1. - smoothstep(.026, .106, a.age))
+			var basis := Basis.from_euler(Vector3(pitch + .024 * kick, atan2(-line.x, -line.z), 0.))
+			frame = Transform3D(basis, shoulder + basis.z * .019 * kick)
+		origin = frame * tip
+		port = frame * eject
 	if not origin.is_finite() or (not a.gun and not port.is_finite()):
 		_reject(a, m)
 		return
@@ -431,14 +468,17 @@ func _track(m: Dictionary, a: Action, pool: AsterSwarmMarch, center: Vector3, ve
 	if distance > a.reach or distance <= .01:
 		_reject(a, m)
 		return
-	var cone := Config.HMG_SPREAD
-	if not a.gun:
-		var spread: float = .0031 if a.kind == Catalog.Kind.RIFLE else Catalog.SPREAD[a.kind].y
-		cone = spread * (1. - a.tuning.stat(P.ACCURACY))
+	var cone := Config.HMG_SPREAD if a.gun else Catalog.spread_cone(a.kind, a.tuning, 1.)
 	var disk := Vector2.from_angle(a.rng.randf() * TAU) * sqrt(a.rng.randf()) * cone
 	var direction := origin.direction_to(solution)
-	var rise := side.cross(direction).normalized()
-	direction = (direction + side * disk.x + rise * (disk.y + a.recoil)).normalized()
+	var side := direction.cross(Vector3.UP).normalized()
+	if side.is_zero_approx():
+		_reject(a, m)
+		return
+	# Recoil is a sight angle, not an extra term in the dispersion cone.
+	direction = direction.rotated(side, a.recoil)
+	var rise := side.cross(direction)
+	direction = (direction + side * disk.x + rise * disk.y).normalized()
 	if not _clear(a, eye, origin, center, origin + direction * distance):
 		_reject(a, m)
 		return
@@ -462,8 +502,9 @@ func _track(m: Dictionary, a: Action, pool: AsterSwarmMarch, center: Vector3, ve
 		_game.ballistics.fire(origin, direction, a.reach, a.tuning.stat(P.DAMAGE), false, port, side, 0.,
 			sniper, a.tuning.stat(P.PENETRATION), payload, m.body, not sniper, false, origin, Vector3.ZERO, m.weapon, true)
 		a.trigger += 1. / a.tuning.stat(P.RATE)
-		var kick: float = Catalog.KICK[a.kind] * (1. - a.tuning.stat(P.RECOIL))
-		a.recoil = minf(a.recoil + Catalog.ADS_KICK * kick, Catalog.ADS_LIMIT * kick)
+		if not m.braced:
+			var kick: float = Catalog.KICK[a.kind] * (1. - a.tuning.stat(P.RECOIL))
+			a.recoil = Catalog.sight_rise(a.recoil, kick, 1.)
 		shots[Catalog.caliber(a.kind)] += 1
 		a.barrel.fired()
 		if a.salvo:

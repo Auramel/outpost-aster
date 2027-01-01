@@ -66,6 +66,7 @@ func schedule(at: float, key: int) -> void:
 	_air_start = INF
 
 func tick() -> void:
+	departures = Vector2i.ZERO
 	var now := _assault.elapsed
 	if contact == INF:
 		return
@@ -339,6 +340,8 @@ var plan := Vector2i.ZERO
 var background := Vector2i.ZERO
 var guards_at_start := 0
 var issued := Vector2i.ZERO
+# Actual exits this tick. A carried passenger occupies no cave.
+var departures := Vector2i.ZERO
 var living := Vector2i.ZERO
 var losses := Vector2i.ZERO
 var finished := false
@@ -420,10 +423,12 @@ func _tick_front(now: float) -> void:
 	if not active:
 		_freeze(now)
 	var before := issued
+	var walkers := _front.cursor
 	_front.dispatch(self, now)
 	if _air_cursor < plan.y:
 		_flight_tick(now)
 	var batch := issued - before
+	departures = Vector2i(_front.cursor - walkers, batch.y)
 	peak_batch = maxi(peak_batch,batch.x + batch.y)
 	if not _warned and now >= contact - _balance.horde_warning and _alive > 0:
 		_warned = true
@@ -447,6 +452,15 @@ func _tick_front(now: float) -> void:
 func _hidden(origin: Vector3) -> bool:
 	var game: Node = _assault._game
 	return _assault.screened_from_camera(game.get_world_3d(), game.get_viewport().get_camera_3d().global_position, origin)
+
+# Regulars start at the rim. A formation climbing from deeper in the
+# shaft can still be outside the rim's collision radius.
+func shaft_busy(nest: Vector3) -> bool:
+	if _shaft_top.is_empty():
+		return false
+	var shaft: int = _air.shafts.find(nest)
+	var hz := maxi(1, roundi(Engine.physics_ticks_per_second / Engine.time_scale))
+	return roundi((_assault.elapsed - frozen_at) * hz) < _shaft_top.get(shaft, 0)
 
 func _flight_tick(now: float) -> void:
 	var flight = _air.starts[_air_cursor]

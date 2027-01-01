@@ -23,7 +23,8 @@ const RELOAD := {
 }
 # The T-1 feed recording contains only the mechanism, never a second report.
 const MOUNTED_FEED := AsterAudio05Bank.PROFILES[&"T1"][&"mech"]
-const MOUNTED_PITCH := .78
+const MountedReport := preload("res://scripts/mounted_report.gd")
+const MOUNTED_PITCH := MountedReport.PITCH
 const MOUNTED := [[.24, &"reload_out"], [.72, &"reload_in"], [.80, &"reload_end"]]
 const BOLT_START := .12
 const BOLT_RETURN := .326
@@ -77,6 +78,7 @@ var _case_left := 0.0
 
 func setup(eye: Camera3D) -> void:
 	_eye = eye
+	MountedReport.prepare()
 	_rng.randomize()
 	for id in Personal.PROFILES:
 		shot_stats[id] = {"events": 0, "requests": 0, "started": 0, "stolen": 0, "pool": 0, "peak": 0, "layers": 0}
@@ -142,7 +144,7 @@ func shot(id: StringName = &"rifle", mounted := false) -> void:
 		stats.stolen += 1
 		metrics.count(&"stolen")
 	var family: StringName = &"M75" if mounted else id
-	var variants: Array = AsterAudio05Bank.PROFILES[family][&"near"] if mounted else Personal.PROFILES[id][&"fire"]
+	var variants: Array = MountedReport.takes() if mounted else Personal.PROFILES[id][&"fire"]
 	var index := _variant(family, variants.size())
 	var pitch := MOUNTED_PITCH + _rng.randf_range(-.018, .018) if mounted else 1.
 	var level := float(LEVEL_DB[&"shot"]) + float(SHOT_TRIM_DB.get(family, 0.))

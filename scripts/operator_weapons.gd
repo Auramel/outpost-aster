@@ -103,8 +103,7 @@ func fire() -> void:
 	var clear := obstruction.is_empty()
 	var tuning := active()
 	var aimed: float = _player.aim_amount
-	var spread: Vector2 = Catalog.SPREAD[primary]
-	var cone := lerpf(spread.x, spread.y, aimed) * (1.0 - tuning.stat(P.ACCURACY))
+	var cone := Catalog.spread_cone(primary, tuning, aimed)
 	var reach := tuning.stat(P.RANGE)
 	var pellet_count := Catalog.PELLETS if primary == Kind.SHOTGUN else 1
 	var port: Vector3 = _player.weapon_view.ejection_port()

@@ -27,7 +27,12 @@ func _run() -> void:
 	if "--automated" not in args or "--native-swarm" not in args or Engine.physics_ticks_per_second != HZ:
 		quit(2)
 		return
-	AsterSettings.config_path = "res://.tools/tmp/stream-%d.cfg" % OS.get_process_id()
+	var dir := OS.get_environment("OA_TASK_DIR")
+	if dir.is_empty():
+		dir = "res://.tools/tmp/assault-stream"
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	AsterSettings.config_path = dir.path_join("stream-%d.cfg" % OS.get_process_id())
+	AsterSettings.horde_size = 1500
 	seed(KEY)
 	var game = preload("res://scenes/outpost.tscn").instantiate()
 	game.balance = game.balance.duplicate()
@@ -45,10 +50,22 @@ func _run() -> void:
 	a._special_rng.seed = KEY + 2
 	sim._phase.seed = KEY + 3
 	var peak := Vector2i.ZERO
+	var staff: Node = game.garrison
+	var fired := PackedInt32Array([0,0,0,0,0,0,0])
+	var last_shot := -1
+	var longest := 0
 	for step in HZ * SECONDS:
 		await physics_frame
 		if game.lost or a.horde.active:
 			break
+		if staff:
+			for slot in [0,1,2,4,6]:
+				var member: Dictionary = staff.roster[slot]
+				if not member.is_empty() and member.shot:
+					fired[slot] += 1
+					if last_shot >= 0:
+						longest = maxi(longest,step-last_shot)
+					last_shot = step
 		peak.x = maxi(peak.x, a.ground_count())
 		peak.y = maxi(peak.y, a.flyer_count)
 		if step % 6:
@@ -67,19 +84,24 @@ func _run() -> void:
 				crossed[id] = true
 				arrivals.append(a.elapsed)
 	_check(a.elapsed >= SECONDS - .1 and not game.lost and a.horde.number == 0, "regular siege only")
-	_check(peak.x <= a.ground_cap() and peak.y <= a.flyer_cap(), "both population limits")
-	_check(ground.size() >= 235 and air.size() >= 75 and game.kills > 0, "sustained ground and flight departures")
+	_check(peak.x > 180 and peak.y > 40, "both streams exceed the former ceilings")
+	_check(ground.size() >= 1150 and air.size() >= 330 and game.kills > 0, "sustained ground and flight departures")
+	_check(sim.departures == sim.pending + sim.casualties and sim.pending == sim.pool.population()[0], "all losses accounted")
 	_check(not ground.is_empty() and ground[0] < 1. and not air.is_empty() and air[0] < 2., "opening seconds")
-	_check(_gap(departures, 0.) < 2., "no idle spawn windows")
-	_check(_gap(arrivals, 80.) < 8., "continuous approach after transit")
+	_check(_gap(departures, 0.) < 1., "no idle spawn windows")
+	_check(_gap(arrivals, 80.) < 3., "continuous approach after transit")
 	var bins := Vector2i(1000, 0)
 	for start in range(80, SECONDS, 10):
 		var count := arrivals.bsearch(start + 10.) - arrivals.bsearch(start)
 		bins.x = mini(bins.x, count)
 		bins.y = maxi(bins.y, count)
-	_check(bins.x >= 4 and bins.y <= 20, "no empty windows or concentrated fronts")
-	print("STREAM ground=", ground.size(), " air=", air.size(), " peak=", peak, " deaths=", game.kills,
+	_check(bins.x >= 25 and bins.y <= 100, "sustained dense approach without a backlog burst")
+	print("STREAM time=", a.elapsed, " lost=", game.lost, " ground=", ground.size(), " air=", air.size(), " peak=", peak, " deaths=", game.kills,
 		" z200=", arrivals.size(), " per_10s=", bins, " gaps=", _gap(departures, 0.), "/", _gap(arrivals, 80.))
+	if "--garrison" in args:
+		print("CREW STREAM posts=", fired, " longest between shots=", float(longest)/HZ)
+		for slot in [0,1,2,4,6]:
+			_check(fired[slot]>0, "station %d fires from its assigned post" % slot)
 	# Keep surviving regulars. Jump the director to the scheduled muster
 	# without replacing or reseeding the event.
 	var wave := a.horde

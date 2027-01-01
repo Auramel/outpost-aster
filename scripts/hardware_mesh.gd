@@ -30,6 +30,9 @@ func finish() -> ArrayMesh:
 	return _tool.commit()
 
 var pose := Transform3D.IDENTITY
+# Inset hardware normally faces outward. Freestanding panels can be seen
+# from behind and need a cap on the mounting side too.
+var close_back := false
 
 func plate(center: Vector3, size: Vector3, paint: Color, chamfer := .045, tilt := 0.) -> void:
 	var local := pose * Transform3D(Basis(Vector3.BACK, tilt), center)
@@ -54,3 +57,7 @@ func plate(center: Vector3, size: Vector3, paint: Color, chamfer := .045, tilt :
 	quad(face[0],face[1],face[2],face[3],paint)
 	quad(face[0],face[3],face[4],face[5],paint)
 	quad(face[0],face[5],face[6],face[7],paint)
+	if close_back:
+		quad(back[3],back[2],back[1],back[0],paint)
+		quad(back[5],back[4],back[3],back[0],paint)
+		quad(back[7],back[6],back[5],back[0],paint)

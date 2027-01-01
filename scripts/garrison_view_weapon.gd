@@ -2,8 +2,13 @@ extends "res://scripts/weapon_view.gd"
 ## Third-person hardware only. Reuse the operator's physical magazine/bolt
 ## paths without its camera, view layers, inventory, lights or shot events.
 
+const Rest := preload("res://scripts/garrison_rest.gd")
+const Routes := preload("res://scripts/garrison_routes.gd")
+const Bipod := preload("res://scripts/operator_bipod.gd")
 const View := preload("res://scripts/operator_view.gd")
 const Hmg := preload("res://scripts/manual_hmg.gd")
+var bipod: Bipod
+var _post := Vector3.INF
 var mount: Node3D
 var butt := Vector3.ZERO
 var contact := [Vector3.INF,Vector3.INF]
@@ -71,6 +76,10 @@ func bind(game: Node, slot: int) -> void:
 	_eject = _model.get_node("Eject")
 	tip = _anchor("Muzzle")
 	butt = _anchor("Butt")
+	if slot in Rest.STATIONS:
+		_post = Routes.NODES[slot]
+		bipod = Bipod.new()
+		bipod.attach_rest(self,_kind,View.WORLD_GRIP.basis.x.length())
 
 
 func _fit_tool() -> void:
@@ -103,6 +112,8 @@ func present(activity: StringName, target: Vector3, phase: float, pace: float, w
 	var tool := _key == &"repair"
 	visible = activity not in [&"bed",&"dead"] and (not tool or activity == &"repair")
 	if not visible:
+		if bipod:
+			bipod.on_rest(self,false)
 		if activity == &"gun" and is_instance_valid(mount):
 			_handles()
 		return
@@ -131,8 +142,21 @@ func present(activity: StringName, target: Vector3, phase: float, pace: float, w
 		shoulder += Vector3(.024,-.091,.006)*low
 	shoulder += ready.z*.019*kick
 	var desired := Transform3D(ready*scale_frame,shoulder - ready*scale_frame*butt)
-	# Exact on a fire command, including a shot outside the main camera.
-	transform = desired if aiming or tool else transform.interpolate_with(desired,ease)
+	# The stock moves around the hinge while the feet stay on the parapet.
+	# During a reload leave the receiver supported, with the feed accessible.
+	var seated := false
+	if bipod and activity in [&"watch",&"fire",&"reload"]:
+		var body := get_parent_node_3d()
+		seated = body.global_position.distance_squared_to(_post) <= .25*.25
+		if seated:
+			var aim := body.to_global(target) if aiming and target.is_finite() else Vector3.INF
+			var mount_frame := Rest.frame(_post,aim,_age,_kind)
+			var axes := mount_frame.basis*scale_frame
+			global_transform = Transform3D(axes,mount_frame.origin-axes*butt)
+	if not seated:
+		transform = desired if aiming or tool else transform.interpolate_with(desired,ease)
+	if bipod:
+		bipod.on_rest(self,seated)
 	frame = global_basis.orthonormalized()
 	contact[1] = to_global(_grip_right)
 	if tool:

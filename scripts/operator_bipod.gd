@@ -5,6 +5,9 @@ const Kind := preload("res://scripts/weapon_tuning.gd").Kind
 const MASK := AsterArt.SOLID | AsterArt.OPERATOR_BARRIER
 const SEATS := {Kind.RIFLE: -.62, Kind.SNIPER: -.75, Kind.LMG: -.655}
 const TOUCHDOWN := .72
+const MIN_PITCH := -.34
+const MAX_PITCH := .22
+const IMPULSE_TIME := .135
 const PAD := .0125
 const RUBBER := Color("#21242a")
 const STEEL := Color("#545b60")
@@ -110,10 +113,20 @@ func constrain(player: CharacterBody3D) -> void:
 	if active:
 		var limit := deg_to_rad(Config.BIPOD_YAW)
 		var yaw := _yaw + clampf(angle_difference(_yaw,player.rotation.y),-limit,limit)
-		var pitch := clampf(player.eye.rotation.x,maxf(-.34,_pitch-deg_to_rad(Config.BIPOD_DOWN)),
-			minf(.22,_pitch+deg_to_rad(Config.BIPOD_UP)))
+		var pitch := clampf(player.eye.rotation.x,maxf(MIN_PITCH,_pitch-deg_to_rad(Config.BIPOD_DOWN)),
+			minf(MAX_PITCH,_pitch+deg_to_rad(Config.BIPOD_UP)))
 		player.basis = Basis(Vector3.UP,yaw)
 		player.eye.basis = Basis(Vector3.RIGHT,pitch)
+
+
+static func impulse_curve(age: float) -> Vector2:
+	var punch := smoothstep(0.,.019,age)*(1.-smoothstep(.019,.085,age))
+	var settle := smoothstep(.042,.083,age)*(1.-smoothstep(.083,IMPULSE_TIME,age))
+	return Vector2(punch, settle)
+
+
+static func sight_kick(curve: Vector2) -> float:
+	return .00185*curve.x - .00034*curve.y
 
 
 # Follow the pads through the approach. Only the M-75 can stay on its
@@ -122,12 +135,11 @@ func prepare(player: CharacterBody3D, delta: float, aiming: bool, moving: bool, 
 	var kind: int = player.weapons.primary
 	_age += delta
 	_recoil = Vector2.ZERO
-	if active and _age<.135:
-		var punch := smoothstep(0.,.019,_age)*(1.-smoothstep(.019,.085,_age))
-		var settle := smoothstep(.042,.083,_age)*(1.-smoothstep(.083,.135,_age))
+	if active and _age < IMPULSE_TIME:
+		var curve := impulse_curve(_age)
 		if kind==Kind.LMG:
-			_recoil = Vector2(.0038*punch-.00065*settle,.0013*punch*sin(_shot*2.39))
-		player._set_view_kick(.00185*punch-.00034*settle)
+			_recoil = Vector2(.0038*curve.x-.00065*curve.y,.0013*curve.x*sin(_shot*2.39))
+		player._set_view_kick(sight_kick(curve))
 	_hint_time -= delta
 	_near_timer -= delta
 	if _hint_time <= 0. or moving or player.tool != 1 or not SEATS.has(kind):
@@ -311,16 +323,17 @@ func solve(player: CharacterBody3D) -> void:
 			var centre := root.global_position
 			slot.basis = Basis.from_euler(Vector3(_recoil.x,_recoil.y,0))*slot.basis
 			slot.global_position += centre-root.global_position
-	_place_legs(player,kind,strut)
+	_place_legs(player.weapon_view,kind,strut)
 
 
 func follow_eye(player: CharacterBody3D) -> void:
 	# The recoil transform is already applied to the receiver this tick.
 	player.eye.global_position += _pivot-root.global_position
-	_place_legs(player,_kind,not _trusses.is_empty())
+	_place_legs(player.weapon_view,_kind,not _trusses.is_empty())
 
 
-func _place_legs(player: CharacterBody3D, kind: int, strut: bool) -> void:
+# The player and crew use the same GLB hinges, extensions and rubber feet.
+func _place_legs(weapon: Node3D, kind: int, strut: bool) -> void:
 	var fixed := (root.global_basis.orthonormalized().transposed()*_stand).orthonormalized()
 	var swing := smoothstep(.28,.61,_blend)
 	if not _tracking and _lift_from>=TOUCHDOWN:
@@ -344,7 +357,7 @@ func _place_legs(player: CharacterBody3D, kind: int, strut: bool) -> void:
 		var toe := joint+direction*Config.BIPOD_LENGTH
 		var start := joint
 		if strut:
-			var model: Node3D = player.weapon_view._model
+			var model: Node3D = weapon._model
 			var mount := model.transform.affine_inverse()*(root.position+hinge)
 			var moved := model.transform.affine_inverse()*(root.position+joint)
 			var basis := model.basis.inverse()*rotation*model.basis
@@ -358,7 +371,7 @@ func _place_legs(player: CharacterBody3D, kind: int, strut: bool) -> void:
 		pad.position = toe
 		pad.basis = lock * Basis(Vector3.RIGHT,PI*.5*(1.-swing))
 	if kind==Kind.LMG and grip>0.:
-		var hand: Node3D = player.weapon_view._support
+		var hand: Node3D = weapon._support
 		var catch := root.to_global((lock*_hinges[0]).lerp(_shoes[0].position,.49))
 		hand.global_position = hand.global_position.lerp(catch,grip)
 
@@ -420,8 +433,7 @@ func _probe(player: CharacterBody3D, engage: bool) -> void:
 		if kind!=Kind.RIFLE:
 			_bind_trusses(player.weapon_view._model,kind)
 			width = absf(_hinges[0].x)
-		_spread = Config.BIPOD_HALF_WIDTH/_scale-width
-		_radius = sqrt(Config.BIPOD_LENGTH**2-_spread**2-(Config.BIPOD_TOE/_scale)**2)
+		_size_legs(_scale,width)
 		_stand = player.global_basis.orthonormalized()
 		_pivot = (pads[0]+pads[1])*.5-forward*Config.BIPOD_TOE+Vector3.UP*(_radius*_scale+PAD)
 		_yaw = player.rotation.y
@@ -434,6 +446,35 @@ func _probe(player: CharacterBody3D, engage: bool) -> void:
 		return
 	if player.prone and engage:
 		_notice("Нет второй опоры" if single else "Ближе к краю")
+
+func _size_legs(scale: float, width: float) -> void:
+	_scale = scale
+	_spread = Config.BIPOD_HALF_WIDTH/_scale-width
+	_radius = sqrt(Config.BIPOD_LENGTH**2-_spread**2-(Config.BIPOD_TOE/_scale)**2)
+
+
+func attach_rest(weapon: Node3D, kind: int, scale: float) -> void:
+	setup(weapon)
+	_bind_trusses(weapon._model, kind)
+	_size_legs(scale,absf(_hinges[0].x))
+	_stand = Basis(Vector3.UP,PI)
+	_kind = kind
+	for mesh: MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
+		mesh.layers = 1
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+func on_rest(weapon: Node3D, seated: bool) -> void:
+	if seated:
+		root.show()
+		_seat = 1.
+		_blend = 1.
+		_place_legs(weapon,_kind,true)
+	elif root.visible:
+		root.hide()
+		for i in 2:
+			_trusses[i].transform = _folded[i]
+
 
 func _intact(player: CharacterBody3D) -> bool:
 	var world := player.get_world_3d()

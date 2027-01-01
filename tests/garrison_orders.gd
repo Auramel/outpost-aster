@@ -107,6 +107,23 @@ func _patients() -> void:
 	_check(_row(5,0)==0,"G08 death releases reservation")
 
 
+func _traverse() -> void:
+	_setup(19)
+	for i in 3:
+		pos[i] += Vector3.RIGHT*.96
+		actors[5*i+4] = 1 | Roles.AT_GRIPS
+	_tick(30)
+	_check(_row(0,4)==1 and _row(1,4)==1 and _row(2,4)==0, "G14 only operators may traverse off the waypoint")
+	actors[4] = 1
+	actors[9] = 2 | Roles.AT_GRIPS
+	_tick()
+	_check(_row(0,4)==0 and _job(1)==Job.STAND_BY, "G14 losing contact or a player claim ends traverse")
+	actors[4] = 1 | Roles.AT_GRIPS
+	actors[9] = 3 | Roles.AT_GRIPS
+	_tick()
+	_check(_row(0,4)==0 and _job(1)==Job.REPAIR, "G14 no remote boarding or repair")
+
+
 func _weather() -> void:
 	_setup(19)
 	storm = true
@@ -252,6 +269,7 @@ func _run() -> void:
 	_setup(15)
 	_setup(19)
 	_stock()
+	_traverse()
 	_weather()
 	_patients()
 	_flight()

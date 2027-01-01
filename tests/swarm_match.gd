@@ -43,8 +43,21 @@ func _run() -> void:
 		wave.schedule(360., 71)
 		scene.daylight._storm_left = 0.
 		scene.daylight._storm_wait = 2000.
-		for step in 480:
+		var visited := {}
+		var peak_gap := 0.
+		var last_ground := 0.
+		var previous := 0
+		for step in (3000 if cycle else 480):
 			await physics_frame
+			if a.ground_count() > previous:
+				visited[a._next_cave] = true
+				peak_gap = maxf(peak_gap, a.elapsed - last_ground)
+				last_ground = a.elapsed
+				previous = a.ground_count()
+		if cycle:
+			_check(a.ground_count() > 180 and a.flyer_count > 40, "both streams continue beyond legacy population caps")
+			_check(visited.size() == a._cave_routes.size() and visited.size() == 12, "all twelve cave exits feed the march")
+			_check(peak_gap < .8 and a.elapsed - last_ground < .8, "no idle ground windows before contact")
 		print("MATCH warm ", pool.composition(), " ", pool.flight_totals())
 		_check(a.ground_count() > 0 and a.flyer_count > 0 and a.enemies.is_empty(), "ordinary cave and nest departures")
 		a.regular_enabled = false
@@ -96,6 +109,8 @@ func _run() -> void:
 		wave._freeze(a.elapsed)
 		_check(wave.background == background and wave.guards_at_start == a.guard_count, "existing combatants retained separately")
 		_check(wave.plan == Vector2i(2000,1000) and wave.issued == Vector2i.ZERO and wave._members.is_empty(), "new event excludes background")
+		if cycle:
+			await _stream_through_front(a)
 		AsterSettings.horde_size = 1500
 		node_added.disconnect(sim._audit)
 		var world: World3D = scene.get_world_3d()
@@ -103,3 +118,34 @@ func _run() -> void:
 		_check(not world.has_meta(&"swarm_battle") and not world.has_meta(&"swarm_routes"), "world unbound")
 	print("ASTER MATCH checks=",checks," failures=",failures)
 	quit(int(failures > 0))
+
+# Keep the ordinary roster on the field. Move only the director's clock
+# to cover the former lull, the full release and the return to open flow.
+func _stream_through_front(a: AsterAssault) -> void:
+	var sim := a.native_match
+	var wave := a.horde
+	var before: int = sim.departures
+	for i in 12:
+		await physics_frame
+	_check(sim.departures == before, "regular_enabled=false stays quiet")
+	AsterSettings.horde_size = 30
+	a.regular_enabled = true
+	wave._freeze(a.elapsed)
+	a.elapsed = wave.contact - 132.
+	for i in 120:
+		await physics_frame
+	_check(sim.departures - before - wave.issued.x - wave.issued.y >= 10, "regulars cover gaps before the front")
+	a.elapsed = wave.contact + scene.balance.horde_duration + 1.
+	for i in 360:
+		await physics_frame
+		if wave.finished:
+			break
+	_check(wave.finished and wave.plan == Vector2i(20, 10) and wave.issued == wave.plan, "ordinary stream does not block scheduled tickets")
+	var last = wave._air.starts[-1]
+	_check(wave.shaft_busy(wave._air.shafts[last.nest]), "regular flyers respect the last scheduled climb")
+	before = sim.departures
+	for i in 120:
+		await physics_frame
+	_check(sim.departures - before >= 9, "regular departures continue immediately after front")
+	_check(wave.issued == wave.plan and wave.issued == wave.living + wave.losses, "background never consumes tickets")
+	_check(sim.departures == sim.pending + sim.casualties and sim.pending == sim.pool.population()[0], "balanced stream and front")

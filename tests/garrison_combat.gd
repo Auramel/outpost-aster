@@ -113,6 +113,53 @@ func _shot(m: Dictionary) -> AsterBallistics.Round:
 	return null
 
 
+# Keep the real target and the post's native limits. Moving just the sight
+# avoids scenery and other enemies changing either side of the boundary.
+func _range(m: Dictionary, target: int, reach: float) -> void:
+	var first: int = 4 * m.post
+	var rows := combat._posts.slice(first, first + 4)
+	var lock := PackedInt64Array([target])
+	var exclude := PackedInt64Array([0])
+	var center := pool.track(target)[0]
+	var limit: float = game.daylight.visual_range(reach, false)
+	var valid := is_equal_approx(rows[2].x, limit) and limit <= reach
+	for gap: float in [-.02, .02]:
+		rows[0] = center - rows[1] * (limit + gap)
+		var answer := pool.garrison_targets(rows, lock, exclude, 1, 0)
+		valid = valid and answer[0][0] == (target if gap < 0. else 0)
+	_check(valid, "G05 native range boundary %s %.1f m" % [m.weapon, reach])
+
+
+func _parity(guard: AsterBallistics.Round, human: AsterBallistics.Round) -> void:
+	_check(guard.crew and not human.crew and guard.operator_id == human.operator_id and
+		guard.speed == human.speed and guard.duration == human.duration and guard.remaining == human.remaining and
+		guard.damage == human.damage and guard.penetration == human.penetration and guard.payload == human.payload and
+		guard.gauss == human.gauss and guard.enhanced == human.enhanced,
+		"G05 matching player and crew projectiles " + str(guard.operator_id))
+
+
+# The moving contact is still visible, but its intercept has just
+# passed the sight limit. The muzzle is closer and cannot extend it.
+func _lead_limit(m: Dictionary, target: int) -> void:
+	var eye := combat._posts[4 * int(m.post)]
+	var center := pool.track(target)[0]
+	var velocity := Vector3.BACK * 3.
+	var original: float = game.balance.rifle_range
+	game.balance.rifle_range = eye.distance_to(center) + .10
+	var ready := combat._prepare(m.post, m, DT)
+	var action := combat._action[m.post]
+	var lead := AsterBallistics.intercept(eye, center, velocity, action.speed)
+	var magazine: int = m.magazine
+	action.heading = eye.direction_to(lead)
+	action.trigger = 0.
+	action.settle = 0.
+	combat._track(m, action, pool, center, velocity, DT)
+	_check(ready and eye.distance_to(center) < action.reach and eye.distance_to(lead) > action.reach and
+		not m.shot and m.magazine == magazine and action.rejected == target and not action.lock,
+		"G05 no extra reach from the muzzle on a receding contact")
+	game.balance.rifle_range = original
+
+
 func _weapons() -> void:
 	var m := staff.roster[3]
 	var other := staff.roster[5]
@@ -168,8 +215,9 @@ func _weapons() -> void:
 		var human: AsterBallistics.Round = game.ballistics._rounds.back()
 		_check(game.ballistics._rounds.size() == count + 1 and human.source == player and guard.source == m.body and
 			not human.crew and guard.crew and m.target == target, "G05 independent attribution")
-		_check(guard.damage == human.damage and guard.penetration == human.penetration and guard.remaining == human.remaining and
-			guard.speed == human.speed and guard.enhanced == upgraded and human.enhanced == upgraded and
+		_parity(guard, human)
+		_range(m, target, human.remaining)
+		_check(guard.enhanced == upgraded and
 			guard.damage == game.balance.rifle_damage + (4. if upgraded else 0.) and
 			guard.penetration == old_penetration + (5. if upgraded else 0.) and lmg.stat(Catalog.P.DAMAGE) == old_damage,
 			"G05 matching production rounds, single modifier, untouched second caliber " + str(upgraded))
@@ -180,6 +228,8 @@ func _weapons() -> void:
 			trial.damage.hit(control,-1,human.damage,Vector3.INF,Vector3.UP,human.penetration,human.source)
 			_check(start > between and is_equal_approx(start-between,between-pool.health(control)),
 				"G05 same native body armor receives equal damage " + str(upgraded))
+		if not upgraded:
+			_lead_limit(m, target)
 		var hp := pool.health(target)
 		game.ballistics.tick(.4)
 		_check(pool.health(target) < hp, "G03 live projectile reaches target")
@@ -188,11 +238,20 @@ func _weapons() -> void:
 	m.reserve = 2
 	if not _shot(m):
 		return
+	player.magazine = 1
+	player.reserve = 2
+	player._shot_timer = 0.
+	player.fire_rifle()
 	var ticks := ceili(game.balance.rifle_reload / DT)
-	_steps(ticks - 1)
-	_check(m.magazine == 0 and m.reserve == 2 and m.reload > 0., "G04 no debit before magazine seats")
+	for i in ticks - 1:
+		player._advance_reload(DT)
+		_steps(1)
+	_check(m.magazine == 0 and m.reserve == 2 and m.reload > 0. and player.magazine == 0 and
+		player.reserve == 2 and player.reload_left > 0., "G04 no debit before magazine seats")
+	player._advance_reload(DT)
 	_steps(1)
-	_check(m.magazine == 2 and m.reserve == 0, "G04 limited refill at real reload time")
+	_check(m.magazine == 2 and m.reserve == 0 and player.magazine == 2 and player.reserve == 0,
+		"G04 player and crew seat the magazine on the same tick")
 	_steps(100)
 	var spent := staff.shots
 	_steps(90)
@@ -204,12 +263,41 @@ func _weapons() -> void:
 		_place(specialist, _sand(3, 50), &"fire")
 		var index: int = Catalog.IDS.find(specialist.weapon)
 		var tuning: AsterTuning = player.weapons.tunings[index]
-		_check(player.weapons.enhance(index), "G05 tune " + str(specialist.weapon))
-		var round_fired := _shot(specialist)
-		_check(round_fired != null and round_fired.enhanced and round_fired.damage == tuning.stat(Catalog.P.DAMAGE) and
-			round_fired.penetration == tuning.stat(Catalog.P.PENETRATION) and round_fired.remaining == tuning.stat(Catalog.P.RANGE),
-			"G05 live tuning for " + str(specialist.weapon))
-		_place(specialist, staff.points[slot], &"")
+		player.weapons.issue(index)
+		for upgraded in [false, true]:
+			if upgraded:
+				_check(player.weapons.enhance(index), "G05 tune " + str(specialist.weapon))
+			var guard := _shot(specialist)
+			if not guard:
+				return
+			player._shot_timer = 0.
+			player.fire_rifle()
+			var human: AsterBallistics.Round = game.ballistics._rounds.back()
+			_parity(guard, human)
+			_range(specialist, target, human.remaining)
+			var action := combat._action[slot]
+			_check(guard.enhanced == upgraded and guard.remaining == tuning.stat(Catalog.P.RANGE) and
+				guard.damage == tuning.stat(Catalog.P.DAMAGE) and guard.penetration == tuning.stat(Catalog.P.PENETRATION) and
+				specialist.capacity == player.magazine_capacity() and specialist.reserve_cap == player.reserve_capacity() and
+				absf(action.trigger - player._shot_timer) <= DT + .00001 and action.reload_time == Catalog.RELOAD[index],
+				"G05 matching live feed and cycle " + str(specialist.weapon))
+		_place(specialist, staff.points[slot], &"fire")
+		specialist.braced = true
+		_steps(1)
+		var limits := combat._posts[slot * 4 + 2]
+		var impulse := Combat.Bipod.sight_kick(Combat.Bipod.impulse_curve(DT)) if index == Catalog.Kind.LMG else 0.
+		_check(is_equal_approx(limits.y, cos(deg_to_rad(Config.BIPOD_YAW))) and
+			is_equal_approx(combat._action[slot].recoil, impulse),
+			"G05 common bipod stops and recoil " + str(specialist.weapon))
+		var post := staff.points[slot]
+		_check(Combat.Rest.can_aim(post, post+Vector3(0,1.4,10), index) and
+			not Combat.Rest.can_aim(post, post+Vector3(9,1.4,10), index) and
+			not Combat.Rest.can_aim(post, post+Vector3(0,5,10), index) and
+			not Combat.Rest.can_aim(post, post+Vector3(0,-5,10), index),
+			"G05 mechanical support stops " + str(specialist.weapon))
+		specialist.braced = false
+		specialist.duty = &""
+	player.weapons.issue(Catalog.Kind.RIFLE)
 	_steps(1)
 	trial.orbital(base, 42., game.support)
 	_steps(30)
@@ -255,10 +343,17 @@ func _stations() -> void:
 	_place(b, combat.gun_point(3,false), &"fire")
 	_steps(1)
 	_check(left.crew == a.id and right.crew == b.id and not left.occupied and not right.occupied, "G14 independent crews")
+	var point := _sand(0, 66)
+	var target := _send(K.GROUND, point)
+	_check(target != 0, "G05 mounted range target")
+	if target:
+		_range(a, target, Config.HMG_RANGE)
+		trial.orbital(point, 32., game.support)
 	left.rounds = 1
 	var reserve := left.reserve
 	_check(left.crew_aim(Vector3.BACK) and left.crew_trigger(a.id, a.body, Vector3.BACK) and left.rounds == 0 and
 		left.reload_left == Config.HMG_RELOAD and left._pending + left.reserve == reserve, "G14 crew spends one actual belt round")
+	var guard: AsterBallistics.Round = game.ballistics._rounds.back()
 	player.global_position = left.to_global(Vector3(0,0,1.91))
 	player.eye.look_at(left.attack_position())
 	player.interaction.refresh()
@@ -274,6 +369,9 @@ func _stations() -> void:
 		left._physics_process(DT)
 	_check(left.rounds + left.reserve == reserve and left.rounds == left.capacity() and
 		game.warehouse.stock(HMG.AMMO) == stock, "G04b changing gunner retains a single feed and depot balance")
+	_check(left.trigger(true), "G05 mounted player trigger")
+	_parity(guard, game.ballistics._rounds.back())
+	left.trigger(false)
 	left.leave()
 	player.global_position = Vector3(0, 7.08, .196)
 	_steps(1)

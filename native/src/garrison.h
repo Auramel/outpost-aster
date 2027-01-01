@@ -18,6 +18,7 @@ class AsterGarrison : public godot::RefCounted {
 	using Points = godot::PackedVector3Array;
 	static constexpr int N = 19, INPUT = 5, OUTPUT = 8;
 	static constexpr int FIX = 19, ISSUE = 21, COVER = 22, LAND = 41;
+	static constexpr int AT_GRIPS = 1 << 4;
 	static constexpr int BED = 60, AID = 80, WAIT = 100, CRATE = 119;
 	enum Job { POST, REPAIR, REFILL, REST, ASSIST, SHELTER, QUEUE, HAUL, STAND_BY, WALK_OUT };
 	enum Flight { DOCKED, INBOUND, UNLOADING, OUTBOUND };
@@ -328,7 +329,11 @@ public:
 			int *row = out + i*OUTPUT;
 			row[0] = s.id;
 			if (!s.id) continue;
-			bool at = s.job != WALK_OUT && (s.goal == -1 || near(p[i],routes.point(s.goal),s.job == REST));
+			// A borrowed gun rotates around its pedestal. Only extend a live
+			// lease at the actual handles. Arrivals still use the fixed waypoint.
+			const int station = a[i*INPUT+4];
+			bool manning = i < 2 && s.job == POST && s.at && (station & 7) == 1 && (station & AT_GRIPS);
+			bool at = s.job != WALK_OUT && (manning || s.goal == -1 || near(p[i],routes.point(s.goal),s.job == REST));
 			if (s.at != at) s.age = 0;
 			s.at = at;
 			s.age += dt;

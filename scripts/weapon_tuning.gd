@@ -24,7 +24,7 @@ const LMG_POWER := 2.
 const LAUNCHER_POWER := 1.6
 const PELLETS := 9
 const RELOAD := [0., 2.45, 2.90, 3.60, 2.20]
-const SPREAD := [Vector2.ZERO, Vector2(.022, .0007), Vector2(.009, .002), Vector2(.018, .006), Vector2(.084, .054)]
+const SPREAD := [Vector2(.0085, .0031), Vector2(.022, .0007), Vector2(.009, .002), Vector2(.018, .006), Vector2(.084, .054)]
 const KICK := [1., 1.85, 1.55, .91, 1.45]
 # Radians before weapon-specific scaling. Higher rates return to centre faster.
 const ADS_KICK := .021
@@ -58,6 +58,28 @@ var enhanced := false
 func _init(balance: AsterBalance, weapon: int) -> void:
 	kind = weapon
 	configure(balance, RADIUS + 1)
+
+# Camera and AI use the same weapon settings. Aim is a blend from
+# hip fire to fully aligned sights, independent of world-space targeting.
+static func spread_cone(weapon: int, tuning: AsterTuning, aim: float) -> float:
+	var limits: Vector2 = SPREAD[weapon]
+	return lerpf(limits.x, limits.y, aim) * (1. - tuning.stat(P.ACCURACY))
+
+static func reload_duration(weapon: int, balance: AsterBalance) -> float:
+	return balance.rifle_reload if weapon == Kind.RIFLE else RELOAD[weapon]
+
+static func reload_remaining(seconds: float, delta: float) -> float:
+	# Round-off at a whole-tick boundary must not add another physics step.
+	var left := seconds - delta
+	return 0. if left <= .00001 else left
+
+static func sight_return(kick: float, delta: float) -> float:
+	return maxf(0., (kick + .001) * exp(-ADS_VIEW_RETURN * delta) - .001)
+
+static func sight_rise(previous: float, scale: float, aim: float) -> float:
+	var kick := lerpf(.022, ADS_KICK, aim)
+	var limit := lerpf(.046, ADS_LIMIT, aim)
+	return minf(previous + kick * scale, limit * scale)
 
 static func caliber(weapon: int) -> int:
 	# Same order as the five personal calibers in AsterSupply.Ammo.

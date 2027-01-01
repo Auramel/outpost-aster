@@ -2,6 +2,7 @@ extends Node3D
 ## One physics adapter per match. The native director owns intent, travel
 ## and leases. Only the main thread applies orders to actual gameplay objects.
 
+const Rest := preload("res://scripts/garrison_rest.gd")
 const Routes := preload("res://scripts/garrison_routes.gd")
 const View := preload("res://scripts/garrison_view.gd")
 const Combat := preload("res://scripts/garrison_combat.gd")
@@ -12,6 +13,7 @@ const Suit := preload("res://scripts/operator_config.gd")
 const N := 19
 const INPUT := 5
 const OUTPUT := 8
+const AT_GRIPS := 1 << 4
 const BED := 60
 const AID := 80
 const WEAPONS := [&"hmg", &"hmg", &"sniper", &"rifle", &"lmg", &"rifle", &"lmg", &"rifle",
@@ -59,6 +61,7 @@ func setup(scene: Node, count: int, simulation_only := false) -> void:
 	beds = map.beds
 	add_child(transport)
 	transport.setup(game)
+	Rest.install(self, points, _visual)
 	combat.setup(game, self)
 	_positions.resize(N)
 	_input.resize(N*INPUT)
@@ -105,7 +108,7 @@ func _spawn(i: int, place: Vector3, initial: bool) -> void:
 		"hp": game.balance.player_hp, "job": Job.POST, "at": false, "goal": i, "age": 0.,
 		"duty": &"", "version": 0, "rise": 0., "stride": 0., "step": i, "speed": 0.,
 		"aim": Vector3.INF, "target": 0, "shot": false, "reload": 0., "repairing": false,
-		"covered": false, "sample": 0., "unarmed": 0., "issued": 0}
+		"braced": false, "covered": false, "sample": 0., "unarmed": 0., "issued": 0}
 	active += 1
 
 
@@ -235,6 +238,8 @@ func _observe(delta: float, storm: bool) -> void:
 		else:
 			_input[offset+2] = -1
 		_input[offset+4] = (combat.gun_status(m.gun) if m.gun >= 0 else 0) | (8 if storm and m.covered else 0)
+		if m.gun >= 0 and combat.at_grips(m):
+			_input[offset+4] |= AT_GRIPS
 	_storm = storm
 
 
@@ -299,6 +304,7 @@ func _apply(m: Dictionary, dt: float, next: Vector3, row: PackedInt32Array, offs
 	m.version = row[offset+5]
 	m.age = row[offset+6]*.001
 	m.duty = &""
+	m.braced = m.at and m.job == Job.POST and m.post in Rest.STATIONS
 	var speed := 0.
 	if not m.at:
 		speed = 1.24 if m.job == Job.HAUL else game.balance.player_speed*.84
@@ -345,7 +351,7 @@ func _pose(m: Dictionary, dt: float) -> void:
 				if m.aim.is_finite() and m.duty == &"fire":
 					focus = m.aim
 				if m.gun >= 0:
-					activity = &"gun"
+					activity = &"gun" if combat.at_grips(m) else &"watch"
 				elif m.reload > 0.:
 					activity = &"reload"
 					time = m.reload
@@ -364,7 +370,7 @@ func _pose(m: Dictionary, dt: float) -> void:
 			Job.REST: activity = &"bed"
 			Job.SHELTER, Job.QUEUE: activity = &"shelter"
 	var dir := AsterArt.horizontal(focus - m.pos) if m.rise <= 0. else Vector3.ZERO
-	if dir.length_squared() > .001:
+	if activity != &"gun" and dir.length_squared() > .001:
 		body.rotation.y = rotate_toward(body.rotation.y, atan2(-dir.x,-dir.z), 7.*dt)
 	if activity == &"bed":
 		focus = beds[m.goal-BED]

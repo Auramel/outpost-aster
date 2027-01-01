@@ -16,8 +16,13 @@ var transfer := 0.
 var seated := 0.
 var stride := 1.44
 var _face := Basis.IDENTITY
+var _seated_grip := [false,false]
 var _prev_wrist := [Vector3.INF,Vector3.INF]
 var _prev_flex := [Vector4.ZERO,Vector4.ZERO]
+const BOOTS := [Vector3(-.25,.143,-.115),Vector3(.25,.143,.115)]
+var _arc_center := Vector3.INF
+var _swing_foot := -1
+var _swing_phase := 0.
 
 
 func bind(body: CharacterBody3D, slot: int) -> void:
@@ -37,8 +42,8 @@ func bind(body: CharacterBody3D, slot: int) -> void:
 	body.add_child(model)
 	skeleton = model.find_children("*","Skeleton3D",true,false)[0]
 	var uniform: MeshInstance3D = model.find_children("*","MeshInstance3D",true,false)[0]
-	# Officer and medic have unprinted, purpose-coloured shell panels.
-	# The normal player dye would sample a missing camouflage map here.
+	# The medic shell lacks the operator print map. Use the same desert
+	# cloth but finish its plain armour separately, leaving OA_red intact.
 	if role != &"officer":
 		var key := StringName("_garrison_" + String(role))
 		if not host.has_meta(key):
@@ -46,8 +51,14 @@ func bind(body: CharacterBody3D, slot: int) -> void:
 			var finishes: Array[Material] = []
 			for i in uniform.mesh.get_surface_count():
 				var material := uniform.get_surface_override_material(i)
-				if role == &"medic" and uniform.mesh.surface_get_material(i).resource_name in ["OA_shell_camo","sand","sand_dark"]:
-					material = null
+				if role == &"medic":
+					var base := uniform.mesh.surface_get_material(i) as StandardMaterial3D
+					var paint := {"OA_shell_camo":Color("#887456"), "sand":Color("#897659"),
+							"sand_dark":Color("#695c4a"), "OA_ivory":Color("#50483b")}
+					if paint.has(base.resource_name):
+						var shell := base.duplicate() as StandardMaterial3D
+						shell.albedo_color = paint[base.resource_name]
+						material = shell
 				finishes.append(material)
 			host.set_meta(key,finishes)
 		var shared: Array = host.get_meta(key)
@@ -109,7 +120,49 @@ func _plant(body: CharacterBody3D, index: int, detailed: bool) -> void:
 	foot.toe_pitch = .39*push
 
 
-func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: float, delta: float, close: bool, armed: bool) -> void:
+# Sidestep around the pedestal. Keep one boot planted in world space,
+# lift the leading boot first and gather the trailing foot after the turn.
+func _traverse(delta: float) -> void:
+	var center := skeleton.global_position
+	var travel := center.distance_to(_arc_center)
+	if not _arc_center.is_finite() or travel > .55:
+		_swing_foot = -1
+		for i in 2:
+			_feet[i].anchor = skeleton.to_global(BOOTS[i])
+			_feet[i].heading = skeleton.global_rotation.y
+		travel = 0.
+	_arc_center = center
+	if _swing_foot < 0:
+		var left := skeleton.to_local(_feet[0].anchor) - BOOTS[0]
+		var right := skeleton.to_local(_feet[1].anchor) - BOOTS[1]
+		if maxf(left.length(),right.length()) > .105:
+			_swing_foot = int(right.length_squared() > left.length_squared())
+			if absf(left.x-right.x) < .045:
+				_swing_foot = int(right.x < 0.)
+			_swing_phase = 0.
+	if _swing_foot >= 0:
+		_swing_phase = minf(1.,_swing_phase + maxf(delta*6.8,travel/.235))
+	for i in 2:
+		var foot := _feet[i]
+		var side := float(2*i-1)
+		var heading := angle_difference(skeleton.global_rotation.y,foot.heading)
+		var t := smoothstep(0.,1.,_swing_phase) if i == _swing_foot else 0.
+		var home: Vector3 = BOOTS[i]
+		var shift := skeleton.to_local(foot.anchor) - home
+		# At maximum traverse the next physics step can cover ten cm.
+		# Keep both knees on their own side even after a dropped frame.
+		foot.ankle = home + shift.limit_length(.32)*(1.-t)
+		foot.ankle.x = side*maxf(.065,foot.ankle.x*side)
+		foot.ankle.y = home.y + sin(PI*t)*.085
+		foot.rotation = Basis(Vector3.UP,heading*(1.-t)-.135*side)
+		foot.toe_pitch = 0.
+		if t >= 1.:
+			foot.anchor = skeleton.to_global(home)
+			foot.heading = skeleton.global_rotation.y
+			_swing_foot = -1
+
+
+func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: float, delta: float, close: bool, armed: bool, station: Weapon = null, rest_pitch := INF) -> void:
 	_pose_delta = delta
 	var work := activity in [&"work",&"inspect",&"supply",&"heal",&"carry",&"gun"]
 	var aiming := activity in [&"fire",&"repair"]
@@ -144,18 +197,46 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 	var lean := -.11*_pace -.17*running
 	if armed:
 		lean -= .135
-	if activity == &"heal":
+	var feed := 0.
+	if station:
+		_traverse(delta)
+		# Raising the muzzle lowers the grips. Bend at knees and hips
+		# rather than extending the forearms or losing the right handle.
+		var lift: float = sin(station.mount.cradle.rotation.x)
+		var crouch := maxf(lift,0.) / sin(deg_to_rad(Config.HMG_UP))
+		var rise := maxf(-lift,0.) / sin(deg_to_rad(Config.HMG_DOWN))
+		var left: Vector3 = station.mount.gun.to_local(station.contact[0])
+		feed = smoothstep(.015,.35,.906-left.z)
+		var balance := (1.-2.*_swing_foot)*sin(PI*_swing_phase) if _swing_foot >= 0 else 0.
+		pelvis = Vector3(.031*balance-.115*feed,.926-.416*crouch+.042*rise-.063*feed,.018+.014*crouch-.108*feed-.072*rise)
+		hip = Basis.from_euler(Vector3(-.15*crouch,-.16*feed,.04*balance))
+		lean = -.31-.16*crouch+.03*rise-.32*feed
+		twist = 0.
+	elif activity == &"heal":
 		lean -= .64
-	elif activity == &"gun":
-		lean -= .34
 	elif activity == &"reload":
 		lean -= .21
 	else:
 		lean -= .28*reach + .42*transfer - .10*seated
 	if aiming:
 		lean += .30*pitch
-	var bank := .038*sway + .064*transfer
-	var coat := -.205 if armed else .083*yaw
+	var supported := is_finite(rest_pitch)
+	if supported:
+		_traverse(delta)
+		# Lower the eye to the optic. The stock rises as the barrel dips, so
+		# straighten the knees on a downhill shot and squat on an uphill shot.
+		var crouch := clampf(.085+.55*sin(rest_pitch),0.,.24)
+		pelvis = Vector3(.031,.969-crouch,.039)
+		lean = -.36+.27*rest_pitch-.046*float(aiming)
+		if aiming:
+			yaw = 0.
+			pitch = rest_pitch
+	elif not station and _arc_center.is_finite():
+		_arc_center = Vector3.INF
+		for foot in _feet:
+			foot.anchor = Vector3.INF
+	var bank := .038*sway + .064*transfer + .24*feed
+	var coat := -.205 if armed else .083*yaw-.59*feed
 	var chest := Basis.from_euler(Vector3(lean+.013*breath,coat-twist,bank))
 	var rest := maxf(chair,falling)
 	var fold := sin(PI*rest)
@@ -164,7 +245,8 @@ func solve(body: CharacterBody3D, activity: StringName, target: Vector3, time: f
 	hip = hip.slerp(Basis.IDENTITY,rest)
 	pelvis = pelvis.lerp(Vector3(0.,1.,0.),rest)
 	for i in 2:
-		_plant(body,i,close)
+		if not station and not supported:
+			_plant(body,i,close)
 		var foot := _feet[i]
 		var side := float(2*i-1)
 		if seated > 0.:
@@ -219,6 +301,7 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 	var palm := _carrier.basis
 	var swing := side*cos(_step)*_pace
 	var wrist := shoulder + Vector3(side*.085,-.496+.12*absf(swing),-.106+.32*swing)
+	var offset := Vector3.ZERO
 	if point.is_finite():
 		var gap := .024
 		var depth := .081
@@ -247,19 +330,23 @@ func hand(i: int, point: Vector3, direction: Vector3, face: Vector3, flex: Vecto
 				face = orient*Vector3(-.986,.008,.167)
 				adjust = orient*Vector3(.0081,-.0156,.0082)
 		palm = _hand_basis(direction.normalized(),face.normalized(),inward)
-		wrist = skeleton.to_local(point) - palm*(Vector3.DOWN*depth + inward*gap) + adjust
+		offset = Vector3.DOWN*depth + inward*gap
+		wrist = skeleton.to_local(point) - palm*offset + adjust
 	else:
 		palm *= Basis.from_euler(Vector3(.18-.39*swing,0.,.066*side))
 		wrist = wrist.lerp(Vector3(.308*side,1.074,-.187),chair)
 		wrist = wrist.lerp(Vector3(.468*side,1.05,.08),falling)
-	# Limit travel across the plate on task changes and aborted reloads.
-	if _prev_wrist[i].is_finite():
+	# During a change of task, acquire the new grip along a bounded arc.
+	# Once seated, track even a rapid traverse without rubber-banding.
+	var mounted := item != null and not item.visible
+	if _prev_wrist[i].is_finite() and (not mounted or not _seated_grip[i]):
 		var previous: Vector3 = _prev_wrist[i]
 		wrist = previous.move_toward(wrist,4.86*_pose_delta)
 		var from := _previous_hand[i].basis
 		var arc := from.get_rotation_quaternion().angle_to(palm.get_rotation_quaternion())
 		if arc > .0001:
 			palm = from.slerp(palm,minf(1.,16.*_pose_delta/arc))
+	_seated_grip[i] = mounted and (not _prev_wrist[i].is_finite() or skeleton.to_local(point).distance_to(wrist+palm*offset)<.001)
 	_prev_wrist[i] = wrist
 	_chain("Upper"+suffix,"Lower"+suffix,"Hand"+suffix,shoulder,wrist,pole,palm)
 	var axis := Vector3(.665*side,0.,.7468).normalized()

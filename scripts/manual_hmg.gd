@@ -11,6 +11,7 @@ const FLASH_TIME := .048
 const BARREL_TRAVEL := .108
 const RECEIVER_TRAVEL := .023
 const PIVOT := Vector3(0, .98, .03)
+const STANCE := Vector3(0, -PIVOT.y, 1.24)
 const MUZZLE := Vector3(0, 1.06, -1.52)
 const PORT := Vector3(.144, 1.009, .415)
 const BORE := Vector3(0, 1.06, -.134)
@@ -275,7 +276,31 @@ func crew_muzzle() -> Vector3:
 	return _sleeve.to_global(MUZZLE)
 
 
-func crew_aim(world_direction: Vector3) -> bool:
+func crew_spot() -> Vector3:
+	return fork.to_global(STANCE)
+
+
+func _step_crew(source: CharacterBody3D) -> bool:
+	# The body follows the fork, not barrel elevation or receiver recoil.
+	# Sweep the real capsule so a player between the handles and the wall
+	# blocks the turn instead of being pushed or intersected by the guard.
+	var at := crew_spot()
+	var travel := AsterArt.horizontal(at - source.global_position)
+	if travel.length_squared() > .000001:
+		var pose := source.global_transform
+		pose.origin.y += .018
+		if source.test_move(pose, travel):
+			return false
+		var floor_hit := AsterArt.ray(get_world_3d(), at + Vector3.UP*.15, at - Vector3.UP*.15, MASK | AsterArt.OPERATOR_BARRIER)
+		if floor_hit.is_empty() or floor_hit.normal.y < .8:
+			return false
+		at.y = floor_hit.position.y + source.safe_margin
+		source.global_position = at
+	source.global_basis = fork.global_basis
+	return true
+
+
+func crew_aim(world_direction: Vector3, source: CharacterBody3D = null) -> bool:
 	if not crew or occupied or rebuilding:
 		return false
 	var local := global_basis.inverse() * world_direction
@@ -287,7 +312,7 @@ func crew_aim(world_direction: Vector3) -> bool:
 	var previous_pitch := cradle.rotation.x
 	fork.rotation.y = yaw
 	cradle.rotation.x = pitch
-	if not clear_bore():
+	if not clear_bore() or (source and not _step_crew(source)):
 		fork.rotation.y = previous_yaw
 		cradle.rotation.x = previous_pitch
 		return false
@@ -359,7 +384,7 @@ func look(relative: Vector2, sensitivity: float) -> void:
 		if not clear_bore():
 			fork.rotation.y = previous
 	if occupied and not is_equal_approx(previous, fork.rotation.y):
-		var spot := standing_spot(fork.transform * Vector3(0, -PIVOT.y, 1.24))
+		var spot := standing_spot(fork.transform * STANCE)
 		if spot.is_finite():
 			_player.global_position = spot
 			_player.rotation.y = fork.global_rotation.y

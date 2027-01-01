@@ -4,6 +4,7 @@ extends "res://tests/bipod_motion.gd"
 # Deterministic poses at real work anchors, independently of native decisions.
 
 const View := preload("res://scripts/garrison_view.gd")
+const Rest := preload("res://scripts/garrison_rest.gd")
 const Routes := preload("res://scripts/garrison_routes.gd")
 const Close := preload("res://tests/match_teardown.gd")
 const Station := preload("res://scripts/recon_station.gd")
@@ -38,6 +39,8 @@ func _run() -> void:
 	await _frames(8)
 	game.hud.hide()
 	_level = _routes.setup(game)
+	Rest.install(game,_level.points,true)
+	await physics_frame
 	_camera = Camera3D.new()
 	game.add_child(_camera)
 	_camera.make_current()
@@ -139,6 +142,47 @@ func _approach(view: View, body: Routes.Soldier, at: Vector3) -> void:
 	await _still("post-13-approach")
 
 
+func _uniform(view: View, label: String) -> void:
+	var figure: MeshInstance3D = view.rig.model.find_children("*","MeshInstance3D",true,false)[0]
+	var seen := 0
+	for i in figure.mesh.get_surface_count():
+		var base := figure.mesh.surface_get_material(i)
+		var worn := figure.get_active_material(i) as StandardMaterial3D
+		if base.resource_name in ["OA_shell_camo","sand","sand_dark","OA_ivory"]:
+			_check(worn and worn.albedo_color.v < .63 and worn.albedo_color.r > worn.albedo_color.b,label+" earth finish "+base.resource_name)
+			seen += 1
+		if base.resource_name == "OA_red":
+			_check(worn == base and worn.albedo_color.r > .7,label+" original red cross")
+			seen += 1
+	_check(seen == 5,label+" all medical panels")
+
+
+func _braced(view: View, body: CharacterBody3D, slot: int, label: String) -> void:
+	var rest := view.weapon.bipod
+	var center: Vector3 = _level.points[slot]
+	var feet := PackedVector3Array()
+	var joint := rest.root.global_position
+	for pad in rest._shoes:
+		feet.append(pad.global_position)
+		var at := pad.global_position
+		var hit := AsterArt.ray(body.get_world_3d(),at+Vector3.UP*.1,at+Vector3.DOWN*.06,AsterArt.SOLID)
+		_check(not hit.is_empty() and absf(hit.position.y+Rest.Bipod.PAD-at.y)<.001,label+" physical contact")
+		_check(absf(at.y-center.y-Rest.TOP-Rest.Bipod.PAD)<.001,label+" deck height")
+	for offset: Vector3 in [Vector3(-20.,-8.,40.),Vector3(20.,6.,40.)]:
+		var aim := center+offset
+		for i in 12:
+			view.tick(TICK,&"fire",aim,0.,0.)
+		_check(rest.root.global_position.distance_to(joint)<.001,label+" pivot remains seated")
+		for i in 2:
+			_check(rest._shoes[i].global_position.distance_to(feet[i])<.001,label+" no pad drift")
+		var muzzle := view.muzzle()
+		_check(muzzle.direction_to(aim).dot(-view.weapon.frame.z)>.99999,label+" actual bore tracks target")
+		_check(AsterArt.ray(body.get_world_3d(),muzzle,muzzle-view.weapon.frame.z*1.6,AsterArt.SOLID).is_empty(),label+" clear parapet")
+		var kind := Catalog.IDS.find(view.weapon._key)
+		var frame := Rest.frame(center,aim,view.weapon._age,kind)
+		_check((frame*(View.Weapon.View.WORLD_GRIP.basis*(view.weapon.tip-view.weapon.butt))).distance_to(muzzle)<.001,label+" sight and simulation agree")
+
+
 func _post(slot: int) -> void:
 	var label := "post-%02d" % slot
 	var at: Vector3 = _level.points[slot]
@@ -192,6 +236,8 @@ func _post(slot: int) -> void:
 			var wrist := skeleton.to_global(skeleton.get_bone_global_pose(view.rig._bones["Hand"+suffix]).origin)
 			_check(wrist.z > 8.58 and absf(wrist.y-16.84) < .085,label+" typing "+suffix)
 	_check_rig(view,label)
+	if slot in [9,18]:
+		_uniform(view,label)
 	await _still(label)
 	if slot < 2:
 		_check(view.muzzle().is_finite(),label+" emplacement muzzle")
@@ -212,7 +258,15 @@ func _post(slot: int) -> void:
 		_check(muzzle.direction_to(target).dot(-view.weapon.global_basis.z.normalized()) > .999,label+" bore direction")
 		view.fire()
 		view.tick(TICK,&"fire",target,0.,.03)
-		_check(muzzle.distance_to(view.muzzle()) > .004,label+" recoil")
+		if slot in Rest.STATIONS:
+			var motion := muzzle.distance_to(view.muzzle())
+			if slot == 2:
+				_check(motion<.0001,label+" SV-12 stays zeroed")
+			else:
+				_check(motion>.0002,label+" M-75 pivot recoil")
+			_braced(view,body,slot,label)
+		else:
+			_check(muzzle.distance_to(view.muzzle()) > .004,label+" recoil")
 		var magazine := view.weapon._magazine
 		var kind := Catalog.IDS.find(view.weapon._key)
 		_check(kind >= 0 and view.weapon._ammunition == player.weapons.tunings[kind],label+" tuning source")
@@ -227,6 +281,10 @@ func _post(slot: int) -> void:
 					_check(view.weapon._belt.global_position.distance_to(magazine.to_global(view.weapon._feed_rest)) < .001,label+" belt on box")
 				await _still(label+"-reload")
 		_check(magazine.position.length() < .001,label+" seated magazine")
+		if slot in Rest.STATIONS:
+			_check(view.weapon.bipod.root.visible,label+" reload on bipod")
+			view.tick(TICK,&"walk",target,1.3,0.)
+			_check(not view.weapon.bipod.root.visible,label+" fold on departure")
 	elif slot == 8:
 		var center := view.crate.to_global(view.crate.get_aabb().get_center())
 		_check(center.distance_to(target+Vector3.UP*View.CRATE.y*.5) < .002,label+" shelf contact")

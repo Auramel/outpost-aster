@@ -129,12 +129,16 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var flyer_cruise_height := 21.67
 @export var flyer_damage: float = 18.0
 @export var bug_attack_period: float = 0.88
+## Regular departures per second in a live match, from opening to peak pressure.
+@export var siege_ground_rate := Vector2(4.25, 9.)
+@export var siege_air_rate := Vector2(1.25, 2.5)
+## Population quotas only apply to the historical individual-actor simulations.
 @export_range(1, MAX_GROUND_CAP) var active_limit: int = 125
 @export_range(1, MAX_GROUND_CAP) var assault_opening_population: int = 104
 @export_range(1, 40) var assault_opening_flyer_population: int = 25
 @export var assault_ramp_time: float = 3600.0
 @export var assault_ground_growth := 1.05
-## One departure per interval. Budget room for the entire approach before the first kills.
+## Independent clocks for caves and nests. Blocked exits do not accumulate a backlog.
 @export var assault_first_departure := Vector2(.65, 1.15)
 @export var assault_retry_interval := .23
 @export var assault_ground_interval := 1.15

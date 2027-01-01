@@ -155,6 +155,9 @@ func target_population(cap: int, flying := false) -> int:
 	return roundi(lerpf(mini(opening, cap), cap, growth))
 
 func spawn_interval() -> float:
+	if native_match != null:
+		var rates := _balance.siege_air_rate
+		return 1. / lerpf(rates.x, rates.y, pressure())
 	return lerpf(_balance.assault_opening_interval, _balance.assault_peak_interval, pressure())
 
 func _register_valley() -> void:
@@ -190,21 +193,26 @@ func _physics_process(delta: float) -> void:
 	horde.tick()
 	if not regular_enabled:
 		return
-	_timer -= delta
-	if _timer <= 0.0:
-		_timer = _next_interval(true)
-	_ground_timer -= delta
-	if _ground_timer <= 0.0:
-		_ground_timer = _next_interval(false)
+	_timer = _next_interval(true, _timer - delta, horde.departures.y)
+	_ground_timer = _next_interval(false, _ground_timer - delta, horde.departures.x)
 
-func _next_interval(flying: bool) -> float:
-	# Blocked exits, bad weather and full quotas never accrue a backlog.
-	if not _spawn_wave(flying):
-		return _balance.assault_retry_interval
+func _next_interval(flying: bool, remaining: float, departures: int) -> float:
+	# The scheduled front goes first. Only an actual exit on this stream
+	# resets its clock, so sparse tickets leave room for regulars between them.
+	var covered := native_match != null and departures > 0
+	if not covered:
+		if remaining > 0.:
+			return remaining
+		if not _spawn_wave(flying):
+			return _balance.assault_retry_interval
 	var interval := spawn_interval() if flying else _ground_interval()
 	var rng := _flyer_rng if flying else _rng
 	var variation := _balance.assault_interval_variation
-	return interval * rng.randf_range(1. - variation, 1. + variation)
+	var wait := interval * rng.randf_range(1. - variation, 1. + variation)
+	if covered:
+		return maxf(remaining, wait)
+	# Carry the fractional tick, never missed spawns from a blocked exit.
+	return wait + maxf(-wait, remaining) if native_match != null else wait
 
 func ground_counters() -> Dictionary:
 	return {
@@ -214,19 +222,23 @@ func ground_counters() -> Dictionary:
 	}
 
 func _ground_interval() -> float:
+	if native_match != null:
+		var rates := _balance.siege_ground_rate
+		return 1. / lerpf(rates.x, rates.y, pressure())
 	return lerpf(_balance.assault_ground_interval, _balance.assault_ground_peak, pressure())
 
 func _spawn_wave(flying: bool) -> bool:
 	if flying and _game.daylight.storm_active():
 		return false
-	# The regular director never refills the horde's temporary quota.
-	var cap := _regular_flyer_cap() if flying else _regular_ground_cap()
-	var count := flyer_count if flying else ground_count()
-	if horde.active and _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
-		count -= horde.living[int(flying)]
-	var slots := roundi(target_population(cap, flying) * horde.reinforcement_factor(flying)) - count
-	if slots <= 0:
-		return false
+	# A live siege is paced by time and clear exits, not a population target.
+	# Preserve the bounded legacy actor scenes used for comparison.
+	if native_match == null:
+		var cap := _regular_flyer_cap() if flying else _regular_ground_cap()
+		var count := flyer_count if flying else ground_count()
+		if horde.active and _balance.horde_limit == AsterBalance.MAX_HORDE_CAP:
+			count -= horde.living[int(flying)]
+		if count >= roundi(target_population(cap, flying) * horde.reinforcement_factor(flying)):
+			return false
 	if flying:
 		return _spawn_flyers(1)
 	if not horde.active and _try_super_tank():
@@ -421,7 +433,7 @@ func _spawn_flyers(count: int) -> bool:
 	var spawned := 0
 	for attempt in range(nests.size()):
 		var point := nests[(first + attempt) % nests.size()]
-		if not _clear_of_swarm(point, []):
+		if (native_match != null and horde.shaft_busy(point)) or not _clear_of_swarm(point, []):
 			continue
 		var kind := _reinforcement_kind(true)
 		if native_match != null:

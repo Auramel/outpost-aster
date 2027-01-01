@@ -135,7 +135,8 @@ func tick(delta: float, activity: StringName, look_at_world: Vector3, speed: flo
 	var interval := _interval()
 	# This still updates the authoritative weapon sockets off camera.
 	var exact := activity in [&"fire",&"repair"]
-	var sample_pose := changed or _in_frame != was_visible or _elapsed >= minf(_next,interval)
+	var at_gun := activity == &"gun" and weapon != null and is_instance_valid(weapon.mount)
+	var sample_pose := changed or _in_frame != was_visible or _elapsed >= minf(_next,interval) or (at_gun and pixels > 66.)
 	if weapon:
 		weapon._age += delta
 		if exact or sample_pose:
@@ -156,9 +157,23 @@ func tick(delta: float, activity: StringName, look_at_world: Vector3, speed: flo
 	var close := _in_frame and pixels > 165.
 	var detail := _in_frame and pixels > 66.
 	var ready := weapon != null and weapon.visible and activity != &"supply"
+	var rest_pitch := INF
+	if ready and weapon.bipod and weapon.bipod.root.visible:
+		rest_pitch = asin(clampf(-weapon.frame.z.y,-1.,1.))
+		# Swing shoulders and feet around the fixed yoke instead of stretching
+		# the wrists across the stock. Vertical aim is taken up by the spine.
+		var forward := AsterArt.horizontal(-weapon.frame.z).normalized()
+		var stance := Basis.looking_at(forward)
+		var feet := weapon.to_global(weapon.butt) - stance*Vector3(.109,0.,-.119)
+		feet.y = _body.global_position.y
+		rig.model.global_transform = Transform3D(stance.scaled(Vector3.ONE*Pose.Config.BODY_SCALE),feet)
 	if crate:
 		_box(activity,look_at_world,phase)
-	rig.solve(_body,activity,look_at_world,_clock,dt,close,ready)
+	if at_gun:
+		# The fork can stay traversed when a target disappears. Neither a
+		# rejected target nor receiver recoil should turn the operator away.
+		look_at_world = _body.global_position + Vector3.UP*1.41 - weapon.mount.cradle.global_basis.z*50.
+	rig.solve(_body,activity,look_at_world,_clock,dt,close,ready,weapon if at_gun else null,rest_pitch)
 	for i in 2:
 		_gesture(i,activity,look_at_world,detail)
 

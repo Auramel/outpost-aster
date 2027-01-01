@@ -1,5 +1,23 @@
 # Проверка живого гарнизона и «Коршуна»
 
+## Огневые посты и непрерывная осада · 1 января 2027 года
+
+Проверена рабочая версия от `8b50b4b` на Apple M4 в Godot 4.7.2. Снимки сделаны в Metal Forward+ после обновления моделей бойцов. Журналы и кадры открываются локально на проверочной машине.
+
+| Сценарий | Наблюдение | Материалы |
+| --- | --- | --- |
+| Оба КП-12 | На крайних углах ±52° таз сместился на 1,13 м между положениями. При подъёме ствола боец приседал примерно на 41 см. Проверено положение обеих кистей и смена ленты. | [66 проверок](../../.tools/tmp/crew-feedback/releasepose/garrison_mount_pose.log) · [поворот](../../.tools/tmp/crew-feedback/releasepose/turn/station-0-156.jpg) · [лента](../../.tools/tmp/crew-feedback/releasepose/turn/station-1-belt.jpg) |
+| Верхняя площадка и фланги | СВ-12 стоит между КП-12, М-75 получили два отдельных упора. Проверены обе ножки сошек при наведении и отдаче, складывание при уходе с поста и расцветка пяти панелей медика. | [332 проверки](../../.tools/tmp/crew-feedback/releasepose/garrison_view.log) · [снайпер](../../.tools/tmp/crew-feedback/releasepose/visual/post-02.jpg) · [левый](../../.tools/tmp/crew-feedback/releasepose/visual/post-04.jpg) и [правый](../../.tools/tmp/crew-feedback/releasepose/visual/post-06.jpg) фланги · [медик](../../.tools/tmp/crew-feedback/releasepose/visual/post-09.jpg) · [сошки игрока](../../.tools/tmp/crew-feedback/rest2/bipod_motion.log) |
+| Оружие | Контрольные границы для игрока и гарнизона составили 120 м для винтовки, 137,5 м для М-75 и 162,5 м с улучшением, 242,5 м для СВ-12 и 250 м для КП-12. Проверены перезарядка, отдача и защита от огня по своим. | [Бой, 71 проверка](../../.tools/tmp/crew-feedback/releasepose/garrison_combat.log) · [выбор цели](../../.tools/tmp/crew-feedback/regression/garrison_combat_targets.log) · [маршруты](../../.tools/tmp/crew-feedback/regression/garrison_routes.log) · [приказы](../../.tools/tmp/crew-feedback/regression/garrison_orders.log) |
+| Обычная осада | За 300 игровых секунд с гарнизоном вышли 1 371 наземный и 401 воздушный противник. Пиковые значения по группам составили 440 и 108. Между первым и последним выстрелами пяти постов самая длинная общая пауза заняла 0,317 с. Это результат одного прогона. | [Бой](../../.tools/tmp/crew-feedback/post-fire/assault_stream.log) · [без гарнизона](../../.tools/tmp/crew-feedback/density/assault_stream.log) · [выходы](../../.tools/tmp/crew-feedback/density/swarm_match.log) · [отдельная орда](../../.tools/tmp/crew-feedback/regression/horde_event.log) · [воздушная волна](../../.tools/tmp/crew-feedback/regression/horde_air.log) |
+| КП-12 | В контрольном миксе очереди уровень в полосе около 85 Гц вырос на 9,33 дБ. В сравнении новая последовательность начинается с 5,25 с. Проверка акустики выполнялась в реальном времени на Dummy. На переходе между площадкой и помещением зарегистрированы все 28 атак М-75. | [Сравнение WAV](../../.tools/tmp/crew-feedback/KP12-compare.wav) · [уровни](../../.tools/tmp/crew-feedback/mix.log) · [оружие](../../.tools/tmp/crew-feedback/audio/audio05_operator.log) · [помещения](../../.tools/tmp/crew-feedback/rooms.log) · [энциклопедия](../../.tools/tmp/crew-feedback/audio/encyclopedia.log) |
+
+[Подпись macOS](../../.tools/tmp/crew-feedback/signature.log) проверена после [сборки](../../.tools/tmp/crew-feedback/export.log). В [проекте](../../.tools/tmp/crew-feedback/exit.log) и в приложении при [1920×1080](../../.tools/tmp/crew-feedback/exit-1920x1080.log) и [3440×1440](../../.tools/tmp/crew-feedback/exit-3440x1440.log) проверены меню, матч с 19 сотрудниками, выстрел, перезапуск и выход. В финальных журналах нет ошибок и предупреждений об утечках.
+
+Проверка обычного потока не меняет заданную в меню численность орды. Сравнение производительности G15 остаётся на паузе.
+
+## Архив проверки этапа 8
+
 1 января 2027 · Apple M4, 16 ГБ · Godot 4.7.2, Metal Forward+ · основа `ad2d801` с местными изменениями этапа 8. [Команды запуска](README.md) · [источники](sources.md) · [реестр](register.csv).
 
 [Галерея всех ракурсов и записей](../../.tools/tmp/garrison/Корабль.html)

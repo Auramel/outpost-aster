@@ -26,7 +26,7 @@ func shot(source: Node3D, at: Vector3, key: StringName) -> void:
 		pool.metrics.count(&"guard_pool")
 		return
 	var clips: Dictionary = AsterAudio05Bank.PROFILES[&"M75"] if mount else Personal.PROFILES[key]
-	var dry: Array = clips[&"near" if mount else &"fire"]
+	var dry: Array = AsterWeaponAudio.MountedReport.takes() if mount else clips[&"fire"]
 	var index := pool._index(key, dry.size(), source)
 	var pitch := AsterWeaponAudio.MOUNTED_PITCH + pool._rng.randf_range(-.018, .018) if mount else 1.
 	pool._start(main, &"dry", dry[index], key, source, at, BUS, level, unit, limit, .10 if sniper else .045, rms)

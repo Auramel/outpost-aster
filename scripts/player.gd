@@ -943,9 +943,8 @@ func _advance_recoil(delta: float) -> void:
 		# finite time, leaving a controlled climb between automatic shots.
 		var blend := smoothstep(0.0, 1.0, aim_amount)
 		var stock := (_recoil + .012) * exp(-Catalog.ADS_WEAPON_RETURN * delta) - .012
-		var sight := (_view_kick + .001) * exp(-Catalog.ADS_VIEW_RETURN * delta) - .001
 		weapon = lerpf(weapon, maxf(0.0, stock), blend)
-		pitch = lerpf(pitch, maxf(0.0, sight), blend)
+		pitch = lerpf(pitch, Catalog.sight_return(_view_kick, delta), blend)
 	_recoil = weapon
 	_set_view_kick(pitch)
 
@@ -1070,7 +1069,7 @@ func reload_rifle() -> void:
 		if not bipod.active or (weapons.primary != Kind.LMG and not (prone and _combat_pressed(&"aim", DisplayServer.mouse_get_button_state() if _native_mouse else 0))):
 			bipod.release(true)
 		_reload_capacity = capacity
-		_reload_duration = _balance.rifle_reload if weapons.primary == Kind.RIFLE else Catalog.RELOAD[weapons.primary]
+		_reload_duration = Catalog.reload_duration(weapons.primary, _balance)
 		reload_left = _reload_duration
 		motion.reload_time(magazine==0)
 		if weapons.has_ammo_upgrade(weapons.primary):
@@ -1079,7 +1078,7 @@ func reload_rifle() -> void:
 
 func _advance_reload(delta: float) -> void:
 	var previous := 1.0 - reload_left / _reload_duration
-	reload_left = maxf(0.0, reload_left - delta)
+	reload_left = Catalog.reload_remaining(reload_left, delta)
 	weapon_audio.reload_progress(previous, 1.0 - reload_left / _reload_duration, Catalog.IDS[weapons.primary], magazine > 0, _reload_duration)
 	if reload_left == 0.0:
 		var amount := mini(_reload_capacity - magazine, reserve)
@@ -1122,10 +1121,8 @@ func fire_rifle() -> void:
 			_recoil = .036 * kick_scale
 			bipod.impulse()
 		return
-	var kick := lerpf(.022, Catalog.ADS_KICK, aim_amount)
-	var limit := lerpf(.046, Catalog.ADS_LIMIT, aim_amount)
 	_recoil = minf(_recoil + .068 * kick_scale, .14 * kick_scale)
-	_set_view_kick(minf(_view_kick + kick * kick_scale, limit * kick_scale))
+	_set_view_kick(Catalog.sight_rise(_view_kick, kick_scale, aim_amount))
 
 func _fire_carbine() -> void:
 	_barrel.fired()
@@ -1156,7 +1153,7 @@ func _fire_carbine() -> void:
 		_firing_visual = 0.0
 		_gun_flash.hide()
 		_flash_light.hide()
-	var spread := lerpf(0.0085, 0.0031, aim_amount) * (1.0 - rifle_tuning.stat(AsterRifleTuning.Path.ACCURACY))
+	var spread := Catalog.spread_cone(Kind.RIFLE, rifle_tuning, aim_amount)
 	var disk := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * spread
 	var view_direction := (-eye.global_basis.z + eye.global_basis.x * disk.x + eye.global_basis.y * disk.y).normalized()
 	var reach := rifle_tuning.stat(RiflePath.RANGE)
