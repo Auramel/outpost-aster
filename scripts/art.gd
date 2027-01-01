@@ -14,6 +14,7 @@ const SERVICE_POINT := 512
 const TURRET_FIRE_COVER := 1024
 const OPERATOR_BARRIER := 2048
 const HIVE_SCREEN := 4096
+const CREW := 8192
 const FOOTSTEP_SURFACE := &"footstep_surface"
 const FOOTSTEP_METAL_FROM := &"footstep_metal_from"
 const CONCRETE := Color("#686f70")

@@ -82,7 +82,7 @@ func _exercise() -> void:
 	for frame in 110:
 		await physics_frame
 		held = held and ship.phase==Flight.State.UNLOADING and staff.brain.manifest_pending() \
-			and staff.roster[POST].is_empty() and staff.arrivals==0 and staff.active==18 \
+			and staff.roster[POST].is_empty() and staff.arrivals==0 and staff.active==AsterBalance.GARRISON_MAX-1 \
 			and player.global_position.distance_to(ramp)<.12
 	_check(held and player.is_on_floor() and _open(),"occupied ramp prevents spawning through player")
 	_place(game.SPAWN)
@@ -118,7 +118,7 @@ func _exercise() -> void:
 		held = held and ship.phase==Flight.State.UNLOADING and ship.visible and _open() \
 			and _support(1.79,ship._slope,.15) and _support(.72,ship._shell,.30) \
 			and player.global_position.distance_to(doorway)<.12 and staff.arrivals==1 \
-			and staff.active==19 and staff.brain.identity(POST)==id
+			and staff.active==AsterBalance.GARRISON_MAX and staff.brain.identity(POST)==id
 	_check(held and player.is_on_floor(),"player holds open door and ramp beyond departure with no duplicate")
 	_place(game.SPAWN)
 	var closing := await _until(300,func(): return ship.phase==Flight.State.UNLOADING and ship._open<.45)
@@ -126,7 +126,7 @@ func _exercise() -> void:
 	var launched := await _until(270,func(): return ship.phase==Flight.State.OUTBOUND)
 	_check(launched and not _closed() and not _support(.72,ship._shell,.30),"departure clears ground colliders")
 	var away := await _until(800,func(): return ship.phase==Flight.State.DOCKED)
-	_check(away and not ship.visible and staff.arrivals==1 and staff.losses==1 and staff.active==19
+	_check(away and not ship.visible and staff.arrivals==1 and staff.losses==1 and staff.active==AsterBalance.GARRISON_MAX
 		and staff.brain.identity(POST)==id,"single arrival through end of flight")
 
 
@@ -149,7 +149,7 @@ func _run() -> void:
 	game.daylight.set_clock(116.,true)
 	player = game.player
 	staff = game.garrison
-	if _check(staff != null and staff.active==19 and game.assault.native_match!=null,"native match"):
+	if _check(staff != null and staff.active==AsterBalance.GARRISON_MAX and game.assault.native_match!=null,"native match"):
 		ship = staff.transport
 		await _exercise()
 	failures += await Close.finish(self,game)

@@ -45,7 +45,7 @@ func _run() -> void:
 	game.add_child(_camera)
 	_camera.make_current()
 	_camera.fov = 70.
-	for slot in 19:
+	for slot in AsterBalance.GARRISON_MAX:
 		await _post(slot)
 	failures += await Close.finish(self,game)
 	print("ASTER GARRISON VIEW checks=%d failures=%d" % [checks,failures])
@@ -243,8 +243,8 @@ func _post(slot: int) -> void:
 		_check(view.muzzle().is_finite(),label+" emplacement muzzle")
 		var gun: Node3D = player.emplacements[slot*3]
 		_check(view.weapon.contact[1].distance_to(gun.gun.to_global(Vector3(.169,1.053,.906))) < .001,label+" receiver grip")
-		body.global_position = _level.points[19+slot]
-		var service: Vector3 = _level.looks[19+slot]
+		body.global_position = _level.points[Routes.FIX+slot]
+		var service: Vector3 = _level.looks[Routes.FIX+slot]
 		body.look_at(Vector3(service.x,body.global_position.y,service.z))
 		_frame_world(body.to_global(Vector3(1.73,1.54,.35)),body.to_global(Vector3(0.,.95,-.60)))
 		for i in 32:

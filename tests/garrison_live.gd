@@ -162,7 +162,7 @@ func _one() -> void:
 
 
 func _roster() -> void:
-	var size := 15 if "--garrison-15" in args else 19
+	var size: int = 15 if "--garrison-15" in args else game.balance.garrison_size
 	_check(staff.active==size,"G01 headcount")
 	_watch("warehouse",Vector3(1.07,8.6,-6.94),Vector3(2.86,8.05,-9.42))
 	await _advance(441)
@@ -233,7 +233,7 @@ func _patients() -> void:
 		if not other.is_empty() and other.job==Job.ASSIST and other.at:
 			together = together or (worker.job==Job.ASSIST and worker.at and worker.goal!=other.goal)
 	_check(helped,"G08 attendant arrived")
-	if staff.active == 19:
+	if "--garrison-15" not in args:
 		_check(together,"G08 two nurses at distinct beds")
 	_check(await _advance(1850,func(): return a.job==Job.POST and b.job==Job.POST and a.at and b.at),"G08 return")
 	_check(a.hp==game.balance.player_hp and b.hp==game.balance.player_hp and b.magazine+b.reserve==ammo,"G08 health only")
@@ -302,7 +302,7 @@ func _relief() -> void:
 	var player: AsterPlayer = game.player
 	var start: int = store.flows[Flow.PLAYER][Ammo.RIFLE]
 	player.reserve = player.reserve_capacity()-4
-	player.global_position = staff.points[39]
+	player.global_position = staff.points[Director.Routes.COVER+17]
 	player.input_enabled = true
 	_check(store.order(Ammo.RIFLE,600,100000)>0,"G04c real shipment")
 	_check(await _advance(4800,func(): return recruit.issued>0),"G04c resume after delivery")

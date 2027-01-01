@@ -81,6 +81,7 @@ def instrument(project):
         raise ValueError("The recorder must only run in its private Release fixture")
     for path,text in transform(project).items():
         (project/path).write_text(text)
+    gm.pin_b19(project)
 
 
 def identity():

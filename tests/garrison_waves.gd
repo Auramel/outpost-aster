@@ -91,7 +91,7 @@ func _run() -> void:
 	var rapid := "--adjacent" in args
 	if rapid:
 		wave.schedule(185.,key)
-	if not staff or staff.active!=19:
+	if not staff or staff.active!=AsterBalance.GARRISON_MAX:
 		quit(2)
 		return
 	var completed := 0

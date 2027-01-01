@@ -131,6 +131,14 @@ def inject(path, edits, extra=""):
     path.write_text(text + extra)
 
 
+def pin_b19(project):
+    """Keep the original Stage 8.1 cohorts in the disposable benchmark scene."""
+    if project.resolve() == ROOT:
+        raise ValueError("Expected a private benchmark fixture")
+    anchor = 'var crew := "--garrison" in options'
+    inject(project / "scripts/game.gd", [(anchor, "balance.garrison_size = 19\n\t" + anchor)])
+
+
 def instrument(project):
     stage8.instrument(project)
     game = project / "scripts/game.gd"
@@ -138,6 +146,7 @@ def instrument(project):
     if integrated != (probe.ROOT == ROOT):
         raise ValueError("Reference must predate integration and candidate must include the director")
     if integrated:
+        pin_b19(project)
         line = 'var crew := "--garrison" in options'
         inject(game, [(line, '''var mode := OS.get_environment("ASTER_CREW")
 	if mode in ["B19", "B15", "Bsim"]:

@@ -1,4 +1,5 @@
 #pragma once
+#include "garrison_limits.h"
 
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
@@ -27,7 +28,7 @@ class GarrisonRoutes {
 	std::vector<Vec> nodes;
 	std::vector<std::vector<Link>> links;
 	std::vector<std::vector<Step>> paths;
-	std::array<Walker,19> walkers{};
+	std::array<Walker,GARRISON_CAPACITY> walkers{};
 	struct Anchor {
 		Vec origin;
 		int start = -1, end = -1;

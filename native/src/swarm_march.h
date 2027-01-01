@@ -1,6 +1,7 @@
 // Slot numbers stay stable through the march and precise combat.
 // Use the same triangle index and steering rules as HQ-14.
 #pragma once
+#include "garrison_limits.h"
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
 

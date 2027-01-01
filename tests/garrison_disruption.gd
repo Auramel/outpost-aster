@@ -109,7 +109,7 @@ func _ward() -> int:
 	var old_id: int = medic.id
 	var second_post: Vector3 = other.body.global_position
 	medic.body.damage(1000.,INF)
-	_check(staff.roster[9].is_empty() and not medic.body.alive and not medic.body.collision_layer and staff.active==18,
+	_check(staff.roster[9].is_empty() and not medic.body.alive and not medic.body.collision_layer and staff.active==AsterBalance.GARRISON_MAX-1,
 		"G08 dead medic leaves a real vacancy")
 	var relieved := await _advance(375,func(): return other.job == Job.ASSIST and other.at and other.goal == aid)
 	_check(relieved and other.body.global_position.distance_to(second_post)>1. and other.body.global_position.distance_to(staff.points[aid])<.32
@@ -134,17 +134,17 @@ func _flight(old_id: int) -> void:
 		"G11 obstacle forces climb before touchdown with no spawn")
 	var away := await _advance(720,func(): return ship.phase==Phase.DOCKED)
 	await _advance(40)
-	_check(away and not ship.visible and staff.arrivals==0 and staff.active==18,"G11 occupied pad holds vacancy")
+	_check(away and not ship.visible and staff.arrivals==0 and staff.active==AsterBalance.GARRISON_MAX-1,"G11 occupied pad holds vacancy")
 	obstacle.queue_free()
 	var landed := await _advance(850,func(): return staff.arrivals>0)
 	if not _check(landed and ship.phase==Phase.UNLOADING and ship.global_position.distance_to(pad)<.1
-			and staff.active==19 and not staff.roster[9].is_empty(),"G11 replacement lands after pad clears"):
+			and staff.active==AsterBalance.GARRISON_MAX and not staff.roster[9].is_empty(),"G11 replacement lands after pad clears"):
 		return
 	var recruit := staff.roster[9]
 	_check(recruit.id!=old_id and recruit.body.global_position.distance_to(Director.Routes.threshold(pad,0))<.3
 		and recruit.body.global_position.distance_to(staff.points[9])>5.,"G11 new medic exits at ship")
 	var done := await _advance(1200,func(): return ship.phase==Phase.DOCKED and _home(recruit))
-	_check(done and not ship.visible and staff.arrivals==1 and staff.losses==1 and staff.active==19,
+	_check(done and not ship.visible and staff.arrivals==1 and staff.losses==1 and staff.active==AsterBalance.GARRISON_MAX,
 		"G11 one replacement walks to duty and ship departs")
 
 
@@ -168,7 +168,7 @@ func _run() -> void:
 	game.daylight.set_clock(116.,true)
 	game.player.input_enabled = false
 	staff = game.garrison
-	if _check(staff != null and staff.active==19 and game.assault.native_match!=null,"native match and full crew"):
+	if _check(staff != null and staff.active==AsterBalance.GARRISON_MAX and game.assault.native_match!=null,"native match and full crew"):
 		await _advance(16)
 		await _storms()
 		var old_id := await _ward()

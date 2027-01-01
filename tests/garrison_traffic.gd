@@ -65,7 +65,7 @@ func _sample() -> void:
 			fetching += 1
 		if m.issued and i not in receipts:
 			receipts.append(i)
-			at_counter = at_counter and at.distance_to(staff.points[21])<.31
+			at_counter = at_counter and at.distance_to(staff.points[Director.Routes.ISSUE])<.31
 		for j: int in POSTS:
 			if j > i:
 				closest_pair = minf(closest_pair,at.distance_to(staff.roster[j].body.global_position))
@@ -87,7 +87,7 @@ func _sample() -> void:
 func _advance(limit: int, until: Callable) -> bool:
 	for frame in limit:
 		await physics_frame
-		if game.lost or staff.active != 19:
+		if game.lost or staff.active != AsterBalance.GARRISON_MAX:
 			return false
 		_sample()
 		if until.call():
@@ -174,8 +174,8 @@ func _run() -> void:
 	game.daylight._storm_wait = 1000.
 	game.daylight.set_clock(116.,true)
 	staff = game.garrison
-	_check(staff != null and staff.active==19 and game.assault.native_match!=null and Engine.physics_ticks_per_second==60,
-		"live 19-person native match at 60 Hz")
+	_check(staff != null and staff.active==AsterBalance.GARRISON_MAX and game.assault.native_match!=null and Engine.physics_ticks_per_second==60,
+		"live full native match at 60 Hz")
 	if not failures:
 		await _exercise()
 	failures += await Close.finish(self,game)

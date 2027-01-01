@@ -10,7 +10,7 @@
 			return slot > b.slot;
 		}
 	};
-	static constexpr int GUARD_POSTS = 19;
+	static constexpr int GUARD_POSTS = GARRISON_CAPACITY;
 	struct GuardScan {
 		Vector3 eye, front, limits, mode;
 		std::vector<GuardChoice> heap;
@@ -33,7 +33,7 @@
 
 	// Four rows per post: eye, horizontal sector axis, (sight, cos yaw,
 	// sin depression), (sin elevation, sniper, continuation rank).
-	// At most two vacancies in the standard roster share a search phase.
+	// At most four vacancies in the standard roster share a search phase.
 	// Older targets are revalidated on every step, again before firing.
 	Array garrison_targets(const PackedVector3Array &posts, const PackedInt64Array &locks,
 			const PackedInt64Array &rejected, int phase, int mask) {

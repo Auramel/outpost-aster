@@ -16,13 +16,18 @@ class AsterGarrison : public godot::RefCounted {
 	using Vec = godot::Vector3;
 	using Ints = godot::PackedInt32Array;
 	using Points = godot::PackedVector3Array;
-	static constexpr int N = 19, INPUT = 5, OUTPUT = 8;
-	static constexpr int FIX = 19, ISSUE = 21, COVER = 22, LAND = 41;
-	static constexpr int AT_GRIPS = 1 << 4;
-	static constexpr int BED = 60, AID = 80, WAIT = 100, CRATE = 119;
+	static constexpr int N = GARRISON_CAPACITY, INPUT = 5, OUTPUT = 8;
+	static constexpr int FIX = N, ISSUE = FIX + 2, COVER = ISSUE + 1, LAND = 100;
+	static constexpr int LANES_PER_GROUP = 3, OUTWORK = 19;
+	static constexpr int AT_GRIPS = 1 << 4, PASSAGE_OPEN = 1 << 5;
+	static constexpr int BED = 60, AID = 80, WAIT = 206, CRATE = 119;
+	static_assert(COVER + N <= BED && AID + 5 <= LAND && LAND + 19 <= CRATE);
 	enum Job { POST, REPAIR, REFILL, REST, ASSIST, SHELTER, QUEUE, HAUL, STAND_BY, WALK_OUT };
 	enum Flight { DOCKED, INBOUND, UNLOADING, OUTBOUND };
+	enum Recovery { ON_DECK, CLEAR_BREACH, APPROACH_GATE, CLIMB };
 	struct Seat {
+		Recovery recovery = ON_DECK;
+		Vec refuge;
 		int generation = 0, id = 0, person = 0;
 		int goal = -1, version = 0, failed = -1;
 		Job job = POST;
@@ -37,6 +42,7 @@ class AsterGarrison : public godot::RefCounted {
 	Flight flight = DOCKED;
 	Ints result;
 	Points waypoints;
+	Vec apron, yard;
 
 	void assign(int i, Job job, int goal) {
 		Seat &s = seats[i];
@@ -82,11 +88,36 @@ class AsterGarrison : public godot::RefCounted {
 		return best;
 	}
 	static int flank(int i) {
+		if (i >= OUTWORK) return 1 + (i - OUTWORK) % 2;
 		return (i == 3 || i == 4 || i == 15) ? 1 :
 				(i == 5 || i == 6 || i == 16) ? 2 : 0;
 	}
 	bool needs_repair(int i, const int32_t *a) const {
 		return i < 2 && (a[4] & 7) == 3 && available(seats[i],FIX+i);
+	}
+	// The masonry is gone under this soldier. Leave the repair volume on
+	// foot, face the swarm on the sand and never open a gate for the enemy.
+	void recover(int i, Vec p, int flags) {
+		auto &s = seats[i];
+		const bool open = flags & PASSAGE_OPEN;
+		if (s.recovery == ON_DECK) {
+			if (p.y > apron.y + .6f || p.z < 12.f) return;
+			s.recovery = CLEAR_BREACH;
+			s.refuge = Vec(p.x,apron.y,apron.z);
+			assign(i,POST,-1);
+		}
+		if (s.recovery == CLEAR_BREACH && near(p,s.refuge) && open) {
+			s.recovery = APPROACH_GATE;
+			s.refuge.x = apron.x + (flank(i) == 1 ? -.56f : .56f);
+		}
+		if (s.recovery == APPROACH_GATE && near(p,s.refuge) && open) {
+			s.recovery = CLIMB;
+			s.refuge = Vec(s.refuge.x,yard.y,yard.z);
+		}
+		if (s.recovery == CLIMB && near(p,s.refuge)) {
+			s.recovery = ON_DECK;
+			assign(i,POST,i);
+		}
 	}
 	// Clinical state is latched until recovery. Releasing a bed temporarily
 	// (a higher priority repair, the player, or a closed ward) cannot heal it.
@@ -99,7 +130,7 @@ class AsterGarrison : public godot::RefCounted {
 		int returning = 0;
 		for (int i = 0; i < count; ++i) {
 			const auto &s = seats[i];
-			if (s.id && flank(i) && ((s.job == REFILL && s.delivered) ||
+			if (s.id && s.recovery == ON_DECK && flank(i) && ((s.job == REFILL && s.delivered) ||
 					(s.job == POST && !s.at && s.age < 25. && s.version > 1)))
 				returning |= flank(i);
 		}
@@ -111,6 +142,10 @@ class AsterGarrison : public godot::RefCounted {
 			s.cool -= dt;
 			if (a[1] <= critical) s.wounded = true;
 			if (a[1] >= 10000) s.wounded = false;
+			if (i >= OUTWORK) {
+				recover(i,pos[i],a[4]);
+				if (s.recovery != ON_DECK) continue;
+			}
 			if (needs_repair(i,a)) {
 				assign(i, REPAIR, FIX+i);
 				continue;
@@ -143,7 +178,7 @@ class AsterGarrison : public godot::RefCounted {
 			Seat &s = seats[i];
 			if (!s.id || s.job == WALK_OUT) continue;
 			const auto *a = input + i*INPUT;
-			if (needs_repair(i,a)) continue;
+			if (s.recovery != ON_DECK || needs_repair(i,a)) continue;
 			if (s.job == STAND_BY && s.goal < 0 && s.retry > 0. && !s.wounded && !storm) continue;
 			if (s.wounded) {
 				if (s.job == REST && !(occupied & (1 << (s.goal-BED)))) continue;
@@ -199,6 +234,15 @@ class AsterGarrison : public godot::RefCounted {
 protected:
 	static void _bind_methods() {
 		using namespace godot;
+		BIND_CONSTANT(GARRISON_CAPACITY)
+		BIND_CONSTANT(FIX)
+		BIND_CONSTANT(ISSUE)
+		BIND_CONSTANT(COVER)
+		BIND_CONSTANT(WAIT)
+		BIND_CONSTANT(LAND)
+		BIND_CONSTANT(OUTWORK)
+		BIND_CONSTANT(PASSAGE_OPEN)
+		BIND_CONSTANT(LANES_PER_GROUP)
 		ClassDB::bind_method(D_METHOD("setup","map","size","settings"), &AsterGarrison::setup);
 		ClassDB::bind_method(D_METHOD("step","delta","positions","actors","storm","occupied","depot"), &AsterGarrison::step);
 		ClassDB::bind_method(D_METHOD("orders"), &AsterGarrison::orders);
@@ -206,16 +250,20 @@ protected:
 		ClassDB::bind_method(D_METHOD("retire","id"), &AsterGarrison::retire);
 		ClassDB::bind_method(D_METHOD("issue","id","revision"), &AsterGarrison::issue);
 		ClassDB::bind_method(D_METHOD("transport","delta","clear"), &AsterGarrison::transport);
-		ClassDB::bind_method(D_METHOD("disembark","ticket","max_count"), &AsterGarrison::disembark, DEFVAL(19));
+		ClassDB::bind_method(D_METHOD("disembark","ticket","max_count"), &AsterGarrison::disembark, DEFVAL(LANES_PER_GROUP));
 		ClassDB::bind_method(D_METHOD("manifest_pending"), &AsterGarrison::manifest_pending);
 		ClassDB::bind_method(D_METHOD("ramp_busy"), &AsterGarrison::ramp_busy);
 	}
 public:
 	bool setup(const godot::Dictionary &map, int size, const godot::Dictionary &settings) {
-		if (count || size < 1 || size > N || !map.has("bed_count") || !map.has("points")) return false;
+		if (count || size < 1 || size > N || !map.has("bed_count") || !map.has("points") ||
+				!map.has("apron") || !map.has("yard")) return false;
 		beds = int(map["bed_count"]);
 		Points points = map["points"];
-		if (beds < 0 || beds > N || points.size() <= CRATE) return false;
+		if (beds < 0 || beds > 5 || points.size() < WAIT + N) return false;
+		apron = map["apron"];
+		yard = map["yard"];
+		if (!apron.is_finite() || !yard.is_finite()) return false;
 		count = size;
 		quarter = std::round(double(settings["ammo"]) * 10000.);
 		critical = std::round(double(settings["wound"]) * 10000.);
@@ -286,7 +334,8 @@ public:
 	}
 	bool manifest_pending() const { return manifest != 0; }
 	bool ramp_busy() const { return on_ramp != 0; }
-	int disembark(int number, int max_count = N) {
+	int disembark(int number, int max_count = LANES_PER_GROUP) {
+		max_count = std::min(max_count, LANES_PER_GROUP);
 		if (number != ticket || flight != UNLOADING || !manifest || on_ramp || max_count <= 0) return 0;
 		int group = 0, size = 0;
 		for (int i = 0; i < count && size < max_count; ++i) {
@@ -333,12 +382,18 @@ public:
 			// lease at the actual handles. Arrivals still use the fixed waypoint.
 			const int station = a[i*INPUT+4];
 			bool manning = i < 2 && s.job == POST && s.at && (station & 7) == 1 && (station & AT_GRIPS);
-			bool at = s.job != WALK_OUT && (manning || s.goal == -1 || near(p[i],routes.point(s.goal),s.job == REST));
+			const bool outside = s.recovery != ON_DECK;
+			// A gate can close during the approach. Hold position until the
+			// path ahead reopens, even if a gate behind has already closed.
+			const bool hold = outside && s.recovery != CLEAR_BREACH && !(station & PASSAGE_OPEN);
+			bool at = outside ? (hold || near(p[i],s.refuge)) :
+				s.job != WALK_OUT && (manning || s.goal == -1 || near(p[i],routes.point(s.goal),s.job == REST));
 			if (s.at != at) s.age = 0;
 			s.at = at;
 			s.age += dt;
-			next[i] = s.job == WALK_OUT ? routes.point(s.goal) : (at ? p[i] : routes.steer(i,p[i],s.goal,dt));
-			if (!at && routes.blocked(i)) {
+			if (outside) next[i] = at ? p[i] : s.refuge;
+			else next[i] = s.job == WALK_OUT ? routes.point(s.goal) : (at ? p[i] : routes.steer(i,p[i],s.goal,dt));
+			if (!outside && !at && routes.blocked(i)) {
 				s.retry = 4.;
 				s.failed = s.goal;
 				assign(i, STAND_BY,-1);

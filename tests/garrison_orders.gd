@@ -1,9 +1,10 @@
 extends SceneTree
 # Native lease, transaction and flight boundaries, independent of render FPS.
 
-const N := 19
+const N := AsterBalance.GARRISON_MAX
 const STEP := 1./60.
 const Roles := preload("res://scripts/garrison_director.gd")
+const Routes := Roles.Routes
 const Job := Roles.Job
 const Supply := AsterSupply.Ammo
 class Layout extends Node3D:
@@ -74,7 +75,7 @@ func _retire(i: int) -> void:
 
 
 func _patients() -> void:
-	_setup(19)
+	_setup(N)
 	unavailable = 30
 	for i in [3,4,5]:
 		actors[5*i+1] = 3000
@@ -108,7 +109,7 @@ func _patients() -> void:
 
 
 func _traverse() -> void:
-	_setup(19)
+	_setup(N)
 	for i in 3:
 		pos[i] += Vector3.RIGHT*.96
 		actors[5*i+4] = 1 | Roles.AT_GRIPS
@@ -124,19 +125,38 @@ func _traverse() -> void:
 	_check(_row(0,4)==0 and _job(1)==Job.REPAIR, "G14 no remote boarding or repair")
 
 
+func _full_shelter() -> void:
+	_setup(N)
+	storm = true
+	_tick()
+	var places := {}
+	for i in N:
+		var g := _row(i,3)
+		_check(_job(i)==Job.SHELTER and g>=Routes.COVER and g<Routes.COVER+N and not places.has(g),
+			"G09 whole roster has distinct shelter %d" % i)
+		places[g] = true
+	storm = false
+	unavailable = (1 << map.bed_count)-1
+	for i in N:
+		actors[5*i+1] = 3000
+	_tick()
+	for i in N:
+		_check(_job(i)==Job.QUEUE and _row(i,3)==Routes.WAIT+i, "G08 full ward queue %d" % i)
+
+
 func _weather() -> void:
-	_setup(19)
+	_setup(N)
 	storm = true
 	actors[1] = 1200
 	actors[4] = 3 | 8
 	actors[9] = 3
 	actors[54] = 8
 	_tick()
-	_check(_job(0)==Job.REPAIR and _row(0,3)==19 and _job(1)==Job.REPAIR and _row(1,3)==20, "G06 own gun first even under cover")
+	_check(_job(0)==Job.REPAIR and _row(0,3)==Routes.FIX and _job(1)==Job.REPAIR and _row(1,3)==Routes.FIX+1, "G06 own gun first even under cover")
 	var places := {}
 	for i in range(2,N):
 		var g := _row(i,3)
-		_check(_job(i)==Job.SHELTER and (g==-1 if i==10 else g>=22 and g<41 and not places.has(g)), "G09 exclusive cover %d" % i)
+		_check(_job(i)==Job.SHELTER and (g==-1 if i==10 else g>=Routes.COVER and g<Routes.COVER+N and not places.has(g)), "G09 exclusive cover %d" % i)
 		places[g] = true
 	actors[4] = 0
 	_tick()
@@ -151,7 +171,7 @@ func _weather() -> void:
 
 
 func _flight() -> void:
-	_setup(19)
+	_setup(N)
 	var old := brain.identity(3)
 	_retire(3)
 	_check(brain.transport(80.,true).x==0,"G11 wait")
@@ -171,7 +191,7 @@ func _flight() -> void:
 	_check(brain.disembark(int(second.z),2)==0 and brain.transport(1.1,true).x==2,"G11 occupied ramp")
 	for i in [3,9]:
 		actors[5*i] = brain.identity(i)
-		pos[i] = map.points[41 if i==3 else 42]
+		pos[i] = map.points[Routes.LAND + int(i==9)]
 	_tick()
 	var group := first | brain.disembark(int(second.z))
 	_check(group==((1<<3)|(1<<9)|(1<<13)) and not brain.identity(4),"G11 frozen manifest")
@@ -180,7 +200,7 @@ func _flight() -> void:
 	_check(brain.step(STEP,pos,actors,false,0,true).is_empty(),"G12 reject stale batch")
 	_check(not brain.manifest_pending() and brain.ramp_busy() and brain.transport(1.1,true).x==2,"G11 wait for last passenger")
 	actors[5*13] = brain.identity(13)
-	pos[13] = map.points[41]
+	pos[13] = map.points[Routes.LAND]
 	_tick()
 	_check(not brain.ramp_busy(),"G11 apron clears")
 	brain.transport(1.1,true)
@@ -190,9 +210,40 @@ func _flight() -> void:
 	_check(brain.disembark(int(third.z))==(1<<4),"G11 next trip")
 
 
+func _full_flight() -> void:
+	_setup(N)
+	var previous := actors.duplicate()
+	for i in N:
+		_retire(i)
+	var flight := brain.transport(121.,true)
+	var ticket := int(flight.z)
+	_check(flight.x==Roles.Transport.State.UNLOADING and brain.manifest_pending(),"G11 full manifest")
+	for first: int in range(0,N,Routes.LANES_PER_GROUP):
+		var size := mini(Routes.LANES_PER_GROUP,N-first)
+		var expected := ((1 << size)-1) << first
+		# Both default and excessive requests must respect the physical doorway.
+		var group := brain.disembark(ticket,N) if first==0 else brain.disembark(ticket)
+		_check(group==expected and brain.ramp_busy(),"G11 bounded group at %d" % first)
+		_check(brain.manifest_pending()==(first+size<N) and brain.disembark(ticket)==0,"G11 single group on ramp")
+		for lane in size:
+			var i := first+lane
+			actors[5*i] = brain.identity(i)
+			_check(actors[5*i]!=0 and actors[5*i]!=previous[5*i],"G11 new identity %d" % i)
+			pos[i] = Routes.threshold(Roles.Transport.PAD,lane)
+		_tick()
+		for lane in size:
+			var i := first+lane
+			_check(_job(i)==Job.WALK_OUT and _row(i,3)==Routes.LAND+lane,"G11 assigned lane %d" % i)
+			pos[i] = map.points[Routes.LAND+lane]
+		_tick()
+		_check(not brain.ramp_busy(),"G11 group clear at %d" % first)
+	_check(brain.disembark(ticket)==0 and not brain.manifest_pending(),"G11 all seats filled once")
+	_check(brain.transport(1.1,true).x==Roles.Transport.State.OUTBOUND,"G11 depart after final group")
+
+
 func _stock() -> void:
 	for turn in [0,1,2]:
-		_setup(19)
+		_setup(N)
 		var store := AsterSupply.new(AsterBalance.new())
 		store.take(Supply.RIFLE,store.stock(Supply.RIFLE)-10)
 		var sniper := store.stock(Supply.SNIPER)
@@ -206,7 +257,7 @@ func _stock() -> void:
 		var player := store.take(Supply.RIFLE,4) if turn==0 else 0
 		var crew := 0
 		for i in [first,second]:
-			pos[i] = map.points[21]
+			pos[i] = map.points[Routes.ISSUE]
 			_tick(35)
 			var revision := _row(i,5)
 			var id := brain.identity(i)
@@ -232,7 +283,7 @@ func _stock() -> void:
 	_tick()
 	var sent := 3 if _job(3)==Job.REFILL else 4
 	var waiting := 7-sent
-	pos[sent] = map.points[21]
+	pos[sent] = map.points[Routes.ISSUE]
 	_tick(35)
 	_check(brain.issue(brain.identity(sent),_row(sent,5)), "G04 flank pickup")
 	actors[5*sent+2] = 10000
@@ -245,7 +296,7 @@ func _stock() -> void:
 	var revision := _row(waiting,5)
 	_retire(waiting)
 	_check(not brain.issue(old,revision), "G04b cancel on death in transit")
-	_setup(19)
+	_setup(N)
 	actors[17] = 0
 	actors[18] = 0
 	_tick()
@@ -265,14 +316,16 @@ func _stock() -> void:
 
 func _run() -> void:
 	var scene := Layout.new()
-	map = Roles.Routes.new().setup(scene)
+	map = Routes.new().setup(scene)
 	_setup(15)
-	_setup(19)
+	_setup(N)
 	_stock()
 	_traverse()
 	_weather()
+	_full_shelter()
 	_patients()
 	_flight()
+	_full_flight()
 	scene.free()
 	print("GARRISON ORDERS checks=",checks," failures=",failures)
 	quit(int(failures>0))

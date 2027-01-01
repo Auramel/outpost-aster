@@ -490,7 +490,12 @@ func _physics_process(delta: float) -> void:
 			view.body._step, step_sound if walking and axis != Vector2.ZERO else &"", launch_surface)
 	damage_flash = maxf(0.0, damage_flash - delta * 1.65)
 	hit_flash = maxf(0.0, hit_flash - delta)
-	_shot_timer = maxf(-delta, _shot_timer - delta)
+	# DK-12 uses an exact number of ticks per shell. An idle tick must
+	# not shorten the first cycle, or round-off lengthen the next one.
+	if tool == 1 and weapons.primary == Kind.SHOTGUN:
+		_shot_timer = Catalog.reload_remaining(_shot_timer, delta)
+	else:
+		_shot_timer = maxf(-delta, _shot_timer - delta)
 	_repair_effect_left = maxf(0.0, _repair_effect_left - delta)
 	_firing_visual = maxf(0.0, _firing_visual - delta)
 	_gun_flash.visible = _fire_fx_visible and _firing_visual > 0.0

@@ -10,14 +10,16 @@ const Transport := preload("res://scripts/garrison_transport.gd")
 const Catalog := preload("res://scripts/weapon_tuning.gd")
 const Weather := preload("res://scripts/operator_weather.gd")
 const Suit := preload("res://scripts/operator_config.gd")
-const N := 19
+const N := AsterBalance.GARRISON_MAX
 const INPUT := 5
 const OUTPUT := 8
 const AT_GRIPS := 1 << 4
 const BED := 60
 const AID := 80
 const WEAPONS := [&"hmg", &"hmg", &"sniper", &"rifle", &"lmg", &"rifle", &"lmg", &"rifle",
-	&"", &"", &"", &"", &"", &"", &"", &"rifle", &"rifle", &"rifle", &""]
+	&"", &"", &"", &"", &"", &"", &"", &"rifle", &"rifle", &"rifle", &"",
+	# Paired west and east outwork billets, in addition to the main wall.
+	&"rifle", &"rifle", &"rifle", &"rifle", &"rifle", &"rifle", &"rifle", &"rifle"]
 const ARMS := {&"rifle": Catalog.Kind.RIFLE, &"sniper": Catalog.Kind.SNIPER, &"lmg": Catalog.Kind.LMG}
 enum Job { POST, REPAIR, REFILL, REST, ASSIST, SHELTER, QUEUE, HAUL, STAND_BY, WALK_OUT }
 
@@ -155,6 +157,7 @@ func hit(id: int, amount: float, penetration := 0.) -> void:
 	var body: Routes.Soldier = m.body
 	combat.release(id)
 	body.alive = false
+	body.remove_from_group(&"wall_occupants")
 	body.collision_layer = 0
 	body.collision_mask = 0
 	roster[m.post] = {}
@@ -239,6 +242,10 @@ func _observe(delta: float, storm: bool) -> void:
 		else:
 			_input[offset+2] = -1
 		_input[offset+4] = (combat.gun_status(m.gun) if m.gun >= 0 else 0) | (8 if storm and m.covered else 0)
+		if i >= AsterGarrison.OUTWORK and m.goal < 0 \
+				and (not game.outer_gate.blocking or body.global_position.z < game.outer_gate.global_position.z) \
+				and (not game.gate.blocking or body.global_position.z < game.gate.global_position.z):
+			_input[offset+4] |= AsterGarrison.PASSAGE_OPEN
 		if m.gun >= 0 and combat.at_grips(m):
 			_input[offset+4] |= AT_GRIPS
 	_storm = storm
@@ -253,7 +260,7 @@ func issue(id: int, version: int) -> int:
 	if not AsterRedCanyonDepot.ISSUE_ZONE.has_point(game.to_local(m.body.global_position)):
 		return 0
 	var room: int = m.reserve_cap - m.reserve
-	if room <= 0 or m.body.global_position.distance_squared_to(points[21]) > .3*.3 or not brain.issue(id, version):
+	if room <= 0 or m.body.global_position.distance_squared_to(points[Routes.ISSUE]) > .3*.3 or not brain.issue(id, version):
 		return 0
 	var given: int = game.warehouse.take(m.kind, room, true)
 	m.reserve += given
@@ -325,7 +332,7 @@ func _apply(m: Dictionary, dt: float, next: Vector3, row: PackedInt32Array, offs
 		return
 	match m.job:
 		Job.POST:
-			if m.weapon != &"":
+			if m.weapon != &"" and (m.post < AsterGarrison.OUTWORK or body.is_on_floor()):
 				m.duty = &"fire"
 		Job.REPAIR:
 			m.duty = &"repair"

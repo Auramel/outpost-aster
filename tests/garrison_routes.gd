@@ -52,7 +52,7 @@ func _run() -> void:
 	var edges: PackedInt32Array = map.edges
 	for lane in Routes.LANES_PER_GROUP:
 		var start := Routes.threshold(pad,lane)
-		var feet := points[41+lane]
+		var feet := points[Routes.LAND+lane]
 		_check(absf(start.x-feet.x)<.001 and absf(feet.y-pad.y)<.001 and feet.z>pad.z+2.42+Routes.RADIUS,
 			"exit lane %d leads beyond the ramp" % lane)
 		_check(absf(start.x-pad.x)+Routes.RADIUS<1.32 and start.z+Routes.RADIUS<pad.z+1.16,
@@ -60,7 +60,7 @@ func _run() -> void:
 	var body := routes.create_body(game,points[0])
 	await physics_frame
 	await physics_frame
-	var reached := {21:true}
+	var reached := {Routes.ISSUE:true}
 	for pass_id in points.size():
 		var known := reached.size()
 		for j in range(0,edges.size(),2):
@@ -71,7 +71,8 @@ func _run() -> void:
 				reached[b] = true
 		if reached.size() == known:
 			break
-	var destinations := range(60) + range(100,120)
+	var destinations := range(Routes.COVER+AsterBalance.GARRISON_MAX) + range(Routes.LAND,120)
+	destinations.append_array(range(Routes.WAIT,Routes.WAIT+AsterBalance.GARRISON_MAX))
 	for i in map.bed_count:
 		destinations.append(60+i)
 		destinations.append(80+i)
@@ -85,9 +86,10 @@ func _run() -> void:
 		for t in 8:
 			routes.move(body,points[i],0.,1./60.)
 		_check(body.is_on_floor() and points[i].distance_to(body.global_position)<.14,"support %d at %s" % [i,body.global_position])
-		if i >= 22 and i <= 40 or i >= 100 and i <= 118:
+		if (i >= Routes.COVER and i < Routes.COVER+AsterBalance.GARRISON_MAX
+				or i >= Routes.WAIT and i < Routes.WAIT+AsterBalance.GARRISON_MAX):
 			_check(Weather.roof_at(body,1.58),"uncovered %d" % i)
-		if i == 21:
+		if i == Routes.ISSUE:
 			_check(AsterRedCanyonDepot.ISSUE_ZONE.has_point(game.to_local(body.global_position)),"outside issue zone")
 	for i in range(0,edges.size(),2):
 		_walk(body,edges[i],edges[i+1])

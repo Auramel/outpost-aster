@@ -106,6 +106,11 @@ func sample(player: CharacterBody3D, delta: float, sight: float) -> Transform3D:
 	var shot_age: float = player.shot_age
 	if player.weapons.primary == player.Kind.SNIPER:
 		shot_age *= maxf(1.,shot.length*player.weapons.active().stat(player.RiflePath.RATE))
+	elif player.weapons.primary == player.Kind.SHOTGUN and shot_age < shot.length:
+		# Reach the last return key before the next shell. The source clip
+		# includes a trailing frame of rest beyond the last key.
+		var end := shot.track_get_key_time(RECEIVER, shot.track_get_key_count(RECEIVER)-1)
+		shot_age *= end * player.weapons.active().stat(player.RiflePath.RATE)
 	if shot_age < shot.length:
 		var recoil := _take(shot,shot_age,1.)
 		pose = pose * recoil

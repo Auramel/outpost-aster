@@ -370,12 +370,25 @@ func _locomotion(slot: int) -> void:
 
 func _alternate_aim(focus: Vector3, count: int, label: String) -> void:
 	_start(label)
+	var sniper := _view.weapon._kind == Catalog.Kind.SNIPER
+	var interval := 31
+	if sniper:
+		# A forced shot halfway through the bolt stroke snaps the test
+		# socket back to the trigger while the hand is still on the handle.
+		interval = ceili(1. / (TICK*Catalog.SNIPER_RATE))
+		count = 2*interval
 	for i in count:
 		var shake := sin(i*TICK*TAU)
 		var target := focus + Vector3(8.*shake,4.*cos(i*TICK*TAU),0.)
-		if i % 31 == 0:
+		if i % interval == 0:
 			_view.fire()
 		_capture_pose(&"fire",target,0.,i*TICK)
+		if sniper:
+			var tick := i%interval+1
+			if tick == ceili(Catalog.SNIPER_LIFT/TICK) or tick == ceili(Catalog.SNIPER_FEED/TICK):
+				_check(is_equal_approx(_view.weapon.right_bolt,1.),label+" grips moving bolt")
+			if tick == interval:
+				_check(is_zero_approx(_view.weapon.right_bolt),label+" returns to trigger")
 	_end()
 
 
@@ -459,8 +472,8 @@ func _mounted(slot: int) -> void:
 	gun.assigned = false
 	_segment(label+"/release",&"watch",focus,26)
 	_finish()
-	_spawn(slot,19+slot)
-	focus = _level.looks[19+slot]
+	_spawn(slot,Routes.FIX+slot)
+	focus = _level.looks[Routes.FIX+slot]
 	_segment(label+"/repair-prep",&"watch",focus,26)
 	_segment(label+"/repair",&"repair",focus,72)
 	_segment(label+"/tool-away",&"watch",focus,32)
@@ -501,8 +514,8 @@ func _workplaces() -> void:
 		_segment(label+"-heal",&"heal",focus,86)
 		_segment(label+"-leave",&"shelter",focus,32)
 		_finish()
-	_spawn(3,21)
-	var depot: Vector3 = _level.looks[21]
+	_spawn(3,Routes.ISSUE)
+	var depot: Vector3 = _level.looks[Routes.ISSUE]
 	_segment("operator/supply",&"supply",depot,90)
 	_finish()
 	_spawn(9,60)

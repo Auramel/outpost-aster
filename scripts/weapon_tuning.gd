@@ -39,7 +39,7 @@ const ADS_LIMIT := .068
 const ADS_VIEW_RETURN := 7.5
 const ADS_WEAPON_RETURN := 12.0
 const PITCH := [1., .66, .52, .87, .71]
-# Former armory midpoints, except the manual SV-12 cycle. Ammo counts are rounded.
+# Former armory midpoints except for the SV-12 cycle and DK-12 shell and cadence.
 const LAUNCHER_CAPACITY := 1
 const FIXED_STATS := {
 	Kind.SNIPER: {
@@ -52,7 +52,7 @@ const FIXED_STATS := {
 		P.DAMAGE: 19., P.RATE: 18., P.PENETRATION: 9.5, P.RANGE: 137.5,
 		P.MAGAZINE: 500, P.RESERVE: 2500, P.ACCURACY: .34, P.RECOIL: .35},
 	Kind.SHOTGUN: {
-		P.DAMAGE: 16., P.RATE: 2.1, P.PENETRATION: 7., P.RANGE: 44.,
+		P.DAMAGE: 24., P.RATE: 4., P.PENETRATION: 7., P.RANGE: 44.,
 		P.MAGAZINE: 12, P.RESERVE: 70, P.ACCURACY: .23, P.RECOIL: .325},
 	Kind.KNIFE: {P.DAMAGE: 72., P.RATE: 2., P.PENETRATION: 8., P.RANGE: 2.15},
 	Kind.FRAG: {P.DAMAGE: 165., P.PENETRATION: 10., RADIUS: 6.75},

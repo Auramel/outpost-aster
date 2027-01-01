@@ -79,7 +79,7 @@ def patch(project):
         scope("const int32_t *input, bool storm, int occupied, bool depot) {", "plan"),
         scope("Points &positions, const Ints &actors, bool storm, int occupied, bool depot) {", "brain"),
         scope("Vec transport(double dt, bool clear) {", "transport"),
-        scope("int disembark(int number, int max_count = N) {", "disembark"),
+        scope("int disembark(int number, int max_count = LANES_PER_GROUP) {", "disembark"),
         ("using namespace godot;", """using namespace godot;
         ClassDB::bind_method(D_METHOD("crew81_pull"), &AsterGarrison::crew81_pull);"""),
         ("public:\n\tbool setup(", "public:\n\tgodot::PackedInt64Array crew81_pull() { return Crew81::pull(); }\n\tbool setup("),

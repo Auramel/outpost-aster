@@ -96,7 +96,7 @@ func _run() -> void:
 	game.daylight.set_clock(116.,true)
 	game.player.input_enabled = false
 	staff = game.garrison
-	_check(staff != null and staff.active==19 and game.assault.native_match!=null,"native match")
+	_check(staff != null and staff.active==AsterBalance.GARRISON_MAX and game.assault.native_match!=null,"native match")
 	if not failures:
 		await _exercise()
 	failures += await Close.finish(self,game)
@@ -111,7 +111,7 @@ func _exercise() -> void:
 		var m := staff.roster[i]
 		old[i] = m.id
 		m.body.damage(1000.,INF)
-	_check(staff.active==13,"six vacancies")
+	_check(staff.active==AsterBalance.GARRISON_MAX-POSTS.size(),"six vacancies")
 	var ship := staff.transport
 	var phase := ship.phase
 	var departed := false
@@ -133,5 +133,5 @@ func _exercise() -> void:
 	_check(separation>=.57 and separation<1.,"separate capsules on ramp")
 	_check(departed and ship.phase==Flight.State.DOCKED and not ship.visible and not game.lost,
 		"departure only after last boots on ground")
-	_check(staff.active==19 and staff.arrivals==6 and staff.losses==6,"one arrival per vacancy")
+	_check(staff.active==AsterBalance.GARRISON_MAX and staff.arrivals==6 and staff.losses==6,"one arrival per vacancy")
 	print("G11 batches=",batches," grounded=",grounded," flights=",flights," min_gap=",separation," max_step=",biggest_step)

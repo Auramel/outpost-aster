@@ -1,11 +1,16 @@
 extends RefCounted
 
-# Red Canyon, metres in the collision meshes' world frame. IDs below 120 are
-# shared with the brain. Keep traffic lanes separate from occupied workplaces.
+# Red Canyon, metres in the collision meshes' world frame. The first nodes
+# are the permanent posts. Service ranges are shared with the native director.
 const Operator := preload("res://scripts/operator_config.gd")
 const Fleet := preload("res://scripts/fleet_config.gd")
-const LAYER := 8192
-const LANES_PER_GROUP := 3
+const LAYER := AsterArt.CREW
+const LANES_PER_GROUP := AsterGarrison.LANES_PER_GROUP
+const FIX := AsterGarrison.FIX
+const ISSUE := AsterGarrison.ISSUE
+const COVER := AsterGarrison.COVER
+const LAND := AsterGarrison.LAND
+const WAIT := AsterGarrison.WAIT
 const LANE_SPACING := .82
 const EXIT_DEPTH := 3.31
 const RADIUS := .29
@@ -23,19 +28,28 @@ const NODES := {
 	13: Vector3(14.86,16.1824,8.13), 14: Vector3(18.42,16.1824,8.13),
 	15: Vector3(-10.92,7.02,9.40), 16: Vector3(25.28,5.304,13.69),
 	17: Vector3(4.91,7.02,-5.88), 18: Vector3(-6.37,7.053,-13.93),
-	21: Vector3(1.56,7.105,-11.94),
+	# Outwork riflemen, west then east in each pair.
+	19: Vector3(-26.22,2.444,15.37), 20: Vector3(5.10,2.444,20.88),
+	21: Vector3(-19.33,2.444,19.03), 22: Vector3(11.36,2.444,21.86),
+	23: Vector3(-7.73,2.444,20.37), 24: Vector3(24.34,2.444,21.6),
+	25: Vector3(-5.00,2.444,20.57), 26: Vector3(30.91,2.444,18.53),
+	ISSUE: Vector3(1.56,7.105,-11.94),
 	# Cover under the gallery, bridge, depot, command room and clinic.
-	22: Vector3(-18.19,7.02,3.65), 23: Vector3(24.22,16.1824,3.22),
-	24: Vector3(-16.88,7.02,3.65), 25: Vector3(-15.52,7.02,3.65),
-	26: Vector3(-14.18,7.02,3.65),
-	27: Vector3(18.53,5.304,10.91), 28: Vector3(16.87,5.304,11.12),
-	29: Vector3(.43,7.105,-9.76), 30: Vector3(2.68,7.105,-11.98),
-	31: Vector3(-6.61,7.053,-6.98),
-	32: Vector3(13.13,16.1824,1.3), 33: Vector3(14.3,16.1824,1.3),
-	34: Vector3(19.28,16.1824,1.3), 35: Vector3(20.64,16.1824,1.3),
-	36: Vector3(18.07,16.1824,1.3),
-	37: Vector3(-12.72,7.02,3.65), 38: Vector3(21.87,5.304,11.0),
-	39: Vector3(.43,7.105,-8.46), 40: Vector3(-7.59,7.053,-13.93),
+	30: Vector3(-18.19,7.02,3.65), 31: Vector3(24.22,16.1824,3.22),
+	32: Vector3(-16.88,7.02,3.65), 33: Vector3(-15.52,7.02,3.65),
+	34: Vector3(-14.18,7.02,3.65),
+	35: Vector3(18.53,5.304,10.91), 36: Vector3(16.87,5.304,11.12),
+	37: Vector3(.43,7.105,-9.76), 38: Vector3(2.68,7.105,-11.98),
+	39: Vector3(-6.61,7.053,-6.98),
+	40: Vector3(13.13,16.1824,1.3), 41: Vector3(14.3,16.1824,1.3),
+	42: Vector3(19.28,16.1824,1.3), 43: Vector3(20.64,16.1824,1.3),
+	44: Vector3(18.07,16.1824,1.3),
+	45: Vector3(-12.72,7.02,3.65), 46: Vector3(21.87,5.304,11.0),
+	47: Vector3(.43,7.105,-8.46), 48: Vector3(-7.59,7.053,-13.93),
+	49: Vector3(-19.08,7.02,3.54), 50: Vector3(-15.27,7.02,5.51),
+	51: Vector3(-13.94,7.02,5.51), 52: Vector3(-10.08,7.02,5.51),
+	53: Vector3(14.03,5.304,10.94), 54: Vector3(15.39,5.304,10.94),
+	55: Vector3(19.85,5.304,10.96), 56: Vector3(24.22,5.304,10.48),
 	# Patient at the foot of the bed, medic beside the mattress.
 	60: Vector3(-7.63,7.053,-8.327), 61: Vector3(-7.63,7.053,-10.447),
 	62: Vector3(-7.63,7.053,-12.95), 63: Vector3(-6.31,7.053,-10.447),
@@ -91,23 +105,57 @@ const NODES := {
 	201: Vector3(-6.97,7.053,-12.95), 202: Vector3(-6.97,7.053,-7.02),
 	203: Vector3(1.56,7.105,-11.11),
 	204: Vector3(-7.64,7.02,-1.47), 205: Vector3(-5.02,7.02,-1.47),
+	# Additional waiting points in the sheltered passages.
+	225: Vector3(-20.12,7.02,4.99), 226: Vector3(11.02,5.304,11.02),
+	227: Vector3(-20.4,7.02,6.12), 228: Vector3(14.66,5.304,10.92),
+	229: Vector3(-14.51,7.02,6.17), 230: Vector3(15.85,5.304,11.02),
+	231: Vector3(-11.98,7.02,6.17), 232: Vector3(24.39,5.304,9.43),
+	# West flight and aisles behind the T-1 mounts.
+	233: Vector3(-13.156,7.02,6.78), 234: Vector3(-13.156,7.02,10.55),
+	235: Vector3(-13.156,7.01168,11.3344), 236: Vector3(-13.156,2.444,18.8744),
+	237: Vector3(-13.156,2.444,19.72), 238: Vector3(-15.02,2.444,19.72),
+	239: Vector3(-15.02,2.444,17.33), 240: Vector3(-18.93,2.444,17.05),
+	241: Vector3(-21.34,2.444,16.5), 242: Vector3(-22.50,2.444,15.46),
+	243: Vector3(-24.4,2.444,15.08), 244: Vector3(-11.38,2.444,19.72),
+	245: Vector3(-11.38,2.444,18.06), 246: Vector3(-8.14,2.444,18.06),
+	247: Vector3(-5.09,2.444,18.72),
+	# East flight and aisles.
+	248: Vector3(17.576,5.304,11.97), 249: Vector3(17.576,5.304,15.22),
+	250: Vector3(17.576,5.29568,16.16), 251: Vector3(17.576,2.444,20.9856),
+	252: Vector3(17.576,2.444,21.86), 253: Vector3(15.71,2.444,21.86),
+	254: Vector3(15.71,2.444,19.68), 255: Vector3(11.12,2.444,19.39),
+	256: Vector3(5.15,2.444,18.84), 257: Vector3(19.305,2.444,21.86),
+	258: Vector3(19.305,2.444,19.60), 259: Vector3(24.36,2.444,19.43),
+	260: Vector3(27.5,2.444,18.08), 261: Vector3(30.58,2.444,17.21),
 }
 const LANES := [
-	[120,121,122,123,124], [59,125,159,160,161,162,163],
+	[120,121,122,123,124], [LAND+18,125,159,160,161,162,163],
 	[120,204,205,121], [205,126,127,128,129], [122,127,141,142,143,144,145,146,147,148,149,150,151,152,153],
-	[123,128], [124,129], [175,2], [153,0], [152,19], [153,19],
+	[123,128], [124,129], [175,2], [153,0], [152,FIX], [153,FIX],
 	[126,180,181,182,183,184,185,186,187,188,3], [185,189,4], [182,190,15],
-	[183,37], [184,26], [185,25], [186,24], [187,22],
+	[183,45], [184,34], [185,33], [186,32], [187,30],
 	[129,130,131,132,133,134,135,136,137,138,139,140,16],
-	[136,28], [137,27], [138,38], [137,6], [139,5],
-	[163,164,165,166,169,168,167,163], [164,32], [164,33], [167,34], [167,35],
-	[167,36], [165,10], [165,11], [168,12], [166,13], [169,14],
-	[169,170,171,172,173,174,175,176,1], [172,23], [175,20],
-	[122,7], [124,17], [123,191,192,193,194,203,21],
-	[193,8,119,194], [193,39], [194,29], [203,30],
+	[136,36], [137,35], [138,46], [137,6], [139,5],
+	[163,164,165,166,169,168,167,163], [164,40], [164,41], [167,42], [167,43],
+	[167,44], [165,10], [165,11], [168,12], [166,13], [169,14],
+	[169,170,171,172,173,174,175,176,1], [172,31], [175,FIX+1],
+	[122,7], [124,17], [123,191,192,193,194,203,ISSUE],
+	[193,8,119,194], [193,47], [194,37], [203,38],
 	[120,195,196,197,198,199,200,201], [196,202,9], [196,80],
 	[197,60], [198,81], [199,61], [200,82], [201,62], [199,63], [201,64],
-	[198,83], [200,84], [201,18], [201,40], [196,31],
+	[198,83], [200,84], [201,18], [201,48], [196,39],
+	[187,49], [185,50], [184,51], [182,52],
+	[135,53], [136,54], [138,55], [139,56],
+	[187,225], [135,226], [188,227], [136,228],
+	[184,229], [136,230], [183,231], [139,232],
+	[190,233,234,235,236,237,238,239,240,241,242,243,19],
+	[240,21],
+	[237,244,245,246,247,25],
+	[246,23],
+	[136,248,249,250,251,252,253,254,255,256,20],
+	[255,22],
+	[252,257,258,259,260,261,26],
+	[259,24],
 ]
 const BEDS := [
 	Vector3(-9.114,7.92,-8.327), Vector3(-9.114,7.92,-10.447), Vector3(-9.114,7.92,-12.95),
@@ -138,7 +186,7 @@ func setup(game: Node, pad := Vector3(8.35,7.02,-4.55)) -> Dictionary:
 	_lift = game.command_lift
 	_capsule.radius = RADIUS
 	_capsule.height = HEIGHT
-	_points.resize(206)
+	_points.resize(262)
 	_points.fill(Vector3.ZERO)
 	_edges.clear()
 	for id: int in NODES:
@@ -150,40 +198,40 @@ func setup(game: Node, pad := Vector3(8.35,7.02,-4.55)) -> Dictionary:
 	# parallel exits finish on the ground, then join the transverse aisles.
 	for row in 3:
 		for col in 6:
-			var id := 41 + row*6 + col
+			var id := LAND + row*6 + col
 			var x := col-1 if col < 3 else col-7
 			_points[id] = pad + Vector3(x*LANE_SPACING,0,EXIT_DEPTH + row*.92)
 			if col != 0 and col != 3:
 				_link(id,id-1)
 			if row:
 				_link(id,id-6)
-		_link(41+row*6,46+row*6)
-		_link(44+row*6,129)
-	_points[59] = Vector3(11.62,7.02,-1.79)
-	_link(43,59)
-	_link(44,124)
-	_link(53,130)
-	_link(58,130)
+		_link(LAND+row*6,LAND+5+row*6)
+		_link(LAND+3+row*6,129)
+	_points[LAND+18] = Vector3(11.62,7.02,-1.79)
+	_link(LAND+2,LAND+18)
+	_link(LAND+3,124)
+	_link(LAND+12,130)
+	_link(LAND+17,130)
 	# Waiting along the sides of the covered west and east passages.
 	for i in 10:
-		_points[100+i] = Vector3(-16.37+i*.87,7.02,5.38)
-		_link(100+i,181 if i >= 8 else clampi(186-roundi((i*.87+.51)/1.34),182,186))
+		_points[WAIT+i] = Vector3(-16.37+i*.87,7.02,5.38)
+		_link(WAIT+i,181 if i >= 8 else clampi(186-roundi((i*.87+.51)/1.34),182,186))
 	for i in 5:
-		_points[110+i] = Vector3(8.81,7.02,1.58+i*.94)
-		_link(110+i,130 if i < 3 else 131)
+		_points[WAIT+10+i] = Vector3(8.81,7.02,1.58+i*.94)
+		_link(WAIT+10+i,130 if i < 3 else 131)
 	for i in 4:
-		_points[115+i] = Vector3(-5.71,7.02,-.64+i*1.1)
-		_link(115+i,126 if i < 2 else 180)
+		_points[WAIT+15+i] = Vector3(-5.71,7.02,-.64+i*1.1)
+		_link(WAIT+15+i,126 if i < 2 else 180)
 	var looks := PackedVector3Array()
 	looks.resize(_points.size())
 	for i in 2:
 		var socket: Vector3 = Operator.HMG_SOCKETS[3*i]
 		_points[i] = socket + Vector3.FORWARD * 1.27
-		_points[19+i] = socket + Vector3(1.15 if i == 0 else -1.15,0,-.92)
+		_points[FIX+i] = socket + Vector3(1.15 if i == 0 else -1.15,0,-.92)
 		looks[i] = socket + Vector3.UP
-		looks[19+i] = socket + Vector3.UP * .68
+		looks[FIX+i] = socket + Vector3.UP * .68
 	for i in range(2,looks.size()):
-		if i not in [19,20]:
+		if i not in [FIX,FIX+1]:
 			looks[i] = _points[i] + Vector3(0,1.48,4)
 	for i in [8,119]:
 		looks[i] = _points[i] + Vector3(.72,.368,0)
@@ -194,12 +242,15 @@ func setup(game: Node, pad := Vector3(8.35,7.02,-4.55)) -> Dictionary:
 	looks[12] = _points[12] + Vector3(-.62,.96,0)
 	for i in [13,14]:
 		looks[i] = _points[i] + Vector3(0,.92,.62)
-	looks[21] = Vector3(1.56,8.17,-12.45)
+	looks[ISSUE] = Vector3(1.56,8.17,-12.45)
 	for i in BEDS.size():
 		var feet := Vector3.RIGHT if i < 3 else Vector3.LEFT
 		looks[60+i] = _points[60+i] + feet
 		looks[80+i] = BEDS[i] - feet * .3 + Vector3.UP * .28
-	return {"points":_points, "looks":looks, "edges":_edges, "beds":PackedVector3Array(BEDS), "bed_count":BEDS.size()}
+	# The apron is clear of all six outwork foundations. The central ramp
+	# connects it to the courtyard only while both gate openings are free.
+	return {"apron":Vector3(0.,0.,28.), "yard":Vector3(0.,7.02,.16),
+		"points":_points, "looks":looks, "edges":_edges, "beds":PackedVector3Array(BEDS), "bed_count":BEDS.size()}
 
 
 func _link(a: int, b: int) -> void:
@@ -209,6 +260,7 @@ func _link(a: int, b: int) -> void:
 
 func create_body(parent: Node3D, at: Vector3) -> Soldier:
 	var body := Soldier.new()
+	body.add_to_group(&"wall_occupants")
 	body.collision_layer = LAYER
 	body.collision_mask = AsterArt.SOLID | AsterArt.ACCESS | AsterArt.OPERATOR_BARRIER | AsterArt.TANK | AsterArt.PLAYER | LAYER
 	body.floor_snap_length = .45

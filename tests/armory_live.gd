@@ -396,9 +396,9 @@ func _tuning() -> void:
 		_check(not game.purchase_personal_ammo(bad_id), "invalid ammunition")
 	var rig := player.weapon_view._model
 	var rounds := Vector2i(player.magazine, player.reserve)
-	var rates := [11.5, .65, 1.275, 18., 2.1, 2., 0., 0.]
-	var damage := [24., 125., 145., 19., 16., 72., 165., 145.]
-	var upgraded := [28., 145., 170., 23., 19.]
+	var rates := [11.5, .65, 1.275, 18., 4., 2., 0., 0.]
+	var damage := [24., 125., 145., 19., 24., 72., 165., 145.]
+	var upgraded := [28., 145., 170., 23., 27.]
 	var penetration := [12.5, 80., 27., 9.5, 9.]
 	await _wait(3)
 	await _capture("05-ammunition")

@@ -5,7 +5,7 @@ const ROCK_SCALE := .56
 const GRAVITY := 16.0
 const QUILL_SPEED := 48.0
 const HMG := preload("res://scripts/manual_hmg.gd")
-const CREW_LAYER := 1 << 13
+const CREW_LAYER := AsterArt.CREW
 const COVER := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.TARGET
 
 var _game: Node

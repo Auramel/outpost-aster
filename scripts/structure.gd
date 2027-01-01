@@ -383,7 +383,7 @@ func _add_repair_volume(points: PackedVector3Array, pose: Transform3D) -> void:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = hull
 	query.transform = pose
-	query.collision_mask = AsterArt.PLAYER | AsterArt.ENEMY | AsterArt.ENGINEER
+	query.collision_mask = AsterArt.PLAYER | AsterArt.ENEMY | AsterArt.ENGINEER | AsterArt.CREW
 	_repair_volumes.append(query)
 
 func _volume_clear() -> bool:

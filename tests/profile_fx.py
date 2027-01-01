@@ -69,7 +69,7 @@ def run(folder, variant, case, diagnostic=False, compact=False, once=False):
                     f["drones"] == 10 and f["engineers"] == 6, "unexpected fixture or missing gun")
         if case == "arsenal":
             ev = r["operator_events"]
-            require([ev[k] for k in GUNS] == [14, 1, 1, 78, 3] and
+            require([ev[k] for k in GUNS] == [14, 1, 1, 78, 5] and
                     [ev[k] for k in ("frag", "pulse", "repair", "slash", "stab")] == [1, 1, 8, 1, 1] and
                     ev["mounts_during_lmg"] > 0 and min(s["fov"] for s in r["samples"]) < 56,
                     f"incomplete operator sequence {ev}")

@@ -62,6 +62,7 @@ FLIGHT = r'''
 
 def camera(project):
     stage8.instrument(project)
+    gm.pin_b19(project)
     f = project/"scripts/swarm_battle.gd"
     s = f.read_text()
     a, b = s.index("func _preview()"), s.index("func _populate()")

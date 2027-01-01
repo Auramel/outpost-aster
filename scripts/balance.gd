@@ -1,6 +1,7 @@
 class_name AsterBalance
 extends Resource
 
+const GARRISON_MAX := AsterGarrison.GARRISON_CAPACITY
 const COMMAND_PRICE_CAP := 5000
 const MAX_GROUND_CAP := 140
 const MAX_HORDE_CAP := 1500
@@ -33,7 +34,7 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var gate_auto_close_delay := 15.0
 @export var terminal_access_time: float = 0.065
 @export var hospital_heal_rate: float = 15.0
-@export_range(15, 19, 1) var garrison_size := 19
+@export_range(15, GARRISON_MAX, 1) var garrison_size := GARRISON_MAX
 @export_range(0., 1.) var garrison_resupply := .25
 @export_range(0., 1.) var garrison_wound := .35
 @export var garrison_medic_bonus := .5
