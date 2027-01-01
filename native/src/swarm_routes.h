@@ -5,7 +5,7 @@
 		ClassDB::bind_method(D_METHOD("route_clear", "pose", "extents", "center", "outward", "plane", "hulls"), &AsterSwarmMarch::route_clear);
 		ClassDB::bind_method(D_METHOD("route_setup", "layout", "walls", "perimeter"), &AsterSwarmMarch::route_setup);
 		ClassDB::bind_method(D_METHOD("route_valley", "guides", "throat"), &AsterSwarmMarch::route_valley);
-		ClassDB::bind_method(D_METHOD("route_step", "delta", "state", "targets", "robots"), &AsterSwarmMarch::route_step);
+		ClassDB::bind_method(D_METHOD("route_step", "delta", "state", "targets", "robots", "crew"), &AsterSwarmMarch::route_step, DEFVAL(0));
 		ClassDB::bind_method(D_METHOD("route_resume", "id", "position", "wall"), &AsterSwarmMarch::route_resume);
 		ClassDB::bind_method(D_METHOD("route_info", "slot"), &AsterSwarmMarch::route_info);
 	}
@@ -648,11 +648,19 @@
 		return true;
 	}
 
-	PackedVector3Array route_step(double delta, const PackedVector3Array &state, const PackedInt64Array &targets, int robots) {
+	PackedVector3Array route_step(double delta, const PackedVector3Array &state, const PackedInt64Array &targets, int robots, int crew = 0) {
 		PackedVector3Array hits;
 		const int fixed = 2 + int(sections.size());
 		if (routes.empty() || routes.size() != walkers.size() || world.is_null() || !(delta > 0 && delta <= .017) ||
-				robots < 0 || targets.size() < int64_t(fixed) + robots || state.size() != 2 * targets.size() - fixed) return hits;
+				robots < 0 || crew < 0 || crew > GUARD_POSTS || targets.size() < int64_t(fixed) + robots + crew ||
+				state.size() != 2 * targets.size() - fixed) return hits;
+		const int personnel = fixed + robots;
+		Vector3 low(INFINITY,INFINITY,INFINITY), high(-INFINITY,-INFINITY,-INFINITY);
+		for (int j = 0; j < crew; ++j) {
+			const auto p = state[2*(personnel+j)-fixed];
+			low = low.min(p);
+			high = high.max(p);
+		}
 		PhysicsDirectSpaceState3D *space = world->get_direct_space_state();
 		if (!space) return hits;
 		auto &timer = costs_by_role;
@@ -782,6 +790,35 @@
 			Vector3 &goal = plan.goal, &facing = plan.facing;
 			int &target = plan.target;
 			bool &engaged = plan.engaged;
+			// A guard in striking distance is a local contact. Never replace
+			// an existing player pursuit, special action or assigned attack.
+			if (crew && !engaged && plan.pursue && r.stage != DROP && !w.airborne) {
+				const real_t radius = r.stage == INSIDE ? MAX(reach,vision.z) : reach;
+				if (at.y >= low.y - 1.55f && at.y <= high.y + 1.55f &&
+						at.z >= low.z - radius && at.z <= high.z + radius &&
+						at.x >= low.x - radius && at.x <= high.x + radius) {
+					real_t nearest = radius * radius;
+					int best = -1;
+					for (int j = personnel; j < personnel + crew; ++j) {
+						const Vector3 p = state[2*j - fixed], aim = state[2*j - fixed + 1];
+						const real_t d = flat(p - at).length_squared();
+						if (d > nearest || std::abs(p.y - at.y) > 1.55f ||
+								(d <= reach*reach && head.distance_squared_to(aim) > (reach + 1.1f)*(reach + 1.1f)) ||
+								!clear_line(space,head,aim)) continue;
+						nearest = d;
+						best = j;
+						if (r.target == targets[j]) break;
+					}
+					if (best >= 0) {
+						const Vector3 p = state[2*best - fixed];
+						engaged = true;
+						if (nearest <= reach * reach) {
+							facing = flat(p - at);
+							target = best;
+						} else goal = p;
+					}
+				}
+			}
 			if (!engaged && !w.kind && r.stage == INSIDE) {
 				int best = -1;
 				real_t limit = vision.z * vision.z;
@@ -919,7 +956,7 @@
 						break;
 					}
 					real_t closest = 10.24f;
-					for (int j = fixed + robots; w.kind != K_CRUSHER && j < targets.size(); ++j) {
+					for (int j = personnel + crew; w.kind != K_CRUSHER && j < targets.size(); ++j) {
 						const Vector3 mount = state[2*j - fixed];
 						if (!mount.y || mount.x < 0 || mount.x >= sections.size()) continue;
 						const Vector3 foot = ramp_point(sections[int(mount.x)], layout[10].x);
@@ -956,7 +993,7 @@
 					const real_t depth = -(at - s.at).dot(s.out);
 					const Vector3 foot = ramp_point(s, layout[10].x);
 					int gun = -1;
-					for (int j = fixed + robots; j < targets.size(); ++j)
+					for (int j = personnel + crew; j < targets.size(); ++j)
 						if (targets[j] == r.gun) gun = j;
 					if (gun < 0 && at.y < .08f) r.stage = INSIDE;
 					else if (gun >= 0 && at.y < .08f && flat(at - foot).length() > .20f) goal = foot;
@@ -974,7 +1011,7 @@
 				case LEDGE: {
 					const Section &s = sections[r.wall];
 					real_t closest = INFINITY, order = INFINITY;
-					for (int j = fixed + robots; s.blocking && j < targets.size(); ++j) {
+					for (int j = personnel + crew; s.blocking && j < targets.size(); ++j) {
 						const Vector3 mount = state[2*j - fixed];
 						if (mount.x != r.wall) continue;
 						const real_t d = at.distance_squared_to(state[2*j - fixed + 1] - vertical * .58f);

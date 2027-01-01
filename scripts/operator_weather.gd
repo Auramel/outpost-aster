@@ -81,7 +81,11 @@ func reset() -> void:
 func roof(player: CharacterBody3D) -> bool:
 	# Use the actual head and shoulder footprint, including in an observation
 	# session. A single cable crossing the head covers at most three probes.
-	var head: Vector3 = player.global_position + Vector3.UP * player.eye.position.y
+	return roof_at(player, player.eye.position.y)
+
+
+static func roof_at(player: CharacterBody3D, height: float) -> bool:
+	var head: Vector3 = player.global_position + Vector3.UP * height
 	var covered := 0
 	for direction: Vector3 in DIRECTIONS:
 		var at := head + direction * Config.SHELTER_RADIUS

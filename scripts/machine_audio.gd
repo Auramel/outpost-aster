@@ -213,6 +213,9 @@ func _select_loops() -> void:
 	if _game.cargo_drops.audio_in_flight:
 		_add_candidate(candidates, ear, _game.cargo_drops._courier, 0,
 			AsterAudio03Bank.CARGO[&"engine_loop"][0], CARGO_ENGINE, 0.0)
+	if _game.garrison and _game.garrison.transport.audio_in_flight:
+		_add_candidate(candidates, ear, _game.garrison.transport, 0,
+			AsterAudio03Bank.CARGO[&"engine_loop"][0], CARGO_ENGINE, 0.0)
 	if _game.recon and _game.recon.flight.engine_running():
 		var trim := Fleet.ONBOARD_TRIM if _game.recon.active and _game.recon.scouting else 0.0
 		_add_candidate(candidates, ear, _game.recon.flight, 0, SCOUT_LOOP, Fleet.ENGINE_PROFILE, trim)

@@ -60,12 +60,14 @@ func setup(loader_count: int) -> void:
 	for z in [-.533, .533]:
 		AsterArt.box(self, Vector3(2.9, .026, .046), Vector3(-1.43, .014, z), AsterArt.AMBER)
 
-static func container(parent: Node3D, size: Vector3, center: Vector3) -> MeshInstance3D:
+static func container(parent: Node3D, size: Vector3, center: Vector3, walkable := true) -> MeshInstance3D:
 	var crate := AsterModels.attach(parent, &"turret_cartridge")
 	var bounds := crate.get_aabb()
 	crate.scale = size / bounds.size
 	crate.position = center - bounds.get_center() * crate.scale
-	AsterOperatorSurface.equipment(crate, true)
+	# A cartridge in a worker's hands cannot act as a moving floor.
+	if walkable:
+		AsterOperatorSurface.equipment(crate, true)
 	return crate
 
 func _deck(size: Vector3, center: Vector3) -> void:

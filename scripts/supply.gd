@@ -29,6 +29,11 @@ func link_status() -> String:
 	return "Снабжение прервано · Звездобой" if interdicted else "Флотилия недоступна · буря"
 
 var _stock: PackedInt32Array
+# The warehouse is the only owner of the ten stocks. A row is a
+# cumulative journal, never a second spendable balance.
+enum Flow { OPENING, ARRIVED, RETURNED, PLAYER, CREW, MOUNTS }
+var flows: Array[PackedInt64Array] = []
+var stock_revision := 0
 var _reserved := PackedInt32Array()
 var _orders: Array[Shipment] = []
 var _clock := 0.0
@@ -41,6 +46,7 @@ func _init(balance: AsterBalance) -> void:
 		and balance.ammo_unit_milli.size() == Ammo.size() and balance.ammo_lots.size() == Ammo.size()
 		and balance.orbital_rounds_per_unit.size() == Ammo.size(), "Incomplete ammunition catalog")
 	_stock = balance.supply_capacity.duplicate()
+	_reset_flows()
 	_reserved.resize(Ammo.size())
 	_reserved.fill(0)
 	transport = AsterOrbitalTuning.new(balance)
@@ -74,6 +80,21 @@ func fill_for_test() -> void:
 	_returned_at = _clock
 	for kind in Ammo.size():
 		_stock[kind] = capacity(kind)
+	_reset_flows()
+
+func _reset_flows() -> void:
+	stock_revision += 1
+	flows.clear()
+	for i in Flow.size():
+		var entries := PackedInt64Array()
+		entries.resize(Ammo.size())
+		flows.append(entries)
+	for kind in Ammo.size():
+		flows[Flow.OPENING][kind] = _stock[kind]
+
+func accounted(kind: int) -> int:
+	return flows[Flow.OPENING][kind] + flows[Flow.ARRIVED][kind] + flows[Flow.RETURNED][kind] \
+		- flows[Flow.PLAYER][kind] - flows[Flow.CREW][kind] - flows[Flow.MOUNTS][kind]
 
 func physical_stock(kind: int) -> int:
 	return _stock[kind]
@@ -99,13 +120,23 @@ func free_space(kind: int) -> int:
 func is_low(kind: int) -> bool:
 	return stock(kind) <= capacity(kind) * _balance.low_supply_fraction
 
-func take(kind: int, requested: int) -> int:
-	var quantity := clampi(requested, 0, stock(kind))
+func take(kind: int, requested: int, crew := false) -> int:
+	if kind < 0 or kind >= Ammo.size() or requested <= 0:
+		return 0
+	var quantity := mini(requested, stock(kind))
+	var owner := Flow.MOUNTS if kind < Ammo.RIFLE else (Flow.CREW if crew else Flow.PLAYER)
+	if quantity:
+		stock_revision += 1
+	flows[owner][kind] += quantity
 	_stock[kind] -= quantity
 	return quantity
 
 func return_rounds(kind: int, quantity: int) -> void:
-	_stock[kind] += clampi(quantity, 0, free_space(kind))
+	var accepted := clampi(quantity, 0, free_space(kind))
+	if accepted:
+		stock_revision += 1
+	flows[Flow.RETURNED][kind] += accepted
+	_stock[kind] += accepted
 
 func unit_price(kind: int) -> int:
 	return maxi(1, roundi(_balance.ammo_unit_milli[kind] * (1.0 - stat(Path.PRICE))))
@@ -198,6 +229,8 @@ func advance_orders(delta: float) -> void:
 		var shipment: Shipment = _orders.pop_front()
 		_reserved[shipment.kind] -= shipment.quantity
 		_stock[shipment.kind] += shipment.quantity
+		stock_revision += 1
+		flows[Flow.ARRIVED][shipment.kind] += shipment.quantity
 		_returned_at = shipment.arrival + _balance.orbital_return_time
 		shipment_arrived.emit(shipment.kind, shipment.quantity)
 

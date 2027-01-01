@@ -1,6 +1,7 @@
 class_name AsterEngineering
 extends Node3D
 
+const HMG := preload("res://scripts/manual_hmg.gd")
 const Config := preload("res://scripts/fleet_config.gd")
 const Models := preload("res://scripts/fleet_models.gd")
 const Robot = AsterEngineeringTuning.Robot
@@ -138,6 +139,8 @@ func needs_work(target: Node3D) -> bool:
 		return target.sand.landed
 	if not is_instance_valid(target):
 		return false
+	if target is HMG:
+		return target.assigned and target.supported and target.hp < target.max_hp
 	if target is AsterTurretSite:
 		if is_instance_valid(target.dreadnought):
 			return target.dreadnought.fault.severity != 0
@@ -163,7 +166,7 @@ func work(selected: Node3D, amount: float, manual: bool) -> bool:
 	if target is AsterTurretSite:
 		return target.repair(amount)
 	var before: float = target.hp
-	if (target is AsterTurret and target.rebuilding) or (target is AsterStructure and target.restoring):
+	if ((target is AsterTurret or target is HMG) and target.rebuilding) or (target is AsterStructure and target.restoring):
 		amount *= _balance.restoration_factor
 	if not target.repair(amount):
 		return false
@@ -254,6 +257,10 @@ func _update_orders() -> void:
 	for target: Node3D in _game.active_sites + _game.walls + _game.turrets + [_game.core] + robots:
 		if needs_work(target):
 			worksite.append(target)
+	if is_instance_valid(_game.garrison):
+		for gun: Node3D in _game.garrison.combat.guns:
+			if needs_work(gun):
+				worksite.append(gun)
 	var foundations := {}
 	for site: AsterTurretSite in _game.active_sites:
 		if not site.can_build():
@@ -349,11 +356,14 @@ func _priority(target: Node3D, foundation: bool) -> float:
 		if foundation:
 			return 76.0 + missing * 9.0
 		return (24.0 if target.is_gate else 52.0) + missing * 9.0
-	if target is AsterTurret:
+	if target is AsterTurret or target is HMG:
 		return 38.0 + missing * 9.0
 	return 10.0 + missing * 9.0
 
 func _service_point(target: Node3D) -> Vector3:
+	if target is HMG:
+		# Courier and human service points are beside the pedestal.
+		return target.to_global(Vector3(0, 1.80, .36))
 	if target is AsterTurretSite or target is AsterTurret:
 		var mount: AsterTurretSite = target if target is AsterTurretSite else target.site
 		var toward_yard := Vector3.FORWARD

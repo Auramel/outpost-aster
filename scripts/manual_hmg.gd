@@ -1,5 +1,5 @@
 extends Node3D
-## A player-controlled emplacement. The 'tuning' property is only an ammunition
+## One emplacement and feed train for either the player or a guard. The 'tuning' property is only an ammunition
 ## identifier for the shared fleet. No T-1 upgrade changes this weapon.
 const Products := preload("res://scripts/products.gd")
 const Config := preload("res://scripts/operator_config.gd")
@@ -24,7 +24,15 @@ var fault := preload("res://scripts/sand_fault.gd").new()
 var rounds := Config.HMG_CAPACITY
 var reserve := Config.HMG_RESERVE
 var reload_left := 0.
+# occupied is reserved for the player, camera and HUD. The crew lease
+# is the director's generation handle, never an additional ammo owner.
 var occupied := false
+var assigned := false
+var crew := 0
+var claim_left := 0.
+var rebuilding := false
+var hp := 0.
+var max_hp := 0.
 var supported := true
 var camera := Camera3D.new()
 var fork := Node3D.new()
@@ -44,6 +52,7 @@ var _timer := 0.
 var _flash_left := 0.
 var _stroke := 1.
 var _dust_left := 0.
+var _guard_fire := false
 var _start_offset := 0.
 var _support_left := 0.
 var _pending := 0
@@ -55,6 +64,8 @@ func setup(game: Node, player: CharacterBody3D, socket: Vector3) -> void:
 	_game = game
 	_player = player
 	position = socket
+	max_hp = AsterTurret.base_health(game.balance, AMMO)
+	hp = max_hp
 	rotation.y = PI
 	var mesh := MODEL.instantiate() as Node3D
 	add_child(mesh)
@@ -122,7 +133,7 @@ func drone_stock() -> Vector2i:
 
 
 func needs_drone_ammo(available: int) -> bool:
-	return occupied and supported and available > 0 and reserve * 3 <= Config.HMG_RESERVE
+	return (occupied or crew != 0) and supported and not rebuilding and available > 0 and reserve * 3 <= Config.HMG_RESERVE
 
 
 func fill_for_test() -> void:
@@ -144,7 +155,8 @@ func start_drone_reload(amount: int) -> int:
 
 
 func _reload_empty() -> void:
-	if rounds == 0 and reserve > 0 and occupied and supported and _player.mounted == self and _player.alive:
+	if rounds == 0 and reserve > 0 and supported and not rebuilding and (crew != 0 or
+			(occupied and _player.mounted == self and _player.alive)):
 		_load(false)
 
 
@@ -158,7 +170,7 @@ func _load(emergency: bool) -> int:
 		if occupied and supported and emergency:
 			fault.begin(true)
 		return 0
-	if not occupied or not supported or reload_left > 0. or rounds == capacity():
+	if (not occupied and (crew == 0 or emergency)) or not supported or rebuilding or reload_left > 0. or rounds == capacity():
 		return 0
 	var missing := capacity() - rounds
 	if reserve > 0:
@@ -196,13 +208,113 @@ func support_present() -> bool:
 	return not hit.is_empty() and hit.normal.y > .83 and hit.collider.is_visible_in_tree()
 
 
+func closest_point(point: Vector3) -> Vector3:
+	return to_global(to_local(point).clamp(Vector3(-.26, 0, -.22), Vector3(.26, 1.10, .28)))
+
+
+func attack_position() -> Vector3:
+	return to_global(Vector3(0, .97, .03))
+
+
+func damage(amount: float, penetration := 0.) -> void:
+	if not assigned or not supported or hp <= 0. or amount <= 0.:
+		return
+	hp = maxf(0., hp - AsterDamage.after_armor(amount, _game.balance.turret_armor, penetration))
+	if hp == 0.:
+		destroy()
+
+
+func destroy() -> void:
+	if not assigned:
+		return
+	hp = 0.
+	rebuilding = true
+	claim_left = 0.
+	release_crew()
+	if occupied:
+		leave()
+	_flash_left = 0.
+	cradle.rotation.x = -deg_to_rad(Config.HMG_DOWN)
+	_animate()
+
+
+func repair(amount: float) -> bool:
+	if not assigned or not supported or hp >= max_hp or amount <= 0.:
+		return false
+	hp = minf(max_hp, hp + amount)
+	if rebuilding and hp == max_hp:
+		rebuilding = false
+		cradle.rotation.x = 0.
+	return true
+
+
+func release_crew() -> void:
+	if crew:
+		crew = 0
+		fault.cancel()
+
+
+func claim_for_player() -> void:
+	if assigned and not rebuilding:
+		release_crew()
+		claim_left = _game.balance.terminal_access_time + .20
+
+
+func take_crew(id: int) -> bool:
+	if not assigned or id <= 0 or (crew and crew != id) or occupied or rebuilding or not supported or claim_left > 0.:
+		return false
+	if not crew:
+		crew = id
+		_reload_empty()
+	if fault.severity and fault.remaining <= 0.:
+		fault.begin(true)
+	return true
+
+
+func crew_muzzle() -> Vector3:
+	return _sleeve.to_global(MUZZLE)
+
+
+func crew_aim(world_direction: Vector3) -> bool:
+	if not crew or occupied or rebuilding:
+		return false
+	var local := global_basis.inverse() * world_direction
+	var yaw := atan2(-local.x, -local.z)
+	var pitch := asin(clampf(local.y, -1., 1.))
+	if absf(yaw) > deg_to_rad(Config.HMG_YAW) or pitch < -deg_to_rad(Config.HMG_DOWN) or pitch > deg_to_rad(Config.HMG_UP):
+		return false
+	var previous_yaw := fork.rotation.y
+	var previous_pitch := cradle.rotation.x
+	fork.rotation.y = yaw
+	cradle.rotation.x = pitch
+	if not clear_bore():
+		fork.rotation.y = previous_yaw
+		cradle.rotation.x = previous_pitch
+		return false
+	return true
+
+
+func crew_trigger(id: int, source: CharacterBody3D, direction: Vector3) -> bool:
+	if crew != id or not crew or occupied or not source.alive or not assigned or not supported or rebuilding or _game.lost or _game.paused:
+		return false
+	if rounds == 0 or reload_left > 0. or _timer > 0. or not support_present() or not clear_bore():
+		return false
+	if not fault.attempt(_game.daylight.storm_strength, fault.STATION):
+		fault.begin(true)
+		return false
+	_discharge(crew_muzzle(), direction, source)
+	return true
+
+
 func board() -> bool:
-	if not supported or not support_present() or occupied or _player.mounted != null:
+	if not supported or rebuilding or not support_present() or occupied or _player.mounted != null:
 		return false
 	var spot := standing_spot(Vector3(0, 0, 1.27))
 	if not spot.is_finite():
 		_game.notify("%s · Недостаточно места" % Products.code(&"hmg"))
 		return false
+	release_crew()
+	claim_left = 0.
 	occupied = true
 	_empty_click = false
 	_player.mount(self, spot)
@@ -287,12 +399,19 @@ func trigger(down: bool) -> bool:
 		return false
 	var disk := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * Config.HMG_SPREAD
 	direction = (origin.direction_to(end) + camera.global_basis.x * disk.x + camera.global_basis.y * disk.y).normalized()
+	_discharge(origin, direction, _player)
+	return true
+
+
+func _discharge(origin: Vector3, direction: Vector3, source: CharacterBody3D) -> void:
+	_guard_fire = source != _player
 	rounds -= 1
 	_timer += 1. / Config.HMG_RATE
 	_game.ballistics.fire(origin, direction, Config.HMG_RANGE, Config.HMG_DAMAGE, false, gun.to_global(PORT),
-		gun.global_basis.x, 0., false, Config.HMG_PENETRATION, AsterTurretTuning.Payload.STANDARD, _player,
-		true, false, origin, Vector3.ZERO, &"hmg")
-	_player.weapon_audio.shot(&"lmg", true)
+		gun.global_basis.x, 0., false, Config.HMG_PENETRATION, AsterTurretTuning.Payload.STANDARD, source,
+		true, false, origin, Vector3.ZERO, &"hmg", source != _player)
+	if source == _player:
+		_player.weapon_audio.shot(&"lmg", true)
 	_barrel.fired()
 	_flash_left = FLASH_TIME
 	_start_offset = _sleeve.position.z
@@ -305,10 +424,12 @@ func trigger(down: bool) -> bool:
 		_dust_left = .18
 	_flash.mesh = Burst.select(_barrel.variant, true)
 	if _player._fire_fx_visible:
-		_game.effects.rifle_gas(_barrel, origin, -gun.global_basis.z, true, false, true)
+		if _guard_fire:
+			_game.effects.garrison_station_gas(_barrel, origin, -gun.global_basis.z, false)
+		else:
+			_game.effects.rifle_gas(_barrel, origin, -gun.global_basis.z, true, false, true)
 	_reload_empty()
 	_animate()
-	return true
 
 
 func _animate() -> void:
@@ -350,22 +471,28 @@ func _animate() -> void:
 
 func _physics_process(delta: float) -> void:
 	if _game.lost:
+		release_crew()
 		if occupied:
 			leave()
 		_flash.hide()
 		_light.hide()
 		return
+	claim_left = maxf(0., claim_left - delta)
 	_support_left -= delta
 	if _support_left <= 0. or occupied:
 		_support_left = .31
 		supported = support_present()
-		if not supported and occupied:
-			leave()
+		if not supported:
+			release_crew()
+			if occupied:
+				leave()
 		if visible != supported:
 			visible = supported
 			_collider.set_deferred(&"collision_layer", AsterArt.SOLID if supported else 0)
 	_timer = maxf(-minf(delta, .5 / Config.HMG_RATE), _timer - delta)
 	_dust_left = maxf(0., _dust_left - delta)
+	if crew and fault.remaining > 0.:
+		fault.advance(delta)
 	if occupied and fault.remaining > 0.:
 		fault.advance(delta)
 		_player.view.body.jam_progress = fault.progress()
@@ -376,7 +503,10 @@ func _physics_process(delta: float) -> void:
 	_stroke = minf(1., _stroke + delta / RETURN_TIME)
 	_flash_left = maxf(0., _flash_left - delta)
 	if _barrel.tick(delta) and supported and _player._fire_fx_visible:
-		_game.effects.rifle_gas(_barrel, _sleeve.to_global(MUZZLE), -gun.global_basis.z, true, true)
+		if _guard_fire:
+			_game.effects.garrison_station_gas(_barrel, crew_muzzle(), -gun.global_basis.z, true)
+		else:
+			_game.effects.rifle_gas(_barrel, crew_muzzle(), -gun.global_basis.z, true, true)
 	if reload_left > 0.:
 		var previous := 1. - reload_left / Config.HMG_RELOAD
 		reload_left = maxf(0., reload_left - delta)

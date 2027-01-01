@@ -32,7 +32,9 @@ const Burst = preload("res://assets/fx01/kit/burst.gd")
 const Flight = preload("res://assets/fx03/kit/flight.gd")
 const AirPod = preload("res://scripts/bulba_air.gd")
 const OperatorFlight = preload("res://assets/fx04/kit/flight.gd")
-enum CaseKind { LEGACY, OPERATOR, THRESHER, DRAGONFLY }
+enum CaseKind { LEGACY, OPERATOR, THRESHER, DRAGONFLY, CREW }
+const BASIC_CASES := [CaseKind.OPERATOR, CaseKind.THRESHER, CaseKind.DRAGONFLY]
+const GUARD_CASES := [CaseKind.OPERATOR, CaseKind.CREW, CaseKind.THRESHER, CaseKind.DRAGONFLY]
 const Payload = AsterTurretTuning.Payload
 const TRACER_COLORS := [Color("#ffe49b"), Color("#ff9250"), Color("#f8edbc"), Color("#fff3db"), Color("#ffbb77"), Color("#ff6439")]
 
@@ -60,6 +62,7 @@ class Round:
 	var payload := Payload.STANDARD
 	var enhanced := false
 	var source: Node3D
+	var crew := false
 	var fx03 := false
 	var marker_point := Vector3.ZERO
 	var marker_axis := Vector3.ZERO
@@ -95,6 +98,8 @@ class Casing:
 
 var _rounds: Array[Round] = []
 var _cases: Array[Casing] = []
+var _case_order := BASIC_CASES
+var _crew_cases: RandomNumberGenerator
 var _free_rounds: Array[Round] = []
 var _free_cases: Array[Casing] = []
 var _round_mesh: MultiMesh
@@ -165,15 +170,18 @@ func _batch(mesh: Mesh, limit: int, colored := false) -> MultiMesh:
 func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, heavy: bool, port: Vector3,
 		ejection: Vector3, blast_radius := 0.0, gauss := false, penetration := 0.0, payload := Payload.STANDARD,
 		source: Node3D = null, eject_case := true, dragonfly := false, visual_origin := Vector3.INF,
-		case_axis := Vector3.ZERO, operator_id: StringName = &"") -> void:
+		case_axis := Vector3.ZERO, operator_id: StringName = &"", crew := false) -> void:
 	var bullet := _new_round(origin, direction, distance, damage, heavy, blast_radius, penetration)
 	bullet.gauss = gauss
 	bullet.payload = payload
 	bullet.source = source
+	bullet.crew = crew
 	if operator_id != &"":
 		bullet.operator_id = operator_id
 		if source is AsterPlayer:
 			bullet.enhanced = source.weapons.has_ammo_upgrade(preload("res://scripts/weapon_tuning.gd").IDS.find(operator_id))
+		elif crew:
+			bullet.enhanced = _game.player.weapons.has_ammo_upgrade(preload("res://scripts/weapon_tuning.gd").IDS.find(operator_id))
 		if operator_id == &"launcher":
 			bullet.impact_id = &"RG4_Hit"
 		bullet.tapered = not gauss
@@ -211,6 +219,12 @@ func fire(origin: Vector3, direction: Vector3, distance: float, damage: float, h
 		var kind := CaseKind.LEGACY
 		if bullet.dragonfly:
 			kind = CaseKind.DRAGONFLY
+		elif crew:
+			kind = CaseKind.CREW
+			if not _crew_cases:
+				_crew_cases = RandomNumberGenerator.new()
+				_crew_cases.seed = 164893
+				_case_order = GUARD_CASES
 		elif not heavy and source is AsterPlayer:
 			kind = CaseKind.OPERATOR
 			# Retraction can place Eject behind nearby cover. Keep the case on
@@ -324,6 +338,7 @@ func _new_round(origin: Vector3, direction: Vector3, remaining: float, damage: f
 	bullet.fx03 = false
 	bullet.operator_id = &""
 	bullet.enhanced = false
+	bullet.crew = false
 	bullet.impact_id = &""
 	bullet.operator_visible = false
 	bullet.lip_delta = Vector3.ZERO
@@ -378,9 +393,15 @@ func _eject(port: Vector3, ejection: Vector3, heavy: bool, kind: CaseKind, case_
 	else:
 		casing = _free_cases.pop_back()
 	casing.position = port
-	casing.velocity = ejection.normalized() * randf_range(1.55, 2.6) + Vector3.UP * randf_range(1.25, 2.35)
-	casing.angle = randf_range(-PI, PI)
-	casing.spin = randf_range(11.0, 23.0)
+	# Cosmetic crew ejections must not shift player spread or the horde’s RNG.
+	if kind == CaseKind.CREW:
+		casing.velocity = ejection.normalized() * _crew_cases.randf_range(1.55, 2.6) + Vector3.UP * _crew_cases.randf_range(1.25, 2.35)
+		casing.angle = _crew_cases.randf_range(-PI, PI)
+		casing.spin = _crew_cases.randf_range(11.0, 23.0)
+	else:
+		casing.velocity = ejection.normalized() * randf_range(1.55, 2.6) + Vector3.UP * randf_range(1.25, 2.35)
+		casing.angle = randf_range(-PI, PI)
+		casing.spin = randf_range(11.0, 23.0)
 	casing.size = 1.0 if heavy else 0.68
 	casing.life = CASE_LIFE
 	casing.kind = kind
@@ -556,7 +577,7 @@ func tick(delta: float) -> void:
 							_game.assault.battle_trial.damage.ignite(hit.swarm_id, hit.position, hit.normal, source)
 					else:
 						glanced = bug.damage(bullet.damage, hit.position, hit.normal, bullet.penetration, int(hit.get("organ", -1)), false, source, hit.get("surface"))
-					if not bullet.heavy and _game.player.alive:
+					if not bullet.heavy and not bullet.crew and _game.player.alive:
 						_game.player.hit_flash = 0.16
 						_game.player.hit_armored = glanced
 				elif bug == null:
@@ -663,6 +684,8 @@ func _casing_contact(casing: Casing, hit: Dictionary) -> void:
 		CaseKind.OPERATOR:
 			if _game.player.alive:
 				_game.player.weapon_audio.case_hit(hit.position, hard, casing.operator_id)
+		CaseKind.CREW:
+			_game.turret_audio.case_hit(&"Operator", hit.position, hard)
 		CaseKind.THRESHER:
 			_game.turret_audio.case_hit(&"T1", hit.position, hard)
 		CaseKind.DRAGONFLY:
@@ -778,7 +801,7 @@ func _draw_cases(eye: Vector3) -> void:
 	_case_mesh.visible_instance_count = legacy
 	_brass.begin(legacy + reserved)
 	_operator_fx.begin_cases()
-	for kind in [CaseKind.OPERATOR, CaseKind.THRESHER, CaseKind.DRAGONFLY]:
+	for kind in _case_order:
 		if kind == CaseKind.DRAGONFLY:
 			_ammo.begin_cases(reserved, Brass.MAX_NEAR - _brass._near)
 			if reserved == 0:
@@ -794,7 +817,7 @@ func _draw_cases(eye: Vector3) -> void:
 			if kind == CaseKind.DRAGONFLY:
 				_ammo.push_case(pose, distance)
 				continue
-			if kind == CaseKind.OPERATOR and casing.operator_id != &"":
+			if (kind == CaseKind.OPERATOR or kind == CaseKind.CREW) and casing.operator_id != &"":
 				var id := casing.operator_id
 				var shown := OperatorFlight.case_pose(id, pose)
 				if _operator_fx.push_case(_brass, id, shown, distance):

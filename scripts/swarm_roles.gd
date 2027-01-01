@@ -5,7 +5,7 @@ extends RefCounted
 const K = AsterBug.Kind
 const Legacy := preload("res://scripts/legacy_roles.gd")
 const Special := preload("res://scripts/special_bug.gd")
-enum Target { PLAYER, CORE, WALL, GUN, SITE, ROBOT }
+enum Target { PLAYER, CORE, WALL, GUN, SITE, ROBOT, CREW, POST }
 var _game: Node
 var _pool: AsterSwarmMarch
 var _ids := PackedInt64Array()
@@ -146,6 +146,13 @@ func before_step() -> void:
 	for robot: Node3D in _game.engineering.robots + _game.ammo_fleet.drones:
 		if robot.hp > 0.:
 			_target(robot, Target.ROBOT, robot.attack_position(), robot.velocity if robot is AsterEngineer else Vector3.ZERO, Vector3(1, float(robot is AsterAmmoDrone), 0))
+	if is_instance_valid(_game.garrison):
+		for person: CharacterBody3D in _game.garrison.combat.people:
+			if is_instance_valid(person) and person.alive:
+				_target(person, Target.CREW, person.global_position + Vector3.UP * .86, person.velocity, Vector3.RIGHT)
+		for post: Node3D in _game.garrison.combat.guns:
+			if is_instance_valid(post) and post.supported and not post.rebuilding:
+				_target(post, Target.POST, post.attack_position(), Vector3.ZERO, Vector3.RIGHT)
 	_pool.role_world(_ids, _snapshot)
 
 func after_step() -> void:

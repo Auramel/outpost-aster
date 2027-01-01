@@ -227,6 +227,32 @@ func flash(origin: Vector3, direction: Vector3, size := 1.0, tint := Color.WHITE
 	muzzle.show()
 	muzzle_gas(origin, direction, true)
 
+# Guard reports use the same meshes as the operator. Lighting, smoke and
+# flashes come from the wall's bounded pools, keeping the player's quota.
+func garrison_flash(origin: Vector3, direction: Vector3, barrel: Burst.Barrel, salvo: Fx04Salvo = null) -> void:
+	if not is_visible_in_tree():
+		return
+	var camera := get_viewport().get_camera_3d()
+	var d := camera.global_position.distance_squared_to(origin) if camera else INF
+	var slot := _claim(salvo.lifetime() if salvo else .032)
+	var jet := _gun_jets[slot]
+	jet.mesh = Fx04Flare.select(salvo) if salvo else Burst.select(barrel.variant, false, true)
+	jet.global_position = origin
+	jet.look_at(origin + direction, _up_for(direction))
+	jet.show()
+	if d > 34. ** 2 or not camera.is_position_in_frustum(origin):
+		return
+	if not AsterArt.ray(get_world_3d(), camera.global_position, origin, AsterArt.SOLID | AsterArt.ACCESS).is_empty():
+		return
+	var tint: Color = Fx04Flare.COLOR[salvo.profile] if salvo else Color("#ffc18a")
+	_gun_light(origin + direction * .11, tint, 1.8, .036)
+	if _gas_budget.offer(barrel, d, true, true):
+		if salvo:
+			Fx04Flare.write_gas(salvo, _claim_fume(false), origin, direction, _gas_wind())
+		else:
+			Gas.write(_claim_fume(false), Gas.Kind.RIFLE, origin, direction, barrel.variant, true, _gas_wind())
+
+
 func thresher_flash(origin: Vector3, direction: Vector3, light_surfaces: bool,
 		barrel: Burst.Barrel = null, incendiary := false) -> void:
 	# Keep the old standard (angle, size) and incendiary (size only) RNG sequences.
@@ -337,6 +363,21 @@ func muzzle_gas(origin: Vector3, direction: Vector3, heavy: bool) -> void:
 func _gas_wind() -> Vector3:
 	var wind := Vector3(.50, 0, -.29)
 	return wind.lerp(AsterBattleDust.STORM_WIND, daylight.storm_strength) if daylight != null else wind
+
+func garrison_station_gas(barrel: Burst.Barrel, origin: Vector3, direction: Vector3, tail: bool) -> void:
+	if not is_visible_in_tree() or (not tail and barrel._gas_lock > .00001):
+		return
+	var camera := get_viewport().get_camera_3d()
+	var d := camera.global_position.distance_squared_to(origin) if camera else INF
+	if d > 19. ** 2 or not camera.is_position_in_frustum(origin):
+		return
+	if not AsterArt.ray(get_world_3d(), camera.global_position, origin, AsterArt.SOLID | AsterArt.ACCESS).is_empty():
+		return
+	if _gas_budget.request(true, d, true):
+		if not tail:
+			barrel._gas_lock = .31
+		Gas.write(_claim_fume(false), Gas.Kind.TAIL if tail else Gas.Kind.TURRET, origin, direction,
+			barrel.variant, false, _gas_wind())
 
 func rifle_gas(barrel: Burst.Barrel, origin: Vector3, direction: Vector3, aimed: bool, tail := false, mounted := false) -> void:
 	var camera := get_viewport().get_camera_3d()

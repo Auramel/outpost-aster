@@ -6,6 +6,7 @@ const SPAWN := Vector3(0, 7.08, 0.196)
 const ROCKET_LAUNCH_GAP := 0.27
 
 var player := AsterPlayer.new()
+var garrison: Node3D
 var assault := AsterAssault.new()
 var effects := AsterEffects.new()
 # Scripted shots without a mount have no heat, ejection history or gas to inherit.
@@ -145,6 +146,14 @@ func _ready() -> void:
 		var swarm: Node = load("res://scripts/swarm_match.gd").new()
 		add_child(swarm)
 		swarm.start_match(self)
+	var crew := "--garrison" in options or "--garrison-15" in options or "--garrison-one" in options or "--garrison-sim" in options
+	var verify := "--verify-match" in options and "--native-swarm" in options
+	if "--no-garrison" not in options and (crew or verify or (not automated and not standalone)):
+		garrison = load("res://scripts/garrison_director.gd").new()
+		garrison.name = "GarrisonDirector"
+		add_child(garrison)
+		var count := 15 if "--garrison-15" in options else balance.garrison_size
+		garrison.setup(self, 4 if "--garrison-one" in options else count, "--garrison-sim" in options)
 	if get_tree().auto_accept_quit:
 		_handles_close = true
 		get_tree().auto_accept_quit = false
@@ -236,9 +245,11 @@ func _physics_process(delta: float) -> void:
 		turret.tick(delta, assault.enemies, _target_scan)
 	barrage.tick(delta, assault.enemies)
 	orbital.tick(delta)
+	if garrison:
+		garrison.tick(delta)
 	_tick_command_screens(delta)
 	recovery_left = maxf(0.0, recovery_left - delta)
-	var healing := player.alive and player.hp < player.max_hp and HOSPITAL_INTERIOR.has_point(field_hospital.to_local(player.global_position))
+	var healing := player.alive and player.hp < player.max_hp and is_instance_valid(field_hospital) and field_hospital.is_inside_tree() and HOSPITAL_INTERIOR.has_point(field_hospital.to_local(player.global_position))
 	if healing:
 		player.hp = minf(player.max_hp, player.hp + balance.hospital_heal_rate * delta)
 	if not player.alive and respawn_left > 0.0:
@@ -708,6 +719,14 @@ func bug_blast(point: Vector3, amount: float, radius: float, hurts_bugs: bool, p
 	var player_distance := (player.global_position + Vector3.UP * 0.8).distance_to(point)
 	if player.alive and player_distance < radius:
 		player.damage(amount * lerpf(1.0, 0.42, player_distance / radius), penetration)
+	if garrison:
+		garrison.blast(point, amount, radius, penetration)
+		for mount in player.emplacements:
+			if not is_instance_valid(mount) or mount.hp <= 0.:
+				continue
+			var reach := point.distance_to(mount.closest_point(point))
+			if reach < radius:
+				mount.damage(amount * lerpf(1., .42, reach / radius), penetration)
 	for building: Node3D in [core] + walls + turrets + active_sites + engineering.robots + ammo_fleet.drones:
 		var distance := point.distance_to(building.closest_point(point))
 		if building.hp > 0.0 and distance < radius:
@@ -739,6 +758,8 @@ func player_died() -> void:
 		respawn_left = balance.respawn_delay
 
 func _stop_audio() -> void:
+	if garrison:
+		garrison.stop()
 	turret_audio.stop_all()
 	impact_audio.stop_all()
 	bug_movement_audio.stop_all()

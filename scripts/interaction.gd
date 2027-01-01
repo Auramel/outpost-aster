@@ -50,7 +50,7 @@ func refresh() -> void:
 	if game.recon and is_instance_valid(game.recon.station):
 		candidates.append(game.recon.station)
 	for gun in player.emplacements:
-		if gun.supported:
+		if is_instance_valid(gun) and gun.supported and not gun.rebuilding:
 			candidates.append(gun)
 	if aimed in candidates and can_reach(aimed):
 		usable = aimed
@@ -95,7 +95,7 @@ func can_reach(node: Node3D) -> bool:
 	if point.distance_to(from) > game.balance.use_range:
 		return false
 	if node in player.emplacements:
-		if not node.supported or absf(player.global_position.y - node.global_position.y) > .51:
+		if not node.supported or node.rebuilding or absf(player.global_position.y - node.global_position.y) > .51:
 			return false
 		if point.distance_to(from) > 2.26 or -player.eye.global_basis.z.dot(from.direction_to(point)) < .27:
 			return false
@@ -108,6 +108,8 @@ func start() -> void:
 	if not player.alive or game.tuning_open or is_instance_valid(_pending) or not (usable is Node3D and can_reach(usable)):
 		return
 	_pending = usable
+	if _pending in player.emplacements:
+		_pending.claim_for_player()
 	var base: float = game.balance.gate_access_time if _is_entry(usable) else game.balance.terminal_access_time
 	access_left = base
 
@@ -137,6 +139,8 @@ func _finish() -> void:
 func action_hint() -> String:
 	var use := AsterSettings.binding_name(&"interact")
 	var repair := AsterSettings.binding_name(&"repair")
+	if is_instance_valid(aimed) and aimed in player.emplacements and aimed.assigned and (aimed.rebuilding or player.tool == 2 and aimed.hp < aimed.max_hp):
+		return "%s  ·  Прочность %d/%d  ·  %s · Ремкомплект" % [Products.title(&"hmg"), ceili(aimed.hp), ceili(aimed.max_hp), repair]
 	if usable in player.emplacements:
 		return "%s · Занять %s %s   /   Лента %d   ·   Резерв %s" % [use, Products.title(&"hmg"),
 			Operator.HMG_OPTIC, usable.rounds, AsterUI.count(usable.reserve)]

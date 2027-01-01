@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <vector>
 #include "ground_survey.h"
+#include "garrison.h"
 using namespace godot;
 
 // Geometry and occlusion stay on the main thread. A job spans one gun search.
@@ -55,4 +56,5 @@ public:
 void register_aster_order() {
 	GDREGISTER_CLASS(AsterTargetOrder);
 	GDREGISTER_CLASS(AsterGroundSurvey);
+	GDREGISTER_CLASS(AsterGarrison);
 }

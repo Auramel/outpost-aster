@@ -33,6 +33,13 @@ const MARCH_COMBAT_RADIUS := 65.0
 @export var gate_auto_close_delay := 15.0
 @export var terminal_access_time: float = 0.065
 @export var hospital_heal_rate: float = 15.0
+@export_range(15, 19, 1) var garrison_size := 19
+@export_range(0., 1.) var garrison_resupply := .25
+@export_range(0., 1.) var garrison_wound := .35
+@export var garrison_medic_bonus := .5
+@export var garrison_replacement_delay := 120.
+@export var garrison_flight := 9.
+@export var garrison_landing := 3.
 
 @export_group("База")
 @export var wall_hp: float = 300.0

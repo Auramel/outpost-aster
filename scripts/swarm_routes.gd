@@ -55,6 +55,13 @@ func advance(delta: float) -> void:
 			state.append(robot.global_position)
 			state.append(robot.attack_position())
 	var robots := targets.size() - fixed
+	if is_instance_valid(game.garrison):
+		for person: CharacterBody3D in game.garrison.combat.people:
+			if is_instance_valid(person) and person.alive:
+				targets.append(person)
+				state.append(person.global_position)
+				state.append(person.global_position + Vector3.UP * .86)
+	var crew := targets.size() - fixed - robots
 	for gun: AsterTurret in game.turrets:
 		if is_instance_valid(gun.wall) and gun.hp > 0. and not gun.rebuilding:
 			targets.append(gun)
@@ -63,13 +70,13 @@ func advance(delta: float) -> void:
 	var ids := PackedInt64Array()
 	for target in targets:
 		ids.append(target.get_instance_id())
-	var hits := pool.route_step(delta, state, ids, robots)
+	var hits := pool.route_step(delta, state, ids, robots, crew)
 	for i in range(0, hits.size(), 2):
 		var target := targets[int(hits[i].x)]
 		if not is_instance_valid(target):
 			continue
 		target.damage(hits[i].y, game.balance.melee_penetration)
-		if target is AsterPlayer:
+		if target is AsterPlayer or (int(hits[i].x) >= fixed + robots and int(hits[i].x) < fixed + robots + crew):
 			continue
 		var point := hits[i + 1]
 		if target is AsterStructure:

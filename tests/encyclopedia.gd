@@ -256,6 +256,8 @@ func _browse() -> void:
 			if entry.key == &"hmg":
 				_check("250 м" in str(entry.stats) and ("1000 / " + AsterUI.count(10000)) in str(entry.details), "loaded belt, reserve and range")
 				_check("Тепловизор" in str(entry.details) and "Крест" in str(entry.details), "mounted sight feedback")
+				_check("гарнизон" in entry.summary and "КСМ" in entry.summary and
+					entry.details.has(["На посту гарнизона", "185 HP · броня 3"]), "crew service and stock protection")
 			if group == Group.EQUIPMENT and not entry.has("tuning"):
 				_check(not book._sheets[1].is_visible_in_tree(), "fixed equipment " + entry.title)
 				await _capture(entry.key)

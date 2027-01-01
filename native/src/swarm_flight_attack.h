@@ -11,12 +11,12 @@
 		for (const RoleTarget &t : role_scene) {
 			if (!t.live || t.type == ROLE_PLAYER) continue;
 			const real_t d = at.distance_squared_to(t.at);
-			if (t.type == ROLE_ROBOT) {
-				if ((!outside || t.courier) && d < drone_d) {
+			if (t.type == ROLE_ROBOT || t.type == ROLE_CREW) {
+				if ((!outside || t.courier || t.type == ROLE_CREW) && d < drone_d) {
 					drone_d = d;
 					support = &t;
 				}
-			} else if (t.type == ROLE_GUN || t.type == ROLE_SITE) {
+			} else if (t.type == ROLE_GUN || t.type == ROLE_SITE || t.type == ROLE_POST) {
 				if (d < mount_d) {
 					mount_d = d;
 					mount = &t;

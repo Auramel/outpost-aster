@@ -4,6 +4,8 @@ extends Node3D
 const ROCK_SCALE := .56
 const GRAVITY := 16.0
 const QUILL_SPEED := 48.0
+const HMG := preload("res://scripts/manual_hmg.gd")
+const CREW_LAYER := 1 << 13
 const COVER := AsterArt.SOLID | AsterArt.ACCESS | AsterArt.TARGET
 
 var _game: Node
@@ -75,7 +77,7 @@ func _physics_process(delta: float) -> void:
 	var gravity := Vector3.DOWN * (GRAVITY if _radius > 0.0 else 0.0)
 	var ahead := global_position + _velocity * delta + gravity * delta * delta * 0.5
 	_velocity += gravity * delta
-	var layers := COVER | AsterArt.PLAYER
+	var layers := COVER | AsterArt.PLAYER | CREW_LAYER
 	if _radius > 0.0:
 		layers |= AsterArt.ENEMY
 	var query := _query
@@ -121,8 +123,9 @@ func _physics_process(delta: float) -> void:
 		_game.bug_blast(point, _damage, _radius, true, _penetration)
 	else:
 		var obstacle: CollisionObject3D = hit.collider
-		var victim: Node = obstacle if obstacle is AsterPlayer else AsterArt.hit_target(obstacle)
-		if victim is AsterPlayer or victim is AsterStructure or victim is AsterTurret or victim is AsterTurretSite or victim is AsterEngineer or victim is AsterAmmoDrone:
+		var personnel := (obstacle.collision_layer & CREW_LAYER) != 0
+		var victim: Node = obstacle if obstacle is AsterPlayer or personnel else AsterArt.hit_target(obstacle)
+		if personnel or victim is HMG or victim is AsterPlayer or victim is AsterStructure or victim is AsterTurret or victim is AsterTurretSite or victim is AsterEngineer or victim is AsterAmmoDrone:
 			victim.damage(_damage, _penetration)
 		_game.projectile_impact(point, normal)
 	queue_free()

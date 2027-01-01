@@ -1,6 +1,6 @@
 // The snapshot is in the same order as game.nearest_building, followed
 // by support robots. Target handles may disappear between any two steps.
-	enum TargetClass { ROLE_PLAYER, ROLE_CORE, ROLE_WALL, ROLE_GUN, ROLE_SITE, ROLE_ROBOT };
+	enum TargetClass { ROLE_PLAYER, ROLE_CORE, ROLE_WALL, ROLE_GUN, ROLE_SITE, ROLE_ROBOT, ROLE_CREW, ROLE_POST };
 	struct TargetBox {
 		Vector3 lo, hi;
 		Basis basis;
@@ -13,11 +13,12 @@
 		real_t detection = 0;
 		Vector3 at, aim, velocity;
 		TargetBox box;
+		bool defender() const { return type == ROLE_CREW || type == ROLE_POST; }
 		bool battery() const { return gun == 3; } // AsterTurretTuning.Type.BULBA
 		Vector3 local(Vector3 p) const { return box.basis.xform_inv(p - at); }
 		Vector3 global(Vector3 p) const { return at + box.basis.xform(p); }
 		Vector3 closest(Vector3 p) const {
-			return type == ROLE_PLAYER || type == ROLE_ROBOT ? aim : global(local(p).clamp(box.lo, box.hi));
+			return type == ROLE_PLAYER || type == ROLE_ROBOT || defender() ? aim : global(local(p).clamp(box.lo, box.hi));
 		}
 	};
 	std::vector<RoleTarget> role_scene;
@@ -111,7 +112,7 @@
 		const RoleTarget *selected = nullptr;
 		real_t nearest = INFINITY;
 		for (const RoleTarget &t : role_scene) {
-			if (!t.live || t.type == ROLE_PLAYER || t.type == ROLE_ROBOT) continue;
+			if (!t.live || t.type == ROLE_PLAYER || t.type == ROLE_ROBOT || t.defender()) continue;
 			real_t d = at.distance_squared_to(t.closest(at));
 			if (from_ground && t.type == ROLE_GUN) {
 				const real_t rise = MAX(0.f, t.at.y - at.y);

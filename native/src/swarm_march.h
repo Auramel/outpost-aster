@@ -57,6 +57,7 @@ protected:
 		bind_species();
 		bind_air();
 		bind_combat();
+		bind_garrison_combat();
 		bind_view();
 		bind_contacts();
 		ClassDB::bind_method(D_METHOD("reinforce", "starts", "destinations", "attributes", "offsets", "throat", "kinds"), &AsterSwarmMarch::reinforce, DEFVAL(PackedInt32Array()));
@@ -82,6 +83,7 @@ public:
 #include "swarm_air.h"
 #include "swarm_species.h"
 #include "swarm_combat.h"
+#include "garrison_combat.h"
 #include "swarm_view.h"
 #include "swarm_routes.h"
 #include "swarm_recovery.h"

@@ -184,7 +184,7 @@
 		const RoleTarget *best = nullptr;
 		real_t cost = INFINITY;
 		for (const RoleTarget &t : role_scene) {
-			if (!t.live || t.type == ROLE_PLAYER || t.type == ROLE_ROBOT) continue;
+			if (!t.live || t.type == ROLE_PLAYER || t.type == ROLE_ROBOT || t.defender()) continue;
 			real_t d = head.distance_squared_to(t.closest(head));
 			if (t.type == ROLE_GUN) {
 				const real_t rise = MAX(0.f,t.at.y - head.y);

@@ -22,6 +22,10 @@ func _run() -> void:
 	if not game or game.scene_file_path != "res://scenes/outpost.tscn":
 		tree.quit(2)
 		return
+	var crew := "--native-swarm" in args and "--no-garrison" not in args
+	if crew and (not game.garrison or game.garrison.active != game.balance.garrison_size):
+		tree.quit(7)
+		return
 	var initial := game.get_instance_id()
 	var gun: AsterPlayer = game.player
 	var loaded := gun.magazine
@@ -60,6 +64,9 @@ func _run() -> void:
 		ok = next.turrets.size() + next.dreadnoughts.size() == next.turret_sites.size() and next.active_sites.is_empty()
 	if "--native-swarm" in args:
 		ok = ok and next.assault.native_match != null and next.assault.native_match.active
+	if crew:
+		ok = ok and next.garrison and next.garrison.active == next.balance.garrison_size and next.garrison.losses == 0
+		print("ASTER VERIFY garrison=", next.garrison.active, " native=", ClassDB.class_exists("AsterGarrison"))
 	print("ASTER VERIFY restart=", ok)
 	if not ok:
 		tree.quit(4)
